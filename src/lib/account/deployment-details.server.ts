@@ -1,4 +1,4 @@
-import { createPublicClient, decodeEventLog, http, type Abi, type Log } from "viem";
+import { createPublicClient, decodeEventLog, fallback, http, type Abi, type Log } from "viem";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
 
 export type RecordedDeployment = {
@@ -34,7 +34,7 @@ export function decodeDeploymentLogs(logs: readonly Log[], abi: Abi | null, cont
 export async function readDeploymentDetails(deployment: RecordedDeployment) {
   const chain = SUPPORTED_CHAINS.find((item) => item.id === deployment.chain_id);
   if (!chain || !deployment.tx_hash) throw new Error("This deployment has no supported network or transaction hash.");
-  const client = createPublicClient({ chain, transport: http(chain.rpcUrls.default.http[0], { timeout: 12_000 }) });
+  const client = createPublicClient({ chain, transport: fallback(chain.rpcUrls.default.http.map((url) => http(url, { timeout: 12_000 }))) });
   const hash = deployment.tx_hash as `0x${string}`;
   const [receipt, transaction] = await Promise.all([
     client.getTransactionReceipt({ hash }), client.getTransaction({ hash }),

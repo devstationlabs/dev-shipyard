@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createPublicClient, http } from "viem";
+import { createPublicClient, fallback, http } from "viem";
 import { z } from "zod";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { accountRequest, jsonError, projectRole } from "@/lib/account/data.server";
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/api/deployments")({ server: { handlers: {
     if (role !== "owner" && role !== "editor") return ctx.auth.response(jsonError("Project access required", 403));
     const chain = SUPPORTED_CHAINS.find((candidate) => candidate.id === chainId);
     if (!chain) return ctx.auth.response(jsonError("Unsupported network", 400));
-    const client = createPublicClient({ chain, transport: http(chain.rpcUrls.default.http[0], { timeout: 12_000 }) });
+    const client = createPublicClient({ chain, transport: fallback(chain.rpcUrls.default.http.map((url) => http(url, { timeout: 12_000 }))) });
     const receipt = await client.getTransactionReceipt({ hash: txHash as `0x${string}` }).catch(() => null);
     if (!receipt || receipt.status !== "success" || !receipt.contractAddress) {
       return ctx.auth.response(jsonError("This contract deployment is not confirmed on the selected network", 409));
