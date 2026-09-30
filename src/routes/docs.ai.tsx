@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
 import {
   DocPage,
@@ -14,6 +14,7 @@ import {
 } from "@/components/docs/primitives";
 
 export const Route = createFileRoute("/docs/ai")({
+  beforeLoad: () => { throw redirect({ to: "/docs/agent", replace: true }); },
   head: () => ({ meta: [{ title: "Code with AI · DevStation Docs" }] }),
   component: CodeWithAI,
 });

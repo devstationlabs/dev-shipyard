@@ -43,6 +43,7 @@ import { boxLines, composerView, messageBlock } from "./composer";
 import { fitWidth } from "./width";
 import { providerFromSettings, resolveSettings } from "../providers";
 import { cachedUpdate, notifyIfOutdated, updateQuestion, upgradeCommand } from "./upgrade";
+import { cloudChat, cloudLogin, cloudLogout, cloudProjects, cloudUse, cloudWhoami, hasCloudAccount } from "./cloud";
 
 // The terminal front end. Everything below the parsing and the readline lives
 // in commands.ts and interactive.ts, which is what makes this a thin third
@@ -328,9 +329,15 @@ export async function main(argv: string[]): Promise<number> {
           ? configEditCommand(offline, parsed.rest, { project: parsed.project })
           : configCommand(offline);
       case "login":
-        return await loginCommand(offline, parsed.rest);
+        return parsed.rest.trim() ? await loginCommand(offline, parsed.rest) : await cloudLogin(terminal);
       case "logout":
-        return logoutCommand(offline, parsed.rest);
+        return parsed.rest.trim() ? logoutCommand(offline, parsed.rest === "all" ? "" : parsed.rest) : await cloudLogout(terminal);
+      case "whoami":
+        return await cloudWhoami(terminal);
+      case "projects":
+        return await cloudProjects(terminal);
+      case "use":
+        return await cloudUse(terminal, parsed.rest.trim());
       case "upgrade":
         return await upgradeCommand(offline, { check: parsed.check });
       case "doctor":
@@ -343,6 +350,10 @@ export async function main(argv: string[]): Promise<number> {
         return await mcpCommand(offline);
       default:
         break;
+    }
+
+    if (parsed.command === "chat" && hasCloudAccount()) {
+      return await cloudChat(terminal, parsed.rest);
     }
 
     // A newer version, found by the last daily check: upgrade now, or carry on

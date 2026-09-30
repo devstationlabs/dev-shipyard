@@ -72,16 +72,7 @@ export const DOC_NAV: DocGroup[] = [
         label: "Contract Editor",
         description: "Write, compile and deploy Solidity in the browser.",
       },
-      {
-        to: "/docs/ai",
-        label: "Code with AI",
-        description: "Chat and Agent modes, providers and API keys.",
-      },
-      {
-        to: "/docs/coding-agent",
-        label: "Coding Agent",
-        description: "Build an app from a prompt, or change a GitHub repository.",
-      },
+      { to: "/docs/agent", label: "DevStation Agent", description: "One conversation for building, code, questions and deployments." },
       {
         to: "/docs/apps",
         label: "Apps & Publishing",

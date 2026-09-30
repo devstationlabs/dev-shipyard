@@ -797,12 +797,15 @@ const server = createServer(async (req, res) => {
       if (!withinRateLimit(`workspace-message:${caller}`)) {
         return json(res, 429, { ok: false, message: "Too many messages from this client." });
       }
-      const body = await readJsonBody<{ prompt?: unknown; context?: unknown }>(req, 100_000);
+      const body = await readJsonBody<{ prompt?: unknown; context?: unknown; preview?: unknown }>(req, 100_000);
       if (!body.ok) return json(res, body.status, { ok: false, message: body.message });
       const sent = sendWorkspaceMessage(
         id,
         typeof body.value.prompt === "string" ? body.value.prompt : "",
-        { context: typeof body.value.context === "string" ? body.value.context : undefined },
+        {
+          context: typeof body.value.context === "string" ? body.value.context : undefined,
+          preview: body.value.preview === false ? false : undefined,
+        },
       );
       if (!sent.ok) return json(res, sent.status, { ok: false, message: sent.message });
       return json(res, 200, { ok: true, workspace: workspaceView(sent.session) });

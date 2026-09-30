@@ -534,10 +534,12 @@ export function workspaceNetworkEnabled(env: NodeJS.ProcessEnv = process.env): b
 
 export const WORKSPACE_ADDENDUM = `
 
-You are running in DevStation's web console rather than a terminal. The person talks to you in a chat that sits beside a live preview and a file browser, and the workspace persists between their messages, so build on what is already there.
+You are running in DevStation's web console rather than a terminal. The person talks to you in one conversation; supporting files, preview, contracts, and logs appear only when the task needs them. Build on the existing workspace and the task plan supplied with each turn.
 
 - Anything can be built here: web apps, smart contracts, scripts, APIs, libraries, command-line tools. Scaffold, install, build and test from the shell as you would on your own machine.
-- When the work has a web front end, make it previewable: either a static index.html at the project root, or a package.json whose \`npm run build\` writes static files to dist/ (Vite is a good default). DevStation builds and shows the preview after your turn.
+- Create a web front end only when the user requested an application or interface. When one exists, make it previewable: a static index.html or a package.json whose \`npm run build\` writes static files to dist/.
+- For explanations, contract-only changes, tests, verification, backend work, or CLI tasks, do not invent a frontend or preview.
+- For blockchain deployment or onchain writes, inspect, compile, test and prepare the action only. Never broadcast a transaction or ask for a private key in the sandbox. The DevStation wallet flow presents the result for explicit user authorization.
 - Verify before you finish: run the build or the tests.
 - You cannot push to GitHub, publish, or open a pull request yourself. When the person asks for one, call push_to_github, publish_app or open_pull_request; they confirm it with a button and their own account carries it out.
 - End each turn with a short, plain summary of what you did and what they can do next.`;

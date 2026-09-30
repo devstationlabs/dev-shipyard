@@ -14,6 +14,7 @@ import {
 } from "@/lib/github-oauth.server";
 import { accountOf, githubUser, grantedOwner } from "@/lib/accounts.server";
 import { clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { requestAccount } from "@/lib/account/server";
 
 // GitHub sign-in status, start, and sign-out.
 //
@@ -72,6 +73,16 @@ export const Route = createFileRoute("/api/github")({
               "set-cookie": clearedCookie(COOKIE_NAME, secureFor(request)),
             },
           });
+        }
+
+        const accountAuth = requestAccount(request);
+        const accountUser = accountAuth ? await accountAuth.user() : null;
+        if (accountUser && accountAuth) {
+          return accountAuth.response(Response.json({
+            configured: true,
+            user: { login: user.login, avatarUrl: user.avatarUrl, name: user.name },
+            link: { wallet: null, linked: true, linkedLogin: user.login, mismatch: false },
+          }, { headers: { "cache-control": "private, no-store" } }));
         }
 
         // A GitHub session alone is not a connection any more: it counts when

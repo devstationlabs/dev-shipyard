@@ -2,15 +2,10 @@ import type { ComponentType } from "react";
 
 // Pages that are built but not yet shown.
 //
-// One map, read by two places: the sidebar decides which items get a "Soon"
-// badge from it, and each gated route decides from it whether to render itself
-// or the placeholder. That pairing is the entire reason this file exists. Two
-// separate lists drift, and the drift is silent: a badge saying "Soon" over a
-// page that works, or a nav item that navigates to a placeholder, so the badge
-// and the gate are made the same fact rather than two facts kept in step.
+// The remaining route gates read this map. The primary sidebar now links only
+// to the unified workspace and live destinations, so it has no "Soon" badges.
 //
-// Nothing here deletes a page. Removing an entry restores the real component
-// and drops the badge together, because both read this.
+// Nothing here deletes a page. Removing an entry restores the real component.
 
 export interface ComingSoonPage {
   label: string;
@@ -32,9 +27,8 @@ export interface ComingSoonPage {
  * shown only when the QIE ID contract says it owns them. That was the bar for
  * taking the gate off, not the pages merely rendering.
  *
- * The map stays, empty, and so do the branches in the routes. Gating a page
- * again is one entry here, and nothing else: the sidebar badge and the route
- * placeholder both read this, which is the whole reason the file exists.
+ * The map stays empty, and the route branches remain available if a page
+ * needs to be gated again.
  */
 export const COMING_SOON: Record<string, ComingSoonPage> = {};
 

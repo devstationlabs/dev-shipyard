@@ -25,6 +25,9 @@ export type Command =
   | "config"
   | "login"
   | "logout"
+  | "whoami"
+  | "projects"
+  | "use"
   | "upgrade"
   | "doctor"
   | "version"
@@ -73,6 +76,9 @@ export const COMMANDS = new Set<Command>([
   "config",
   "login",
   "logout",
+  "whoami",
+  "projects",
+  "use",
   "upgrade",
   "doctor",
   "version",
@@ -90,6 +96,9 @@ export const OFFLINE_COMMANDS = new Set<Command>([
   "config",
   "login",
   "logout",
+  "whoami",
+  "projects",
+  "use",
   "upgrade",
   "doctor",
   "version",
@@ -223,9 +232,14 @@ export function parseArgs(argv: string[], cwd = process.cwd()): ParsedArgs {
   return parsed;
 }
 
-export const HELP = `DevStation, the coding agent.
+export const HELP = `DevStation Agent for your projects and local code.
 
-  ${CLI_NAME}                      start a session and talk to it
+  ${CLI_NAME}                      continue the signed-in project, or start a local session
+  ${CLI_NAME} login                sign in to your DevStation account by email code
+  ${CLI_NAME} logout               sign out of your DevStation account on this device
+  ${CLI_NAME} whoami               show the signed-in account and selected project
+  ${CLI_NAME} projects             list account projects
+  ${CLI_NAME} use <project-id>     continue a project and conversation from web or CLI
   ${CLI_NAME} run <goal>           do one thing and stop
   ${CLI_NAME} repo <owner/name> <goal>
                                work on a GitHub repository and propose a pull request
@@ -239,9 +253,9 @@ export const HELP = `DevStation, the coding agent.
   ${CLI_NAME} memory               show what it has been told about this project
   ${CLI_NAME} mcp                  the MCP servers configured here, and their tools
   ${CLI_NAME} tools                list the tools it can use, and which ones ask first
-  ${CLI_NAME} login [provider]     store an API key and choose a model, or use your
+  ${CLI_NAME} login <provider>     store an API key and choose a model, or use your
                                Claude or ChatGPT plan: login claude-code | codex
-  ${CLI_NAME} logout [provider]    remove stored API keys
+  ${CLI_NAME} logout <provider>    remove that provider's stored API key
   ${CLI_NAME} upgrade [--check]    update to the latest version (--check only reports)
   ${CLI_NAME} config               show the settings a run would use, and where each came from
   ${CLI_NAME} config set <key> <value> [--project]
@@ -270,7 +284,7 @@ Options
 
 The repo command also needs GITHUB_TOKEN, with permission to push to that repository.
 
-Set up a model with \`${CLI_NAME} login\`, or export ANTHROPIC_API_KEY or OPENROUTER_API_KEY.
+For local runs, set up a model with \`${CLI_NAME} login openrouter\`, or export ANTHROPIC_API_KEY or OPENROUTER_API_KEY.
 To work on your Claude Pro/Max or ChatGPT Plus/Pro plan instead, sign in to Claude Code
 (\`claude auth login\`) or Codex (\`codex login\`), then run \`${CLI_NAME} login claude-code\` or \`${CLI_NAME} login codex\`.
 Settings live in ~/.devstation/config.json, keys in ~/.devstation/credentials.json.

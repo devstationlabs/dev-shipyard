@@ -11,17 +11,21 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as OverviewRouteImport } from './routes/overview'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
+import { Route as InternalRouteImport } from './routes/internal'
 import { Route as ExplorerRouteImport } from './routes/explorer'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as RoutebookIndexRouteImport } from './routes/routebook.index'
+import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ExplorerIndexRouteImport } from './routes/explorer.index'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as RoutebookLabelsRouteImport } from './routes/routebook.labels'
 import { Route as RoutebookTxHashRouteImport } from './routes/routebook.$txHash'
+import { Route as ProjectsIdRouteImport } from './routes/projects.$id'
 import { Route as LaunchkitProjectsRouteImport } from './routes/launchkit.projects'
 import { Route as LaunchkitMarketplaceRouteImport } from './routes/launchkit.marketplace'
 import { Route as LaunchkitEditorRouteImport } from './routes/launchkit.editor'
@@ -49,17 +53,33 @@ import { Route as DocsConsoleRouteImport } from './routes/docs.console'
 import { Route as DocsCodingAgentRouteImport } from './routes/docs.coding-agent'
 import { Route as DocsAppsRouteImport } from './routes/docs.apps'
 import { Route as DocsAiRouteImport } from './routes/docs.ai'
+import { Route as DocsAgentRouteImport } from './routes/docs.agent'
 import { Route as DevAddressRouteImport } from './routes/dev.$address'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ApiWorkspaceRouteImport } from './routes/api.workspace'
+import { Route as ApiWalletsRouteImport } from './routes/api.wallets'
 import { Route as ApiSponsorTopupRouteImport } from './routes/api.sponsor-topup'
 import { Route as ApiRepoAgentRouteImport } from './routes/api.repo-agent'
 import { Route as ApiPublishRouteImport } from './routes/api.publish'
+import { Route as ApiProjectsRouteImport } from './routes/api.projects'
+import { Route as ApiProjectTemplateRouteImport } from './routes/api.project-template'
+import { Route as ApiProjectImportRouteImport } from './routes/api.project-import'
+import { Route as ApiProjectFilesRouteImport } from './routes/api.project-files'
+import { Route as ApiMessagesRouteImport } from './routes/api.messages'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
+import { Route as ApiGithubProjectRouteImport } from './routes/api.github-project'
 import { Route as ApiGithubRouteImport } from './routes/api.github'
+import { Route as ApiDeploymentsRouteImport } from './routes/api.deployments'
+import { Route as ApiConversationsRouteImport } from './routes/api.conversations'
+import { Route as ApiClientConfigRouteImport } from './routes/api.client-config'
+import { Route as ApiCliSessionRouteImport } from './routes/api.cli-session'
 import { Route as ApiBuildRouteImport } from './routes/api.build'
 import { Route as ApiAppsDeployRouteImport } from './routes/api.apps-deploy'
 import { Route as ApiAiRouteImport } from './routes/api.ai'
+import { Route as ApiAgentTurnRouteImport } from './routes/api.agent-turn'
+import { Route as ApiAgentArtifactRouteImport } from './routes/api.agent-artifact'
 import { Route as ApiAgentRouteImport } from './routes/api.agent'
+import { Route as ApiAdminSummaryRouteImport } from './routes/api.admin-summary'
 import { Route as ApiAccountRouteImport } from './routes/api.account'
 import { Route as ApiAccessRouteImport } from './routes/api.access'
 import { Route as LaunchkitTemplatesIndexRouteImport } from './routes/launchkit.templates.index'
@@ -103,9 +123,19 @@ const OverviewRoute = OverviewRouteImport.update({
   path: '/overview',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LeaderboardRoute = LeaderboardRouteImport.update({
   id: '/leaderboard',
   path: '/leaderboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InternalRoute = InternalRouteImport.update({
+  id: '/internal',
+  path: '/internal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExplorerRoute = ExplorerRouteImport.update({
@@ -138,6 +168,11 @@ const RoutebookIndexRoute = RoutebookIndexRouteImport.update({
   path: '/routebook/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExplorerIndexRoute = ExplorerIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -156,6 +191,11 @@ const RoutebookLabelsRoute = RoutebookLabelsRouteImport.update({
 const RoutebookTxHashRoute = RoutebookTxHashRouteImport.update({
   id: '/routebook/$txHash',
   path: '/routebook/$txHash',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsIdRoute = ProjectsIdRouteImport.update({
+  id: '/projects/$id',
+  path: '/projects/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LaunchkitProjectsRoute = LaunchkitProjectsRouteImport.update({
@@ -293,14 +333,29 @@ const DocsAiRoute = DocsAiRouteImport.update({
   path: '/ai',
   getParentRoute: () => DocsRoute,
 } as any)
+const DocsAgentRoute = DocsAgentRouteImport.update({
+  id: '/agent',
+  path: '/agent',
+  getParentRoute: () => DocsRoute,
+} as any)
 const DevAddressRoute = DevAddressRouteImport.update({
   id: '/dev/$address',
   path: '/dev/$address',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWorkspaceRoute = ApiWorkspaceRouteImport.update({
   id: '/api/workspace',
   path: '/api/workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWalletsRoute = ApiWalletsRouteImport.update({
+  id: '/api/wallets',
+  path: '/api/wallets',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSponsorTopupRoute = ApiSponsorTopupRouteImport.update({
@@ -318,14 +373,64 @@ const ApiPublishRoute = ApiPublishRouteImport.update({
   path: '/api/publish',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProjectsRoute = ApiProjectsRouteImport.update({
+  id: '/api/projects',
+  path: '/api/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProjectTemplateRoute = ApiProjectTemplateRouteImport.update({
+  id: '/api/project-template',
+  path: '/api/project-template',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProjectImportRoute = ApiProjectImportRouteImport.update({
+  id: '/api/project-import',
+  path: '/api/project-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProjectFilesRoute = ApiProjectFilesRouteImport.update({
+  id: '/api/project-files',
+  path: '/api/project-files',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMessagesRoute = ApiMessagesRouteImport.update({
+  id: '/api/messages',
+  path: '/api/messages',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiListingsRoute = ApiListingsRouteImport.update({
   id: '/api/listings',
   path: '/api/listings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGithubProjectRoute = ApiGithubProjectRouteImport.update({
+  id: '/api/github-project',
+  path: '/api/github-project',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiGithubRoute = ApiGithubRouteImport.update({
   id: '/api/github',
   path: '/api/github',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDeploymentsRoute = ApiDeploymentsRouteImport.update({
+  id: '/api/deployments',
+  path: '/api/deployments',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiConversationsRoute = ApiConversationsRouteImport.update({
+  id: '/api/conversations',
+  path: '/api/conversations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiClientConfigRoute = ApiClientConfigRouteImport.update({
+  id: '/api/client-config',
+  path: '/api/client-config',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCliSessionRoute = ApiCliSessionRouteImport.update({
+  id: '/api/cli-session',
+  path: '/api/cli-session',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBuildRoute = ApiBuildRouteImport.update({
@@ -343,9 +448,24 @@ const ApiAiRoute = ApiAiRouteImport.update({
   path: '/api/ai',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentTurnRoute = ApiAgentTurnRouteImport.update({
+  id: '/api/agent-turn',
+  path: '/api/agent-turn',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentArtifactRoute = ApiAgentArtifactRouteImport.update({
+  id: '/api/agent-artifact',
+  path: '/api/agent-artifact',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentRoute = ApiAgentRouteImport.update({
   id: '/api/agent',
   path: '/api/agent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminSummaryRoute = ApiAdminSummaryRouteImport.update({
+  id: '/api/admin-summary',
+  path: '/api/admin-summary',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAccountRoute = ApiAccountRouteImport.update({
@@ -524,22 +644,40 @@ export interface FileRoutesByFullPath {
   '/analytics': typeof AnalyticsRoute
   '/docs': typeof DocsRouteWithChildren
   '/explorer': typeof ExplorerRouteWithChildren
+  '/internal': typeof InternalRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/login': typeof LoginRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/admin-summary': typeof ApiAdminSummaryRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/agent-artifact': typeof ApiAgentArtifactRoute
+  '/api/agent-turn': typeof ApiAgentTurnRoute
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
+  '/api/cli-session': typeof ApiCliSessionRoute
+  '/api/client-config': typeof ApiClientConfigRoute
+  '/api/conversations': typeof ApiConversationsRoute
+  '/api/deployments': typeof ApiDeploymentsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/github-project': typeof ApiGithubProjectRoute
   '/api/listings': typeof ApiListingsRoute
+  '/api/messages': typeof ApiMessagesRoute
+  '/api/project-files': typeof ApiProjectFilesRoute
+  '/api/project-import': typeof ApiProjectImportRoute
+  '/api/project-template': typeof ApiProjectTemplateRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
+  '/api/wallets': typeof ApiWalletsRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/dev/$address': typeof DevAddressRoute
+  '/docs/agent': typeof DocsAgentRoute
   '/docs/ai': typeof DocsAiRoute
   '/docs/apps': typeof DocsAppsRoute
   '/docs/coding-agent': typeof DocsCodingAgentRoute
@@ -567,10 +705,12 @@ export interface FileRoutesByFullPath {
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceRouteWithChildren
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/projects/$id': typeof ProjectsIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
@@ -607,22 +747,40 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/analytics': typeof AnalyticsRoute
+  '/internal': typeof InternalRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/login': typeof LoginRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/admin-summary': typeof ApiAdminSummaryRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/agent-artifact': typeof ApiAgentArtifactRoute
+  '/api/agent-turn': typeof ApiAgentTurnRoute
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
+  '/api/cli-session': typeof ApiCliSessionRoute
+  '/api/client-config': typeof ApiClientConfigRoute
+  '/api/conversations': typeof ApiConversationsRoute
+  '/api/deployments': typeof ApiDeploymentsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/github-project': typeof ApiGithubProjectRoute
   '/api/listings': typeof ApiListingsRoute
+  '/api/messages': typeof ApiMessagesRoute
+  '/api/project-files': typeof ApiProjectFilesRoute
+  '/api/project-import': typeof ApiProjectImportRoute
+  '/api/project-template': typeof ApiProjectTemplateRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
+  '/api/wallets': typeof ApiWalletsRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/dev/$address': typeof DevAddressRoute
+  '/docs/agent': typeof DocsAgentRoute
   '/docs/ai': typeof DocsAiRoute
   '/docs/apps': typeof DocsAppsRoute
   '/docs/coding-agent': typeof DocsCodingAgentRoute
@@ -648,10 +806,12 @@ export interface FileRoutesByTo {
   '/launchkit/deploy': typeof LaunchkitDeployRoute
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/projects/$id': typeof ProjectsIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs': typeof DocsIndexRoute
   '/explorer': typeof ExplorerIndexRoute
+  '/projects': typeof ProjectsIndexRoute
   '/routebook': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
@@ -691,22 +851,40 @@ export interface FileRoutesById {
   '/analytics': typeof AnalyticsRoute
   '/docs': typeof DocsRouteWithChildren
   '/explorer': typeof ExplorerRouteWithChildren
+  '/internal': typeof InternalRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/login': typeof LoginRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/admin-summary': typeof ApiAdminSummaryRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/agent-artifact': typeof ApiAgentArtifactRoute
+  '/api/agent-turn': typeof ApiAgentTurnRoute
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
+  '/api/cli-session': typeof ApiCliSessionRoute
+  '/api/client-config': typeof ApiClientConfigRoute
+  '/api/conversations': typeof ApiConversationsRoute
+  '/api/deployments': typeof ApiDeploymentsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/github-project': typeof ApiGithubProjectRoute
   '/api/listings': typeof ApiListingsRoute
+  '/api/messages': typeof ApiMessagesRoute
+  '/api/project-files': typeof ApiProjectFilesRoute
+  '/api/project-import': typeof ApiProjectImportRoute
+  '/api/project-template': typeof ApiProjectTemplateRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
+  '/api/wallets': typeof ApiWalletsRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/dev/$address': typeof DevAddressRoute
+  '/docs/agent': typeof DocsAgentRoute
   '/docs/ai': typeof DocsAiRoute
   '/docs/apps': typeof DocsAppsRoute
   '/docs/coding-agent': typeof DocsCodingAgentRoute
@@ -734,10 +912,12 @@ export interface FileRoutesById {
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceRouteWithChildren
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/projects/$id': typeof ProjectsIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
@@ -778,22 +958,40 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/docs'
     | '/explorer'
+    | '/internal'
     | '/leaderboard'
+    | '/login'
     | '/overview'
     | '/settings'
     | '/api/access'
     | '/api/account'
+    | '/api/admin-summary'
     | '/api/agent'
+    | '/api/agent-artifact'
+    | '/api/agent-turn'
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/build'
+    | '/api/cli-session'
+    | '/api/client-config'
+    | '/api/conversations'
+    | '/api/deployments'
     | '/api/github'
+    | '/api/github-project'
     | '/api/listings'
+    | '/api/messages'
+    | '/api/project-files'
+    | '/api/project-import'
+    | '/api/project-template'
+    | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/sponsor-topup'
+    | '/api/wallets'
     | '/api/workspace'
+    | '/auth/callback'
     | '/dev/$address'
+    | '/docs/agent'
     | '/docs/ai'
     | '/docs/apps'
     | '/docs/coding-agent'
@@ -821,10 +1019,12 @@ export interface FileRouteTypes {
     | '/launchkit/editor'
     | '/launchkit/marketplace'
     | '/launchkit/projects'
+    | '/projects/$id'
     | '/routebook/$txHash'
     | '/routebook/labels'
     | '/docs/'
     | '/explorer/'
+    | '/projects/'
     | '/routebook/'
     | '/api/github/callback'
     | '/api/github/push'
@@ -861,22 +1061,40 @@ export interface FileRouteTypes {
     | '/'
     | '/activity'
     | '/analytics'
+    | '/internal'
     | '/leaderboard'
+    | '/login'
     | '/overview'
     | '/settings'
     | '/api/access'
     | '/api/account'
+    | '/api/admin-summary'
     | '/api/agent'
+    | '/api/agent-artifact'
+    | '/api/agent-turn'
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/build'
+    | '/api/cli-session'
+    | '/api/client-config'
+    | '/api/conversations'
+    | '/api/deployments'
     | '/api/github'
+    | '/api/github-project'
     | '/api/listings'
+    | '/api/messages'
+    | '/api/project-files'
+    | '/api/project-import'
+    | '/api/project-template'
+    | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/sponsor-topup'
+    | '/api/wallets'
     | '/api/workspace'
+    | '/auth/callback'
     | '/dev/$address'
+    | '/docs/agent'
     | '/docs/ai'
     | '/docs/apps'
     | '/docs/coding-agent'
@@ -902,10 +1120,12 @@ export interface FileRouteTypes {
     | '/launchkit/deploy'
     | '/launchkit/editor'
     | '/launchkit/projects'
+    | '/projects/$id'
     | '/routebook/$txHash'
     | '/routebook/labels'
     | '/docs'
     | '/explorer'
+    | '/projects'
     | '/routebook'
     | '/api/github/callback'
     | '/api/github/push'
@@ -944,22 +1164,40 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/docs'
     | '/explorer'
+    | '/internal'
     | '/leaderboard'
+    | '/login'
     | '/overview'
     | '/settings'
     | '/api/access'
     | '/api/account'
+    | '/api/admin-summary'
     | '/api/agent'
+    | '/api/agent-artifact'
+    | '/api/agent-turn'
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/build'
+    | '/api/cli-session'
+    | '/api/client-config'
+    | '/api/conversations'
+    | '/api/deployments'
     | '/api/github'
+    | '/api/github-project'
     | '/api/listings'
+    | '/api/messages'
+    | '/api/project-files'
+    | '/api/project-import'
+    | '/api/project-template'
+    | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/sponsor-topup'
+    | '/api/wallets'
     | '/api/workspace'
+    | '/auth/callback'
     | '/dev/$address'
+    | '/docs/agent'
     | '/docs/ai'
     | '/docs/apps'
     | '/docs/coding-agent'
@@ -987,10 +1225,12 @@ export interface FileRouteTypes {
     | '/launchkit/editor'
     | '/launchkit/marketplace'
     | '/launchkit/projects'
+    | '/projects/$id'
     | '/routebook/$txHash'
     | '/routebook/labels'
     | '/docs/'
     | '/explorer/'
+    | '/projects/'
     | '/routebook/'
     | '/api/github/callback'
     | '/api/github/push'
@@ -1030,21 +1270,38 @@ export interface RootRouteChildren {
   AnalyticsRoute: typeof AnalyticsRoute
   DocsRoute: typeof DocsRouteWithChildren
   ExplorerRoute: typeof ExplorerRouteWithChildren
+  InternalRoute: typeof InternalRoute
   LeaderboardRoute: typeof LeaderboardRoute
+  LoginRoute: typeof LoginRoute
   OverviewRoute: typeof OverviewRoute
   SettingsRoute: typeof SettingsRoute
   ApiAccessRoute: typeof ApiAccessRoute
   ApiAccountRoute: typeof ApiAccountRoute
+  ApiAdminSummaryRoute: typeof ApiAdminSummaryRoute
   ApiAgentRoute: typeof ApiAgentRoute
+  ApiAgentArtifactRoute: typeof ApiAgentArtifactRoute
+  ApiAgentTurnRoute: typeof ApiAgentTurnRoute
   ApiAiRoute: typeof ApiAiRoute
   ApiAppsDeployRoute: typeof ApiAppsDeployRoute
   ApiBuildRoute: typeof ApiBuildRoute
+  ApiCliSessionRoute: typeof ApiCliSessionRoute
+  ApiClientConfigRoute: typeof ApiClientConfigRoute
+  ApiConversationsRoute: typeof ApiConversationsRoute
+  ApiDeploymentsRoute: typeof ApiDeploymentsRoute
   ApiGithubRoute: typeof ApiGithubRouteWithChildren
+  ApiGithubProjectRoute: typeof ApiGithubProjectRoute
   ApiListingsRoute: typeof ApiListingsRoute
+  ApiMessagesRoute: typeof ApiMessagesRoute
+  ApiProjectFilesRoute: typeof ApiProjectFilesRoute
+  ApiProjectImportRoute: typeof ApiProjectImportRoute
+  ApiProjectTemplateRoute: typeof ApiProjectTemplateRoute
+  ApiProjectsRoute: typeof ApiProjectsRoute
   ApiPublishRoute: typeof ApiPublishRoute
   ApiRepoAgentRoute: typeof ApiRepoAgentRoute
   ApiSponsorTopupRoute: typeof ApiSponsorTopupRoute
+  ApiWalletsRoute: typeof ApiWalletsRoute
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
   DevAddressRoute: typeof DevAddressRoute
   LaunchkitAiRoute: typeof LaunchkitAiRoute
   LaunchkitAppBuilderRoute: typeof LaunchkitAppBuilderRoute
@@ -1053,8 +1310,10 @@ export interface RootRouteChildren {
   LaunchkitEditorRoute: typeof LaunchkitEditorRoute
   LaunchkitMarketplaceRoute: typeof LaunchkitMarketplaceRouteWithChildren
   LaunchkitProjectsRoute: typeof LaunchkitProjectsRoute
+  ProjectsIdRoute: typeof ProjectsIdRoute
   RoutebookTxHashRoute: typeof RoutebookTxHashRoute
   RoutebookLabelsRoute: typeof RoutebookLabelsRoute
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
   RoutebookIndexRoute: typeof RoutebookIndexRoute
   LaunchkitAppsIdRoute: typeof LaunchkitAppsIdRoute
   LaunchkitTemplatesIdRoute: typeof LaunchkitTemplatesIdRoute
@@ -1079,11 +1338,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/leaderboard': {
       id: '/leaderboard'
       path: '/leaderboard'
       fullPath: '/leaderboard'
       preLoaderRoute: typeof LeaderboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/internal': {
+      id: '/internal'
+      path: '/internal'
+      fullPath: '/internal'
+      preLoaderRoute: typeof InternalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/explorer': {
@@ -1128,6 +1401,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RoutebookIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/': {
+      id: '/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/explorer/': {
       id: '/explorer/'
       path: '/'
@@ -1154,6 +1434,13 @@ declare module '@tanstack/react-router' {
       path: '/routebook/$txHash'
       fullPath: '/routebook/$txHash'
       preLoaderRoute: typeof RoutebookTxHashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$id': {
+      id: '/projects/$id'
+      path: '/projects/$id'
+      fullPath: '/projects/$id'
+      preLoaderRoute: typeof ProjectsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/launchkit/projects': {
@@ -1345,6 +1632,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsAiRouteImport
       parentRoute: typeof DocsRoute
     }
+    '/docs/agent': {
+      id: '/docs/agent'
+      path: '/agent'
+      fullPath: '/docs/agent'
+      preLoaderRoute: typeof DocsAgentRouteImport
+      parentRoute: typeof DocsRoute
+    }
     '/dev/$address': {
       id: '/dev/$address'
       path: '/dev/$address'
@@ -1352,11 +1646,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevAddressRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/workspace': {
       id: '/api/workspace'
       path: '/api/workspace'
       fullPath: '/api/workspace'
       preLoaderRoute: typeof ApiWorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/wallets': {
+      id: '/api/wallets'
+      path: '/api/wallets'
+      fullPath: '/api/wallets'
+      preLoaderRoute: typeof ApiWalletsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/sponsor-topup': {
@@ -1380,6 +1688,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublishRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/projects': {
+      id: '/api/projects'
+      path: '/api/projects'
+      fullPath: '/api/projects'
+      preLoaderRoute: typeof ApiProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/project-template': {
+      id: '/api/project-template'
+      path: '/api/project-template'
+      fullPath: '/api/project-template'
+      preLoaderRoute: typeof ApiProjectTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/project-import': {
+      id: '/api/project-import'
+      path: '/api/project-import'
+      fullPath: '/api/project-import'
+      preLoaderRoute: typeof ApiProjectImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/project-files': {
+      id: '/api/project-files'
+      path: '/api/project-files'
+      fullPath: '/api/project-files'
+      preLoaderRoute: typeof ApiProjectFilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/messages': {
+      id: '/api/messages'
+      path: '/api/messages'
+      fullPath: '/api/messages'
+      preLoaderRoute: typeof ApiMessagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/listings': {
       id: '/api/listings'
       path: '/api/listings'
@@ -1387,11 +1730,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiListingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/github-project': {
+      id: '/api/github-project'
+      path: '/api/github-project'
+      fullPath: '/api/github-project'
+      preLoaderRoute: typeof ApiGithubProjectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/github': {
       id: '/api/github'
       path: '/api/github'
       fullPath: '/api/github'
       preLoaderRoute: typeof ApiGithubRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/deployments': {
+      id: '/api/deployments'
+      path: '/api/deployments'
+      fullPath: '/api/deployments'
+      preLoaderRoute: typeof ApiDeploymentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/conversations': {
+      id: '/api/conversations'
+      path: '/api/conversations'
+      fullPath: '/api/conversations'
+      preLoaderRoute: typeof ApiConversationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/client-config': {
+      id: '/api/client-config'
+      path: '/api/client-config'
+      fullPath: '/api/client-config'
+      preLoaderRoute: typeof ApiClientConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cli-session': {
+      id: '/api/cli-session'
+      path: '/api/cli-session'
+      fullPath: '/api/cli-session'
+      preLoaderRoute: typeof ApiCliSessionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/build': {
@@ -1415,11 +1793,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAiRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent-turn': {
+      id: '/api/agent-turn'
+      path: '/api/agent-turn'
+      fullPath: '/api/agent-turn'
+      preLoaderRoute: typeof ApiAgentTurnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent-artifact': {
+      id: '/api/agent-artifact'
+      path: '/api/agent-artifact'
+      fullPath: '/api/agent-artifact'
+      preLoaderRoute: typeof ApiAgentArtifactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent': {
       id: '/api/agent'
       path: '/api/agent'
       fullPath: '/api/agent'
       preLoaderRoute: typeof ApiAgentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin-summary': {
+      id: '/api/admin-summary'
+      path: '/api/admin-summary'
+      fullPath: '/api/admin-summary'
+      preLoaderRoute: typeof ApiAdminSummaryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/account': {
@@ -1650,6 +2049,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface DocsRouteChildren {
+  DocsAgentRoute: typeof DocsAgentRoute
   DocsAiRoute: typeof DocsAiRoute
   DocsAppsRoute: typeof DocsAppsRoute
   DocsCodingAgentRoute: typeof DocsCodingAgentRoute
@@ -1681,6 +2081,7 @@ interface DocsRouteChildren {
 }
 
 const DocsRouteChildren: DocsRouteChildren = {
+  DocsAgentRoute: DocsAgentRoute,
   DocsAiRoute: DocsAiRoute,
   DocsAppsRoute: DocsAppsRoute,
   DocsCodingAgentRoute: DocsCodingAgentRoute,
@@ -1796,21 +2197,38 @@ const rootRouteChildren: RootRouteChildren = {
   AnalyticsRoute: AnalyticsRoute,
   DocsRoute: DocsRouteWithChildren,
   ExplorerRoute: ExplorerRouteWithChildren,
+  InternalRoute: InternalRoute,
   LeaderboardRoute: LeaderboardRoute,
+  LoginRoute: LoginRoute,
   OverviewRoute: OverviewRoute,
   SettingsRoute: SettingsRoute,
   ApiAccessRoute: ApiAccessRoute,
   ApiAccountRoute: ApiAccountRoute,
+  ApiAdminSummaryRoute: ApiAdminSummaryRoute,
   ApiAgentRoute: ApiAgentRoute,
+  ApiAgentArtifactRoute: ApiAgentArtifactRoute,
+  ApiAgentTurnRoute: ApiAgentTurnRoute,
   ApiAiRoute: ApiAiRoute,
   ApiAppsDeployRoute: ApiAppsDeployRoute,
   ApiBuildRoute: ApiBuildRoute,
+  ApiCliSessionRoute: ApiCliSessionRoute,
+  ApiClientConfigRoute: ApiClientConfigRoute,
+  ApiConversationsRoute: ApiConversationsRoute,
+  ApiDeploymentsRoute: ApiDeploymentsRoute,
   ApiGithubRoute: ApiGithubRouteWithChildren,
+  ApiGithubProjectRoute: ApiGithubProjectRoute,
   ApiListingsRoute: ApiListingsRoute,
+  ApiMessagesRoute: ApiMessagesRoute,
+  ApiProjectFilesRoute: ApiProjectFilesRoute,
+  ApiProjectImportRoute: ApiProjectImportRoute,
+  ApiProjectTemplateRoute: ApiProjectTemplateRoute,
+  ApiProjectsRoute: ApiProjectsRoute,
   ApiPublishRoute: ApiPublishRoute,
   ApiRepoAgentRoute: ApiRepoAgentRoute,
   ApiSponsorTopupRoute: ApiSponsorTopupRoute,
+  ApiWalletsRoute: ApiWalletsRoute,
   ApiWorkspaceRoute: ApiWorkspaceRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
   DevAddressRoute: DevAddressRoute,
   LaunchkitAiRoute: LaunchkitAiRoute,
   LaunchkitAppBuilderRoute: LaunchkitAppBuilderRoute,
@@ -1819,8 +2237,10 @@ const rootRouteChildren: RootRouteChildren = {
   LaunchkitEditorRoute: LaunchkitEditorRoute,
   LaunchkitMarketplaceRoute: LaunchkitMarketplaceRouteWithChildren,
   LaunchkitProjectsRoute: LaunchkitProjectsRoute,
+  ProjectsIdRoute: ProjectsIdRoute,
   RoutebookTxHashRoute: RoutebookTxHashRoute,
   RoutebookLabelsRoute: RoutebookLabelsRoute,
+  ProjectsIndexRoute: ProjectsIndexRoute,
   RoutebookIndexRoute: RoutebookIndexRoute,
   LaunchkitAppsIdRoute: LaunchkitAppsIdRoute,
   LaunchkitTemplatesIdRoute: LaunchkitTemplatesIdRoute,

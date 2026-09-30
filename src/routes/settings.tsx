@@ -18,6 +18,7 @@ import { useActiveChain } from "@/hooks/useActiveChain";
 import { getNetworkStatus } from "@/lib/api/chain.functions";
 import { useTheme, type Theme } from "@/lib/theme";
 import { storage } from "@/lib/storage";
+import { AccountSettings } from "@/components/account/AccountSettings";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [{ title: "Settings: DevStation" }] }),
@@ -54,10 +55,12 @@ function SettingsPage() {
         subtitle="Configure network, display, and registry preferences."
       />
       <div className="grid gap-6 p-6 lg:grid-cols-2">
+        <div className="lg:col-span-2"><Section title="DevStation account"><AccountSettings /></Section></div>
         <div className="lg:col-span-2">
           <Section title="Wallet & Profile">
             <FamilyWalletProfile />
             <UnlockWindow />
+            <p className="mt-4 text-xs text-muted-foreground">Older wallet-based coding sessions can still be opened from <a href="/launchkit/coding-agent?legacy=1" className="text-primary underline">the previous workspace</a> during the account migration.</p>
           </Section>
         </div>
 

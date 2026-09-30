@@ -70,11 +70,13 @@ async function ensureRepo(
   owner: string,
   name: string,
   isPrivate: boolean,
+  onlyCreate = false,
 ): Promise<{ owner: string; name: string; url: string; defaultBranch: string; empty: boolean }> {
   const existing = await fetch(`${API}/repos/${owner}/${name}`, {
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
   });
   if (existing.ok) {
+    if (onlyCreate) throw new Error(`The repository ${owner}/${name} already exists. Choose a new name to avoid changing it.`);
     const r = (await existing.json()) as { default_branch: string; html_url: string; size: number };
     return {
       owner,
@@ -126,6 +128,7 @@ export async function pushApp(params: {
   isPrivate: boolean;
   files: Record<string, string>;
   message?: string;
+  onlyCreate?: boolean;
 }): Promise<PushTarget> {
   const { token, files } = params;
   const entries = Object.entries(files).map(([path, content]) => [
@@ -137,7 +140,7 @@ export async function pushApp(params: {
   if (entries.length === 0) throw new Error("There is nothing to push yet.");
 
   const owner = (await whoami(token)).login;
-  const repo = await ensureRepo(token, owner, params.repoName, params.isPrivate);
+  const repo = await ensureRepo(token, owner, params.repoName, params.isPrivate, params.onlyCreate);
   const base = `/repos/${repo.owner}/${repo.name}`;
 
   const blobs = await Promise.all(

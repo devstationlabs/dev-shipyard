@@ -9,6 +9,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/launchkit/app-builder")({
   beforeLoad: () => {
-    throw redirect({ to: "/launchkit/coding-agent", replace: true });
+    throw redirect({ to: "/overview", replace: true });
   },
 });

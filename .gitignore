@@ -42,6 +42,9 @@ deployment-output.json
 # Coding agent session state (local, per workspace)
 .agent/
 
+# Supabase CLI local state
+supabase/.temp/
+
 # CLI release binaries (90 MB each, built by scripts/build-cli.ts)
 dist-cli/
 packages/cli/devstation.js

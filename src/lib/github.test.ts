@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { repoNameFrom } from "./github";
+import { pushApp, repoNameFrom } from "./github";
 
 // GitHub rejects repo names with spaces, and a project name like "nova swap"
 // is exactly what the App Builder produces from a prompt.
@@ -32,6 +32,23 @@ describe("repoNameFrom", () => {
   it("stays within GitHub's length limit", () => {
     expect(repoNameFrom("a".repeat(200)).length).toBeLessThanOrEqual(90);
   });
+});
+
+it("refuses to change an existing repository when publishing a new account project", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push(`${init?.method || "GET"} ${url}`);
+    if (url.endsWith("/user")) return Response.json({ login: "developer", avatar_url: "" });
+    if (url.endsWith("/repos/developer/existing")) return Response.json({ default_branch: "main", html_url: "https://github.com/developer/existing", size: 100 });
+    throw new Error(`Unexpected GitHub call: ${url}`);
+  }) as typeof fetch;
+  try {
+    await expect(pushApp({ token: "test", repoName: "existing", isPrivate: true, files: { "README.md": "hello" }, onlyCreate: true }))
+      .rejects.toThrow("already exists");
+    expect(calls).toEqual(["GET https://api.github.com/user", "GET https://api.github.com/repos/developer/existing"]);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 describe("OAuth session sealing", () => {

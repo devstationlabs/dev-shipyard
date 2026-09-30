@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 import {
   DocPage,
@@ -16,6 +16,7 @@ import {
 } from "@/components/docs/primitives";
 
 export const Route = createFileRoute("/docs/coding-agent")({
+  beforeLoad: () => { throw redirect({ to: "/docs/agent", replace: true }); },
   head: () => ({ meta: [{ title: "Coding Agent · DevStation Docs" }] }),
   component: CodingAgentDocs,
 });

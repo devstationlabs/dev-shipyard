@@ -60,12 +60,12 @@ describe("the map", () => {
 describe("one source of truth", () => {
   const read = (p: string) => readFileSync(p, "utf8");
 
-  it("has the sidebar decide the badge from the map", () => {
-    // Not from a list of its own. If this ever becomes a hardcoded array, the
-    // badge and the page can disagree and nothing will say so.
+  it("keeps the sidebar focused on the primary workspace and live destinations", () => {
     const sidebar = read("src/components/layout/Sidebar.tsx");
-    expect(sidebar).toContain('from "@/lib/coming-soon"');
-    expect(sidebar).toContain("isComingSoon(to)");
+    expect(sidebar).toContain('{ to: "/overview", label: "Home"');
+    expect(sidebar).toContain('{ to: "/projects", label: "Projects"');
+    expect(sidebar).not.toContain('{ to: "/launchkit/ai"');
+    expect(sidebar).not.toContain('{ to: "/launchkit/coding-agent"');
   });
 
   it("keeps the gate wired in the routes that have ever used it", () => {
@@ -98,7 +98,7 @@ describe("one source of truth", () => {
     // a moved page and a broken bookmark.
     const source = read("src/routes/launchkit.app-builder.tsx");
     expect(source).toContain("redirect");
-    expect(source).toContain("/launchkit/coding-agent");
+    expect(source).toContain("/overview");
     expect(isComingSoon("/launchkit/app-builder")).toBe(false);
   });
 });
