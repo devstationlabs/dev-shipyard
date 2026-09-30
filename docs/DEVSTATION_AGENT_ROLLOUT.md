@@ -62,17 +62,19 @@ Supabase's `auth.users`, `auth.identities`, and `auth.sessions` remain authorita
 | D. Fix claim button | existing project snapshot → runner inspection/edit/tests → preview if visual | project fixture and runner |
 | E. QIE-20 token | contract intent without automatic application | model generation and compiler |
 | F. Add vesting later | persisted conversation/source manifest → restored workspace | expiry/restart drill with Storage |
-| G. Transaction and logs | existing explorer and technical details | real transaction fixture |
+| G. Transaction and logs | recorded receipt read → ABI event decoding in conversation and Deployments technical details | real QIE/BOT transaction fixture |
 | H. Same project in CLI | email OTP login → `projects`/`use` → same `/api/agent-turn` endpoint | real Supabase credentials and CLI package |
 
 The branch still needs live Auth/provider/runner and chain tests. Google OAuth, email delivery, explorer verification, external publishing, and CLI email OTP cannot be validated from the repository alone. The new account deployment history records verified transactions made through the new workspace; historical wallet deployments require a separate verified association flow. Team membership and subscription data have schema support but no management UI yet. The previous local CLI engine remains available for offline/local repositories; its local session store is separate from account conversations. The new agent has a repository creation handoff; imported-repository pull requests and automatic application hosting are not yet connected to the new account workspace.
+
+Recorded contract deployments save the project's contract ABI for later event interpretation. The Deployments page exposes the receipt, transaction fields, and raw or decoded logs on request. The agent's logs result path reads the latest accessible recorded deployment or a specified recorded transaction hash. ABI metadata comes from the deployment client and is an interpretation aid; the chain receipt remains the source of truth.
 
 Rollback is a Netlify deploy rollback to the prior build. The migration adds new tables and does not remove legacy browser or onchain records. Do not drop the new database or delete the private Storage bucket during rollback.
 
 ## Implementation verification on this branch
 
 - The Supabase migration was applied to an isolated local PostgreSQL database. Owner, outsider, and viewer RLS checks passed; non-admin metrics access was denied; the atomic 40-turn hourly quota was exercised.
-- `bun test ./src` passed 1,324 tests across 107 files when run with local subprocess and Docker access. Its first sandboxed run exposed an `EPERM` restriction in unrelated MCP subprocess tests; the same suite passed outside that restriction.
+- `bun test ./src` passed 1,325 tests across 108 files when run with local subprocess and Docker access. Its first sandboxed run exposed an `EPERM` restriction in unrelated MCP subprocess tests; the same suite passed outside that restriction.
 - `bun test ./services/runner/src` passed 124 tests. Five Docker-dependent runner tests were skipped by that suite's existing environment guard; the console suite exercised its own real-container checks.
 - TypeScript checking and the `NITRO_PRESET=netlify` production build passed. The build reports existing dependency bundle warnings and large chunks; these are performance follow-up work, not build failures.
 

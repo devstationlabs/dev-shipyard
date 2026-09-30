@@ -7,6 +7,7 @@ import type { ProviderMessage } from "@/lib/agent/providers/types";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { loadProjectSnapshot, saveProjectSnapshot } from "@/lib/account/project-snapshot.server";
 import { runner, type RunnerView } from "@/lib/agent/runner.server";
+import { describeDeploymentDetails, readDeploymentDetails, type RecordedDeployment } from "@/lib/account/deployment-details.server";
 
 const startSchema = z.object({
   prompt: z.string().trim().min(1).max(20_000),
@@ -133,7 +134,15 @@ export const Route = createFileRoute("/api/agent-turn")({
         const declarations = path.endsWith(".sol") ? [...content.matchAll(/\b(?:contract|interface|library)\s+([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]).slice(0, 5) : [];
         return declarations.length ? `${path} (${declarations.join(", ")})` : path;
       }).join(", ") : "";
-      const context = project ? `${project.title} (${project.kind}); ${project.description}; network ${project.network ?? "unspecified"}. Existing files: ${manifest || "none yet"}` : undefined;
+      let deploymentQuery = ctx.auth.client.from("deployments")
+        .select("id,chain_id,tx_hash,contract_address,metadata").order("created_at", { ascending: false }).limit(1);
+      deploymentQuery = projectId ? deploymentQuery.eq("project_id", projectId) : deploymentQuery.eq("user_id", ctx.user.id);
+      const { data: recentDeploymentRows } = await deploymentQuery;
+      const recentDeployment = recentDeploymentRows?.[0] ?? null;
+      const context = [
+        project ? `${project.title} (${project.kind}); ${project.description}; network ${project.network ?? "unspecified"}. Existing files: ${manifest || "none yet"}` : "",
+        recentDeployment ? `Recent recorded deployment: network ${recentDeployment.chain_id}, transaction ${recentDeployment.tx_hash}, contract ${recentDeployment.contract_address}.` : "",
+      ].filter(Boolean).join(" ") || undefined;
       const { error: writeError } = await ctx.db.from("messages").insert({ conversation_id: conversationId, role: "user", content: input.data.prompt });
       if (writeError) return ctx.auth.response(jsonError("Could not save your message", 502));
       await ctx.db.from("acquisition_attribution").upsert({ user_id: ctx.user.id, source: "direct" }, { onConflict: "user_id", ignoreDuplicates: true });
@@ -145,13 +154,34 @@ export const Route = createFileRoute("/api/agent-turn")({
         return ctx.auth.response(jsonError(error instanceof Error ? error.message : "Planning failed", 502));
       }
       if (projectId) plan.project = "existing";
-      if (plan.project === "existing" && !projectId) {
+      if (plan.project === "existing" && !projectId && !(plan.resultSurface === "logs" && recentDeployment)) {
         plan.questions = ["Which project should I use? Open it from Projects, then send this request again."];
       }
       if (plan.questions.length) {
         const reply = plan.questions.join("\n\n");
         await ctx.db.from("messages").insert({ conversation_id: conversationId, role: "assistant", content: reply });
         const { data: session } = await ctx.db.from("agent_sessions").insert({ conversation_id: conversationId, project_id: projectId, status: "waiting", intent: plan.kind, plan }).select("*").single();
+        return ctx.auth.response(Response.json({ session: sessionView(session ?? {}, undefined), reply }));
+      }
+
+      if (plan.resultSurface === "logs" && !plan.needsWallet && !plan.needsDeployment &&
+          ["ONCHAIN_INTERACTION", "VERIFICATION", "QUESTION", "EXPLANATION"].includes(plan.kind)) {
+        const requestedHash = input.data.prompt.match(/\b0x[a-fA-F0-9]{64}\b/)?.[0]?.toLowerCase();
+        let deployment = recentDeployment;
+        if (requestedHash) {
+          const { data } = await ctx.auth.client.from("deployments")
+            .select("id,chain_id,tx_hash,contract_address,metadata").eq("tx_hash", requestedHash).limit(1).maybeSingle();
+          deployment = data;
+        }
+        let reply: string;
+        if (!deployment) reply = "I could not find that transaction in your recorded deployments. Open Deployments to choose a transaction, or link the wallet that deployed it.";
+        else {
+          try { reply = describeDeploymentDetails(await readDeploymentDetails(deployment as RecordedDeployment)); }
+          catch { reply = "I found the deployment, but the network could not provide its transaction details right now. Try again shortly or open its explorer link from Deployments."; }
+        }
+        await ctx.db.from("messages").insert({ conversation_id: conversationId, role: "assistant", content: reply });
+        const { data: session } = await ctx.db.from("agent_sessions").insert({ conversation_id: conversationId, project_id: projectId, status: "completed", intent: plan.kind, plan }).select("*").single();
+        await ctx.db.from("usage_events").insert({ user_id: ctx.user.id, project_id: projectId, event_name: "deployment_inspected" });
         return ctx.auth.response(Response.json({ session: sessionView(session ?? {}, undefined), reply }));
       }
 

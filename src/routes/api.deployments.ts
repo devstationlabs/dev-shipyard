@@ -6,6 +6,8 @@ import { accountRequest, jsonError, projectRole } from "@/lib/account/data.serve
 
 const recordSchema = z.object({
   projectId: z.string().uuid(), chainId: z.number().int(), txHash: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
+  contractName: z.string().max(120).optional(),
+  abi: z.array(z.record(z.unknown())).max(300).optional(),
 });
 
 export const Route = createFileRoute("/api/deployments")({ server: { handlers: {
@@ -28,6 +30,8 @@ export const Route = createFileRoute("/api/deployments")({ server: { handlers: {
     const parsed = recordSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return ctx.auth.response(jsonError("Invalid deployment details", 400));
     const { projectId, chainId, txHash } = parsed.data;
+    if (parsed.data.abi && JSON.stringify(parsed.data.abi).length > 200_000)
+      return ctx.auth.response(jsonError("Contract interface is too large", 413));
     const role = await projectRole(ctx.db, ctx.user, projectId);
     if (role !== "owner" && role !== "editor") return ctx.auth.response(jsonError("Project access required", 403));
     const chain = SUPPORTED_CHAINS.find((candidate) => candidate.id === chainId);
@@ -45,7 +49,11 @@ export const Route = createFileRoute("/api/deployments")({ server: { handlers: {
     const { data, error } = await ctx.db.from("deployments").insert({
       project_id: projectId, user_id: ctx.user.id, wallet_id: wallet.id, chain_id: chainId,
       environment, kind: "contract", status: "confirmed", contract_address: receipt.contractAddress.toLowerCase(),
-      tx_hash: txHash.toLowerCase(), metadata: { blockNumber: receipt.blockNumber.toString() },
+      tx_hash: txHash.toLowerCase(), metadata: {
+        blockNumber: receipt.blockNumber.toString(),
+        ...(parsed.data.contractName ? { contractName: parsed.data.contractName } : {}),
+        ...(parsed.data.abi ? { abi: parsed.data.abi } : {}),
+      },
     }).select("*").single();
     if (error || !data) return ctx.auth.response(jsonError("Deployment could not be recorded", 502));
     await ctx.db.from("usage_events").insert({ user_id: ctx.user.id, project_id: projectId, event_name: "deployment_confirmed", properties: { chainId } });

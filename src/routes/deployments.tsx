@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { browserAccount } from "@/lib/account/browser";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
@@ -9,11 +9,31 @@ type Deployment = {
   contract_address: string | null; tx_hash: string | null;
   verification_url: string | null; created_at: string;
 };
+type Details = {
+  transactionHash: string; transactionUrl: string; status: string; blockNumber: string;
+  from: string; to: string | null; gasUsed: string; gasPrice: string; value: string;
+  abiAvailable: boolean;
+  logs: Array<{ index: number; address: string; event?: string; args?: unknown; topics: readonly string[]; data: string }>;
+};
 
 function DeploymentsPage() {
   const [account, setAccount] = useState<"checking" | "in" | "out">("checking");
   const [rows, setRows] = useState<Deployment[]>([]);
   const [error, setError] = useState("");
+  const [openId, setOpenId] = useState("");
+  const [details, setDetails] = useState<Details | null>(null);
+  const [detailsError, setDetailsError] = useState("");
+  const detailRequest = useRef(0);
+
+  async function showDetails(id: string) {
+    const requestNumber = ++detailRequest.current;
+    if (openId === id) { setOpenId(""); return; }
+    setOpenId(id); setDetails(null); setDetailsError("");
+    const response = await fetch(`/api/deployment-details?id=${encodeURIComponent(id)}`).catch(() => null);
+    if (requestNumber !== detailRequest.current) return;
+    if (!response?.ok) { setDetailsError("The network could not load transaction details right now."); return; }
+    setDetails((await response.json() as { details: Details }).details);
+  }
 
   useEffect(() => {
     let active = true;
@@ -53,7 +73,24 @@ function DeploymentsPage() {
             {item.project_id && <Link to="/projects/$id" params={{ id: item.project_id }} className="text-primary underline">Project</Link>}
             {explorer && item.tx_hash && <a href={`${explorer}/tx/${item.tx_hash}`} target="_blank" rel="noreferrer" className="text-primary underline">Transaction</a>}
             {item.verification_url && <a href={item.verification_url} target="_blank" rel="noreferrer" className="text-primary underline">Verification</a>}
+            {item.tx_hash && <button type="button" onClick={() => void showDetails(item.id)} className="text-primary underline">{openId === item.id ? "Hide details" : "Technical details"}</button>}
           </div>
+          {openId === item.id && <div className="min-w-0 border-t border-border pt-4 text-xs sm:col-span-2">
+            {detailsError && <p role="alert" className="text-warning">{detailsError}</p>}
+            {!details && !detailsError && <p className="text-muted-foreground">Reading the transaction…</p>}
+            {details && <div className="space-y-3">
+              <p>Status: {details.status} · Block {details.blockNumber} · Gas used {details.gasUsed} · Price {details.gasPrice} wei</p>
+              <p className="break-all font-mono">From {details.from}<br />To {details.to || "Contract creation"}<br />Value {details.value} wei</p>
+              <h3 className="font-semibold">Transaction logs ({details.logs.length})</h3>
+              {details.logs.length === 0 && <p className="text-muted-foreground">This transaction emitted no logs.</p>}
+              {details.logs.map((log) => <div key={log.index} className="border-l border-border pl-3">
+                <p>{log.event || "Unidentified event"} · <span className="break-all font-mono">{log.address}</span></p>
+                {log.args !== undefined && <pre className="overflow-auto whitespace-pre-wrap py-2 font-mono">{JSON.stringify(log.args, null, 2)}</pre>}
+                <details className="mt-1 text-muted-foreground"><summary className="cursor-pointer">Raw log</summary><pre className="overflow-auto whitespace-pre-wrap py-2 font-mono">{JSON.stringify({ topics: log.topics, data: log.data }, null, 2)}</pre></details>
+              </div>)}
+              {!details.abiAvailable && details.logs.length > 0 && <p className="text-muted-foreground">No contract interface was saved for this deployment, so event names are unavailable. Raw logs remain visible.</p>}
+            </div>}
+          </div>}
         </article>;
       })}
     </div>}

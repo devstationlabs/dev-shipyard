@@ -71,6 +71,7 @@ import { Route as ApiListingsRouteImport } from './routes/api.listings'
 import { Route as ApiGithubProjectRouteImport } from './routes/api.github-project'
 import { Route as ApiGithubRouteImport } from './routes/api.github'
 import { Route as ApiDeploymentsRouteImport } from './routes/api.deployments'
+import { Route as ApiDeploymentDetailsRouteImport } from './routes/api.deployment-details'
 import { Route as ApiConversationsRouteImport } from './routes/api.conversations'
 import { Route as ApiClientConfigRouteImport } from './routes/api.client-config'
 import { Route as ApiCliSessionRouteImport } from './routes/api.cli-session'
@@ -424,6 +425,11 @@ const ApiDeploymentsRoute = ApiDeploymentsRouteImport.update({
   path: '/api/deployments',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDeploymentDetailsRoute = ApiDeploymentDetailsRouteImport.update({
+  id: '/api/deployment-details',
+  path: '/api/deployment-details',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiConversationsRoute = ApiConversationsRouteImport.update({
   id: '/api/conversations',
   path: '/api/conversations',
@@ -668,6 +674,7 @@ export interface FileRoutesByFullPath {
   '/api/cli-session': typeof ApiCliSessionRoute
   '/api/client-config': typeof ApiClientConfigRoute
   '/api/conversations': typeof ApiConversationsRoute
+  '/api/deployment-details': typeof ApiDeploymentDetailsRoute
   '/api/deployments': typeof ApiDeploymentsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/github-project': typeof ApiGithubProjectRoute
@@ -772,6 +779,7 @@ export interface FileRoutesByTo {
   '/api/cli-session': typeof ApiCliSessionRoute
   '/api/client-config': typeof ApiClientConfigRoute
   '/api/conversations': typeof ApiConversationsRoute
+  '/api/deployment-details': typeof ApiDeploymentDetailsRoute
   '/api/deployments': typeof ApiDeploymentsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/github-project': typeof ApiGithubProjectRoute
@@ -877,6 +885,7 @@ export interface FileRoutesById {
   '/api/cli-session': typeof ApiCliSessionRoute
   '/api/client-config': typeof ApiClientConfigRoute
   '/api/conversations': typeof ApiConversationsRoute
+  '/api/deployment-details': typeof ApiDeploymentDetailsRoute
   '/api/deployments': typeof ApiDeploymentsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/github-project': typeof ApiGithubProjectRoute
@@ -985,6 +994,7 @@ export interface FileRouteTypes {
     | '/api/cli-session'
     | '/api/client-config'
     | '/api/conversations'
+    | '/api/deployment-details'
     | '/api/deployments'
     | '/api/github'
     | '/api/github-project'
@@ -1089,6 +1099,7 @@ export interface FileRouteTypes {
     | '/api/cli-session'
     | '/api/client-config'
     | '/api/conversations'
+    | '/api/deployment-details'
     | '/api/deployments'
     | '/api/github'
     | '/api/github-project'
@@ -1193,6 +1204,7 @@ export interface FileRouteTypes {
     | '/api/cli-session'
     | '/api/client-config'
     | '/api/conversations'
+    | '/api/deployment-details'
     | '/api/deployments'
     | '/api/github'
     | '/api/github-project'
@@ -1300,6 +1312,7 @@ export interface RootRouteChildren {
   ApiCliSessionRoute: typeof ApiCliSessionRoute
   ApiClientConfigRoute: typeof ApiClientConfigRoute
   ApiConversationsRoute: typeof ApiConversationsRoute
+  ApiDeploymentDetailsRoute: typeof ApiDeploymentDetailsRoute
   ApiDeploymentsRoute: typeof ApiDeploymentsRoute
   ApiGithubRoute: typeof ApiGithubRouteWithChildren
   ApiGithubProjectRoute: typeof ApiGithubProjectRoute
@@ -1771,6 +1784,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDeploymentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/deployment-details': {
+      id: '/api/deployment-details'
+      path: '/api/deployment-details'
+      fullPath: '/api/deployment-details'
+      preLoaderRoute: typeof ApiDeploymentDetailsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/conversations': {
       id: '/api/conversations'
       path: '/api/conversations'
@@ -2235,6 +2255,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCliSessionRoute: ApiCliSessionRoute,
   ApiClientConfigRoute: ApiClientConfigRoute,
   ApiConversationsRoute: ApiConversationsRoute,
+  ApiDeploymentDetailsRoute: ApiDeploymentDetailsRoute,
   ApiDeploymentsRoute: ApiDeploymentsRoute,
   ApiGithubRoute: ApiGithubRouteWithChildren,
   ApiGithubProjectRoute: ApiGithubProjectRoute,

@@ -121,7 +121,7 @@ export function DeploymentPanel({ projectId, files, networkHint }: { projectId: 
       setAddress(receipt.contractAddress);
       setDeployedArgs(args);
       const recorded = await fetch("/api/deployments", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ projectId, chainId, txHash: hash }) });
+        body: JSON.stringify({ projectId, chainId, txHash: hash, contractName, abi: contract.abi }) });
       if (!recorded.ok) setProblem("The contract is live, but DevStation could not add it to your deployment history. The transaction link below remains valid.");
       setStage("success");
     } catch (error) {
