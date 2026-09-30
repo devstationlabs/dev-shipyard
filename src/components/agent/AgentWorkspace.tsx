@@ -11,6 +11,7 @@ import type { TaskPlan } from "@/lib/agent/intent";
 
 type Project = { id: string; title: string; kind: string; github_repo: string | null; updated_at: string };
 type Conversation = { id: string; project_id: string | null; title: string; updated_at: string };
+type Deployment = { id: string; chain_id: number | null; contract_address: string | null; created_at: string };
 type Message = { id: string; role: string; content: string };
 type Session = {
   id: string; conversationId: string; projectId: string | null;
@@ -31,6 +32,7 @@ export function AgentWorkspace({ projectId: initialProjectId }: { projectId?: st
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [projects, setProjects] = useState<Project[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [conversationSearch, setConversationSearch] = useState("");
   const [searchResults, setSearchResults] = useState<Conversation[]>([]);
   const [editingConversationId, setEditingConversationId] = useState("");
@@ -56,9 +58,12 @@ export function AgentWorkspace({ projectId: initialProjectId }: { projectId?: st
   const [publishedUrl, setPublishedUrl] = useState("");
 
   const refreshLists = useCallback(async () => {
-    const [projectResponse, conversationResponse] = await Promise.all([fetch("/api/projects"), fetch("/api/conversations")]);
-    if (projectResponse.ok) setProjects(((await projectResponse.json()) as { projects: Project[] }).projects);
-    if (conversationResponse.ok) setConversations(((await conversationResponse.json()) as { conversations: Conversation[] }).conversations);
+    const [projectResponse, conversationResponse, deploymentResponse] = await Promise.all([
+      fetch("/api/projects").catch(() => null), fetch("/api/conversations").catch(() => null), fetch("/api/deployments").catch(() => null),
+    ]);
+    if (projectResponse?.ok) setProjects(((await projectResponse.json()) as { projects: Project[] }).projects);
+    if (conversationResponse?.ok) setConversations(((await conversationResponse.json()) as { conversations: Conversation[] }).conversations);
+    if (deploymentResponse?.ok) setDeployments(((await deploymentResponse.json()) as { deployments: Deployment[] }).deployments);
     setListsLoaded(true);
   }, []);
 
@@ -305,6 +310,10 @@ export function AgentWorkspace({ projectId: initialProjectId }: { projectId?: st
             <button type="submit" className="text-xs text-primary">Save</button>
           </form> : <div key={item.id} className="flex items-center gap-2 border-b border-border py-2"><button type="button" onClick={() => { setConversationId(item.id); setProjectId(item.project_id ?? undefined); setSession(null); setPreview(null); void refreshMessages(item.id); }}
             className="min-w-0 flex-1 truncate text-left text-sm text-muted-foreground hover:text-foreground">{item.title}</button><button type="button" onClick={() => { setEditingConversationId(item.id); setConversationTitle(item.title); }} className="text-[10px] text-meta hover:text-foreground">Rename</button></div>)}</div></section>}
+        {deployments.length > 0 && <section><h2 className="mb-3 font-mono text-xs uppercase tracking-widest text-meta">Recent deployments</h2>
+          <div className="space-y-2">{deployments.slice(0, 3).map((item) => <Link key={item.id} to="/deployments" className="block border-b border-border py-2 text-sm text-muted-foreground hover:text-primary">
+            <span className="block truncate">{item.contract_address || "Contract deployment"}</span><span className="text-xs text-meta">Network {item.chain_id ?? "unknown"} · {new Date(item.created_at).toLocaleDateString()}</span>
+          </Link>)}</div></section>}
       </aside>}
     </div>
     {importOpen && <ProjectImport close={() => setImportOpen(false)} />}

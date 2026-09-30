@@ -9,7 +9,7 @@ const LINKS = [
   { to: "/overview", label: "Home", icon: LayoutGrid },
   { to: "/projects", label: "Projects", icon: FolderOpen },
   { to: "/launchkit/marketplace", label: "Templates", icon: Compass },
-  { to: "/launchkit/projects", label: "Deployments", icon: Rocket },
+  { to: "/deployments", label: "Deployments", icon: Rocket },
   { to: "/explorer", label: "Explore", icon: Compass },
 ] as const;
 
