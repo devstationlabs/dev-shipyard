@@ -19,7 +19,7 @@ function ProjectsPage() {
   return <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8">
     <div className="flex items-end justify-between border-b border-border pb-6">
       <div><p className="font-mono text-xs uppercase tracking-widest text-primary">Your workspace</p><h1 className="mt-2 text-3xl font-semibold">Projects</h1></div>
-      <Link to="/overview" className="flex items-center gap-2 bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Plus className="h-4 w-4" />Start with the agent</Link>
+      <Link to="/agent" className="flex items-center gap-2 bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Plus className="h-4 w-4" />Start with the agent</Link>
     </div>
     {loading && <p className="py-10 text-sm text-muted-foreground">Loading projects…</p>}
     {error && <p role="alert" className="py-10 text-sm text-muted-foreground">{error} <Link to="/login" className="text-primary underline">Sign in</Link></p>}

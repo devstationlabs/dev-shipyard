@@ -115,7 +115,7 @@ function DeploymentsPage() {
     {account === "checking" && <p className="mt-10 text-sm text-muted-foreground">Loading deployments…</p>}
     {account === "out" && <p className="mt-10 text-sm text-muted-foreground"><Link to="/login" className="text-primary underline">Sign in</Link> to see your deployments.</p>}
     {error && <p role="alert" className="mt-10 text-sm text-warning">{error}</p>}
-    {account === "in" && !error && rows.length === 0 && <div className="mt-10 border-t border-border pt-6 text-sm text-muted-foreground">No account deployments yet. <Link to="/overview" className="text-primary underline">Ask DevStation to prepare a contract</Link> when you are ready.</div>}
+    {account === "in" && !error && rows.length === 0 && <div className="mt-10 border-t border-border pt-6 text-sm text-muted-foreground">No account deployments yet. <Link to="/agent" className="text-primary underline">Ask DevStation to prepare a contract</Link> when you are ready.</div>}
     {rows.length > 0 && <div className="mt-8 divide-y divide-border border-t border-border">
       {rows.map((item) => {
         const chain = SUPPORTED_CHAINS.find((candidate) => candidate.id === item.chain_id);

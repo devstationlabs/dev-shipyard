@@ -60,9 +60,13 @@ describe("the map", () => {
 describe("one source of truth", () => {
   const read = (p: string) => readFileSync(p, "utf8");
 
-  it("keeps the sidebar focused on the primary workspace and live destinations", () => {
+  it("keeps the original console tools visible alongside the unified agent", () => {
     const sidebar = read("src/components/layout/Sidebar.tsx");
-    expect(sidebar).toContain('{ to: "/overview", label: "Home"');
+    expect(sidebar).toContain('{ to: "/overview", label: "Overview"');
+    expect(sidebar).toContain('{ to: "/activity", label: "Dashboard"');
+    expect(sidebar).toContain('{ to: "/launchkit/editor", label: "Contract Editor"');
+    expect(sidebar).toContain('{ to: "/routebook", label: "Inspect Tx"');
+    expect(sidebar).toContain('{ to: "/agent", label: "DevStation Agent"');
     expect(sidebar).toContain('{ to: "/projects", label: "Projects"');
     expect(sidebar).not.toContain('{ to: "/launchkit/ai"');
     expect(sidebar).not.toContain('{ to: "/launchkit/coding-agent"');
@@ -98,7 +102,7 @@ describe("one source of truth", () => {
     // a moved page and a broken bookmark.
     const source = read("src/routes/launchkit.app-builder.tsx");
     expect(source).toContain("redirect");
-    expect(source).toContain("/overview");
+    expect(source).toContain("/agent");
     expect(isComingSoon("/launchkit/app-builder")).toBe(false);
   });
 });

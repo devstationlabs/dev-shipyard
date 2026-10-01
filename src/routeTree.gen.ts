@@ -18,6 +18,7 @@ import { Route as ExplorerRouteImport } from './routes/explorer'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as DeploymentsRouteImport } from './routes/deployments'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as AgentRouteImport } from './routes/agent'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as RoutebookIndexRouteImport } from './routes/routebook.index'
@@ -158,6 +159,11 @@ const DeploymentsRoute = DeploymentsRouteImport.update({
 const AnalyticsRoute = AnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentRoute = AgentRouteImport.update({
+  id: '/agent',
+  path: '/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ActivityRoute = ActivityRouteImport.update({
@@ -653,6 +659,7 @@ const ExplorerNetworkAddressHashRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/agent': typeof AgentRoute
   '/analytics': typeof AnalyticsRoute
   '/deployments': typeof DeploymentsRoute
   '/docs': typeof DocsRouteWithChildren
@@ -760,6 +767,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/agent': typeof AgentRoute
   '/analytics': typeof AnalyticsRoute
   '/deployments': typeof DeploymentsRoute
   '/internal': typeof InternalRoute
@@ -864,6 +872,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/agent': typeof AgentRoute
   '/analytics': typeof AnalyticsRoute
   '/deployments': typeof DeploymentsRoute
   '/docs': typeof DocsRouteWithChildren
@@ -973,6 +982,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/activity'
+    | '/agent'
     | '/analytics'
     | '/deployments'
     | '/docs'
@@ -1080,6 +1090,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/activity'
+    | '/agent'
     | '/analytics'
     | '/deployments'
     | '/internal'
@@ -1183,6 +1194,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/activity'
+    | '/agent'
     | '/analytics'
     | '/deployments'
     | '/docs'
@@ -1291,6 +1303,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActivityRoute: typeof ActivityRoute
+  AgentRoute: typeof AgentRoute
   AnalyticsRoute: typeof AnalyticsRoute
   DeploymentsRoute: typeof DeploymentsRoute
   DocsRoute: typeof DocsRouteWithChildren
@@ -1411,6 +1424,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof AnalyticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent': {
+      id: '/agent'
+      path: '/agent'
+      fullPath: '/agent'
+      preLoaderRoute: typeof AgentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/activity': {
@@ -2234,6 +2254,7 @@ const LaunchkitMarketplaceRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
+  AgentRoute: AgentRoute,
   AnalyticsRoute: AnalyticsRoute,
   DeploymentsRoute: DeploymentsRoute,
   DocsRoute: DocsRouteWithChildren,

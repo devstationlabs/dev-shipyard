@@ -2,8 +2,7 @@ import type { ComponentType } from "react";
 
 // Pages that are built but not yet shown.
 //
-// The remaining route gates read this map. The primary sidebar now links only
-// to the unified workspace and live destinations, so it has no "Soon" badges.
+// The remaining route gates and restored console sidebar read this map.
 //
 // Nothing here deletes a page. Removing an entry restores the real component.
 

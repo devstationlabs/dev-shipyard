@@ -7,7 +7,7 @@ export const Route = createFileRoute("/docs/agent")({ head: () => ({ meta: [{ ti
 function AgentDocs() {
   return <DocPage title="DevStation Agent" icon={Sparkles} intro="Describe what you want to build, change, deploy, or understand. DevStation chooses the tools and keeps the work in a project.">
     <H2>Start with an outcome</H2>
-    <P><ConsoleLink to="/overview">Open the console</ConsoleLink> and say what you want. You can ask a question, explain a contract, build an application, fix an issue, or prepare a deployment in the same conversation. For an idea with missing product decisions, the agent asks only for details that change the result.</P>
+    <P><ConsoleLink to="/agent">Open DevStation Agent</ConsoleLink> and say what you want. You can ask a question, explain a contract, build an application, fix an issue, or prepare a deployment in the same conversation. For an idea with missing product decisions, the agent asks only for details that change the result.</P>
     <Bullets items={[
       "A visual application can show files and a preview.",
       "A contract-only task shows the source and deployment preparation, without an unrelated frontend.",
