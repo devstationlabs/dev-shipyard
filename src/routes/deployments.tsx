@@ -9,6 +9,7 @@ type Deployment = {
   contract_address: string | null; tx_hash: string | null;
   verification_url: string | null; created_at: string;
 };
+type Project = { id: string; title: string };
 type Details = {
   transactionHash: string; transactionUrl: string; status: string; blockNumber: string;
   from: string; to: string | null; gasUsed: string; gasPrice: string; value: string;
@@ -23,6 +24,13 @@ function DeploymentsPage() {
   const [openId, setOpenId] = useState("");
   const [details, setDetails] = useState<Details | null>(null);
   const [detailsError, setDetailsError] = useState("");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importProject, setImportProject] = useState("");
+  const [importChain, setImportChain] = useState(1983);
+  const [importHash, setImportHash] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState("");
   const detailRequest = useRef(0);
 
   async function showDetails(id: string) {
@@ -35,6 +43,24 @@ function DeploymentsPage() {
     setDetails((await response.json() as { details: Details }).details);
   }
 
+  async function importDeployment() {
+    if (importBusy) return;
+    setImportBusy(true); setImportError("");
+    const response = await fetch("/api/deployments", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chainId: importChain, txHash: importHash.trim(), ...(importProject ? { projectId: importProject } : {}) }),
+    }).catch(() => null);
+    const body = response ? await response.json().catch(() => ({})) as { error?: string; deployment?: Deployment } : null;
+    if (!response?.ok) {
+      setImportError(body?.error || "DevStation could not check that transaction. Try again shortly.");
+    } else {
+      const deployment = body?.deployment;
+      if (deployment) setRows((current) => [deployment, ...current.filter((item) => item.id !== deployment.id)]);
+      setImportHash(""); setImportOpen(false);
+    }
+    setImportBusy(false);
+  }
+
   useEffect(() => {
     let active = true;
     const client = browserAccount();
@@ -43,8 +69,11 @@ function DeploymentsPage() {
       if (!active) return;
       if (!data.user) { setAccount("out"); return; }
       setAccount("in");
-      const response = await fetch("/api/deployments").catch(() => null);
+      const [response, projectResponse] = await Promise.all([
+        fetch("/api/deployments").catch(() => null), fetch("/api/projects").catch(() => null),
+      ]);
       if (!active) return;
+      if (projectResponse?.ok) setProjects((await projectResponse.json() as { projects: Project[] }).projects || []);
       if (!response?.ok) { setError("Deployment history could not be loaded."); return; }
       setRows((await response.json() as { deployments: Deployment[] }).deployments || []);
     });
@@ -55,6 +84,34 @@ function DeploymentsPage() {
     <p className="font-mono text-xs uppercase tracking-widest text-primary">Your work</p>
     <h1 className="mt-2 text-3xl font-semibold tracking-tight">Deployments</h1>
     <p className="mt-2 text-sm text-muted-foreground">Contracts confirmed from a wallet linked to your DevStation account.</p>
+    {account === "in" && <div className="mt-6">
+      <button type="button" onClick={() => { setImportOpen((open) => !open); setImportError(""); }} className="border border-border px-4 py-2 text-sm hover:border-primary">
+        {importOpen ? "Close" : "Add a past deployment"}
+      </button>
+      {importOpen && <form onSubmit={(event) => { event.preventDefault(); void importDeployment(); }} className="mt-4 max-w-2xl border border-border p-5 text-sm">
+        <h2 className="font-semibold">Add a contract you deployed earlier</h2>
+        <p className="mt-2 text-muted-foreground">DevStation checks the transaction onchain and confirms its sender belongs to a wallet linked to your account. <Link to="/settings" className="text-primary underline">Link a wallet</Link> first if needed.</p>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="block">Network
+            <select value={importChain} onChange={(event) => setImportChain(Number(event.target.value))} className="mt-2 block w-full border border-border bg-background p-3">
+              {SUPPORTED_CHAINS.map((chain) => <option key={chain.id} value={chain.id}>{chain.name}</option>)}
+            </select>
+          </label>
+          <label className="block">Project <span className="text-muted-foreground">(optional)</span>
+            <select value={importProject} onChange={(event) => setImportProject(event.target.value)} className="mt-2 block w-full border border-border bg-background p-3">
+              <option value="">No project yet</option>
+              {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
+            </select>
+          </label>
+        </div>
+        <label className="mt-4 block">Deployment transaction hash
+          <input value={importHash} onChange={(event) => setImportHash(event.target.value)} required pattern="0x[a-fA-F0-9]{64}" placeholder="0x…" spellCheck={false} autoCapitalize="off" autoComplete="off"
+            className="mt-2 block w-full border border-border bg-background p-3 font-mono text-xs" />
+        </label>
+        {importError && <p role="alert" className="mt-3 text-warning">{importError}</p>}
+        <button type="submit" disabled={importBusy} className="mt-5 bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-50">{importBusy ? "Checking transaction…" : "Check and add deployment"}</button>
+      </form>}
+    </div>}
     {account === "checking" && <p className="mt-10 text-sm text-muted-foreground">Loading deployments…</p>}
     {account === "out" && <p className="mt-10 text-sm text-muted-foreground"><Link to="/login" className="text-primary underline">Sign in</Link> to see your deployments.</p>}
     {error && <p role="alert" className="mt-10 text-sm text-warning">{error}</p>}
