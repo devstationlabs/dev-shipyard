@@ -19,6 +19,7 @@ import { SplashScreen } from "@/components/pwa/SplashScreen";
 import { useTheme } from "@/lib/theme";
 import { crossHostTarget } from "@/lib/site-hosts";
 import { currentHost } from "@/lib/current-host";
+import { usePrivyUi } from "@/components/account/privy-loader";
 
 function NotFoundComponent() {
   return (
@@ -27,7 +28,7 @@ function NotFoundComponent() {
         <h1 className="text-7xl font-bold text-primary">404</h1>
         <p className="mt-4 text-muted-foreground">Route not found in DevStation.</p>
         <a href="/" className="mt-6 inline-block text-primary hover:underline">
-          {"> return to overview"}
+          {"> return to DevStation Agent"}
         </a>
       </div>
     </div>
@@ -165,6 +166,8 @@ function RootComponent() {
   // The docs are their own site, with their own header and navigation, rather
   // than a page inside the console's sidebar.
   const isDocs = pathname === "/docs" || pathname.startsWith("/docs/");
+  const privyAppId = import.meta.env.VITE_PRIVY_APP_ID as string | undefined;
+  const PrivyConsole = usePrivyUi(Boolean(privyAppId) && !isLanding && !isDocs)?.PrivyConsole;
 
   // Re-apply the persisted theme on mount (covers client navigation / hydration).
   useEffect(() => {
@@ -184,16 +187,15 @@ function RootComponent() {
     }
   }, []);
 
+  const page = isLanding || isDocs ? <Outlet /> : <AppShell><Outlet /></AppShell>;
   return (
     <QueryClientProvider client={queryClient}>
       <Web3Provider>
-        {isLanding || isDocs ? (
-          <Outlet />
-        ) : (
-          <AppShell>
-            <Outlet />
-          </AppShell>
-        )}
+        {privyAppId && !isLanding && !isDocs
+          ? PrivyConsole
+            ? <PrivyConsole appId={privyAppId}>{page}</PrivyConsole>
+            : <div role="status" className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Preparing your workspace…</div>
+          : page}
         <Toaster />
         <SplashScreen />
       </Web3Provider>

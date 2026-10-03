@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { usePrivyUi } from "@/components/account/privy-loader";
 import { ArrowUp, ChevronRight, Loader2, Plus } from "lucide-react";
 import { browserAccount } from "@/lib/account/browser";
 import { PreviewFrame } from "@/components/appbuilder/PreviewFrame";
@@ -26,6 +27,7 @@ const IDEAS = [
 ];
 
 export function AgentWorkspace({ projectId: initialProjectId }: { projectId?: string }) {
+  const PasskeyNudge = usePrivyUi()?.PasskeyNudge;
   const [account, setAccount] = useState<"checking" | "signed-out" | "signed-in">("checking");
   const [draft, setDraft] = useState("");
   const [projectId, setProjectId] = useState<string | undefined>(initialProjectId);
@@ -239,6 +241,7 @@ export function AgentWorkspace({ projectId: initialProjectId }: { projectId?: st
       <button type="button" onClick={() => { setDidAutoResume(true); setConversationId(undefined); setSession(null); setMessages([]); setPreview(null); }}
         className="flex shrink-0 items-center gap-2 border border-border px-3 py-2 text-xs hover:border-primary"><Plus className="h-3.5 w-3.5" />New conversation</button>
     </div>
+    {import.meta.env.VITE_PRIVY_APP_ID && PasskeyNudge && <PasskeyNudge />}
 
     <div className={`grid flex-1 gap-8 py-7 ${preview || Object.keys(files).length ? "lg:grid-cols-[minmax(0,1fr)_minmax(320px,1fr)]" : "lg:grid-cols-[minmax(0,1fr)_250px]"}`}>
       <section aria-label="Conversation" className="flex min-w-0 flex-col">

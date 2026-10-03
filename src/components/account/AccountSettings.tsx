@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAccount, useSignMessage } from "wagmi";
 import { browserAccount } from "@/lib/account/browser";
+import { usePrivyUi } from "./privy-loader";
 
 type LinkedWallet = { id: string; address: string; verified_at: string };
 
@@ -11,6 +12,9 @@ export function AccountSettings() {
   const [notice, setNotice] = useState("");
   const { address, isConnected } = useAccount();
   const { signMessageAsync } = useSignMessage();
+  const privyUi = usePrivyUi();
+  const PrivyAccountControls = privyUi?.PrivyAccountControls;
+  const PasskeySettings = privyUi?.PasskeySettings;
 
   useEffect(() => {
     const client = browserAccount();
@@ -39,14 +43,10 @@ export function AccountSettings() {
     } finally { setBusy(false); }
   }
 
-  async function signOut() {
-    await browserAccount()?.auth.signOut();
-    window.location.assign("/overview");
-  }
-
   return <div className="space-y-5 text-sm">
-    {email ? <div className="flex flex-wrap items-center justify-between gap-3"><p>Signed in as <strong>{email}</strong></p><button type="button" onClick={signOut} className="text-muted-foreground underline hover:text-foreground">Sign out</button></div>
+    {email ? <div className="flex flex-wrap items-center justify-between gap-3"><p>Signed in as <strong>{email}</strong></p>{import.meta.env.VITE_PRIVY_APP_ID && PrivyAccountControls && <PrivyAccountControls />}</div>
       : <p><a href="/login" className="text-primary underline">Sign in</a> to save projects and conversations across devices.</p>}
+    {email && import.meta.env.VITE_PRIVY_APP_ID && PasskeySettings && <PasskeySettings />}
     {email && <div className="border-t border-border pt-4">
       <p className="font-medium">Linked wallets</p>
       <p className="mt-1 text-muted-foreground">Connect a wallet only when you need to authorize blockchain work. Signing to link it does not send a transaction.</p>

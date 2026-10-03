@@ -67,6 +67,7 @@ import { Route as ApiProjectsRouteImport } from './routes/api.projects'
 import { Route as ApiProjectTemplateRouteImport } from './routes/api.project-template'
 import { Route as ApiProjectImportRouteImport } from './routes/api.project-import'
 import { Route as ApiProjectFilesRouteImport } from './routes/api.project-files'
+import { Route as ApiPrivySessionRouteImport } from './routes/api.privy-session'
 import { Route as ApiMessagesRouteImport } from './routes/api.messages'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
 import { Route as ApiGithubProjectRouteImport } from './routes/api.github-project'
@@ -406,6 +407,11 @@ const ApiProjectFilesRoute = ApiProjectFilesRouteImport.update({
   path: '/api/project-files',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPrivySessionRoute = ApiPrivySessionRouteImport.update({
+  id: '/api/privy-session',
+  path: '/api/privy-session',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMessagesRoute = ApiMessagesRouteImport.update({
   id: '/api/messages',
   path: '/api/messages',
@@ -687,6 +693,7 @@ export interface FileRoutesByFullPath {
   '/api/github-project': typeof ApiGithubProjectRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/messages': typeof ApiMessagesRoute
+  '/api/privy-session': typeof ApiPrivySessionRoute
   '/api/project-files': typeof ApiProjectFilesRoute
   '/api/project-import': typeof ApiProjectImportRoute
   '/api/project-template': typeof ApiProjectTemplateRoute
@@ -793,6 +800,7 @@ export interface FileRoutesByTo {
   '/api/github-project': typeof ApiGithubProjectRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/messages': typeof ApiMessagesRoute
+  '/api/privy-session': typeof ApiPrivySessionRoute
   '/api/project-files': typeof ApiProjectFilesRoute
   '/api/project-import': typeof ApiProjectImportRoute
   '/api/project-template': typeof ApiProjectTemplateRoute
@@ -900,6 +908,7 @@ export interface FileRoutesById {
   '/api/github-project': typeof ApiGithubProjectRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/messages': typeof ApiMessagesRoute
+  '/api/privy-session': typeof ApiPrivySessionRoute
   '/api/project-files': typeof ApiProjectFilesRoute
   '/api/project-import': typeof ApiProjectImportRoute
   '/api/project-template': typeof ApiProjectTemplateRoute
@@ -1010,6 +1019,7 @@ export interface FileRouteTypes {
     | '/api/github-project'
     | '/api/listings'
     | '/api/messages'
+    | '/api/privy-session'
     | '/api/project-files'
     | '/api/project-import'
     | '/api/project-template'
@@ -1116,6 +1126,7 @@ export interface FileRouteTypes {
     | '/api/github-project'
     | '/api/listings'
     | '/api/messages'
+    | '/api/privy-session'
     | '/api/project-files'
     | '/api/project-import'
     | '/api/project-template'
@@ -1222,6 +1233,7 @@ export interface FileRouteTypes {
     | '/api/github-project'
     | '/api/listings'
     | '/api/messages'
+    | '/api/privy-session'
     | '/api/project-files'
     | '/api/project-import'
     | '/api/project-template'
@@ -1331,6 +1343,7 @@ export interface RootRouteChildren {
   ApiGithubProjectRoute: typeof ApiGithubProjectRoute
   ApiListingsRoute: typeof ApiListingsRoute
   ApiMessagesRoute: typeof ApiMessagesRoute
+  ApiPrivySessionRoute: typeof ApiPrivySessionRoute
   ApiProjectFilesRoute: typeof ApiProjectFilesRoute
   ApiProjectImportRoute: typeof ApiProjectImportRoute
   ApiProjectTemplateRoute: typeof ApiProjectTemplateRoute
@@ -1767,6 +1780,13 @@ declare module '@tanstack/react-router' {
       path: '/api/project-files'
       fullPath: '/api/project-files'
       preLoaderRoute: typeof ApiProjectFilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/privy-session': {
+      id: '/api/privy-session'
+      path: '/api/privy-session'
+      fullPath: '/api/privy-session'
+      preLoaderRoute: typeof ApiPrivySessionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/messages': {
@@ -2282,6 +2302,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGithubProjectRoute: ApiGithubProjectRoute,
   ApiListingsRoute: ApiListingsRoute,
   ApiMessagesRoute: ApiMessagesRoute,
+  ApiPrivySessionRoute: ApiPrivySessionRoute,
   ApiProjectFilesRoute: ApiProjectFilesRoute,
   ApiProjectImportRoute: ApiProjectImportRoute,
   ApiProjectTemplateRoute: ApiProjectTemplateRoute,

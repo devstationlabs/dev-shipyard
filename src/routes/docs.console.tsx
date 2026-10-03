@@ -21,11 +21,11 @@ function ConsoleDocs() {
     <DocPage
       title="Overview & Analytics"
       icon={Home}
-      intro="The pages that show the state of DevStation as a whole: the overview you land on, analytics for a network, the leaderboard, and the settings that shape the console."
+      intro="The pages that show the state of DevStation as a whole: the dashboard, analytics for a network, the leaderboard, and the settings that shape the console. The Agent is the console entry point."
     >
       <H2>Overview</H2>
       <P>
-        The <ConsoleLink to="/overview">overview</ConsoleLink> is the console&apos;s front page. It
+        The <ConsoleLink to="/overview">overview</ConsoleLink> remains available from the sidebar. It
         reads everything before showing it, so a number is either real or clearly marked as
         unavailable, never a placeholder.
       </P>

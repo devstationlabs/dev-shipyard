@@ -25,7 +25,7 @@ export const Route = createFileRoute("/auth/callback")({
             await db.from("acquisition_attribution").upsert({ user_id: user.id, source: allowed.has(source) ? source : "other" }, { onConflict: "user_id", ignoreDuplicates: true });
           }
         }
-        const target = new URL(error ? "/login?error=sign_in_failed" : "/overview", request.url);
+        const target = new URL(error ? "/login?error=sign_in_failed" : "/agent", request.url);
         return account.response(Response.redirect(target));
       },
     },

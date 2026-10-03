@@ -1,6 +1,6 @@
 # DevStation Agent: audit, architecture, and rollout
 
-Status: implementation branch. Production cutover requires the new Supabase project, credentials, provider configuration, and live acceptance checks.
+Status: implementation branch. Production cutover requires the Supabase project, Privy credentials, provider configuration, and live acceptance checks.
 
 ## Repository audit
 
@@ -27,9 +27,11 @@ The original `/overview` ecosystem dashboard and console navigation were restore
 
 GitHub is a linked publishing resource in the account workspace. A signed-in account can complete the existing GitHub OAuth flow without first linking a wallet. The browser sees the account name but never the OAuth token. The user reviews a new private repository name and explicitly publishes saved project files. The new account path refuses an existing repository name so it cannot silently replace an existing tree. The legacy wallet-linked GitHub flow remains for existing users. Further GitHub operations, including pull requests against imported repositories, still require integration into the account workspace.
 
+The Agent is now the console root and first sidebar item. The restored overview remains at `/overview`.
+
 ## Account and database
 
-Supabase Auth supplies Google OAuth/OIDC, email OTP/magic links, and account sessions. The browser receives only a publishable key. Server routes validate users with `getUser`; bearer tokens support the CLI. Trusted writes use a server-only key after project access checks. Wallets are linked by a short-lived signed challenge tied to the account and site. No private key or seed is requested or stored.
+Privy supplies web login with Google, email OTP, and passkeys. The console offers passkey creation after sign-in and in Account Settings. A server-only bridge verifies the Privy token and links its DID one-to-one with the existing Supabase account UUID. It exchanges a single-use Supabase magic-link token entirely on the server to retain existing HttpOnly sessions, RLS, project ownership, and deployments. A second Privy DID cannot claim an already linked account. The CLI still uses Supabase email OTP during this staged migration. Wallets are linked by a short-lived signed challenge tied to the account and site. No private key or seed is requested or stored.
 
 Migration `supabase/migrations/20260930074805_initial_devstation_core.sql` defines:
 
@@ -40,30 +42,30 @@ Migration `supabase/migrations/20260930074805_initial_devstation_core.sql` defin
 | Outputs | `deployments`, `generated_apps`, `templates`, `template_usage` |
 | Operations | `cli_sessions`, `usage_events`, `subscriptions`, `entitlements`, `notifications`, `acquisition_attribution` |
 
-Supabase's `auth.users`, `auth.identities`, and `auth.sessions` remain authoritative for authentication. Every new public table has RLS. Browser roles have read access only where a policy permits it; trusted writes are server-side. Project membership checks use a private security-definer helper to avoid recursive RLS. `project-snapshots` is a private Storage bucket. Import and snapshot logic exclude common credential paths and content with obvious private key or token markers.
+Privy is authoritative for web authentication. Supabase's `auth.users`, `auth.identities`, and `auth.sessions` retain application UUIDs and database sessions. `privy_identities` has RLS enabled, no browser grants, and one-to-one DID/user uniqueness. Browser roles have read access only where a policy permits it; trusted writes are server-side. Project membership checks use a private security-definer helper to avoid recursive RLS. `project-snapshots` is a private Storage bucket. Import and snapshot logic exclude common credential paths and content with obvious private key or token markers.
 
 `admin_product_metrics()` checks `auth.uid()` against `admin_users` before returning actual counts. It reports users, DAU/WAU/MAU from recorded usage, projects, agent outcomes, recorded deployments, QIE/BOT activity, CLI users, templates, and acquisition source. Existing historical activity is not fabricated or automatically claimed.
 
 ## Migration and launch sequence
 
-1. Create the DevStation Supabase project. Enable Google and email Auth. Add `https://console.devstation.online/auth/callback` to redirect URLs. For email sign-in across web and CLI, include both a link to `/auth/callback?token_hash={{ .TokenHash }}&type=email` and the `{{ .Token }}` code in the email template. Use matching preview/local URLs where tested.
-2. Link the project with Supabase CLI and apply the migration. Run the database linter/security advisors and test RLS against real Auth sessions. Insert only reviewed administrator account UUIDs into `public.admin_users` using a privileged migration or SQL editor.
-3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY` on the Netlify site. Set the existing runner URL/token and model provider secret. Keep secret keys server-only.
-4. Deploy the branch to a preview. Check Google and email sign-in, wallet linking, project isolation, runner connectivity, import, project restoration, CLI login, deployment authorization, and admin access. The existing production console remains available during this validation.
+1. Create the DevStation Supabase project. Enable email Auth for the server session bridge and CLI OTP. Create a Privy app, enable Google, email, and passkeys, and allow the console, preview, and local origins.
+2. Link the project with Supabase CLI and apply both migrations, including `20261001110000_privy_identity_bridge.sql`. Run database security advisors and test RLS against real sessions. Insert only reviewed administrator UUIDs into `public.admin_users`.
+3. Set `VITE_PRIVY_APP_ID`, `PRIVY_APP_ID`, `PRIVY_APP_SECRET`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY` on Netlify. Set the runner and model secrets. Keep secret keys server-only.
+4. Deploy to preview. Check Google, email, and passkey login; identity mapping; wallet linking; project isolation; runner connectivity; restoration; CLI login; deployment authorization; and admin access.
 5. After the live acceptance matrix passes, promote the new console. Existing wallet-only deployments remain authoritative onchain. Users can link a wallet with a signature; historical records should be associated only after receipt/deployer verification. Retain the legacy workspace link for existing coding sessions until those users have exported or moved their work.
 
 ## Acceptance matrix and current limits
 
 | Scenario | Implementation path | Live check required |
 | --- | --- | --- |
-| A. Nontechnical staking app | intent plan → project → sandbox files/tests → contextual preview → deployment preparation | Google OAuth, model output, runner and browser preview |
+| A. Nontechnical staking app | intent plan → project → sandbox files/tests → contextual preview → deployment preparation | Privy Google login, model output, runner and browser preview |
 | B. Deploy contract to QIE Testnet | deployment plan with no frontend → compile/review → explicit wallet transaction → receipt/verification | real funded test wallet and QIE RPC |
 | C. Explain contract | conversation answer with selected project source; no build | model answer against a real project |
 | D. Fix claim button | existing project snapshot → runner inspection/edit/tests → preview if visual | project fixture and runner |
 | E. QIE-20 token | contract intent without automatic application | model generation and compiler |
 | F. Add vesting later | persisted conversation/source manifest → restored workspace | expiry/restart drill with Storage |
 | G. Transaction and logs | recorded receipt read → ABI event decoding in conversation and Deployments technical details | real QIE/BOT transaction fixture |
-| H. Same project in CLI | email OTP login → `projects`/`use` → same `/api/agent-turn` endpoint | real Supabase credentials and CLI package |
+| H. Same project in CLI | legacy email OTP login → `projects`/`use` → same `/api/agent-turn` endpoint | real Supabase credentials and CLI package; Privy CLI identity migration remains |
 
 The branch still needs live Auth/provider/runner and chain tests. Google OAuth, email delivery, explorer verification, external publishing, and CLI email OTP cannot be validated from the repository alone. The Deployments page lets a signed-in user add a past contract deployment by network and transaction hash, optionally attaching a project. The server checks that the receipt is successful, created a contract, and was sent by a wallet verified for that account before recording it; it does not claim an address from user input alone. Bulk historical discovery and non-contract deployment import are not yet available. Team membership and subscription data have schema support but no management UI yet. The previous local CLI engine remains available for offline/local repositories; its local session store is separate from account conversations. The new agent has a repository creation handoff; imported-repository pull requests and automatic application hosting are not yet connected to the new account workspace.
 

@@ -49,14 +49,14 @@ export function toInternalPath(kind: HostKind | null, pathname: string): string 
     if (isPassthrough(pathname) || isDocsPath(pathname)) return pathname;
     return pathname === "/" ? "/docs" : `/docs${pathname}`;
   }
-  if (kind === "console" && pathname === "/") return "/overview";
+  if (kind === "console" && pathname === "/") return "/agent";
   return pathname;
 }
 
 /** Router output: a route, to the address shown for it on this hostname. */
 export function toPublicPath(kind: HostKind | null, pathname: string): string {
   if (kind === "docs" && isDocsPath(pathname)) return pathname.slice("/docs".length) || "/";
-  if (kind === "console" && pathname === "/overview") return "/";
+  if (kind === "console" && pathname === "/agent") return "/";
   return pathname;
 }
 
@@ -74,9 +74,9 @@ export function docsHref(path = "/docs", root = ROOT_DOMAIN): string {
 }
 
 /** A console route as a link that works from any hostname. */
-export function consoleHref(path = "/overview", root = ROOT_DOMAIN): string {
+export function consoleHref(path = "/agent", root = ROOT_DOMAIN): string {
   if (!root) return path;
-  return on("console", path === "/overview" ? "/" : path, root);
+  return on("console", path === "/agent" ? "/" : path, root);
 }
 
 /** The landing page. */

@@ -30,6 +30,7 @@ import { isComingSoon } from "@/lib/coming-soon";
 import { docsHref } from "@/lib/site-hosts";
 
 const NAV = [
+  { to: "/agent", label: "DevStation Agent", icon: Sparkles, exact: true },
   { to: "/overview", label: "Overview", icon: Home, exact: true },
   { to: "/explorer", label: "Explorer", icon: Compass },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
@@ -40,7 +41,6 @@ const NAV = [
     items: [
       { to: "/launchkit/marketplace", label: "Marketplace", icon: Store },
       { to: "/launchkit/editor", label: "Contract Editor", icon: Code2 },
-      { to: "/agent", label: "DevStation Agent", icon: Sparkles },
       { to: "/launchkit/deploy", label: "Deploy", icon: Rocket },
     ],
   },

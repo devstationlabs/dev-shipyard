@@ -67,6 +67,7 @@ describe("one source of truth", () => {
     expect(sidebar).toContain('{ to: "/launchkit/editor", label: "Contract Editor"');
     expect(sidebar).toContain('{ to: "/routebook", label: "Inspect Tx"');
     expect(sidebar).toContain('{ to: "/agent", label: "DevStation Agent"');
+    expect(sidebar.indexOf('{ to: "/agent", label: "DevStation Agent"')).toBeLessThan(sidebar.indexOf('{ to: "/overview", label: "Overview"'));
     expect(sidebar).toContain('{ to: "/projects", label: "Projects"');
     expect(sidebar).not.toContain('{ to: "/launchkit/ai"');
     expect(sidebar).not.toContain('{ to: "/launchkit/coding-agent"');
