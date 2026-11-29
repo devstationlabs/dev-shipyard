@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  COOKIE_NAME,
   STATE_COOKIE_NAME,
+  sessionCookie,
   RETURN_COOKIE_NAME,
   callbackUrl,
   clearedCookie,
@@ -92,12 +92,7 @@ export const Route = createFileRoute("/api/github/callback")({
           status: 302,
           headers: [
             ["location", withParam("connected")],
-            [
-              "set-cookie",
-              `${COOKIE_NAME}=${encodeURIComponent(sealSession(body.access_token))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${
-                30 * 24 * 60 * 60
-              }${secure ? "; Secure" : ""}`,
-            ],
+            ["set-cookie", sessionCookie(sealSession(body.access_token), secure)],
             ["set-cookie", clearedCookie(STATE_COOKIE_NAME, secure)],
             ["set-cookie", clearedCookie(RETURN_COOKIE_NAME, secure)],
           ],

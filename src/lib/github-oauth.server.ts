@@ -13,8 +13,19 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 // our infrastructure, whereas an OAuth token is issued TO this app and the
 // server is where it belongs.
 
-const COOKIE = "devstation_gh";
-const STATE_COOKIE = "devstation_gh_state";
+// In production every cookie is __Host- prefixed. Published apps live on
+// sibling subdomains of the console, and a sibling can set a cookie for the
+// parent domain ("cookie tossing"): plant its own OAuth state, and a visitor
+// finishes sign-in into the attacker's GitHub account, then pushes their code
+// there. Browsers refuse a __Host- cookie that names a Domain or lacks Secure,
+// so a sibling cannot plant one.
+const HOST_PREFIX = process.env.NODE_ENV === "production" ? "__Host-" : "";
+const COOKIE = `${HOST_PREFIX}devstation_gh`;
+const STATE_COOKIE = `${HOST_PREFIX}devstation_gh_state`;
+/** __Host- cookies are dropped unless Secure, whatever the request said. */
+export function secureAttr(secure: boolean): string {
+  return secure || HOST_PREFIX ? "; Secure" : "";
+}
 /** GitHub tokens do not expire on their own; this caps how long one session
  *  stays usable so an abandoned browser is not indefinitely authorised. */
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -118,7 +129,7 @@ export function readCookie(header: string | null, name: string): string | undefi
 }
 
 export const COOKIE_NAME = COOKIE;
-export const RETURN_COOKIE_NAME = "devstation_gh_return";
+export const RETURN_COOKIE_NAME = `${HOST_PREFIX}devstation_gh_return`;
 
 /** A path on this site to come back to after signing in, or null. Only a plain
  *  same-site path: anything else would make the sign-in an open redirect. */
@@ -130,9 +141,9 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
 }
 
 export function returnCookie(path: string, secure: boolean): string {
-  return `${RETURN_COOKIE_NAME}=${encodeURIComponent(path)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${
-    secure ? "; Secure" : ""
-  }`;
+  return `${RETURN_COOKIE_NAME}=${encodeURIComponent(path)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secureAttr(
+    secure,
+  )}`;
 }
 export const STATE_COOKIE_NAME = STATE_COOKIE;
 
@@ -141,17 +152,17 @@ export function sessionCookie(value: string, secure: boolean): string {
   // it survives the redirect back from GitHub but is not sent cross-site.
   return `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(
     SESSION_TTL_MS / 1000,
-  )}${secure ? "; Secure" : ""}`;
+  )}${secureAttr(secure)}`;
 }
 
 export function clearedCookie(name: string, secure: boolean): string {
-  return `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
+  return `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureAttr(secure)}`;
 }
 
 export function stateCookie(value: string, secure: boolean): string {
-  return `${STATE_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${
-    secure ? "; Secure" : ""
-  }`;
+  return `${STATE_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secureAttr(
+    secure,
+  )}`;
 }
 
 /** The callback URL for whichever origin the request arrived on, so the same

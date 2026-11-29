@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { crossSiteProblem } from "./lib/csrf.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -39,6 +40,16 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    // Before any route runs: a state-changing request sent by another
+    // origin's page (including a published app on a sibling subdomain) is
+    // refused here, once, rather than in each route. See csrf.server.ts.
+    const crossSite = crossSiteProblem(request);
+    if (crossSite) {
+      return Response.json(
+        { ok: false, reason: "cross_site", message: crossSite },
+        { status: 403 },
+      );
+    }
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

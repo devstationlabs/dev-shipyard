@@ -4,8 +4,10 @@ import { verifyMessage } from "viem";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import {
   AGENT_AUTH_MESSAGE,
+  AGENT_SIG_TTL_MS,
   agentStartMessage,
   issuedAtProblem,
+  NONCE_PATTERN,
 } from "@/lib/agent-access/request-auth";
 import {
   CLAIM_COOKIE,
@@ -34,7 +36,29 @@ const bodySchema = z.object({
   address: z.string().regex(ADDRESS),
   signature: z.string().regex(/^0x[0-9a-fA-F]+$/),
   issuedAt: z.number().int().positive(),
+  domain: z.string().min(1).max(253),
+  nonce: z.string().regex(NONCE_PATTERN),
 });
+
+/** The host the request was addressed to, as the browser saw it. */
+function requestHost(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  return (forwarded || request.headers.get("host") || new URL(request.url).host).toLowerCase();
+}
+
+/** Nonces already redeemed, until their signature would have expired anyway.
+ *  Per instance, like the rate limits: it stops a captured signature being
+ *  replayed on the instance that saw it, and the five-minute expiry bounds the
+ *  rest. */
+const usedNonces = new Map<string, number>();
+function redeemNonce(nonce: string): boolean {
+  const now = Date.now();
+  for (const [n, at] of usedNonces) if (now - at > AGENT_SIG_TTL_MS * 2) usedNonces.delete(n);
+  if (usedNonces.has(nonce)) return false;
+  if (usedNonces.size > 50_000) return false;
+  usedNonces.set(nonce, now);
+  return true;
+}
 
 function fail(reason: string, message: string, status: number) {
   return Response.json({ ok: false, reason, message }, { status });
@@ -57,16 +81,23 @@ export const Route = createFileRoute("/api/access")({
         const parsed = bodySchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return fail("invalid_body", "Malformed request.", 400);
 
-        const { address, signature, issuedAt } = parsed.data;
+        const { address, signature, issuedAt, domain, nonce } = parsed.data;
         const timing = issuedAtProblem(issuedAt);
         if (timing) return fail(timing, AGENT_AUTH_MESSAGE[timing], 401);
+        // The message names the site it was signed for. A signature collected
+        // by some other page for some other host is refused here.
+        if (domain.toLowerCase() !== requestHost(request)) {
+          return fail("bad_signature", AGENT_AUTH_MESSAGE.bad_signature, 401);
+        }
 
         const valid = await verifyMessage({
           address: address as `0x${string}`,
-          message: agentStartMessage({ address, issuedAt }),
+          message: agentStartMessage({ address, issuedAt, domain, nonce }),
           signature: signature as `0x${string}`,
         }).catch(() => false);
         if (!valid) return fail("bad_signature", AGENT_AUTH_MESSAGE.bad_signature, 401);
+        if (!redeemNonce(nonce))
+          return fail("bad_signature", "That signature was already used.", 401);
 
         // Keeps any job ids this browser already holds, so signing again after
         // an expiry does not orphan a run that is still going.

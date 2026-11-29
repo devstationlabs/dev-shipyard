@@ -118,3 +118,32 @@ describe("rate limits key on an address the client cannot choose", () => {
     expect(clientKeyFromRequest(req)).toBe("5.5.5.5");
   });
 });
+
+import { crossSiteProblem } from "@/lib/csrf.server";
+describe("a published app on a sibling subdomain cannot drive the console's API", () => {
+  const post = (headers: Record<string, string>) =>
+    new Request("https://console.devstation.online/api/github/push", {
+      method: "POST",
+      headers: { host: "console.devstation.online", ...headers },
+      body: "{}",
+    });
+  test("a POST from <slug>.devstation.online is refused", () => {
+    expect(crossSiteProblem(post({ origin: "https://evil.devstation.online" }))).not.toBeNull();
+  });
+  test("a POST from an opaque origin (sandboxed iframe) is refused", () => {
+    expect(crossSiteProblem(post({ origin: "null" }))).not.toBeNull();
+  });
+  test("a cross-site POST without Origin but with fetch metadata is refused", () => {
+    expect(crossSiteProblem(post({ "sec-fetch-site": "same-site" }))).not.toBeNull();
+  });
+  test("the console's own requests pass", () => {
+    expect(crossSiteProblem(post({ origin: "https://console.devstation.online" }))).toBeNull();
+    expect(crossSiteProblem(post({ "sec-fetch-site": "same-origin" }))).toBeNull();
+  });
+  test("reads are not affected", () => {
+    const get = new Request("https://console.devstation.online/api/access", {
+      headers: { origin: "https://evil.devstation.online" },
+    });
+    expect(crossSiteProblem(get)).toBeNull();
+  });
+});

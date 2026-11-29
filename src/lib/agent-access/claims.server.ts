@@ -23,7 +23,9 @@ const MAX_CLAIMS = 30;
  *  cookie is worth anything. */
 const TTL_MS = 24 * 60 * 60 * 1000;
 
-export const CLAIM_COOKIE = "devstation_jobs";
+/** __Host- in production so a published app on a sibling subdomain cannot
+ *  plant its own grant in a visitor's browser. See github-oauth.server.ts. */
+export const CLAIM_COOKIE = `${process.env.NODE_ENV === "production" ? "__Host-" : ""}devstation_jobs`;
 
 /**
  * The signing key.

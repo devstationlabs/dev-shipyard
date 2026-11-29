@@ -44,10 +44,14 @@ export async function ensureGrant(): Promise<boolean> {
   const current = { address, sign: signer };
   inFlight = (async () => {
     const issuedAt = Date.now();
+    const domain = typeof location !== "undefined" ? location.host : "localhost";
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
     let signature: string;
     try {
       signature = await current.sign({
-        message: agentStartMessage({ address: current.address, issuedAt }),
+        message: agentStartMessage({ address: current.address, issuedAt, domain, nonce }),
       });
     } catch {
       // Declining is a normal answer, not an error to report twice.
@@ -56,7 +60,7 @@ export async function ensureGrant(): Promise<boolean> {
     const res = await fetch("/api/access", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ address: current.address, signature, issuedAt }),
+      body: JSON.stringify({ address: current.address, signature, issuedAt, domain, nonce }),
     }).catch(() => null);
     return !!res?.ok;
   })();

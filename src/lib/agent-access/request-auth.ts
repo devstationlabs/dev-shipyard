@@ -1,3 +1,5 @@
+import { getAddress } from "viem";
+
 // Proof that whoever started an agent run controls the wallet they claim.
 //
 // /api/agent had no authentication at all. Anyone who could reach the site
@@ -23,24 +25,40 @@ export const AGENT_SIG_TTL_MS = 5 * 60 * 1000;
 const CLOCK_SKEW_MS = 60 * 1000;
 
 /**
- * The exact message a wallet signs to start a run.
+ * The exact message a wallet signs to obtain a grant, in EIP-4361
+ * (Sign-In with Ethereum) form.
  *
- * The project is in it so a signature for one project cannot be replayed to
- * start work on another, and the timestamp so it expires. It says plainly that
- * it authorises no transfer, because a wallet prompt with no explanation is
- * how people learn to sign things without reading them.
+ * The domain is bound into the message, and the server checks it against the
+ * host the request arrived at. Wallets that understand EIP-4361 also compare
+ * it with the page asking for the signature and warn on a mismatch, so a
+ * phishing page, or an app preview relaying the request, cannot pass it off
+ * as DevStation's. The nonce makes each signature single-use; the timestamp
+ * makes it expire. It says plainly that it authorises no transfer.
  */
-export function agentStartMessage(params: { address: string; issuedAt: number }): string {
+export function agentStartMessage(params: {
+  address: string;
+  issuedAt: number;
+  domain: string;
+  nonce: string;
+}): string {
   return [
-    "DevStation agent run",
+    `${params.domain} wants you to sign in with your Ethereum account:`,
+    // EIP-4361 requires the checksummed form; wallets that parse the message
+    // reject anything else and fall back to showing it as plain text.
+    getAddress(params.address),
     "",
-    `address: ${params.address.toLowerCase()}`,
-    `issuedAt: ${new Date(params.issuedAt).toISOString()}`,
+    "DevStation agent run. Signing this proves you control this wallet, so runs can be billed and attributed to you. It costs no gas and authorises no transfer.",
     "",
-    "Signing this proves you control this wallet, so the run can be billed and",
-    "attributed to you. It costs no gas and authorises no transfer.",
+    `URI: https://${params.domain}`,
+    "Version: 1",
+    "Chain ID: 1990",
+    `Nonce: ${params.nonce}`,
+    `Issued At: ${new Date(params.issuedAt).toISOString()}`,
   ].join("\n");
 }
+
+/** EIP-4361 nonces are at least 8 alphanumerics. */
+export const NONCE_PATTERN = /^[A-Za-z0-9]{16,64}$/;
 
 export type AgentAuthProblem = "expired" | "future" | "bad_signature";
 

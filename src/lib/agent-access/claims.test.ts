@@ -119,9 +119,30 @@ describe("what the cookie carries", () => {
 
 describe("the message a wallet signs", () => {
   it("names the wallet and says it authorises no transfer", () => {
-    const message = agentStartMessage({ address: OWNER, issuedAt: 1_700_000_000_000 });
-    expect(message).toContain(OWNER.toLowerCase());
+    const message = agentStartMessage({
+      address: OWNER,
+      issuedAt: 1_700_000_000_000,
+      domain: "console.devstation.online",
+      nonce: "abcdef0123456789",
+    });
+    expect(message.toLowerCase()).toContain(OWNER.toLowerCase());
     expect(message).toContain("costs no gas and authorises no transfer");
+  });
+
+  it("is EIP-4361 shaped, bound to a domain and a nonce", () => {
+    const message = agentStartMessage({
+      address: OWNER,
+      issuedAt: 1_700_000_000_000,
+      domain: "console.devstation.online",
+      nonce: "abcdef0123456789",
+    });
+    expect(
+      message.startsWith(
+        "console.devstation.online wants you to sign in with your Ethereum account:\n",
+      ),
+    ).toBe(true);
+    expect(message).toContain("\nNonce: abcdef0123456789");
+    expect(message).toContain("\nURI: https://console.devstation.online");
   });
 
   it("expires, and rejects a clock from the future", () => {
