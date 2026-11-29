@@ -477,7 +477,7 @@ export function AppBuilderPage() {
       // "Planning the app…" before the model had been asked anything.
       const mode = forced;
       if (!isAiConfigured()) {
-        toast.error("Add an API key in AI settings first.");
+        toast.error("AI is not configured on this deployment.");
         return;
       }
       setInput("");

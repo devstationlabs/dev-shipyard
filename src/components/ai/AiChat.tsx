@@ -15,13 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { chatStream, SOLIDITY_SYSTEM_PROMPT, type ChatMessage } from "@/lib/ai";
-import {
-  useAiSettings,
-  AI_PROVIDERS,
-  AI_PROVIDER_LIST,
-  resolveEndpoint,
-  modelsByVendor,
-} from "@/lib/ai-settings";
+import { useAiSettings, AI_PROVIDERS } from "@/lib/ai-settings";
 import { useAiProxyStatus } from "@/hooks/useAiProxyStatus";
 import { useTerminology } from "@/lib/terminology";
 import { useAiChatStore, type ChatSession } from "@/lib/ai-chat-store";
@@ -66,9 +60,9 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
   const active = sessions.find((s) => s.id === activeId) ?? null;
   const messages = active?.messages ?? [];
 
-  // Subscribe to settings so config-state changes (provider/key edits) re-render.
   const settings = useAiSettings();
-  const configured = settings.proxy || !!(settings.keys[settings.provider] ?? "");
+  // Every request goes through the server proxy; it reports a missing key.
+  const configured = settings.proxy;
 
   // Send `rawText` to the model. When `attach` is set, the current file is
   // appended as context (used by the composer). Programmatic requests (the
@@ -182,9 +176,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
         <Sparkles className="h-4 w-4 text-primary" />
         <span className="font-mono text-xs font-semibold text-foreground">Code with AI</span>
         <span className="font-mono text-[9px] uppercase tracking-wider text-meta">
-          {settings.proxy
-            ? "server proxy"
-            : `${AI_PROVIDERS[settings.provider].label} · ${settings.model}`}
+          {`${AI_PROVIDERS[settings.provider].models[0].label} · ${AI_PROVIDERS[settings.provider].label}`}
         </span>
         {!configured && (
           <span className="flex items-center gap-1 font-mono text-[10px] text-warning">
@@ -253,9 +245,8 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
               </>
             ) : (
               <div className="rounded border border-warning/40 bg-warning/10 p-2.5 text-warning">
-                The AI assistant needs an API key. Open the{" "}
-                <Settings className="mb-0.5 inline h-3 w-3" /> settings above to pick a provider
-                (Claude or an OpenAI-compatible endpoint) and paste your key.
+                AI is not configured on this deployment. The operator needs to set FORTYTWO_API_KEY
+                on the server.
               </div>
             )}
           </div>
@@ -298,7 +289,11 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
             }}
             rows={2}
             disabled={!configured}
-            placeholder={configured ? (placeholder ?? "Ask the AI…") : "Configure API key to chat"}
+            placeholder={
+              configured
+                ? (placeholder ?? "Ask the AI…")
+                : "AI is not configured on this deployment"
+            }
             className="flex-1 resize-none rounded border border-border bg-background px-2 py-1.5 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none disabled:opacity-50"
           />
           {busy ? (
@@ -382,168 +377,40 @@ function relTime(ts: number): string {
   return `${Math.floor(hrs / 24)}d`;
 }
 
-// Provider + endpoint/key/model configuration. Writes straight through to the
-// persisted ai-settings store.
+// What the assistant runs on. Fixed: Qwen3.8 27B on Fortytwo, through this
+// deployment's server, so there is nothing to choose and no key to paste.
 function SettingsPanel({ onClose }: { onClose: () => void }) {
   const s = useAiSettings();
   const preset = AI_PROVIDERS[s.provider];
-  // Local key draft so the user explicitly Saves (per the request).
-  const [keyDraft, setKeyDraft] = useState(s.keys[s.provider] ?? "");
-  useEffect(() => {
-    setKeyDraft(s.keys[s.provider] ?? "");
-  }, [s.provider, s.keys]);
-
-  const fieldCls =
-    "w-full rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none";
-  const labelCls = "mb-0.5 block font-mono text-[9px] uppercase tracking-wider text-meta";
-
-  // Whether the operator has configured a default key on the server.
+  const model = preset.models.find((x) => x.id === s.model) ?? preset.models[0];
   const { data: proxyStatus } = useAiProxyStatus();
-  const proxyAvailable = proxyStatus?.configured ?? false;
-
-  const saveKey = () => {
-    s.setKey(keyDraft.trim());
-    toast.success(keyDraft.trim() ? "API key saved" : "API key cleared");
-    onClose();
-  };
-
-  // The AI-source switch: "Provided" uses the server proxy (operator key, e.g.
-  // an OpenRouter key set in the host env); "Your key" uses the controls below.
-  const sourceSwitch = (
-    <div>
-      <label className={labelCls}>AI source</label>
-      <div className="inline-flex w-full rounded border border-border bg-surface p-0.5">
-        <button
-          onClick={() => s.setProxy(true)}
-          disabled={!proxyAvailable}
-          className={cn(
-            "flex-1 rounded px-2 py-1 font-mono text-[10px] transition disabled:opacity-40",
-            s.proxy ? "bg-primary text-primary-foreground" : "text-meta hover:text-foreground",
-          )}
-          title={proxyAvailable ? "" : "No default key is configured on this deployment"}
-        >
-          Provided default
-        </button>
-        <button
-          onClick={() => s.setProxy(false)}
-          className={cn(
-            "flex-1 rounded px-2 py-1 font-mono text-[10px] transition",
-            !s.proxy ? "bg-primary text-primary-foreground" : "text-meta hover:text-foreground",
-          )}
-        >
-          Use my own key
-        </button>
-      </div>
-      <p className="mt-1 font-mono text-[9px] leading-relaxed text-meta">
-        {s.proxy
-          ? "Using the built-in AI provided by this deployment. No key needed."
-          : proxyAvailable
-            ? "Using your own provider and key (configured below)."
-            : "No default is configured on this deployment, so bring your own key below."}
-      </p>
-    </div>
-  );
-
-  if (s.proxy) {
-    return (
-      <div className="space-y-2.5 border-b border-border bg-background/40 p-3">
-        {sourceSwitch}
-        <div className="rounded border border-primary/30 bg-primary/5 p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground">
-          Requests route through this app&apos;s <span className="text-primary">server proxy</span>.
-          The API key stays server-side and is never sent to the browser.
-        </div>
-        <div className="flex justify-end">
-          <button onClick={onClose} className="font-mono text-[10px] text-primary hover:underline">
-            Done
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const available = proxyStatus?.configured ?? false;
+  const labelCls = "mb-0.5 block font-mono text-[9px] uppercase tracking-wider text-meta";
 
   return (
     <div className="space-y-2.5 border-b border-border bg-background/40 p-3">
-      {sourceSwitch}
-
-      {/* Provider */}
-      <div>
-        <label className={labelCls}>Provider</label>
-        <div className="grid grid-cols-2 gap-1">
-          {AI_PROVIDER_LIST.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => s.setProvider(p.id)}
-              className={cn(
-                "rounded border px-2 py-1 text-left font-mono text-[10px] transition",
-                s.provider === p.id
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border text-meta hover:text-foreground",
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        {preset.blurb && <p className="mt-1 font-mono text-[10px] text-meta">{preset.blurb}</p>}
-      </div>
-
-      {/* Model (from the provider's hardcoded list) */}
       <div>
         <label className={labelCls}>Model</label>
-        <select className={fieldCls} value={s.model} onChange={(e) => s.setModel(e.target.value)}>
-          {modelsByVendor(preset).map((group) => (
-            <optgroup key={group.vendor} label={group.vendor}>
-              {group.models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.label}
-                  {model.note ? `: ${model.note}` : ""}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </div>
-
-      {/* Endpoint (read-only; resolved per model for providers that route by model) */}
-      <div>
-        <label className={labelCls}>Endpoint</label>
-        <div className="truncate rounded border border-border bg-surface px-2 py-1 font-mono text-[10px] text-meta">
-          {resolveEndpoint(s).endpoint}
+        <div className="rounded border border-border bg-surface px-2 py-1 font-mono text-[11px] text-foreground">
+          {model.label} <span className="text-meta">· {preset.label}</span>
         </div>
       </div>
-
-      {/* API key + explicit save */}
-      <div>
-        <label className={labelCls}>API key</label>
-        <input
-          className={fieldCls}
-          type="password"
-          value={keyDraft}
-          onChange={(e) => setKeyDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && saveKey()}
-          placeholder={preset.keyPlaceholder}
-        />
-        {preset.keyHint && (
-          <p className="mt-0.5 font-mono text-[9px] text-meta">Get a key: {preset.keyHint}</p>
+      <div className="rounded border border-primary/30 bg-primary/5 p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground">
+        {available ? (
+          <>
+            Requests go through this app&apos;s <span className="text-primary">server</span> to Qwen
+            on the Fortytwo network. No key is needed, and none is sent to your browser.
+          </>
+        ) : (
+          <>
+            AI is not configured on this deployment yet. The operator needs to set{" "}
+            <span className="text-primary">FORTYTWO_API_KEY</span> on the server.
+          </>
         )}
       </div>
-
-      <p className="font-mono text-[9px] leading-relaxed text-meta">
-        Stored in this browser only (until you clear your cache). Use a personal key, not a shared
-        production one.
-      </p>
-      <div className="flex items-center justify-between">
-        <button
-          onClick={() => s.reset()}
-          className="font-mono text-[10px] text-meta hover:text-foreground"
-        >
-          Reset
-        </button>
-        <button
-          onClick={saveKey}
-          className="rounded bg-primary px-3 py-1 font-mono text-[10px] font-medium text-primary-foreground hover:bg-primary-hover"
-        >
-          Save
+      <div className="flex justify-end">
+        <button onClick={onClose} className="font-mono text-[10px] text-primary hover:underline">
+          Done
         </button>
       </div>
     </div>

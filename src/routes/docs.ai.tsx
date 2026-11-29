@@ -1,17 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
-import {
-  DocPage,
-  H2,
-  H3,
-  P,
-  Bullets,
-  Steps,
-  Callout,
-  Table,
-  ConsoleLink,
-  DocLink,
-} from "@/components/docs/primitives";
+import { DocPage, H2, H3, P, Bullets, Steps, Callout, DocLink } from "@/components/docs/primitives";
 
 export const Route = createFileRoute("/docs/ai")({
   head: () => ({ meta: [{ title: "Code with AI · DevStation Docs" }] }),
@@ -59,29 +48,17 @@ function CodeWithAI() {
         sidebar before you start, and read what your wallet asks you to sign.
       </Callout>
 
-      <H2>Providers and keys</H2>
+      <H2>The model</H2>
       <P>
-        Both modes, and the <DocLink to="/docs/coding-agent">Coding Agent</DocLink>, use the AI
-        provider you choose. Open the AI settings panel on the{" "}
-        <ConsoleLink to="/launchkit/ai">Code with AI</ConsoleLink> page, pick a provider and model,
-        and add a key.
+        Both modes, the editor assistant and the App Builder run on Qwen3.8 27B on the Fortytwo
+        network. There is nothing to choose and no key to add: requests go through this
+        deployment&apos;s server, which holds the key.
       </P>
-      <Table
-        head={["Provider", "Models"]}
-        rows={[
-          ["OpenRouter", "One key reaches every model below. The default."],
-          ["Anthropic", "Claude Opus 5, Sonnet 5, Fable 5, Opus 4.8, Haiku 4.5"],
-          ["OpenAI", "GPT-5.6 Sol, Terra and Luna, GPT-5.5, GPT-5.4 Mini"],
-          ["DeepSeek", "V4 Pro, V4 Flash"],
-          ["Others via OpenRouter", "Google Gemini 3.7 Flash, xAI Grok 4.6, Qwen3.8 Max"],
-        ]}
-      />
-      <H3>How your key is kept</H3>
+      <H3>How the key is kept</H3>
       <Bullets
         items={[
-          "A key you add is stored in this browser only.",
-          "Where the deployment offers a server-side key, requests can go through it instead and no key reaches the browser.",
-          "The model list shows an indicative price per million tokens, so the cost is visible before you choose.",
+          "The Fortytwo key lives on the server only and is never sent to your browser.",
+          "Using the built-in AI asks your wallet for one free signature, so the shared key is not open to anyone on the internet.",
         ]}
       />
     </DocPage>

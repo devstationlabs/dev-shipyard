@@ -37,7 +37,8 @@ export function AgentChat({ className }: { className?: string }) {
   const { t } = useTerminology();
   const [input, setInput] = useState("");
   const settings = useAiSettings();
-  const configured = settings.proxy || !!(settings.keys[settings.provider] ?? "");
+  // Every request goes through the server proxy; it reports a missing key.
+  const configured = settings.proxy;
 
   const {
     timeline,
@@ -71,9 +72,7 @@ export function AgentChat({ className }: { className?: string }) {
         <Bot className="h-4 w-4 text-primary" />
         <span className="font-mono text-xs font-semibold text-foreground">Autonomous Agent</span>
         <span className="font-mono text-[9px] uppercase tracking-wider text-meta">
-          {settings.proxy
-            ? "server proxy"
-            : `${AI_PROVIDERS[settings.provider].label} · ${settings.model}`}
+          {`${AI_PROVIDERS[settings.provider].models[0].label} · ${AI_PROVIDERS[settings.provider].label}`}
         </span>
         <div className="ml-auto flex items-center gap-2">
           {timeline.length > 0 && !running && (
@@ -127,8 +126,8 @@ export function AgentChat({ className }: { className?: string }) {
               </>
             ) : (
               <div className="rounded border border-warning/40 bg-warning/10 p-2.5 text-warning">
-                The AI assistant needs an API key. Open AI settings (on the Code with AI chat tab)
-                to pick a provider and paste your key.
+                AI is not configured on this deployment. The operator needs to set FORTYTWO_API_KEY
+                on the server.
               </div>
             )}
           </div>
@@ -170,7 +169,7 @@ export function AgentChat({ className }: { className?: string }) {
             placeholder={
               configured
                 ? "Describe a contract to build and deploy…"
-                : "Configure an API key to use the agent"
+                : "AI is not configured on this deployment"
             }
             className="flex-1 resize-none rounded border border-border bg-background px-2 py-1.5 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none disabled:opacity-50"
           />

@@ -80,19 +80,7 @@ A prominent Testnet/Mainnet badge in the header makes the active chain unmistaka
 
 ### AI assistant
 
-The Solidity assistant works in two modes, resolved from Settings:
-
-- **Server proxy** (`/api/ai`): the provider key stays server-side and never reaches the browser. Preferred for shared deployments.
-- **Direct, bring-your-own-key:** you paste a key in the UI; it is stored only in your browser.
-
-**OpenRouter is the default**, and for most people the only one worth configuring: a single OpenRouter key reaches all 15 models in the picker, so there's no per-vendor account to manage. The picker is grouped by vendor: Anthropic and OpenAI first, then DeepSeek, then Google/xAI/Qwen.
-
-| Provider          | Format            | Models                                                                     |
-| ----------------- | ----------------- | -------------------------------------------------------------------------- |
-| **OpenRouter** ⭐ | OpenAI-compatible | 15 models across Anthropic, OpenAI, DeepSeek, Google, xAI and Qwen.        |
-| OpenAI direct     | OpenAI            | GPT-5.6 (Sol/Terra/Luna), GPT-5.5, GPT-5.4 Mini, with your OpenAI key.     |
-| Claude direct     | Anthropic native  | Claude Opus 5, Sonnet 5, Fable 5, Opus 4.8, Haiku 4.5: your Anthropic key. |
-| FreeModel         | OpenAI-compatible | FreeModel's GPT-5.x line.                                                  |
+Code with AI (chat and agent), the editor assistant and the App Builder all run on **Qwen3.8 27B on the Fortytwo network**. Requests go through the app's `/api/ai` server proxy, which holds the Fortytwo key, so nothing sensitive reaches the browser and there is no provider or key to configure in the UI.
 
 ### Wallets
 
@@ -157,14 +145,13 @@ Per-chain network endpoints and registry contract addresses are covered in **[DE
 
 ### AI assistant (optional)
 
-The AI provider, model, and key are chosen in the app's Settings and stored in the browser, so no env var is required for bring-your-own-key use. For the server-proxy mode, configure a server-side key and set:
+The assistant uses Qwen3.8 27B on Fortytwo through the server proxy. Set:
 
-| Variable                               | Purpose                                                                                                                                  |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_AI_PROXY`                        | `"true"` to route AI requests through the `/api/ai` server proxy                                                                         |
-| `OPENROUTER_API_KEY`                   | **The recommended one.** A single OpenRouter key serves every model in the picker (no `VITE_` prefix, so it never ships to the browser). |
-| `OPENAI_MODEL`                         | Optional default model, e.g. `anthropic/claude-sonnet-5`, any OpenRouter model id.                                                       |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Alternatives, if you'd rather the proxy talk to one vendor directly.                                                                     |
+| Variable              | Purpose                                                                         |
+| --------------------- | ------------------------------------------------------------------------------- |
+| `FORTYTWO_API_KEY`    | **Required for AI.** Server-only Fortytwo key (no `VITE_` prefix).              |
+| `FORTYTWO_MODEL`      | Optional. Defaults to `qwen/qwen3.8-27b`.                                       |
+| `AI_REASONING_EFFORT` | Optional. Defaults to `none` for fast replies; `low` turns Qwen's reasoning on. |
 
 ### QIE ecosystem (optional)
 

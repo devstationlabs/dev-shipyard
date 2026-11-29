@@ -1,24 +1,12 @@
-// AI chat client for the Contract Editor assistant + "Code with AI".
+// AI chat client for the Contract Editor assistant, "Code with AI" and the
+// App Builder.
 //
-// Three modes, resolved from ai-settings.ts:
-//   • server proxy: POST /api/ai; the key lives server-side (set VITE_AI_PROXY
-//     plus a server-only key). Preferred: nothing sensitive reaches the browser.
-//   • "anthropic" : Claude via the native Messages API (api.anthropic.com).
-//   • "openai"    , any OpenAI-compatible /chat/completions endpoint.
-//
-// The two direct modes are bring-your-own-key: the user pastes a key in the UI,
-// stored in this browser only. That's fine for a personal dev console, but the
-// key is visible to anyone using the build, for a shared deployment, use the
-// server proxy instead.
+// Every request goes to this app's /api/ai server proxy, which forwards it to
+// Qwen3.8 27B on the Fortytwo network with the deployment's own key (see
+// src/routes/api.ai.ts). The browser never holds a provider key.
 
 import { fetchWithGrant } from "@/lib/agent-access/grant";
-import {
-  getAiSettings,
-  isAiConfigured,
-  activeKey,
-  AI_PROVIDERS,
-  resolveEndpoint,
-} from "./ai-settings";
+import { isAiConfigured } from "./ai-settings";
 
 export { isAiConfigured };
 export type { AiProvider } from "./ai-settings";
@@ -55,11 +43,6 @@ export const SOLIDITY_SYSTEM_PROMPT =
   "onERC721Received), real OpenZeppelin import paths and real interface names " +
   "exactly as they are. Never invent a QIE20 contract, interface, or import.";
 
-// Cap on the assistant's reply length (a contract + explanation fits well
-// within this). Responses stream, so this is a length bound, not a timeout one.
-const MAX_TOKENS = 4096;
-const ANTHROPIC_VERSION = "2023-06-01";
-
 interface ChatOptions {
   system: string;
   messages: ChatMessage[];
@@ -79,18 +62,7 @@ export async function chatStream({
   signal,
   onDelta,
 }: StreamOptions): Promise<string> {
-  const s = getAiSettings();
-  if (!isAiConfigured()) {
-    throw new Error(
-      s.proxy
-        ? "AI is not configured on the server."
-        : "AI is not configured. Pick a provider and model, paste your API key, and save in the AI settings.",
-    );
-  }
-  if (s.proxy) return streamProxy({ system, messages, signal, onDelta });
-  return resolveEndpoint(s).kind === "anthropic"
-    ? streamAnthropic({ system, messages, signal, onDelta })
-    : streamOpenAI({ system, messages, signal, onDelta });
+  return streamProxy({ system, messages, signal, onDelta });
 }
 
 // Non-streaming convenience: accumulate the stream and return the full text.
@@ -98,50 +70,6 @@ export async function chat(opts: ChatOptions): Promise<string> {
   let out = "";
   await chatStream({ ...opts, onDelta: (c) => (out += c) });
   return out;
-}
-
-// --- Anthropic (native Messages API) ---------------------------------------
-
-async function streamAnthropic({
-  system,
-  messages,
-  signal,
-  onDelta,
-}: StreamOptions): Promise<string> {
-  const s = getAiSettings();
-  const { endpoint } = resolveEndpoint(s);
-  // Some Anthropic-compatible routers (confirmed on 0G's router-api.0g.ai)
-  // 500 "upstream_error" on ANY request with a top-level `system` field -
-  // folding it into the messages array as a synthetic opening exchange works
-  // around it and is harmless on real api.anthropic.com too.
-  const anthropicMessages = system
-    ? [
-        { role: "user" as const, content: system },
-        { role: "assistant" as const, content: "Understood." },
-        ...messages,
-      ]
-    : messages;
-  const resp = await fetch(`${endpoint}/v1/messages`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": activeKey(s),
-      "anthropic-version": ANTHROPIC_VERSION,
-      // Required for calls that originate from a browser.
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    // Opus 4.x rejects temperature/top_p/top_k: steer via the prompt instead.
-    body: JSON.stringify({
-      model: s.model,
-      max_tokens: MAX_TOKENS,
-      messages: anthropicMessages,
-      stream: true,
-    }),
-    signal,
-  });
-
-  if (!resp.ok || !resp.body) throw await providerError(resp, "Anthropic");
-  return consumeStream(resp.body, "anthropic", onDelta);
 }
 
 // --- Server proxy (/api/ai) ------------------------------------------------
@@ -156,92 +84,40 @@ async function streamProxy({ system, messages, signal, onDelta }: StreamOptions)
     body: JSON.stringify({ system, messages }),
     signal,
   });
-  if (!resp.ok || !resp.body) throw await providerError(resp, "AI proxy");
-  // The proxy tags the stream with the upstream format ("anthropic" | "openai").
-  const fmt = resp.headers.get("x-ai-provider") === "anthropic" ? "anthropic" : "openai";
-  return consumeStream(resp.body, fmt, onDelta);
+  if (!resp.ok || !resp.body) throw await providerError(resp, "Fortytwo (Qwen)");
+  return consumeStream(resp.body, onDelta);
 }
 
-// --- OpenAI-compatible (/chat/completions) ---------------------------------
-
-async function streamOpenAI({ system, messages, signal, onDelta }: StreamOptions): Promise<string> {
-  const s = getAiSettings();
-  const { endpoint } = resolveEndpoint(s);
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${activeKey(s)}`,
-  };
-  // OpenRouter recommends these attribution headers (optional, harmless elsewhere).
-  if (endpoint.includes("openrouter")) {
-    headers["HTTP-Referer"] = "https://devstation.app";
-    headers["X-Title"] = "DevStation";
-  }
-  const resp = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      model: s.model,
-      messages: [{ role: "system", content: system }, ...messages],
-      temperature: 0.2,
-      stream: true,
-    }),
-    signal,
-  });
-
-  if (!resp.ok || !resp.body) throw await providerError(resp, AI_PROVIDERS[s.provider].label);
-  return consumeStream(resp.body, "openai", onDelta);
-}
-
-// Reads a provider's SSE stream, emitting text deltas. Shared by the direct
-// Anthropic/OpenAI paths and the server proxy (which forwards either format).
+// Reads the proxy's OpenAI-format SSE stream, emitting text deltas. Qwen's
+// reasoning arrives as `delta.reasoning`, which is not part of the answer and
+// is skipped (the proxy asks for none, so normally there is nothing to skip).
 async function consumeStream(
   body: ReadableStream<Uint8Array>,
-  format: "anthropic" | "openai",
   onDelta: (chunk: string) => void,
 ): Promise<string> {
   let out = "";
   let truncated = false;
   for await (const data of sseData(body)) {
-    if (format === "openai") {
-      if (data === "[DONE]") break;
-      let chunk: {
-        choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
-      };
-      try {
-        chunk = JSON.parse(data);
-      } catch {
-        continue;
-      }
-      // A reply cut off at the token ceiling is not a reply: the App Builder
-      // asks for COMPLETE file contents, so a truncated one ends mid-function
-      // and is written to disk as a broken file. Far better to say so than to
-      // save half a file and report a validation error the user cannot act on.
-      if (chunk.choices?.[0]?.finish_reason === "length") truncated = true;
-      const delta = chunk.choices?.[0]?.delta?.content;
-      if (delta) {
-        out += delta;
-        onDelta(delta);
-      }
-    } else {
-      let evt: {
-        type?: string;
-        delta?: { type?: string; text?: string };
-        error?: { message?: string };
-      };
-      try {
-        evt = JSON.parse(data);
-      } catch {
-        continue;
-      }
-      if (evt.type === "error") throw new Error(evt.error?.message || "Anthropic stream error.");
-      if (
-        evt.type === "content_block_delta" &&
-        evt.delta?.type === "text_delta" &&
-        evt.delta.text
-      ) {
-        out += evt.delta.text;
-        onDelta(evt.delta.text);
-      }
+    if (data === "[DONE]") break;
+    let chunk: {
+      choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
+      error?: { message?: string };
+    };
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      continue;
+    }
+    if (chunk.error?.message) throw new Error(chunk.error.message);
+    // A reply cut off at the token ceiling is not a reply: the App Builder
+    // asks for COMPLETE file contents, so a truncated one ends mid-function
+    // and is written to disk as a broken file. Far better to say so than to
+    // save half a file and report a validation error the user cannot act on.
+    if (chunk.choices?.[0]?.finish_reason === "length") truncated = true;
+    const delta = chunk.choices?.[0]?.delta?.content;
+    if (delta) {
+      out += delta;
+      onDelta(delta);
     }
   }
   if (!out) throw new Error("AI returned an empty response.");
@@ -254,7 +130,7 @@ async function consumeStream(
 }
 
 // Parse a fetch body as Server-Sent Events, yielding the payload after each
-// `data:` prefix. Both providers stream newline-delimited `data:` lines.
+// `data:` prefix.
 async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -278,7 +154,7 @@ async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string
 
 async function providerError(resp: Response, label: string): Promise<Error> {
   const text = await resp.text().catch(() => "");
-  // Anthropic/OpenAI both nest a human message under error.message.
+  // The proxy and Fortytwo both nest a human message under error.message.
   let detail = text.slice(0, 240);
   try {
     const j = JSON.parse(text) as { error?: { message?: string } };
