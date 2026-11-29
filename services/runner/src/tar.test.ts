@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { packTar, unpackTar } from "./tar";
+import { packTar, splitUstarPath, tarPathFits, unpackTar } from "./tar";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -80,5 +80,78 @@ describe("tar", () => {
     const entries = unpackTar(fs.readFileSync(archive));
     expect(entries.every((e) => !e.path.endsWith("/"))).toBe(true);
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe("long paths", () => {
+    // 98 bytes of directories plus a long file name: past the 100-byte name
+    // field, so only the ustar prefix can carry it. These used to be cut at 99
+    // bytes and arrive in the job as a different path, silently.
+    const deep = `src/${"components/".repeat(9)}feature-with-a-long-name/`;
+    const long = {
+      [`${deep}VeryLongComponentNameThatIsStillReasonable.tsx`]: "export {};\n",
+      // A final component of exactly 100 bytes: the field is full, with no NUL.
+      [`${"n".repeat(96)}.tsx`]: "full name field\n",
+      [`a/${"b".repeat(100)}`]: "name exactly 100 after the prefix\n",
+      // Multi-byte characters: the limits are bytes, not characters.
+      [`docs/${"é".repeat(60)}/${"ü".repeat(45)}.md`]: "unicode\n",
+    };
+
+    it("extracts with REAL tar at the full path", () => {
+      for (const p of Object.keys(long)) expect(`${p}: ${tarPathFits(p)}`).toBe(`${p}: true`);
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tar-"));
+      const archive = path.join(dir, "a.tar");
+      fs.writeFileSync(archive, packTar(long));
+      execFileSync("tar", ["--no-same-owner", "-xf", archive, "-C", dir]);
+      for (const [name, content] of Object.entries(long)) {
+        expect(`${name}: ${fs.readFileSync(path.join(dir, name), "utf8")}`).toBe(
+          `${name}: ${content}`,
+        );
+      }
+      // And tar lists exactly these, not truncated copies of them.
+      const listed = execFileSync("tar", ["--quoting-style=literal", "-tf", archive])
+        .toString()
+        .trim()
+        .split("\n");
+      expect(listed.sort()).toEqual(Object.keys(long).sort());
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("round-trips through its own reader", () => {
+      const back = Object.fromEntries(
+        unpackTar(packTar(long)).map((e) => [e.path, e.content.toString("utf8")]),
+      );
+      expect(back).toEqual(long);
+    });
+
+    it("reads a long path written by REAL tar", () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tar-"));
+      const rel = `${deep}FromGnuTar.js`;
+      fs.mkdirSync(path.join(dir, deep), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), "1");
+      const archive = path.join(dir, "g.tar");
+      execFileSync("tar", ["--format=ustar", "-cf", archive, "-C", dir, rel]);
+      expect(unpackTar(fs.readFileSync(archive)).map((e) => e.path)).toEqual([rel]);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("refuses a path it cannot represent instead of writing another one", () => {
+      const nameTooLong = `src/${"x".repeat(101)}`;
+      const prefixTooLong = `${"d".repeat(200)}/${"x".repeat(60)}`;
+      const noSlash = "y".repeat(101);
+      for (const p of [nameTooLong, prefixTooLong, noSlash]) {
+        expect(splitUstarPath(p)).toBeNull();
+        expect(tarPathFits(p)).toBe(false);
+        expect(() => packTar({ [p]: "x" })).toThrow("too long");
+      }
+    });
+
+    it("splits on the last slash that fits, leaving the name as short as it can", () => {
+      const p = `${"a/".repeat(60)}file.txt`;
+      const split = splitUstarPath(p)!;
+      expect(`${split.prefix}/${split.name}`).toBe(p);
+      expect(Buffer.byteLength(split.prefix)).toBeLessThanOrEqual(155);
+      expect(split.name).toBe("file.txt");
+      expect(splitUstarPath("short/path.js")).toEqual({ name: "short/path.js", prefix: "" });
+    });
   });
 });

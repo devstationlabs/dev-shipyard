@@ -329,9 +329,33 @@ async function run(job: RepoJob, input: StartRepoJobInput, signal: AbortSignal) 
 }
 
 /** Off only for local development. Not reachable from a request: a job cannot
- *  ask to be run without isolation. */
+ *  ask to be run without isolation.
+ *
+ *  DEVSTATION_SANDBOX=off on its own is not enough in production. Off means
+ *  model-chosen shell commands run directly on this host, beside every other
+ *  project's secrets, and one stray line copied from a dev .env should not be
+ *  able to do that. Production needs DEVSTATION_ALLOW_UNSANDBOXED=1 as well;
+ *  without it the setting is ignored and the sandbox stays on, so a host with
+ *  no sandbox refuses agent jobs rather than running them bare. */
 export function sandboxEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.DEVSTATION_SANDBOX ?? "").toLowerCase() !== "off";
+  if ((env.DEVSTATION_SANDBOX ?? "").toLowerCase() !== "off") return true;
+  return env.NODE_ENV === "production" && env.DEVSTATION_ALLOW_UNSANDBOXED !== "1";
+}
+
+/** What an operator must be told about the sandbox setting, or null when
+ *  there is nothing to say. Logged at startup and reported by /health. */
+export function sandboxWarning(env: NodeJS.ProcessEnv = process.env): string | null {
+  if ((env.DEVSTATION_SANDBOX ?? "").toLowerCase() !== "off") return null;
+  if (sandboxEnabled(env)) {
+    return (
+      "DEVSTATION_SANDBOX=off is ignored because NODE_ENV=production and " +
+      "DEVSTATION_ALLOW_UNSANDBOXED is not 1. Agent jobs still run in the sandbox."
+    );
+  }
+  return (
+    "DEVSTATION_SANDBOX=off: agent jobs run model-chosen commands directly on this host, " +
+    "with no container around them. Use this only for local development."
+  );
 }
 
 export function getRepoJob(id: string): RepoJob | null {

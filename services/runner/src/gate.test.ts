@@ -3,6 +3,7 @@ import {
   MAX_QUEUED,
   RATE_LIMIT,
   RATE_LIMIT_GLOBAL,
+  capFromEnv,
   queueDepth,
   resetRateLimit,
   tokenMatches,
@@ -129,5 +130,20 @@ describe("per-caller limits", () => {
       expect(withinRateLimit("all", RATE_LIMIT_GLOBAL)).toBe(true);
     }
     expect(withinRateLimit("all", RATE_LIMIT_GLOBAL)).toBe(false);
+  });
+});
+
+describe("capFromEnv", () => {
+  it("uses a positive whole number from the environment", () => {
+    expect(capFromEnv("8", 4)).toBe(8);
+    expect(capFromEnv("1", 4)).toBe(1);
+  });
+
+  it("falls back on anything that is not one", () => {
+    // 0 would refuse every run and a negative or NaN would allow unlimited
+    // ones; both are typos far more often than intentions.
+    for (const raw of [undefined, "", "0", "-2", "2.5", "lots", " "]) {
+      expect(`${raw}: ${capFromEnv(raw, 4)}`).toBe(`${raw}: 4`);
+    }
   });
 });

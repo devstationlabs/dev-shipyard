@@ -110,7 +110,10 @@ export function withOwner(existing: ClaimPayload | null, owner: string): ClaimPa
 
 /** The verified wallet behind this request, or null when there is no grant. */
 export function ownerOf(claims: ClaimPayload | null): string | null {
-  return claims?.owner ? claims.owner : null;
+  // Only a wallet address is an owner. A repo-agent run once sealed the
+  // literal "github" here, and any non-empty string was then accepted as a
+  // signed-in wallet by every cost-bearing route.
+  return claims?.owner && /^0x[0-9a-fA-F]{40}$/.test(claims.owner) ? claims.owner : null;
 }
 
 export function holdsClaim(claims: ClaimPayload | null, id: string): boolean {

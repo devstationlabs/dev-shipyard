@@ -43,16 +43,41 @@ export interface RunOptions {
 function run(
   cmd: string,
   args: string[],
-  opts: { input?: Buffer; timeoutMs: number; capture?: boolean } = {
+  opts: { input?: Buffer; timeoutMs: number; capture?: boolean; maxCaptureBytes?: number } = {
     timeoutMs: LIMITS.phaseTimeoutMs,
   },
-): Promise<{ code: number | null; out: string; timedOut: boolean; stdout: Buffer }> {
+): Promise<{
+  code: number | null;
+  out: string;
+  timedOut: boolean;
+  stdout: Buffer;
+  /** Captured stdout passed maxCaptureBytes and the process was killed. */
+  overflowed: boolean;
+}> {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
     const chunks: Buffer[] = [];
+    let captured = 0;
+    let overflowed = false;
     let out = "";
     let bytes = 0;
     let timedOut = false;
+
+    // Counted as it arrives, not checked once it has all arrived. The old
+    // check ran after the whole of stdout was in memory, so a job that asked
+    // for "/" or produced a multi-gigabyte dist had the runner buffer every
+    // byte of it before saying no.
+    const capture = (b: Buffer) => {
+      if (overflowed) return;
+      captured += b.length;
+      if (opts.maxCaptureBytes !== undefined && captured > opts.maxCaptureBytes) {
+        overflowed = true;
+        chunks.length = 0;
+        child.kill("SIGKILL");
+        return;
+      }
+      chunks.push(b);
+    };
 
     const append = (b: Buffer) => {
       if (bytes >= LIMITS.maxLogBytes) return;
@@ -63,7 +88,7 @@ function run(
       if (bytes >= LIMITS.maxLogBytes) out += "\n… output truncated …";
     };
 
-    if (opts.capture) child.stdout.on("data", (b: Buffer) => chunks.push(b));
+    if (opts.capture) child.stdout.on("data", capture);
     else child.stdout.on("data", append);
     child.stderr.on("data", append);
 
@@ -74,11 +99,17 @@ function run(
 
     child.on("close", (code) => {
       clearTimeout(timer);
-      resolve({ code, out, timedOut, stdout: Buffer.concat(chunks) });
+      resolve({ code, out, timedOut, stdout: Buffer.concat(chunks), overflowed });
     });
     child.on("error", (e) => {
       clearTimeout(timer);
-      resolve({ code: null, out: out + String(e), timedOut, stdout: Buffer.alloc(0) });
+      resolve({
+        code: null,
+        out: out + String(e),
+        timedOut,
+        stdout: Buffer.alloc(0),
+        overflowed,
+      });
     });
 
     if (opts.input) {
@@ -173,12 +204,12 @@ export async function createContainer(image: string, name: string): Promise<stri
       "--tmpfs",
       "/home/runner:rw,nosuid,mode=1777,size=64m",
       // The workspace must allow exec: node_modules/.bin lives here, and
-      // packages with a postinstall (esbuild, and so vite) run their own
-      // downloaded binary. `exec` has to be asked for explicitly, every tmpfs
+      // packages that ship a native binary (esbuild, and so vite) run it from
+      // node_modules. `exec` has to be asked for explicitly, every tmpfs
       // docker mounts is noexec by default, and `--mount type=tmpfs` offers no
       // way to say otherwise, which is why this is `--tmpfs` while the rest are
-      // not. Without it npm fails inside a postinstall with a bare EACCES that
-      // names the binary but not the reason.
+      // not. Without it the build fails spawning esbuild with a bare EACCES
+      // that names the binary but not the reason.
       "--tmpfs",
       "/work:rw,exec,nosuid,mode=1777,size=768m",
       "--workdir",
@@ -246,15 +277,30 @@ export async function putFiles(name: string, tar: Buffer): Promise<void> {
     throw new Error(`Could not unpack files into the job: ${res.out.slice(0, 400)}`);
 }
 
-/** Read a directory back out of the container as a tar archive. */
+/** Is this a directory a job may ask to have returned?
+ *
+ *  A plain relative path inside the workspace, and nothing else: no "..", no
+ *  leading slash, no "." (which is the whole workspace, node_modules and all),
+ *  no hidden or option-looking segments, and a short, boring charset. The
+ *  value comes from the request body, and it ends up as an argument to tar. */
+export function safeOutDir(dir: unknown): dir is string {
+  if (typeof dir !== "string" || dir.length === 0 || dir.length > 100) return false;
+  return dir.split("/").every((part) => /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(part));
+}
+
+/** Read a directory back out of the container as a tar archive.
+ *
+ *  Null when the directory is missing, unsafe, or larger than
+ *  LIMITS.maxOutputBytes. The cap is enforced on the stream: tar is killed the
+ *  moment it passes the limit rather than after it has all been buffered. */
 export async function getDir(name: string, dir: string): Promise<Buffer | null> {
+  if (!safeOutDir(dir)) return null;
   const res = await run(
     "docker",
-    ["exec", "--user", "1000:1000", name, "tar", "-cf", "-", "-C", "/work", dir],
-    { timeoutMs: 60_000, capture: true },
+    ["exec", "--user", "1000:1000", name, "tar", "-cf", "-", "-C", "/work", "--", dir],
+    { timeoutMs: 60_000, capture: true, maxCaptureBytes: LIMITS.maxOutputBytes },
   );
-  if (res.code !== 0 || res.stdout.length === 0) return null;
-  if (res.stdout.length > LIMITS.maxOutputBytes) return null;
+  if (res.overflowed || res.code !== 0 || res.stdout.length === 0) return null;
   return res.stdout;
 }
 

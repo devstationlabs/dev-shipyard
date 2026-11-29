@@ -16,8 +16,12 @@ every job as hostile:
 - Each job runs in its own container, created and destroyed per job.
 - Non-root, all capabilities dropped, no privilege escalation.
 - Read-only root filesystem; the only writable paths are tmpfs mounts.
-- No host path is ever mounted. Files arrive in the request body and leave in
-  the response.
+- No host path is mounted into a build job (`POST /jobs`). Files arrive in the
+  request body and leave in the response.
+- `npm install` runs with `--ignore-scripts`: it is the one phase with a
+  network, so no `preinstall`/`postinstall` from the model's `package.json`, or
+  from anything it depends on, runs while there is a route out. See the comment
+  in `limits.ts` for why esbuild and vite still work.
 - Memory, CPU, process count and output size are capped, and every job has a
   hard wall-clock timeout enforced by the runner as well as by Docker.
 - Network is available during `install` (a package manager needs a registry)
@@ -27,10 +31,31 @@ None of this makes running untrusted code safe in an absolute sense. It makes
 the blast radius a disposable container with no host access, which is the
 realistic bar.
 
+The **agents** are a different shape, and the paragraph above is not true of
+them. The repository agent (`/agent/repo-jobs`) and the web Coding Agent's
+workspaces (`/agent/workspaces`) edit a directory that has to outlive the
+container, so their sandbox (`src/lib/agent/sandbox-exec.ts`) **bind-mounts
+that workspace from the host, read-write**. The workspace's `.git` is mounted
+over it **read-only**, because the host runs git in that directory after every
+turn and a writable `.git/config` or `.git/hooks` would let the container make
+it run anything. Nothing else of the host is mounted. Repository runs have no
+network; workspaces have one unless `DEVSTATION_WORKSPACE_NETWORK=off`. At most
+`RUNNER_MAX_REPO_JOBS` repository runs and `RUNNER_MAX_AGENT_JOBS` App Builder
+turns (4 each by default) run at once; past that a start is refused with a
+"busy" message rather than queued.
+
+`DEVSTATION_SANDBOX=off` runs the agents' commands directly on the host, for
+local development only. It is logged as a warning at startup and reported in
+`/health`, and when `NODE_ENV=production` it is ignored unless
+`DEVSTATION_ALLOW_UNSANDBOXED=1` is set too.
+
 ## API
 
-    GET  /health                      -> { ok, docker, image, runtime, active, queued }
-    POST /jobs   { files, phases }    -> { ok, phases: [...], dist }
+    GET  /health                      -> { ok, docker, image, runtime, agentSandbox, active, queued }
+    POST /jobs   { files, phases, outDir? } -> { ok, phases: [...], dist }
+
+`outDir` (default `dist`) must be a plain relative directory inside the
+project; the archive it comes back as is cut off at 8 MB while it is being read.
 
     GET  /                            -> dashboard (session cookie)
     GET  /login   POST /login         -> sign in

@@ -39,6 +39,16 @@ export function bundleBytes(files: Bundle): number {
   return total;
 }
 
+/** What a skill's folder (the directory holding SKILL.md) may be called.
+ *
+ *  The name is chosen by whoever created the listing, and it is written into
+ *  the install commands a buyer copies into their shell (see skill-install.ts),
+ *  so it is held to characters that mean nothing to one. Letters, digits, dot,
+ *  underscore and hyphen, not starting with a dot or a hyphen. */
+export function isSkillName(name: string): boolean {
+  return /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/.test(name);
+}
+
 /** Why these files cannot be listed, or null when they can.
  *
  *  Paths are checked here as well as on the server because a buyer's browser
@@ -64,6 +74,15 @@ export function bundleProblem(files: unknown): string | null {
       path.split("/").some((part) => part === ".." || part === "." || part === "")
     ) {
       return `"${path}" is not a safe relative file path.`;
+    }
+    // Only the skill's folder name: other paths may hold anything a project
+    // does, but this one is read out as a shell argument.
+    const parts = path.split("/");
+    if (parts[parts.length - 1] === "SKILL.md" && parts.length > 1) {
+      const folder = parts[parts.length - 2];
+      if (!isSkillName(folder)) {
+        return `The skill folder "${folder}" may use only letters, digits, ".", "_" and "-".`;
+      }
     }
   }
   if (bundleBytes(files as Bundle) > MAX_BUNDLE_BYTES) {

@@ -337,3 +337,26 @@ describe("answering a question after a restart", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe("the loopback build a turn runs", () => {
+  it("carries the caller, so each person's builds count against their own limit", async () => {
+    // Without the header /jobs keyed every server-side build as 127.0.0.1, and
+    // all of DevStation shared one 30-an-hour bucket.
+    const seen: Array<Record<string, string>> = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      seen.push({ ...(init?.headers as Record<string, string>) });
+      return new Response(JSON.stringify({ ok: true, phases: [], dist: {} }));
+    }) as typeof fetch;
+    try {
+      const signal = new AbortController().signal;
+      await agent.runBuildViaSelf({ "package.json": "{}" }, signal, "203.0.113.9");
+      await agent.runBuildViaSelf({ "package.json": "{}" }, signal);
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(seen[0]["x-devstation-caller"]).toBe("203.0.113.9");
+    // Unknown is left out, not sent empty, so /jobs uses its own fallback.
+    expect("x-devstation-caller" in seen[1]).toBe(false);
+  });
+});

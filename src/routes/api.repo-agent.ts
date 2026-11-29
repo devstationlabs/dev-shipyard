@@ -17,6 +17,7 @@ import {
   claimCookieHeader,
   holdsClaim,
   openClaims,
+  ownerOf,
   withClaim,
 } from "@/lib/agent-access/claims.server";
 import { runnerIsolation } from "@/lib/agent-access/runner-health.server";
@@ -56,6 +57,13 @@ function ownsRun(request: Request, id: string): boolean {
 }
 
 const NOT_YOURS = ["not_yours", "That run was not started from this browser.", 403] as const;
+
+const ADDRESS = /^0x[a-fA-F0-9]{40}$/;
+const NO_GRANT = [
+  "no_grant",
+  "Connect a wallet and sign once to use this. It costs no gas.",
+  401,
+] as const;
 
 /** Read per request: some hosts bind env per request, where a module-level
  *  read is undefined. */
@@ -176,23 +184,23 @@ export const Route = createFileRoute("/api/repo-agent")({
         }
 
         if (parsed.data.action === "start") {
-          if (
-            !checkRateLimit(
-              `repo-agent:start:${clientKeyFromRequest(request)}`,
-              PER_IP_START_LIMIT,
-              WINDOW_MS,
-            )
-          ) {
+          // A wallet grant as well as the GitHub session, like every other
+          // route that spends model credits and runs commands on the runner.
+          //
+          // This used to seal the literal string "github" into the claim as its
+          // owner. The claim cookie is shared with the wallet routes, so that
+          // overwrote the wallet that had signed for it: afterwards those routes
+          // saw an owner and stopped asking for a wallet, and the runner turned
+          // the non-address away. The owner kept here is the signed one, and
+          // only ever an address.
+          const claims = openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE));
+          const owner = ownerOf(claims);
+          if (!owner || !ADDRESS.test(owner)) return fail(...NO_GRANT);
+          const caller = clientKeyFromRequest(request);
+          if (!checkRateLimit(`repo-agent:start:${caller}`, PER_IP_START_LIMIT, WINDOW_MS)) {
             return fail("rate_limited", "Too many runs started. Try again later.", 429);
           }
-          // The GitHub login is the identity here: these runs are authorised
-          // by the session that can read the repository, not by a wallet.
-          return start(
-            token,
-            parsed.data,
-            openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE)),
-            "github",
-          );
+          return start(token, parsed.data, claims, owner, caller);
         }
 
         // The one that could move a stranger's code into a repository of the
@@ -208,7 +216,9 @@ async function start(
   token: string,
   input: z.infer<typeof startSchema>,
   existing: ReturnType<typeof openClaims>,
+  /** The wallet from the grant, already checked to be an address. */
   owner: string,
+  caller: string,
 ): Promise<Response> {
   const target = parseRepo(input.repo);
   if (!target) return fail("invalid_repo", "That is not a repository. Use owner/name.", 400);
@@ -247,6 +257,9 @@ async function start(
 
   const result = await runner("/agent/repo-jobs", {
     method: "POST",
+    // The caller header keys the runner's per-caller limit; without it every
+    // run arrived from this server's address and shared one bucket.
+    headers: { "x-devstation-caller": caller.slice(0, 100), "x-devstation-owner": owner },
     body: JSON.stringify({ repo: repo.fullName, ref, goal: input.goal, files }),
   });
   if (!result.ok) return fail("runner", result.message, result.status);

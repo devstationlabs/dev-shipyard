@@ -45,7 +45,8 @@ Every job gets its own container, destroyed afterwards.
 | Escalation | `--security-opt no-new-privileges` | setuid binaries cannot regain root |
 | Root filesystem | `--read-only` | The image cannot be modified |
 | Writable paths | tmpfs only, `mode=1777` | Nothing survives the job; nothing touches the host |
-| Host paths | none mounted | Files arrive over tar on stdin, leave the same way |
+| Host paths | none mounted (build jobs; see below for the agents) | Files arrive over tar on stdin, leave the same way |
+| Install scripts | `npm install --ignore-scripts` | No model-written lifecycle script runs while the network is up |
 | Memory | 1g, swap capped equal | A runaway build is killed, not swapped |
 | CPU | 1.0 | One job cannot starve the host |
 | Processes | `--pids-limit 256` | Fork bombs |
@@ -59,6 +60,15 @@ registry, so the container is created with the bridge attached and keeps it for
 finishes, so every later phase, the build and any test, runs with no route
 out. The cut is **one-way**: nothing reattaches it, and asking for a networked
 phase afterwards raises rather than silently running without a registry.
+
+The table describes build jobs (`POST /jobs`). The agents (repository runs
+and the web Coding Agent's workspaces) use a different sandbox,
+`src/lib/agent/sandbox-exec.ts`, because the directory they edit has to outlive
+the container: it **bind-mounts the workspace from the host, read-write**, with
+the workspace's `.git` mounted over it **read-only** so the container cannot
+plant a hook or a config that the host's own git would then run. Nothing else
+of the host is mounted, and the same non-root, no-capabilities, gVisor rules
+apply. "No host path" is true of builds and not of agents.
 
 **This does not make running untrusted code safe in the absolute sense.** A
 container shares the host kernel; a kernel exploit escapes it. What it does is
@@ -100,18 +110,26 @@ VM-isolated runtime (Firecracker, gVisor, or a dedicated throwaway host).
   and the files are absent. Files are unpacked with `docker exec … tar -x`
   instead, which runs inside the container and writes to the real mount.
 - **Every tmpfs docker mounts is `noexec` unless asked otherwise.** The
-  workspace has to run binaries: `node_modules/.bin`, and postinstall scripts
-  such as esbuild's, which execute the binary they just downloaded, so `/work`
-  is mounted with an explicit `exec`. `--mount type=tmpfs` has no option for
+  workspace has to run binaries: `node_modules/.bin`, and native ones such as
+  esbuild's, which vite spawns during the build, so `/work` is mounted with an
+  explicit `exec`. `--mount type=tmpfs` has no option for
   this (`tmpfs-mode` sets permission bits, not mount flags), so the workspace
   uses `--tmpfs` while the others do not. The failure is an EACCES from
   `spawnSync` that names the binary and gives no hint that the mount is the
   cause. `/tmp` stays `noexec` deliberately.
 - **A tmpfs is created root-owned.** Without `mode=1777` an unprivileged job
   cannot write to its own workspace, and npm fails with a confusing EACCES.
+- **Install runs with `--ignore-scripts`.** It is the only phase with a
+  network, and `package.json` is model-written. esbuild (and so vite) does not
+  need its postinstall: the platform binary arrives as an optionalDependency
+  and esbuild finds it there, and the warm copy was installed with scripts at
+  image build time anyway. A package that compiles native code at install will
+  not work, which a generated browser app should never need.
 - The tar reader/writer is ~100 lines rather than a dependency, and its tests
   check it against GNU tar in both directions, because a hand-rolled archive
-  format is exactly where an external judge is worth having.
+  format is exactly where an external judge is worth having. Paths over 100
+  bytes use the ustar `prefix` field (up to 155 more, split on a slash); a path
+  that cannot be split that way is refused, never shortened.
 
 ## The image
 

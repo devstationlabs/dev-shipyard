@@ -24,6 +24,10 @@ RUN npx --yes playwright@1.62.1 install chromium \
 # so a job can copy it into place instead of fetching it. A project that adds a
 # package still only downloads the difference, because npm finds the rest
 # already present.
+#
+# Install scripts run here and nowhere else. This list is ours and pinned, so
+# esbuild's postinstall is allowed to finish its setup once; jobs install with
+# --ignore-scripts (see limits.ts) and inherit the result by copying it.
 COPY warm-package.json /opt/warm/package.json
 RUN cd /opt/warm \
   && npm install --no-audit --no-fund --loglevel=error \

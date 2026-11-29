@@ -86,13 +86,40 @@ export async function runnerIsolation(url: string, token: string): Promise<Runne
     headers: { authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
-
-  // Unreachable is a different failure, reported by the caller's own path. Not
-  // cached, so a runner coming back up is picked up immediately.
-  if (!res?.ok) return { ok: true, why: "" };
-
-  const body = (await res.json().catch(() => null)) as HealthBody | null;
-  const result = isolationFrom(body);
-  cached = { at: now, result };
+  const body = res?.ok ? ((await res.json().catch(() => null)) as HealthBody | null) : null;
+  const result = isolationFromReply(res ? { status: res.status, body } : null);
+  // Only a real answer is cached. A failed probe is asked again on the next
+  // call, so a runner coming back up, or one just fixed, is picked up at once.
+  if (res?.ok && body) cached = { at: now, result };
   return result;
+}
+
+/**
+ * The verdict for one /health probe: its status and parsed body, or null when
+ * nothing answered at all.
+ *
+ * Fails closed. A non-2xx reply used to count as isolated, on the theory that
+ * the job request would fail anyway; but a runner that answers 404 or 500 on
+ * /health -- an old build, a broken one, the wrong service behind the proxy --
+ * can still accept /agent/jobs, and it was being handed them. Whatever cannot
+ * show that it is sandboxed is treated as not sandboxed.
+ */
+export function isolationFromReply(
+  reply: { status: number; body: HealthBody | null } | null,
+): RunnerIsolation {
+  if (!reply) {
+    return {
+      ok: false,
+      why: "The build service could not be reached, so agent runs are not accepted right now.",
+    };
+  }
+  if (reply.status < 200 || reply.status > 299) {
+    return {
+      ok: false,
+      why:
+        `The build service did not report its health (HTTP ${reply.status}), so it cannot be ` +
+        "confirmed to isolate agent runs. It may need redeploying.",
+    };
+  }
+  return isolationFrom(reply.body);
 }

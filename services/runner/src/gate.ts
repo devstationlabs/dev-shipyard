@@ -43,6 +43,16 @@ export function tokenMatches(header: string | undefined, expected: string): bool
   return timingSafeEqual(given, want);
 }
 
+/** A concurrency ceiling from the environment.
+ *
+ *  A positive whole number, or the fallback. Anything else, including 0, is
+ *  read as a typo rather than as "no limit" or "refuse everything": the
+ *  failure an operator would get from either is worse than the default. */
+export function capFromEnv(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return raw && Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
 const hits = new Map<string, number[]>();
 
 /** Sliding-window counter. In-memory, so it resets on restart and does not

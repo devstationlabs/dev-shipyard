@@ -8,6 +8,7 @@ import {
   changeFor,
   getRepoJob,
   sandboxEnabled,
+  sandboxWarning,
   startRepoJob,
   viewOf,
   whenSettled,
@@ -258,6 +259,24 @@ describe("isolation on the runner", () => {
     expect(sandboxEnabled({})).toBe(true);
     expect(sandboxEnabled({ DEVSTATION_SANDBOX: "off" })).toBe(false);
     expect(sandboxEnabled({ DEVSTATION_SANDBOX: "on" })).toBe(true);
+
+    // Production needs a second, explicit variable. Without it "off" is
+    // ignored, so a stray line from a dev .env cannot run agents on the host.
+    expect(sandboxEnabled({ DEVSTATION_SANDBOX: "off", NODE_ENV: "production" })).toBe(true);
+    expect(
+      sandboxEnabled({
+        DEVSTATION_SANDBOX: "off",
+        NODE_ENV: "production",
+        DEVSTATION_ALLOW_UNSANDBOXED: "1",
+      }),
+    ).toBe(false);
+
+    // Whichever way it goes, an operator is told.
+    expect(sandboxWarning({})).toBeNull();
+    expect(sandboxWarning({ DEVSTATION_SANDBOX: "off" })).toContain("directly on this host");
+    expect(sandboxWarning({ DEVSTATION_SANDBOX: "off", NODE_ENV: "production" })).toContain(
+      "ignored",
+    );
 
     const route = readFileSync(new URL("./server.ts", import.meta.url), "utf8");
     const body = route.slice(route.indexOf("/agent/repo-jobs"));

@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   stripAnsi,
+  safeOutDir,
   createContainer,
   destroyContainer,
   dockerAvailable,
@@ -136,6 +137,51 @@ when("sandbox", () => {
     expect(build.ok).toBe(true);
   }, 300_000);
 
+  it("does not run a project's install scripts while the network is up", async () => {
+    // install is the one phase with a route out, so a model-written
+    // postinstall there could phone home with nothing to stop it.
+    const name = await container();
+    await putFiles(
+      name,
+      packTar({
+        "package.json": JSON.stringify({
+          name: "scriptprobe",
+          private: true,
+          version: "0.0.0",
+          scripts: {
+            preinstall: "touch PRE_RAN",
+            postinstall: "touch POST_RAN",
+            build: "ls PRE_RAN POST_RAN 2>&1 || echo NO-SCRIPTS-RAN",
+          },
+        }),
+      }),
+    );
+    expect((await runPhase(name, "install")).ok).toBe(true);
+    const build = await runPhase(name, "build");
+    expect(build.log).toContain("NO-SCRIPTS-RAN");
+  }, 300_000);
+
+  it("returns nothing for a directory past the output cap, without buffering it all", async () => {
+    const name = await container();
+    await putFiles(
+      name,
+      packTar({
+        "package.json": JSON.stringify({
+          name: "bigout",
+          private: true,
+          version: "0.0.0",
+          // Incompressible and past LIMITS.maxOutputBytes (8 MB).
+          scripts: { build: "mkdir -p dist && head -c 12000000 /dev/urandom > dist/big.bin" },
+        }),
+      }),
+    );
+    await runPhase(name, "install");
+    expect((await runPhase(name, "build")).ok).toBe(true);
+    expect(await getDir(name, "dist")).toBeNull();
+    // And an unsafe directory is refused before tar is asked at all.
+    expect(await getDir(name, "/")).toBeNull();
+  }, 300_000);
+
   it("returns the built directory", async () => {
     const name = await container();
     await putFiles(
@@ -217,5 +263,39 @@ describe("stripAnsi", () => {
 
   it("handles an empty string", () => {
     expect(stripAnsi("")).toBe("");
+  });
+});
+
+describe("safeOutDir", () => {
+  it("accepts the build directories real projects use", () => {
+    for (const dir of ["dist", "build", "out", "apps/web/dist", "public_html", "dist-2.0"]) {
+      expect(`${dir}: ${safeOutDir(dir)}`).toBe(`${dir}: true`);
+    }
+  });
+
+  it("refuses anything that reaches outside the workspace or names all of it", () => {
+    // "/" was accepted, and had the runner buffer the container's whole
+    // filesystem before the size check ran.
+    for (const dir of [
+      "/",
+      "/etc",
+      ".",
+      "..",
+      "../x",
+      "dist/../..",
+      "dist/",
+      "a//b",
+      ".git",
+      "-rf",
+      "--to-command=sh",
+      "dist name",
+      "dist;rm",
+      "",
+      "x".repeat(101),
+    ]) {
+      expect(`${dir}: ${safeOutDir(dir)}`).toBe(`${dir}: false`);
+    }
+    expect(safeOutDir(undefined)).toBe(false);
+    expect(safeOutDir(42)).toBe(false);
   });
 });

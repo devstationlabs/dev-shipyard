@@ -296,6 +296,11 @@ export interface StartAgentInput {
    *  authorization grant can be bound to a person in a later phase. Empty when
    *  the caller did not supply one: left empty rather than invented. */
   owner?: string;
+  /** Who asked, as the route keyed its own rate limit. Passed on to the build
+   *  this turn runs over loopback, so that build counts against the same
+   *  person's limit instead of against 127.0.0.1, which every server-side
+   *  build shared. */
+  caller?: string;
 }
 
 /** Streams one reply from the provider. The runner talks to the model directly
@@ -372,9 +377,10 @@ async function providerChat(opts: {
  *  endpoint over loopback. Reusing the HTTP route rather than reaching into the
  *  container pipeline keeps one code path for builds: same queue, same limits,
  *  same history, and an agent job holds no build slot while it thinks. */
-async function runBuildViaSelf(
+export async function runBuildViaSelf(
   files: Record<string, string>,
   signal: AbortSignal,
+  caller?: string,
 ): Promise<{
   ok: boolean;
   phases?: unknown[];
@@ -385,7 +391,14 @@ async function runBuildViaSelf(
   const token = process.env.RUNNER_TOKEN ?? "";
   const res = await fetch(`http://127.0.0.1:${port}/jobs`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+      // The same header DevStation's server sets, and trusted for the same
+      // reason: only a holder of the bearer token can send it. Omitted rather
+      // than sent empty when unknown, so /jobs falls back to its own key.
+      ...(caller ? { "x-devstation-caller": caller.slice(0, 100) } : {}),
+    },
     body: JSON.stringify({ files }),
     signal,
   });
@@ -620,7 +633,7 @@ function executeTurn(job: AgentJob, input: StartAgentInput): void {
               unavailable: "This app has no package.json, so there is nothing to build.",
             } as never;
           }
-          const out = await runBuildViaSelf(project, controller.signal);
+          const out = await runBuildViaSelf(project, controller.signal, input.caller);
           return out as never;
         },
       });

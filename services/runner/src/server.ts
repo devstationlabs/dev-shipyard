@@ -5,9 +5,10 @@
 // here assumes the code it is given is hostile.
 
 import { createServer } from "node:http";
-import { sandboxEnabled } from "./repo-agent";
+import { sandboxEnabled, sandboxWarning } from "./repo-agent";
 import { readinessProblem, sandboxReadiness } from "../../../src/lib/agent/sandbox-exec";
 import {
+  activeRepoJobs,
   cancelRepoJob,
   changeFor,
   getRepoJob,
@@ -16,9 +17,10 @@ import {
   viewOf,
 } from "./repo-agent";
 import { LIMITS, type PhaseName } from "./limits";
-import { packTar, unpackTar } from "./tar";
+import { packTar, tarPathFits, unpackTar } from "./tar";
 import {
   MAX_QUEUED,
+  capFromEnv,
   RATE_LIMIT_GLOBAL,
   queueDepth,
   tokenMatches,
@@ -43,6 +45,7 @@ import {
 import { pendingDecisions } from "../../../src/lib/agent/decisions";
 import { isValidRefName } from "../../../src/lib/agent/repo-session";
 import {
+  activeAgentJobs,
   answerAgentDecision,
   cancelAgentJob,
   getAgentJob,
@@ -90,6 +93,7 @@ import {
   getDir,
   putFiles,
   runPhase,
+  safeOutDir,
   type PhaseResult,
 } from "./sandbox";
 
@@ -107,6 +111,22 @@ const IMAGE = process.env.RUNNER_IMAGE ?? "devstation-runner:3";
 /** Reads DevStationMarketplace, the only authority on who may download a listing. */
 const listingChain = rpcListingChain();
 const DEFAULT_PHASES: PhaseName[] = ["install", "build"];
+/** Agent runs in flight at once, across everybody. The hourly limits are per
+ *  caller, so without this a few dozen callers could each start their share at
+ *  the same moment, and every one is a model loop and, for repo runs, a
+ *  container. Workspaces have had the same kind of cap (MAX_RUNNING) all along.
+ *  Refused rather than queued: the caller is a person waiting on a page, and
+ *  "busy, try again in a minute" is more use to them than a spinner. */
+const MAX_RUNNING_REPO_JOBS = capFromEnv(process.env.RUNNER_MAX_REPO_JOBS, 4);
+const MAX_RUNNING_AGENT_JOBS = capFromEnv(process.env.RUNNER_MAX_AGENT_JOBS, 4);
+
+// Said once at startup, loudly, and again in /health. An unsandboxed agent runs
+// model-chosen commands on this host, and a setting that quietly allows that
+// is how it stays allowed.
+{
+  const warning = sandboxWarning();
+  if (warning) console.warn(`[runner] WARNING: ${warning}`);
+}
 const VALID_PHASES = new Set<PhaseName>(["install", "lint", "typecheck", "build", "test"]);
 
 interface JobBody {
@@ -218,15 +238,22 @@ function validate(body: JobBody): string | null {
   let bytes = 0;
   for (const [p, c] of Object.entries(files)) {
     if (!safePath(p)) return `Unsafe path: ${p}`;
+    if (!tarPathFits(p)) return `Path is too long: ${p}`;
     bytes += c.length;
   }
   for (const [p, c] of Object.entries(binary)) {
     if (!safePath(p) || typeof c !== "string") return `Unsafe path: ${p}`;
+    if (!tarPathFits(p)) return `Path is too long: ${p}`;
     bytes += Math.floor((c.length * 3) / 4);
   }
   if (bytes > LIMITS.maxInputBytes) return "Project is too large.";
   for (const p of body.phases ?? []) {
     if (!VALID_PHASES.has(p)) return `Unknown phase: ${p}`;
+  }
+  // Becomes an argument to tar in the container. "/" was accepted, and had the
+  // runner read back the container's whole filesystem.
+  if (body.outDir !== undefined && !safeOutDir(body.outDir)) {
+    return "outDir must be a relative directory inside the project, such as dist.";
   }
   return null;
 }
@@ -260,6 +287,14 @@ async function handle(
       // being sniffed into something else.
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
+      // Only who may frame it, nothing about what it may load: these are
+      // arbitrary apps, and a script-src or connect-src policy would break any
+      // that use a CDN or an RPC endpoint. The console previews from srcdoc in a
+      // sandboxed frame, never from this host, so listing it costs nothing and
+      // keeps the door open for framing it there later. Everyone else is
+      // refused, which is what stops a published app being clickjacked under a
+      // page that dresses it up as something else.
+      "content-security-policy": "frame-ancestors 'self' https://console.devstation.online",
       "cache-control": "public, max-age=60",
     });
     return void res.end(req.method === "HEAD" ? undefined : file.body);
@@ -288,7 +323,12 @@ async function handle(
       // turn repo jobs away before somebody reports it as broken.
       agentSandbox: await (async () => {
         const enabled = sandboxEnabled();
-        if (!enabled) return { enabled: false, ready: false, why: "DEVSTATION_SANDBOX=off" };
+        // Said here as well as at startup: an operator reading /health should
+        // not have to find a log line to learn the agent runs on the host.
+        const warning = sandboxWarning();
+        if (!enabled) {
+          return { enabled: false, ready: false, why: "DEVSTATION_SANDBOX=off", warning };
+        }
         const readiness = await sandboxReadiness();
         const problem = readinessProblem(readiness);
         return {
@@ -297,6 +337,7 @@ async function handle(
           image: readiness.imageName,
           runtime: readiness.runtimeName,
           ...(problem ? { why: problem } : {}),
+          ...(warning ? { warning } : {}),
         };
       })(),
       ...queueDepth(),
@@ -675,6 +716,14 @@ async function handle(
       if (typeof body?.projectId !== "string" || !body.projectId) {
         return json(res, 400, { ok: false, message: "A projectId is required." });
       }
+      // Checked after the body is read, and immediately before starting, so
+      // nothing awaits between the count and the job joining it.
+      if (activeAgentJobs() >= MAX_RUNNING_AGENT_JOBS) {
+        return json(res, 429, {
+          ok: false,
+          message: "The App Builder is busy with other people's builds. Try again in a minute.",
+        });
+      }
       const job = startAgentJob({
         projectId: body.projectId,
         prompt: body.prompt,
@@ -686,6 +735,10 @@ async function handle(
         // when the mode is unset, so forcing one here bypassed the intent
         // layer entirely: "hello" reached the build pipeline and wrote files.
         mode: body.mode === "review" || body.mode === "build" ? body.mode : undefined,
+        // Carried to the loopback /jobs call the turn makes for its build.
+        // Without it every server-side build arrived from 127.0.0.1 with no
+        // caller header, so all of DevStation shared one 30-an-hour bucket.
+        caller,
         // Same header the publish route trusts: DevStation's server has already
         // verified the wallet. Only accepted in the address shape it must have,
         // and left empty otherwise rather than carrying through whatever the
@@ -914,6 +967,12 @@ async function handle(
       }
       if (ref !== undefined && ref !== "" && (typeof ref !== "string" || !isValidRefName(ref))) {
         return json(res, 400, { ok: false, message: "That is not a valid git ref." });
+      }
+      if (activeRepoJobs() >= MAX_RUNNING_REPO_JOBS) {
+        return json(res, 429, {
+          ok: false,
+          message: "The agent is busy with other people's runs. Try again in a minute.",
+        });
       }
       const job = startRepoJob({
         repo: repo.slice(0, 200),

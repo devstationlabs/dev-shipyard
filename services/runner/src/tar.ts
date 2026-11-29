@@ -17,14 +17,51 @@ function octal(value: number, len: number): Buffer {
   return pad(value.toString(8).padStart(len - 1, "0"), len);
 }
 
+const NAME_BYTES = 100;
+const PREFIX_BYTES = 155;
+
+/** Where a path goes in a ustar header: up to 100 bytes in `name`, and the
+ *  directories in front of it, up to 155 more, in `prefix`.
+ *
+ *  The split has to fall on a slash, which is dropped, and both halves are
+ *  measured in UTF-8 bytes rather than characters. Null when there is no such
+ *  split, which is the case for a final component over 100 bytes or a path
+ *  over 256. Before this the name was simply cut at 99 bytes, so a long path
+ *  arrived in the job as a different, shorter one with no error at all. */
+export function splitUstarPath(path: string): { name: string; prefix: string } | null {
+  if (Buffer.byteLength(path, "utf8") <= NAME_BYTES) return { name: path, prefix: "" };
+  // Longest prefix first, which leaves the shortest name: the same split GNU
+  // tar makes, and the one most likely to fit.
+  for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/", i - 1)) {
+    const prefix = path.slice(0, i);
+    const name = path.slice(i + 1);
+    if (Buffer.byteLength(prefix, "utf8") > PREFIX_BYTES) continue;
+    if (!name || Buffer.byteLength(name, "utf8") > NAME_BYTES) return null;
+    return { name, prefix };
+  }
+  return null;
+}
+
+/** Can packTar represent this path? Checked before a job starts, so a path it
+ *  cannot carry is a 400 that names it rather than a failed job. */
+export function tarPathFits(path: string): boolean {
+  return splitUstarPath(path) !== null;
+}
+
 /** Build a tar archive from path -> contents. A string is written as UTF-8; an
- *  image or a font goes in as its bytes. */
+ *  image or a font goes in as its bytes. Throws on a path ustar cannot hold,
+ *  rather than writing a different one. */
 export function packTar(files: Record<string, string | Uint8Array>): Buffer {
   const parts: Buffer[] = [];
   for (const [path, content] of Object.entries(files)) {
+    const split = splitUstarPath(path);
+    if (!split) throw new Error(`Path is too long to archive: ${path}`);
     const data = typeof content === "string" ? Buffer.from(content, "utf8") : Buffer.from(content);
     const header = Buffer.alloc(BLOCK);
-    pad(path, 100).copy(header, 0);
+    // Written as bytes, not through pad(): a field filled to the last byte has
+    // no terminating NUL in ustar, and pad() would cut that last byte off.
+    header.write(split.name, 0, NAME_BYTES, "utf8");
+    header.write(split.prefix, 345, PREFIX_BYTES, "utf8");
     octal(0o644, 8).copy(header, 100); // mode
     octal(1000, 8).copy(header, 108); // uid
     octal(1000, 8).copy(header, 116); // gid
