@@ -6,6 +6,7 @@ import {
   getIsContractIndexed,
 } from "@/lib/api/verify.functions";
 import { DEFAULT_EVM_VERSION } from "@/lib/compiler";
+import { CHAIN_CONFIG } from "@/lib/chains";
 
 export type VerifyState = "idle" | "submitting" | "pending" | "verified" | "failed";
 
@@ -33,88 +34,111 @@ export interface VerifyParams {
 const POLL_MS = 4000;
 const MAX_POLLS = 30; // ~2 minutes
 
-// Submit a contract to the QIE explorer for source verification, then poll until
-// it reports verified (or times out). Stateless across contracts: pass the
+/** "the BOT Chain Testnet explorer": the chain's OWN explorer, by name. Both
+ *  families run Blockscout, so verification works the same on each, but
+ *  telling a BOT Chain user their contract went to "the QIE explorer" is wrong.
+ *  Looked up directly rather than via chainConfig(), whose QIE Mainnet
+ *  fallback would mislabel an unknown chain. */
+export function explorerName(chainId: number): string {
+  const cfg = CHAIN_CONFIG[chainId as keyof typeof CHAIN_CONFIG];
+  return cfg ? `the ${cfg.name} explorer` : "the block explorer";
+}
+
+// Submit a contract to the chain's explorer for source verification, then poll
+// until it reports verified (or times out). Stateless across contracts: pass the
 // target each call; the returned `state`/`message` track the latest run.
 export function useVerifyContract() {
   const [state, setState] = useState<VerifyState>("idle");
   const [message, setMessage] = useState<string>("");
 
   const verify = useCallback(async (p: VerifyParams): Promise<boolean> => {
+    const explorer = explorerName(p.chainId);
     setState("submitting");
-    setMessage("Submitting source to the QIE explorer…");
+    setMessage(`Submitting source to ${explorer}…`);
 
-    // Already verified? Skip submission.
-    const pre = await getVerificationStatus({ data: { chainId: p.chainId, address: p.address } });
-    if (pre.verified) {
-      setState("verified");
-      setMessage("Already verified on the QIE explorer.");
-      return true;
-    }
-
-    // Wait for the explorer to index the freshly-deployed address. Submitting
-    // too early returns 404 "Address is not a smart-contract": the explorer's
-    // indexer lags the chain by a few seconds after the creation tx mines.
-    for (let i = 0; i < 15; i++) {
-      const { indexed } = await getIsContractIndexed({
-        data: { chainId: p.chainId, address: p.address },
-      });
-      if (indexed) break;
-      setMessage("Waiting for the explorer to index the contract…");
-      await new Promise((r) => setTimeout(r, 4000));
-    }
-
-    setState("submitting");
-    setMessage("Submitting source to the QIE explorer…");
-
-    const res = p.standardJsonInput
-      ? await submitStandardJsonVerification({
-          data: {
-            chainId: p.chainId,
-            address: p.address,
-            contractName: p.qualifiedContractName ?? p.contractName,
-            standardJsonInput: p.standardJsonInput,
-            compilerVersion: p.compilerVersion,
-            constructorArgs: p.constructorArgs,
-            licenseType: p.licenseType ?? "mit",
-          },
-        })
-      : await submitVerification({
-          data: {
-            chainId: p.chainId,
-            address: p.address,
-            contractName: p.contractName,
-            sourceCode: p.sourceCode,
-            compilerVersion: p.compilerVersion,
-            optimization: p.optimization ?? false,
-            optimizationRuns: p.optimizationRuns ?? 200,
-            evmVersion: p.evmVersion ?? DEFAULT_EVM_VERSION,
-            licenseType: p.licenseType ?? "mit",
-          },
-        });
-    if (!res.ok) {
-      setState("failed");
-      setMessage(res.message);
-      return false;
-    }
-
-    setState("pending");
-    setMessage("Verification submitted: waiting for the explorer to confirm…");
-
-    for (let i = 0; i < MAX_POLLS; i++) {
-      await new Promise((r) => setTimeout(r, POLL_MS));
-      const s = await getVerificationStatus({
-        data: { chainId: p.chainId, address: p.address },
-      });
-      if (s.verified) {
+    // Every step below is a server call that can throw (network drop, server
+    // error, explorer down). Uncaught, the state would stay "submitting" and
+    // the spinner would run forever with no way to retry; callers fire this
+    // without awaiting, so the catch has to live here.
+    try {
+      // Already verified? Skip submission.
+      const pre = await getVerificationStatus({ data: { chainId: p.chainId, address: p.address } });
+      if (pre.verified) {
         setState("verified");
-        setMessage("Contract verified on the QIE explorer.");
+        setMessage(`Already verified on ${explorer}.`);
         return true;
       }
+
+      // Wait for the explorer to index the freshly-deployed address. Submitting
+      // too early returns 404 "Address is not a smart-contract": the explorer's
+      // indexer lags the chain by a few seconds after the creation tx mines.
+      for (let i = 0; i < 15; i++) {
+        const { indexed } = await getIsContractIndexed({
+          data: { chainId: p.chainId, address: p.address },
+        });
+        if (indexed) break;
+        setMessage("Waiting for the explorer to index the contract…");
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+
+      setState("submitting");
+      setMessage(`Submitting source to ${explorer}…`);
+
+      const res = p.standardJsonInput
+        ? await submitStandardJsonVerification({
+            data: {
+              chainId: p.chainId,
+              address: p.address,
+              contractName: p.qualifiedContractName ?? p.contractName,
+              standardJsonInput: p.standardJsonInput,
+              compilerVersion: p.compilerVersion,
+              constructorArgs: p.constructorArgs,
+              licenseType: p.licenseType ?? "mit",
+            },
+          })
+        : await submitVerification({
+            data: {
+              chainId: p.chainId,
+              address: p.address,
+              contractName: p.contractName,
+              sourceCode: p.sourceCode,
+              compilerVersion: p.compilerVersion,
+              optimization: p.optimization ?? false,
+              optimizationRuns: p.optimizationRuns ?? 200,
+              evmVersion: p.evmVersion ?? DEFAULT_EVM_VERSION,
+              licenseType: p.licenseType ?? "mit",
+            },
+          });
+      if (!res.ok) {
+        setState("failed");
+        setMessage(res.message);
+        return false;
+      }
+
+      setState("pending");
+      setMessage("Verification submitted: waiting for the explorer to confirm…");
+
+      for (let i = 0; i < MAX_POLLS; i++) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        const s = await getVerificationStatus({
+          data: { chainId: p.chainId, address: p.address },
+        });
+        if (s.verified) {
+          setState("verified");
+          setMessage(`Contract verified on ${explorer}.`);
+          return true;
+        }
+      }
+      setState("failed");
+      setMessage("Still pending: the explorer may finish shortly. Check the explorer page.");
+      return false;
+    } catch (e) {
+      setState("failed");
+      setMessage(
+        `Verification request failed: ${e instanceof Error ? e.message : String(e)}. You can retry.`,
+      );
+      return false;
     }
-    setState("failed");
-    setMessage("Still pending: the explorer may finish shortly. Check the explorer page.");
-    return false;
   }, []);
 
   const reset = useCallback(() => {

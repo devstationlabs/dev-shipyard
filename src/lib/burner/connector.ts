@@ -9,17 +9,34 @@ import { createConnector } from "wagmi";
 import {
   createPublicClient,
   createWalletClient,
+  formatEther,
+  hexToString,
   http,
+  isHex,
   numberToHex,
   type EIP1193Parameters,
   type Hex,
 } from "viem";
 import type { HDAccount } from "viem/accounts";
-import { qieTestnet, qieMainnet, SUPPORTED_CHAINS } from "../chains";
+import { qieTestnet, qieMainnet, DEFAULT_CHAIN, SUPPORTED_CHAINS } from "../chains";
+import { useNetworkPref } from "../active-chain";
+import { clearBurnerSession } from "./session";
 
 let activeAccount: HDAccount | null = null;
-let activeChainId: number = qieTestnet.id;
+// Starts on the app's default chain, and connect() moves it to the network the
+// user has selected. Starting on QIE Testnet while the app defaults to Mainnet
+// opened every burner session with a network-mismatch prompt.
+let activeChainId: number = DEFAULT_CHAIN.id;
 const listeners = new Set<(account: HDAccount | null) => void>();
+const disconnectListeners = new Set<() => void>();
+
+/** Called when wagmi disconnects the burner, after the session is cleared. The
+ *  store subscribes so its `unlocked` flag follows (it imports this module, so
+ *  the dependency can't point the other way). */
+export function onBurnerDisconnect(fn: () => void): () => void {
+  disconnectListeners.add(fn);
+  return () => disconnectListeners.delete(fn);
+}
 
 /** Set (or clear) the unlocked burner account and notify the connector. */
 export function setBurnerAccount(account: HDAccount | null) {
@@ -32,7 +49,114 @@ export function getBurnerAccount(): HDAccount | null {
 }
 
 function chainById(id: number) {
-  return SUPPORTED_CHAINS.find((c) => c.id === id) ?? qieTestnet;
+  return SUPPORTED_CHAINS.find((c) => c.id === id) ?? DEFAULT_CHAIN;
+}
+
+// --- signing confirmation --------------------------------------------------
+//
+// An injected wallet shows its own approval popup for every signature; the
+// burner has no UI of its own, so without this any script on the page (or a
+// bug) could send funds or sign a permit silently. Every method that spends or
+// signs goes through confirmSigningRequest; read-only RPC never does.
+
+const SIGNING_METHODS = new Set([
+  "eth_sendTransaction",
+  "personal_sign",
+  "eth_signTypedData_v4",
+  "eth_signTypedData_v3",
+]);
+
+const MAX_SHOWN = 600;
+const clip = (s: string) => (s.length > MAX_SHOWN ? `${s.slice(0, MAX_SHOWN)}…` : s);
+
+/** The text the user is asked to approve, or null when `method` does not sign.
+ *  Pure so the decision is unit-testable without a browser. */
+export function describeSigningRequest(
+  method: string,
+  params: unknown,
+  chainId: number,
+): string | null {
+  if (!SIGNING_METHODS.has(method)) return null;
+  const chain = chainById(chainId);
+  const header = `DevStation Wallet: approve on ${chain.name}?`;
+  const p = (Array.isArray(params) ? params : []) as unknown[];
+
+  if (method === "eth_sendTransaction") {
+    const tx = (p[0] ?? {}) as { to?: string | null; value?: Hex | bigint; data?: Hex };
+    let value = 0n;
+    try {
+      value = tx.value === undefined ? 0n : BigInt(tx.value);
+    } catch {
+      /* shown as 0; the node will reject a malformed value anyway */
+    }
+    const dataBytes = tx.data && tx.data !== "0x" ? (tx.data.length - 2) / 2 : 0;
+    return [
+      `${header}\n\nSend transaction`,
+      `To: ${tx.to ?? "(new contract deployment)"}`,
+      `Value: ${formatEther(value)} ${chain.nativeCurrency.symbol}`,
+      dataBytes ? `Data: ${dataBytes.toLocaleString()} bytes` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  if (method === "personal_sign") {
+    const raw = String(p[0] ?? "");
+    let text = raw;
+    if (isHex(raw)) {
+      try {
+        const decoded = hexToString(raw);
+        // Show decoded text only when it is readable; binary stays as hex so
+        // the user isn't approving a string of replacement characters.
+        // eslint-disable-next-line no-control-regex
+        if (!/[\u0000-\u0008\u000e-\u001f\ufffd]/.test(decoded)) text = decoded;
+      } catch {
+        /* keep hex */
+      }
+    }
+    return `${header}\n\nSign message:\n${clip(text)}`;
+  }
+
+  // eth_signTypedData_v3 / _v4: [address, json]
+  let summary = String(p[1] ?? "");
+  try {
+    const td = JSON.parse(summary) as {
+      domain?: { name?: string };
+      primaryType?: string;
+      message?: unknown;
+    };
+    summary = [
+      td.domain?.name ? `App: ${td.domain.name}` : null,
+      td.primaryType ? `Type: ${td.primaryType}` : null,
+      `Data: ${JSON.stringify(td.message ?? {}, null, 1)}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  } catch {
+    /* show the raw payload */
+  }
+  return `${header}\n\nSign typed data\n${clip(summary)}`;
+}
+
+/** True when the request may proceed: either it doesn't sign, or the user
+ *  approved it. No window (SSR, a worker) means no one to ask, so refuse. */
+export function confirmSigningRequest(
+  method: string,
+  params: unknown,
+  chainId: number,
+  ask: (text: string) => boolean = (text) =>
+    typeof window !== "undefined" && typeof window.confirm === "function"
+      ? window.confirm(text)
+      : false,
+): boolean {
+  const text = describeSigningRequest(method, params, chainId);
+  return text === null ? true : ask(text);
+}
+
+/** EIP-1193 "user rejected": code 4001 is what viem/wagmi map to
+ *  UserRejectedRequestError, so callers treat it like a declined popup. */
+function userRejected(): Error {
+  return Object.assign(new Error("User rejected the request."), { code: 4001 });
 }
 
 // Minimal EIP-1193 provider: signing methods use a viem wallet client bound to
@@ -43,6 +167,10 @@ function makeProvider() {
   }
 
   async function request({ method, params }: EIP1193Parameters): Promise<unknown> {
+    if (SIGNING_METHODS.has(method)) {
+      if (!activeAccount) throw new Error("Wallet locked");
+      if (!confirmSigningRequest(method, params, activeChainId)) throw userRejected();
+    }
     switch (method) {
       case "eth_requestAccounts":
       case "eth_accounts":
@@ -72,11 +200,19 @@ function makeProvider() {
         const [message] = params as [Hex, string];
         return activeAccount.signMessage({ message: { raw: message } });
       }
+      case "eth_signTypedData_v3":
       case "eth_signTypedData_v4": {
         if (!activeAccount) throw new Error("Wallet locked");
         const [, json] = params as [string, string];
         return activeAccount.signTypedData(JSON.parse(json));
       }
+      case "eth_sign":
+      case "eth_signTypedData":
+      case "eth_signTransaction":
+        // Not implemented, and must not fall through to the node below.
+        throw Object.assign(new Error(`${method} is not supported by DevStation Wallet`), {
+          code: 4200,
+        });
       default:
         // Read-only RPC methods → forward to the node.
         return publicClient(activeChainId).request({ method, params } as never);
@@ -107,13 +243,23 @@ export function burnerConnector() {
     },
     async connect({ chainId } = {}) {
       if (!activeAccount) throw new Error("No burner wallet unlocked");
-      if (chainId) activeChainId = chainId;
+      // No explicit chain: follow the network the user picked in the app.
+      const target = chainId ?? useNetworkPref.getState().preferredChainId;
+      if (SUPPORTED_CHAINS.some((c) => c.id === target)) activeChainId = target;
       // `accounts` cast: wagmi's connect return is generic over `withCapabilities`,
       // which a concrete value can't satisfy. The runtime shape is correct.
       return { accounts: [activeAccount.address] as never, chainId: activeChainId };
     },
     async disconnect() {
-      /* account lifetime is owned by the vault store, not the connector */
+      // Disconnect means LOCK: drop the in-memory key and the unlocked-session
+      // blob, so the next load asks for the password instead of silently
+      // restoring and reconnecting (the README promises sessions are "cleared
+      // only on disconnect"). The account is cleared directly rather than via
+      // setBurnerAccount, whose listener would emit a second "disconnect" into
+      // the disconnect wagmi is already running. The encrypted vault stays.
+      activeAccount = null;
+      clearBurnerSession();
+      for (const fn of disconnectListeners) fn();
     },
     async getAccounts() {
       return activeAccount ? [activeAccount.address] : [];

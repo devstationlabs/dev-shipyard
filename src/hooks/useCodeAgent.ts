@@ -522,6 +522,18 @@ export function useCodeAgent() {
         const action = parseAction(full);
 
         if (action.kind === "compile") {
+          // The fix budget is enforced HERE, not just stated to the model.
+          // compileGaveUpMessage asks it to explain and @@DONE, and it gets one
+          // turn to do that; a model that ignores it and compiles again would
+          // otherwise burn every remaining turn on the same failing source.
+          if (compileFailsRef.current >= MAX_FIX_ATTEMPTS) {
+            push({
+              type: "assistant",
+              text: `⚠ Stopped: the contract still failed to compile after ${MAX_FIX_ATTEMPTS} fix attempts. Send a follow-up message with more detail to try again, or Reset to start over.`,
+            });
+            commitSave();
+            return;
+          }
           if (!action.source) {
             convoRef.current.push({
               role: "user",
@@ -884,7 +896,9 @@ export function useCodeAgent() {
 
       // Fell out of the loop by exhausting the turn budget rather than by
       // finishing. Say so: silently stopping mid-build looks like a hang.
-      if (turn >= MAX_TURNS - 1) {
+      // `break` (done) leaves turn < MAX_TURNS even on the last turn; only
+      // running the loop to completion makes it equal MAX_TURNS.
+      if (turn >= MAX_TURNS) {
         push({
           type: "assistant",
           text: `⚠ Stopped after ${MAX_TURNS} steps without finishing. The run is saved: send a follow-up message to continue from here, or Reset to start over.`,

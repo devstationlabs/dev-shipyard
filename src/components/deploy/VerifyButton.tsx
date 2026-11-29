@@ -1,5 +1,5 @@
 import { ShieldCheck, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
-import { useVerifyContract } from "@/hooks/useVerifyContract";
+import { explorerName, useVerifyContract } from "@/hooks/useVerifyContract";
 
 interface Props {
   chainId: number;
@@ -32,6 +32,7 @@ export function VerifyButton({
 }: Props) {
   const { verify, state, message } = useVerifyContract();
   const busy = state === "submitting" || state === "pending";
+  const explorer = explorerName(chainId);
 
   return (
     <div className="flex flex-col gap-1">
@@ -52,7 +53,7 @@ export function VerifyButton({
         }
         disabled={busy || state === "verified"}
         className="flex items-center justify-center gap-2 rounded border border-primary bg-primary/10 px-3 py-2 font-mono text-xs font-medium text-primary hover:bg-primary/20 disabled:opacity-60"
-        title="Submit this contract's source to the QIE explorer for verification"
+        title={`Submit this contract's source to ${explorer} for verification`}
       >
         {busy ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -67,7 +68,7 @@ export function VerifyButton({
           ? "Verifying…"
           : state === "verified"
             ? "Verified on Explorer"
-            : "Verify on QIE Explorer"}
+            : `Verify on ${explorer.replace(/^the /, "")}`}
       </button>
       {message && state !== "verified" && (
         <span

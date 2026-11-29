@@ -47,6 +47,7 @@ import { VerifyCard } from "@/components/deploy/VerifyCard";
 import { compile } from "@/lib/compiler";
 import { paidListingFor } from "@/lib/marketplace/paid";
 import { encodeConstructorArgs } from "@/lib/verify/constructorArgs";
+import { tryParseArgs, type ParseArgsResult } from "@/lib/abiArgParser";
 
 const search = z.object({ template: z.string().optional() });
 
@@ -103,6 +104,9 @@ function DeployWizard() {
   const [templateId, setTemplateId] = useState<string | null>(presetId ?? null);
   const [filter, setFilter] = useState("");
   const [args, setArgs] = useState<Record<string, string>>({});
+  // Per-field argument errors stay hidden until the first Deploy attempt, so a
+  // freshly opened form isn't covered in red before anything is typed.
+  const [showArgErrors, setShowArgErrors] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [deployLines, setDeployLines] = useState<TerminalLine[]>([]);
@@ -174,6 +178,7 @@ function DeployWizard() {
   const handleSelectTemplate = (t: Template) => {
     setTemplateId(t.id);
     setProjectName(t.name);
+    setShowArgErrors(false);
     // Pre-fill arguments from known addresses for the ACTIVE chain.
     //
     // Ownership args are seeded with the connected wallet because these
@@ -224,6 +229,14 @@ function DeployWizard() {
   // connected wallet, wait for the receipt, and record it.
   const startDeploy = async () => {
     if (!template || !address || !publicClient) return;
+    // Validate BEFORE compiling or prompting the wallet: a deploy can't be
+    // undone, so a bad argument has to stop here, next to its field.
+    const argCheck = parseTemplateArgs(template.args, args);
+    if (!argCheck.ok) {
+      setShowArgErrors(true);
+      toast.error("Fix the highlighted constructor arguments before deploying");
+      return;
+    }
     // Selected network must match the wallet's chain before we can broadcast.
     if (walletMismatch) {
       setMismatchOpen(true);
@@ -259,7 +272,7 @@ function DeployWizard() {
       );
 
       // Encode constructor args from the template's declared arg list.
-      const encodedArgs = parseArgs(template.args, args);
+      const encodedArgs = argCheck.args;
       // Stash everything source verification needs (exact solc input the worker
       // compiled, fully-qualified contract name, ABI-encoded constructor args).
       setVerifyMeta({
@@ -461,6 +474,8 @@ function DeployWizard() {
   /* ─────── STAGE: CONFIGURE ─────── */
   if (stage === "configure" && template) {
     const gasCostNative = (template.estimatedGas * DEFAULT_GAS_GWEI) / 1e9;
+    const argCheck = parseTemplateArgs(template.args, args);
+    const argErrors = showArgErrors && !argCheck.ok ? argCheck.errors : {};
     return (
       <div>
         <PageHeader
@@ -498,6 +513,7 @@ function DeployWizard() {
                     arg={a}
                     value={args[a.name] ?? ""}
                     onChange={(v) => setArgs((p) => ({ ...p, [a.name]: v }))}
+                    error={argErrors[a.name]}
                   />
                 ))}
               </div>
@@ -905,10 +921,12 @@ function ArgField({
   arg,
   value,
   onChange,
+  error,
 }: {
   arg: ConstructorArg;
   value: string;
   onChange: (v: string) => void;
+  error?: string;
 }) {
   if (arg.type === "bool") {
     const v = value === "true";
@@ -929,6 +947,7 @@ function ArgField({
           />
         </button>
         {arg.helper && <Helper>{arg.helper}</Helper>}
+        {error && <ArgError>{error}</ArgError>}
       </div>
     );
   }
@@ -972,6 +991,7 @@ function ArgField({
           </button>
         </div>
         {arg.helper && <Helper>{arg.helper}</Helper>}
+        {error && <ArgError>{error}</ArgError>}
       </div>
     );
   }
@@ -992,6 +1012,7 @@ function ArgField({
         className="mt-1 w-full rounded border border-border bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
       />
       {arg.helper && <Helper>{arg.helper}</Helper>}
+      {error && <ArgError>{error}</ArgError>}
     </div>
   );
 }
@@ -1007,6 +1028,10 @@ function Label({ arg }: { arg: ConstructorArg }) {
 
 function Helper({ children }: { children: React.ReactNode }) {
   return <p className="mt-1 text-[10px] text-meta">{children}</p>;
+}
+
+function ArgError({ children }: { children: React.ReactNode }) {
+  return <p className="mt-1 font-mono text-[10px] text-danger">{children}</p>;
 }
 
 function PreviewRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -1058,25 +1083,43 @@ interface ChainCfg {
 }
 
 // Map a template's declared args + the user's form values to real,
-// abi-encodable constructor arguments (in declaration order).
-function parseArgs(defs: ConstructorArg[], values: Record<string, string>): unknown[] {
-  return defs.map((a) => {
-    const raw = (values[a.name] ?? "").trim();
-    switch (a.type) {
-      case "uint":
-        return BigInt(raw || "0");
-      case "bool":
-        return raw === "true";
-      case "address":
-        return raw as `0x${string}`;
-      case "address[]":
-        return raw ? raw.split(",").map((s) => s.trim() as `0x${string}`) : [];
-      case "uint[]":
-        return raw ? raw.split(",").map((s) => BigInt(s.trim())) : [];
-      default:
-        return raw;
+// abi-encodable constructor arguments (in declaration order), or to one error
+// per bad field. Delegates to the shared ABI parser so the wizard gets the same
+// validation as the editor: empty numbers, bad addresses and out-of-range
+// values are rejected instead of being coerced into something that deploys.
+const TEMPLATE_ABI_TYPE: Record<ConstructorArg["type"], string> = {
+  string: "string",
+  uint: "uint256",
+  address: "address",
+  bool: "bool",
+  "address[]": "address[]",
+  "uint[]": "uint256[]",
+};
+
+function parseTemplateArgs(
+  defs: ConstructorArg[],
+  values: Record<string, string>,
+): ParseArgsResult {
+  const cleaned: Record<string, string> = {};
+  for (const a of defs) {
+    let raw = (values[a.name] ?? "").trim();
+    // The bool toggle starts unset; unset means off.
+    if (a.type === "bool" && raw === "") raw = "false";
+    // The list editor keeps a blank row for the next entry: drop blanks rather
+    // than report "item 3: enter an address" for a row nobody filled in.
+    if (a.type.endsWith("[]")) {
+      raw = raw
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .join(",");
     }
-  });
+    cleaned[a.name] = raw;
+  }
+  return tryParseArgs(
+    defs.map((a) => ({ name: a.name, type: TEMPLATE_ABI_TYPE[a.type] })),
+    cleaned,
+  );
 }
 
 function generateEnv(

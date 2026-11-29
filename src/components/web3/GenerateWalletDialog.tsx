@@ -3,6 +3,7 @@ import { AlertTriangle, Copy, Check, Eye, KeyRound, Wallet } from "lucide-react"
 import { toast } from "sonner";
 import { useConnect } from "wagmi";
 import { useBurner } from "@/lib/burner/store";
+import { mnemonicError } from "@/lib/burner/vault";
 import { copySensitive } from "@/lib/clipboard";
 
 type Mode = "menu" | "create" | "backup" | "unlock" | "import";
@@ -19,6 +20,11 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
   const [importPhrase, setImportPhrase] = useState("");
   const [mnemonic, setMnemonic] = useState("");
   const [busy, setBusy] = useState(false);
+  // There is one vault per browser, so creating or importing REPLACES the
+  // wallet already here. That must be a deliberate, informed choice: the old
+  // key is gone for good unless its seed phrase was backed up.
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const replacing = burner.exists;
 
   const connectBurner = () => {
     const c = connectors.find((x) => x.id === "devstation-burner");
@@ -28,9 +34,12 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
   const handleCreate = async () => {
     if (password.length < 8) return toast.error("Password must be at least 8 characters");
     if (password !== confirm) return toast.error("Passwords do not match");
+    if (replacing && !confirmReplace) {
+      return toast.error("Confirm that you want to replace the existing wallet");
+    }
     setBusy(true);
     try {
-      const phrase = await burner.createWallet(password);
+      const phrase = await burner.createWallet(password, { overwrite: replacing });
       setMnemonic(phrase);
       setMode("backup");
     } catch (e) {
@@ -56,13 +65,16 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
 
   const handleImport = async () => {
     if (password.length < 8) return toast.error("Password must be at least 8 characters");
-    const words = importPhrase.trim().split(/\s+/);
-    if (words.length !== 12 && words.length !== 24) {
-      return toast.error("Seed phrase must be 12 or 24 words");
+    // Checksum-validated, with whitespace normalised (one word per line pastes
+    // fine), so a typo fails here instead of importing an empty wallet.
+    const problem = mnemonicError(importPhrase);
+    if (problem) return toast.error(problem);
+    if (replacing && !confirmReplace) {
+      return toast.error("Confirm that you want to replace the existing wallet");
     }
     setBusy(true);
     try {
-      await burner.importWallet(importPhrase, password);
+      await burner.importWallet(importPhrase, password, { overwrite: replacing });
       connectBurner();
       toast.success("Wallet imported");
       onClose();
@@ -118,12 +130,19 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
             />
             <FieldLabel>Confirm Password</FieldLabel>
             <PasswordInput value={confirm} onChange={setConfirm} placeholder="Re-enter password" />
+            {replacing && (
+              <ReplaceWarning
+                address={burner.address}
+                checked={confirmReplace}
+                onChange={setConfirmReplace}
+              />
+            )}
             <MainnetWarning />
             <DialogActions
               onCancel={() => setMode("menu")}
               onConfirm={handleCreate}
               confirmLabel={busy ? "Creating…" : "Create Wallet"}
-              busy={busy}
+              busy={busy || (replacing && !confirmReplace)}
             />
           </div>
         )}
@@ -177,12 +196,19 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
               onChange={setPassword}
               placeholder="At least 8 characters"
             />
+            {replacing && (
+              <ReplaceWarning
+                address={burner.address}
+                checked={confirmReplace}
+                onChange={setConfirmReplace}
+              />
+            )}
             <MainnetWarning />
             <DialogActions
               onCancel={() => setMode("menu")}
               onConfirm={handleImport}
               confirmLabel={busy ? "Importing…" : "Import Wallet"}
-              busy={busy}
+              busy={busy || (replacing && !confirmReplace)}
             />
           </div>
         )}
@@ -250,6 +276,39 @@ function BackupView({ mnemonic, onDone }: { mnemonic: string; onDone: () => void
       >
         Continue
       </button>
+    </div>
+  );
+}
+
+function ReplaceWarning({
+  address,
+  checked,
+  onChange,
+}: {
+  address: `0x${string}` | null;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="space-y-2 rounded border border-danger/40 bg-danger/10 p-2.5 font-mono text-[11px] text-danger">
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>
+          This browser already holds a DevStation wallet
+          {address ? (
+            <>
+              {" "}
+              <span className="break-all text-foreground">{address}</span>
+            </>
+          ) : null}
+          . Continuing replaces it. Any funds in it are lost for good unless you have its seed
+          phrase backed up.
+        </span>
+      </div>
+      <label className="flex items-center gap-2 text-muted-foreground">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />I
+        have that wallet's seed phrase backed up, replace it
+      </label>
     </div>
   );
 }

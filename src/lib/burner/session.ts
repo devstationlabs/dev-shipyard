@@ -38,11 +38,13 @@ export const UNLOCK_OPTIONS = [
 ] as const;
 
 const UNLOCK_PREF_KEY = "devstation-burner-unlock-ms";
-/** The wallet stays connected until the browser's data is cleared, the way an
- *  extension wallet does: asking for the password on every visit made people
- *  think they had been disconnected. A shorter window, the mitigation
- *  described above, is one choice away in settings. */
-export const DEFAULT_UNLOCK_MS = UNLOCK_NEVER;
+/** One day: long enough that a daily user isn't asked for the password on
+ *  every visit (which made people think they had been disconnected), short
+ *  enough that a session left on a machine doesn't stay usable forever. The
+ *  unlock window is the XSS mitigation described above, so the default must be
+ *  finite. "Never" is still offered, and anyone who explicitly chose it keeps
+ *  it: getUnlockMs only falls back to this when nothing was saved. */
+export const DEFAULT_UNLOCK_MS = 24 * 60 * 60 * 1000;
 
 /** When a session unlocked now, under the chosen window, stops being usable. */
 function expiryFromNow(): number {

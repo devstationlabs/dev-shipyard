@@ -8,19 +8,22 @@ import {
   clearVault,
   createMnemonic,
   loadVault,
+  normalizeMnemonic,
   saveVault,
   unlockVault,
+  type SaveVaultOptions,
 } from "./vault";
-import { setBurnerAccount } from "./connector";
+import { onBurnerDisconnect, setBurnerAccount } from "./connector";
 import { clearBurnerSession, loadBurnerSession, saveBurnerSession } from "./session";
 interface BurnerState {
   exists: boolean;
   unlocked: boolean;
   address: `0x${string}` | null;
-  /** Create + persist a new wallet, returning the mnemonic ONCE for backup. */
-  createWallet: (password: string) => Promise<string>;
+  /** Create + persist a new wallet, returning the mnemonic ONCE for backup.
+   *  Pass `{ overwrite: true }` to replace an existing wallet (see saveVault). */
+  createWallet: (password: string, opts?: SaveVaultOptions) => Promise<string>;
   /** Import an existing mnemonic and persist it under a password. */
-  importWallet: (mnemonic: string, password: string) => Promise<void>;
+  importWallet: (mnemonic: string, password: string, opts?: SaveVaultOptions) => Promise<void>;
   unlock: (password: string) => Promise<void>;
   lock: () => void;
   remove: () => void;
@@ -43,19 +46,19 @@ export const useBurner = create<BurnerState>((set) => ({
   exists: false,
   unlocked: false,
   address: null,
-  createWallet: async (password) => {
+  createWallet: async (password, opts) => {
     const { mnemonic, account } = createMnemonic();
-    await saveVault(mnemonic, password);
+    await saveVault(mnemonic, password, opts);
     activate(account);
     await saveBurnerSession(mnemonic);
     set({ exists: true, unlocked: true, address: account.address });
     return mnemonic;
   },
-  importWallet: async (mnemonic, password) => {
-    await saveVault(mnemonic, password);
+  importWallet: async (mnemonic, password, opts) => {
+    await saveVault(mnemonic, password, opts);
     const { account } = await unlockVault(password);
     activate(account);
-    await saveBurnerSession(mnemonic.trim());
+    await saveBurnerSession(normalizeMnemonic(mnemonic));
     set({ exists: true, unlocked: true, address: account.address });
   },
   unlock: async (password) => {
@@ -98,3 +101,9 @@ export const useBurner = create<BurnerState>((set) => ({
     }
   },
 }));
+
+// Disconnecting the burner through wagmi (the Disconnect button) locks it: the
+// connector clears the account and the session blob, and this keeps the UI
+// state in step. Without it the next load silently restored the session and
+// reconnected, so "Disconnect" never actually put the wallet away.
+onBurnerDisconnect(() => useBurner.setState({ unlocked: false }));

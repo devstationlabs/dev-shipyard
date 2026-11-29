@@ -9,6 +9,10 @@
 
 import { english, generateMnemonic, mnemonicToAccount } from "viem/accounts";
 import type { HDAccount } from "viem/accounts";
+// The same @scure/bip39 viem builds its mnemonic support on. viem re-exports
+// the wordlist but not the checksum validator, so it is imported directly.
+import { validateMnemonic } from "@scure/bip39";
+import { wordlist as englishWordlist } from "@scure/bip39/wordlists/english";
 
 const VAULT_KEY = "devstation-burner-vault-v1";
 const PBKDF2_ITERATIONS = 310_000;
@@ -79,19 +83,66 @@ export function createMnemonic(): { mnemonic: string; account: HDAccount } {
 }
 
 export function accountFromMnemonic(mnemonic: string): HDAccount {
-  return mnemonicToAccount(mnemonic.trim());
+  return mnemonicToAccount(normalizeMnemonic(mnemonic));
+}
+
+/** Canonical form of a pasted phrase: lower-case words separated by single
+ *  spaces. A phrase pasted one word per line, or with double spaces, is the
+ *  same phrase; without this it passed the word-count check and then failed
+ *  key derivation (or derived a different wallet) further down. */
+export function normalizeMnemonic(mnemonic: string): string {
+  return mnemonic.trim().toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+}
+
+/** Why a phrase can't be imported, or null when it can. Checks the BIP-39
+ *  checksum, not just the word count: one mistyped or swapped word otherwise
+ *  imports "successfully" as an empty wallet nobody has the phrase for. */
+export function mnemonicError(mnemonic: string): string | null {
+  const phrase = normalizeMnemonic(mnemonic);
+  const words = phrase ? phrase.split(" ") : [];
+  if (words.length !== 12 && words.length !== 24) {
+    return `Seed phrase must be 12 or 24 words (got ${words.length})`;
+  }
+  const unknown = words.filter((w) => !englishWordlist.includes(w));
+  if (unknown.length) {
+    return `Not in the BIP-39 English word list: ${unknown.slice(0, 3).join(", ")}${unknown.length > 3 ? "…" : ""}`;
+  }
+  if (!validateMnemonic(phrase, englishWordlist)) {
+    return "Seed phrase checksum is invalid: check the words and their order";
+  }
+  return null;
+}
+
+export interface SaveVaultOptions {
+  /** Required to replace an existing vault. The vault holds the ONLY copy of
+   *  that wallet's key on this device, so replacing it without the old seed
+   *  phrase backed up loses the funds for good. */
+  overwrite?: boolean;
 }
 
 /** Encrypt a mnemonic under a password and persist the vault to localStorage. */
-export async function saveVault(mnemonic: string, password: string): Promise<EncryptedVault> {
-  const account = mnemonicToAccount(mnemonic.trim());
+export async function saveVault(
+  mnemonic: string,
+  password: string,
+  opts: SaveVaultOptions = {},
+): Promise<EncryptedVault> {
+  const existing = loadVault();
+  if (existing && !opts.overwrite) {
+    throw new Error(
+      `A wallet (${existing.address}) already exists in this browser. Confirm replacing it first.`,
+    );
+  }
+  const problem = mnemonicError(mnemonic);
+  if (problem) throw new Error(problem);
+  mnemonic = normalizeMnemonic(mnemonic);
+  const account = mnemonicToAccount(mnemonic);
   const salt = randomBytes(16);
   const iv = randomBytes(12);
   const key = await deriveKey(password, salt);
   const ciphertext = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
     key,
-    new TextEncoder().encode(mnemonic.trim()),
+    new TextEncoder().encode(mnemonic),
   );
 
   const vault: EncryptedVault = {

@@ -24,11 +24,19 @@ const store = new Map<string, string>();
 describe("unlock window preference", () => {
   beforeEach(() => store.clear());
 
-  it("stays unlocked until the browser's data is cleared, unless a time is chosen", () => {
-    // Asking for the password on every visit looked like being disconnected.
-    expect(DEFAULT_UNLOCK_MS).toBe(UNLOCK_NEVER);
-    expect(getUnlockMs()).toBe(UNLOCK_NEVER);
+  it("defaults to a finite one-day window, one of the offered options", () => {
+    // The unlock window is the XSS mitigation, so the default must end.
+    expect(DEFAULT_UNLOCK_MS).toBe(24 * 60 * 60 * 1000);
+    expect(DEFAULT_UNLOCK_MS).not.toBe(UNLOCK_NEVER);
+    expect(UNLOCK_OPTIONS.some((o) => o.ms === DEFAULT_UNLOCK_MS)).toBe(true);
+    expect(getUnlockMs()).toBe(DEFAULT_UNLOCK_MS);
+  });
+
+  it("keeps 'never' for someone who explicitly chose it", () => {
     expect(UNLOCK_OPTIONS[0]).toEqual({ label: "Until I clear my browser data", ms: UNLOCK_NEVER });
+    setUnlockMs(UNLOCK_NEVER);
+    // Stored as "0", which must not be mistaken for "nothing saved".
+    expect(getUnlockMs()).toBe(UNLOCK_NEVER);
   });
 
   it("round-trips every offered option", () => {
@@ -70,12 +78,20 @@ describe("an unlocked session", () => {
 
   beforeEach(() => store.clear());
 
-  it("never goes idle under the default, so a refresh or restart finds it still connected", () => {
+  it("lasts a day under the default, so a refresh or restart finds it still connected", () => {
+    store.set(SESSION, blob(Date.now() + 1_000));
+    touchBurnerSession();
+    expect(expiry()).toBeGreaterThan(Date.now() + 23 * 60 * 60 * 1000);
+    expect(expiry()).toBeLessThanOrEqual(Date.now() + 24 * 60 * 60 * 1000);
+    expect(hasBurnerSession()).toBe(true);
+    expect(isBurnerSessionIdle()).toBe(false);
+  });
+
+  it("never goes idle when 'never' was chosen", () => {
+    setUnlockMs(UNLOCK_NEVER);
     store.set(SESSION, blob(Date.now() + 1_000));
     touchBurnerSession();
     expect(expiry()).toBe(Number.MAX_SAFE_INTEGER);
-    expect(hasBurnerSession()).toBe(true);
-    expect(isBurnerSessionIdle()).toBe(false);
   });
 
   it("still locks after the chosen time when one is picked", () => {

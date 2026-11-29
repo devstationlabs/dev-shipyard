@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Loader2, ShieldCheck, AlertTriangle, Compass } from "lucide-react";
-import { useVerifyContract } from "@/hooks/useVerifyContract";
+import { explorerName, useVerifyContract } from "@/hooks/useVerifyContract";
 import { slugForChainId } from "@/lib/explorer/network";
 
 interface Props {
@@ -21,7 +21,7 @@ interface Props {
   auto?: boolean;
 }
 
-// Submits a freshly deployed contract to the QIE explorer for source
+// Submits a freshly deployed contract to its chain's explorer for source
 // verification and shows live status. Self-contained so the deploy flow stays
 // untouched.
 export function VerifyCard({
@@ -63,6 +63,7 @@ export function VerifyCard({
   }, []);
 
   const busy = state === "submitting" || state === "pending";
+  const explorer = explorerName(chainId);
   const verified = state === "verified";
   const failed = state === "failed";
 
@@ -83,7 +84,7 @@ export function VerifyCard({
         <span
           className={verified ? "text-success" : failed ? "text-warning" : "text-muted-foreground"}
         >
-          {message || "Ready to verify on the QIE explorer."}
+          {message || `Ready to verify on ${explorer}.`}
         </span>
       </div>
 
@@ -93,7 +94,7 @@ export function VerifyCard({
             onClick={run}
             className="rounded border border-primary px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/10"
           >
-            {failed ? "Retry verification" : "Verify on QIE Explorer"}
+            {failed ? "Retry verification" : `Verify on ${explorer.replace(/^the /, "")}`}
           </button>
         )}
         <Link
