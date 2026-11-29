@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
 
 // Server-side AI proxy. When the deployment sets a server-only key (NO VITE_
 // prefix, so it never enters the client bundle), the browser calls THIS route
@@ -20,8 +21,11 @@ import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 // cap apply; neither is a hard distributed guarantee (see that module's
 // header comment), but it closes the "loop a curl command forever" case.
 const PER_IP_LIMIT = 20;
+const PER_WALLET_LIMIT = 20;
 const GLOBAL_LIMIT = 300;
 const WINDOW_MS = 5 * 60 * 1000;
+/** The App Builder's largest prompts are a few hundred KB of project files. */
+const MAX_BODY_BYTES = 1_000_000;
 
 type Provider = "anthropic" | "openai";
 
@@ -227,9 +231,33 @@ export const Route = createFileRoute("/api/ai")({
       },
 
       POST: async ({ request }) => {
+        // A signed-in wallet, the same grant every other operator-funded route
+        // asks for. This used to take anyone, with any system prompt, which
+        // made it a free general-purpose relay for the operator's key.
+        const owner = ownerOf(openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE)));
+        if (!owner || !/^0x[0-9a-f]{40}$/i.test(owner)) {
+          return Response.json(
+            {
+              ok: false,
+              reason: "no_grant",
+              error: {
+                message: "Connect a wallet and sign once to use the built-in AI. It costs no gas.",
+              },
+            },
+            { status: 401 },
+          );
+        }
+        const declared = Number(request.headers.get("content-length") ?? 0);
+        if (declared > MAX_BODY_BYTES) {
+          return Response.json(
+            { error: { message: "That request is too large." } },
+            { status: 413 },
+          );
+        }
         const ip = clientKeyFromRequest(request);
         if (
           !checkRateLimit(`ai:ip:${ip}`, PER_IP_LIMIT, WINDOW_MS) ||
+          !checkRateLimit(`ai:wallet:${owner.toLowerCase()}`, PER_WALLET_LIMIT, WINDOW_MS) ||
           !checkRateLimit("ai:global", GLOBAL_LIMIT, WINDOW_MS)
         ) {
           return Response.json(
@@ -250,14 +278,28 @@ export const Route = createFileRoute("/api/ai")({
         // forwarding it and returning whatever 401 the upstream emits.
         const problem = configProblem(c);
         if (problem) {
+          // The detail goes to the server log only: it names endpoints and
+          // which keys are set, which is reconnaissance for a caller.
           console.error(`[api/ai] misconfigured: ${problem}`);
           return Response.json(
-            { error: { message: `Server AI proxy is misconfigured. ${problem}` } },
+            { error: { message: "Server AI proxy is misconfigured. The operator has been told." } },
             { status: 500 },
           );
         }
 
-        const body = (await request.json().catch(() => null)) as ChatBody | null;
+        const raw = await request.text().catch(() => "");
+        if (raw.length > MAX_BODY_BYTES) {
+          return Response.json(
+            { error: { message: "That request is too large." } },
+            { status: 413 },
+          );
+        }
+        let body: ChatBody | null = null;
+        try {
+          body = JSON.parse(raw) as ChatBody;
+        } catch {
+          body = null;
+        }
         const system = typeof body?.system === "string" ? body.system : "";
         const messages = Array.isArray(body?.messages) ? body.messages : [];
 

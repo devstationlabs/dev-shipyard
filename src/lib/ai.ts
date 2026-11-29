@@ -11,6 +11,7 @@
 // key is visible to anyone using the build, for a shared deployment, use the
 // server proxy instead.
 
+import { fetchWithGrant } from "@/lib/agent-access/grant";
 import {
   getAiSettings,
   isAiConfigured,
@@ -146,7 +147,10 @@ async function streamAnthropic({
 // --- Server proxy (/api/ai) ------------------------------------------------
 
 async function streamProxy({ system, messages, signal, onDelta }: StreamOptions): Promise<string> {
-  const resp = await fetch("/api/ai", {
+  // With the grant cookie: the proxy spends the operator's key, so it asks for
+  // the same free wallet signature as every other operator-funded route, and
+  // fetchWithGrant asks for it the first time.
+  const resp = await fetchWithGrant("/api/ai", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ system, messages }),

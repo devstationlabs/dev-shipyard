@@ -4,7 +4,7 @@ import { z } from "zod";
 import { qieMainnet } from "@/lib/chains";
 import { ONCHAIN_WRITE_GAS } from "@/lib/contracts";
 import { sponsorClients, sponsorConfig, isSponsorConfigured } from "@/lib/sponsor/wallet.server";
-import { getSponsorSpendLast24hWei } from "@/lib/sponsor/spend.server";
+import { getSponsorActivityLast24h } from "@/lib/sponsor/spend.server";
 import { paddedTopupCost, isSponsorEligibleChain } from "@/lib/sponsor/pricing";
 import { topupMessage, issuedAtProblem } from "@/lib/sponsor/request-auth";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
@@ -21,12 +21,18 @@ import { verifyMessage } from "viem";
 // it's genuinely the deployer of record everywhere: no ownership caveats,
 // no special-cased "who owns this" logic anywhere in the client.
 //
-// There is deliberately NO per-wallet/per-IP gate: see DEPLOYMENT.md's
-// "Sponsored deploys" section for why. This is a real risk shift from a
-// pure gas-payer: once the native token lands in the requester's wallet,
-// nothing forces it to actually be spent on the deploy, each chain's daily
-// budget (cut off at 90% to leave headroom for concurrent in-flight
-// requests) is the only backstop against it being used as a plain faucet.
+// Once the native token lands in the requester's wallet nothing forces it to
+// be spent on the deploy, so this is closer to a faucet than a gas payer.
+// What bounds it, in the order it is checked:
+//   - a signature from the wallet being funded (fresh wallets are free, so
+//     this proves control, not identity);
+//   - in-memory per-wallet, per-IP (from the platform's own client-IP header)
+//     and global limits: friction, per instance;
+//   - one top-up per wallet per 24h, read from the sponsor's own on-chain
+//     history, so it holds across instances and restarts;
+//   - a ceiling on the deploy's gas and on any single top-up, so the
+//     attacker-supplied bytecode cannot size its own payout;
+//   - the rolling 24h budget, cut off at 90%.
 //
 // POST { chainId, requesterAddress, abi, bytecode, args }
 //   → { ok: true, toppedUp: boolean, amountWei: string, txHash: string|null }
@@ -60,6 +66,12 @@ const TOPUP_PER_WALLET_LIMIT = 3;
 const TOPUP_PER_IP_LIMIT = 5;
 const TOPUP_GLOBAL_LIMIT = 40;
 const TOPUP_WINDOW_MS = 60 * 60 * 1000;
+/** A deploy larger than this is not sponsored. Real contracts from the
+ *  templates and the agent are well under it; a constructor written to burn
+ *  a block's gas, which is how the payout used to be inflated, is not. */
+const MAX_SPONSORED_DEPLOY_GAS = 6_000_000n;
+/** No single top-up may exceed this share of the daily budget. */
+const MAX_TOPUP_SHARE_OF_BUDGET = 20n;
 
 function fail(reason: string, message: string, status: number) {
   return Response.json({ ok: false, reason, message }, { status });
@@ -241,6 +253,13 @@ export const Route = createFileRoute("/api/sponsor-topup")({
           const message = err instanceof Error ? err.message : "Gas estimation failed";
           return fail("topup_failed", message, 502);
         }
+        if (gasEstimate > MAX_SPONSORED_DEPLOY_GAS) {
+          return fail(
+            "too_large",
+            "This deploy is too large to sponsor. Deploy it with your own gas.",
+            400,
+          );
+        }
         const neededWei = paddedTopupCost(gasEstimate, gasPrice, 2n * ONCHAIN_WRITE_GAS);
         const shortfall = neededWei > currentBalance ? neededWei - currentBalance : 0n;
 
@@ -254,13 +273,29 @@ export const Route = createFileRoute("/api/sponsor-topup")({
         // spend.server.ts): it reduces, not eliminates, the chance of a
         // burst of requests overshooting the configured cap.
         let spentWei: bigint;
+        let recipients: Set<string>;
         try {
-          spentWei = await getSponsorSpendLast24hWei(chainId, clients.address);
+          ({ spentWei, recipients } = await getSponsorActivityLast24h(chainId, clients.address));
         } catch (err) {
           const message = err instanceof Error ? err.message : "Could not verify remaining budget";
           return fail("topup_failed", message, 502);
         }
-        const budgetWei = (parseEther(String(cfg.dailyBudgetNative)) * 9n) / 10n;
+        if (recipients.has(requesterKey)) {
+          return fail(
+            "rate_limited",
+            "This wallet already received a gas top-up in the last 24 hours. Deploy with your own gas, or try again tomorrow.",
+            429,
+          );
+        }
+        const fullBudgetWei = parseEther(String(cfg.dailyBudgetNative));
+        if (shortfall > fullBudgetWei / MAX_TOPUP_SHARE_OF_BUDGET) {
+          return fail(
+            "too_large",
+            "This deploy needs more gas than a single sponsored top-up covers. Deploy it with your own gas.",
+            400,
+          );
+        }
+        const budgetWei = (fullBudgetWei * 9n) / 10n;
         if (spentWei + shortfall > budgetWei) {
           return fail(
             "budget_exhausted",

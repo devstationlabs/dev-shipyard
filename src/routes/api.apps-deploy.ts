@@ -33,8 +33,17 @@ const bodySchema = z.object({
   name: z.string().max(60).optional(),
   /** Deploy into the caller's OWN Netlify account instead of ours. */
   ownToken: z.string().min(10).optional(),
-  /** Existing site to update, so republishing keeps the same URL. */
-  siteId: z.string().max(120).optional(),
+  /** Existing site to update, so republishing keeps the same URL. Only with
+   *  ownToken: on the operator's token there is no record of who created a
+   *  site, so a caller-chosen siteId let anyone overwrite any site that token
+   *  can reach, other users' apps and potentially DevStation's own. */
+  siteId: z
+    .string()
+    .regex(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      "not a Netlify site id",
+    )
+    .optional(),
 });
 
 function fail(reason: string, message: string, status: number) {
@@ -100,6 +109,13 @@ export const Route = createFileRoute("/api/apps-deploy")({
         // shared resource, not to gate the feature.
         const granted = grantedOwner(request);
         if (!ownToken && !granted) return fail(...NO_GRANT);
+        if (siteId && !ownToken) {
+          return fail(
+            "site_not_allowed",
+            "Updating an existing site needs your own Netlify token. DevStation-hosted deploys always create a new site.",
+            400,
+          );
+        }
         if (granted && requesterAddress.toLowerCase() !== granted.toLowerCase()) {
           return fail("owner_mismatch", "You can only deploy under your own wallet.", 403);
         }

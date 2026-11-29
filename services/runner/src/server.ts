@@ -180,11 +180,16 @@ async function readBody(req: import("node:http").IncomingMessage, limit: number)
 
 /** Per-client key for login rate limiting. Behind Caddy the socket address is
  *  always the proxy, so the forwarded header is what distinguishes callers;
- *  only the first hop is used, the rest is caller-controlled. */
+ *  The RIGHTMOST entry is the one our proxy appended; everything to its left
+ *  arrived from the caller and is theirs to write. (Caddy replaces the header
+ *  by default, which makes the two the same; this holds either way.) */
 function clientKey(req: import("node:http").IncomingMessage): string {
   const fwd = req.headers["x-forwarded-for"];
-  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim();
-  return first || req.socket.remoteAddress || "unknown";
+  const parts = (Array.isArray(fwd) ? fwd.join(",") : (fwd ?? ""))
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts[parts.length - 1] || req.socket.remoteAddress || "unknown";
 }
 
 /** Paths are attacker-controlled; keep them inside the workspace. */

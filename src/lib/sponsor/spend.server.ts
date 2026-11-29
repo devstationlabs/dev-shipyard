@@ -2,6 +2,7 @@ import { chainConfig } from "@/lib/chains";
 
 interface TxListEntry {
   from?: string;
+  to?: string;
   timeStamp?: string;
   gasUsed?: string;
   gasPrice?: string;
@@ -34,6 +35,20 @@ export async function getSponsorSpendLast24hWei(
   chainId: number,
   address: `0x${string}`,
 ): Promise<bigint> {
+  return (await getSponsorActivityLast24h(chainId, address)).spentWei;
+}
+
+/**
+ * What the sponsor wallet spent in the last 24h, and who it sent to.
+ *
+ * The recipients are read from the chain rather than kept in memory, so "one
+ * top-up per wallet per day" holds across serverless instances and restarts,
+ * which the in-memory rate limits do not.
+ */
+export async function getSponsorActivityLast24h(
+  chainId: number,
+  address: `0x${string}`,
+): Promise<{ spentWei: bigint; recipients: Set<string> }> {
   const api = chainConfig(chainId).explorerApiUrl;
   // Bounded, newest-first. The unpaginated form grew without limit as the
   // sponsor wallet aged, so a wallet with a long history meant a progressively
@@ -51,10 +66,12 @@ export async function getSponsorSpendLast24hWei(
 
   let spent = 0n;
   let counted = 0;
+  const recipients = new Set<string>();
   for (const t of txs) {
     if ((t.from ?? "").toLowerCase() !== address.toLowerCase()) continue;
     if (Number(t.timeStamp ?? 0) < cutoff) continue;
     spent += BigInt(t.value || "0") + BigInt(t.gasUsed || "0") * BigInt(t.gasPrice || "0");
+    if (t.to) recipients.add(t.to.toLowerCase());
     counted++;
   }
 
@@ -66,5 +83,5 @@ export async function getSponsorSpendLast24hWei(
       "Sponsor activity exceeds one page of explorer history; cannot verify the 24h budget safely.",
     );
   }
-  return spent;
+  return { spentWei: spent, recipients };
 }

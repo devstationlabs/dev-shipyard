@@ -12,7 +12,8 @@
 // recycled. Treat these numbers as friction, never as a security boundary.
 // For /api/sponsor-topup the real controls are the wallet signature
 // (lib/sponsor/request-auth.ts) and the rolling 24h on-chain budget; for
-// /api/ai it is the upstream provider's own quota. If you need a hard
+// /api/ai it is the wallet grant plus per-wallet limits and the upstream
+// provider's own quota. If you need a hard
 // guarantee, move this to a shared store (Redis/Postgres) keyed the same way.
 
 interface Bucket {
@@ -52,11 +53,36 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): bo
   return true;
 }
 
-/** Best-effort client identifier from standard proxy headers, falling back to a shared key. */
+/**
+ * The client's address, from the header the hosting platform itself sets.
+ *
+ * The leftmost X-Forwarded-For entry is whatever the client wrote there, so
+ * keying limits on it let one caller be a new "IP" every request. The
+ * platform headers below are overwritten by the edge and cannot be supplied by
+ * a client. Failing those, the RIGHTMOST forwarded entry is the one the
+ * nearest proxy appended, which is the only one in that list a client does not
+ * control.
+ */
 export function clientKeyFromRequest(request: Request): string {
-  const fwd = request.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  const real = request.headers.get("x-real-ip");
+  const h = request.headers;
+  for (const name of [
+    "x-nf-client-connection-ip", // Netlify
+    "x-vercel-forwarded-for", // Vercel
+    "cf-connecting-ip", // Cloudflare
+    "fly-client-ip", // Fly
+  ]) {
+    const value = h.get(name)?.split(",")[0]?.trim();
+    if (value) return value;
+  }
+  const fwd = h.get("x-forwarded-for");
+  if (fwd) {
+    const parts = fwd
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+  const real = h.get("x-real-ip");
   if (real) return real.trim();
   return "unknown";
 }
