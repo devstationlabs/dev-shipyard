@@ -12,7 +12,7 @@ set -eu
 # POSIX sh on purpose: this runs before anything is installed, and assuming
 # bash is how an installer fails on Alpine and on a fresh macOS.
 
-REPO="${DEVSTATION_REPO:-linoxbt/dev-shipyard}"
+REPO="${DEVSTATION_REPO:-devstationlabs/dev-shipyard}"
 VERSION="${DEVSTATION_VERSION:-latest}"
 INSTALL_DIR="${DEVSTATION_INSTALL_DIR:-$HOME/.devstation/bin}"
 # Set to a directory or file:// URL to install from a local build instead.

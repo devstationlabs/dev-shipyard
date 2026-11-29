@@ -1,5 +1,6 @@
-// Source-verifies the DevStation registries (ProjectRegistry,
-// ContractLabelRegistry) on a chain's Blockscout explorer, for contracts
+// Source-verifies the DevStation contracts (ProjectRegistry,
+// ContractLabelRegistry, TemplateRegistry, DevStationMarketplace) on a chain's
+// Blockscout explorer, for contracts
 // deployed via scripts/deploy.ts (i.e. never seen by the app's own
 // verify-through-the-UI flow in src/lib/api/verify.functions.ts). Needs no
 // private key: verification only needs the deployed address, read from
@@ -8,9 +9,15 @@
 //
 // Usage:
 //   bun run scripts/compile.ts                       (if not already compiled)
-//   bun run scripts/verify.ts <family> <testnet|mainnet>
+//   bun run scripts/verify.ts <family> <testnet|mainnet> [--ref <git-ref>]
 //     e.g. bun run scripts/verify.ts qie mainnet
 //          bun run scripts/verify.ts bot mainnet
+//          bun run scripts/verify.ts qie mainnet --ref 15c5c97
+//
+// Verification recompiles the Solidity and must reproduce the deployed
+// bytecode exactly. If contracts/*.sol has changed since a contract was
+// deployed, verify against the commit it was deployed from with `--ref`
+// (sources are then read with `git show <ref>:contracts/<Name>.sol`).
 
 import solc from "solc";
 import { encodeAbiParameters, type Abi } from "viem";
@@ -60,15 +67,26 @@ const CHAINS: Record<string, Partial<Record<NetworkKey, ChainDef>>> = {
   },
 };
 
-const CONTRACTS = ["ProjectRegistry", "ContractLabelRegistry", "DevStationMarketplace"] as const;
+const CONTRACTS = [
+  "ProjectRegistry",
+  "ContractLabelRegistry",
+  "TemplateRegistry",
+  "DevStationMarketplace",
+] as const;
 
-/** Each contract is verified against the exact set of sources it was compiled
- *  with, because that set is part of its metadata hash. The two registries
- *  were built before the marketplace existed; the marketplace was built with
- *  every contract compile.ts knows. */
+/** The sources submitted with each contract. The two registries were built
+ *  before the marketplace existed; the later contracts with every contract
+ *  compile.ts knows. (None of these contracts imports another, so solc's
+ *  metadata, and therefore the bytecode, is the same whichever set is used.) */
 const SOURCE_SETS: Record<(typeof CONTRACTS)[number], string[]> = {
   ProjectRegistry: ["ProjectRegistry", "ContractLabelRegistry"],
   ContractLabelRegistry: ["ProjectRegistry", "ContractLabelRegistry"],
+  TemplateRegistry: [
+    "ProjectRegistry",
+    "ContractLabelRegistry",
+    "TemplateRegistry",
+    "DevStationMarketplace",
+  ],
   DevStationMarketplace: [
     "ProjectRegistry",
     "ContractLabelRegistry",
@@ -80,6 +98,7 @@ const SOURCE_SETS: Record<(typeof CONTRACTS)[number], string[]> = {
 const ENV_VAR: Record<(typeof CONTRACTS)[number], string> = {
   ProjectRegistry: "VITE_PROJECT_REGISTRY_ADDRESS_",
   ContractLabelRegistry: "VITE_LABEL_REGISTRY_ADDRESS_",
+  TemplateRegistry: "VITE_TEMPLATE_REGISTRY_ADDRESS_",
   DevStationMarketplace: "VITE_MARKETPLACE_ADDRESS_",
 };
 
@@ -93,8 +112,32 @@ function recordedAddress(chainId: number, name: string): string | undefined {
   }
 }
 
+/** `--ref <git-ref>` / `--ref=<git-ref>`: read sources from that commit. */
+function sourceRef(): string | undefined {
+  const args = process.argv.slice(2);
+  const eq = args.find((a) => a.startsWith("--ref="));
+  if (eq) return eq.slice(6);
+  const i = args.indexOf("--ref");
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+/** Positional arguments only: flags, and the value after `--ref`, removed. */
+function positionalArgs(): string[] {
+  const args = process.argv.slice(2);
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--ref") {
+      i++;
+      continue;
+    }
+    if (args[i].startsWith("--")) continue;
+    out.push(args[i]);
+  }
+  return out;
+}
+
 function parseTarget(): { family: string; network: NetworkKey } {
-  const [a, b] = process.argv.slice(2);
+  const [a, b] = positionalArgs();
   if (a === undefined || a === "testnet" || a === "mainnet") {
     return { family: "qie", network: a === "mainnet" ? "mainnet" : "testnet" };
   }
@@ -117,7 +160,16 @@ function loadDotEnvLocal() {
 }
 
 function readSource(name: string): string {
-  return fs.readFileSync(path.join(ROOT, "contracts", `${name}.sol`), "utf8");
+  const ref = sourceRef();
+  if (!ref) return fs.readFileSync(path.join(ROOT, "contracts", `${name}.sol`), "utf8");
+  if (!/^[\w./-]+$/.test(ref)) throw new Error(`Invalid --ref "${ref}"`);
+  const proc = Bun.spawnSync(["git", "show", `${ref}:contracts/${name}.sol`], { cwd: ROOT });
+  if (proc.exitCode !== 0) {
+    throw new Error(
+      `git show ${ref}:contracts/${name}.sol failed: ${proc.stderr.toString().trim()}`,
+    );
+  }
+  return proc.stdout.toString();
 }
 
 // Same solc settings as scripts/compile.ts: must match exactly, or the
@@ -218,6 +270,8 @@ async function main() {
 
   console.log(`\n=== DevStation verify → ${family} ${network} (chain ${chain.id}) ===`);
   console.log(`Explorer: ${chain.explorer}`);
+  const ref = sourceRef();
+  console.log(`Sources:  ${ref ? `git ${ref}` : "working tree (contracts/*.sol)"}`);
 
   console.log("Compiling (must match the deployed bytecode exactly)...");
   const input = standardJsonInput();
@@ -258,25 +312,30 @@ async function main() {
       }
     ).abi;
 
-    // ContractLabelRegistry is the only contract with a constructor arg
-    // (autoLabeler). Read the REAL value from the deployed contract itself
-    // rather than assuming: this script never needs a private key.
+    // Constructor args are read from the deployed contract itself rather than
+    // assumed: this script never needs a private key. Each contract exposes
+    // its own constructor input under a different getter, so ask each one
+    // only for the getter it actually has (ProjectRegistry has no args).
     let constructorArgs: `0x${string}` | undefined;
     const ctor = abi.find((e) => e.type === "constructor");
-    if (name === "DevStationMarketplace" && ctor && "inputs" in ctor) {
-      const read = (functionName: string) =>
-        publicClient.readContract({ address: address as `0x${string}`, abi, functionName });
-      const [treasury, qusdc] = [await read("treasury"), await read("qusdc")];
-      constructorArgs = encodeAbiParameters(ctor.inputs, [treasury, qusdc]);
-      console.log(`  constructor args: treasury ${treasury}, qusdc ${qusdc}`);
-    } else if (ctor && "inputs" in ctor && ctor.inputs.length > 0) {
-      const autoLabeler = await publicClient.readContract({
-        address: address as `0x${string}`,
-        abi,
-        functionName: "autoLabeler",
-      });
-      constructorArgs = encodeAbiParameters(ctor.inputs, [autoLabeler]);
-      console.log(`  constructor arg (autoLabeler): ${autoLabeler}`);
+    const read = (functionName: string) =>
+      publicClient.readContract({ address: address as `0x${string}`, abi, functionName });
+    if (ctor && "inputs" in ctor && ctor.inputs.length > 0) {
+      if (name === "DevStationMarketplace") {
+        const [treasury, qusdc] = [await read("treasury"), await read("qusdc")];
+        constructorArgs = encodeAbiParameters(ctor.inputs, [treasury, qusdc]);
+        console.log(`  constructor args: treasury ${treasury}, qusdc ${qusdc}`);
+      } else if (name === "TemplateRegistry") {
+        const treasury = await read("protocolTreasury");
+        constructorArgs = encodeAbiParameters(ctor.inputs, [treasury]);
+        console.log(`  constructor arg (protocolTreasury): ${treasury}`);
+      } else if (name === "ContractLabelRegistry") {
+        const autoLabeler = await read("autoLabeler");
+        constructorArgs = encodeAbiParameters(ctor.inputs, [autoLabeler]);
+        console.log(`  constructor arg (autoLabeler): ${autoLabeler}`);
+      } else {
+        console.log(`  constructor args unknown for ${name}: letting the explorer autodetect`);
+      }
     }
 
     const indexed = await fetch(`${chain.explorer.replace(/\/$/, "")}/api/v2/addresses/${address}`)

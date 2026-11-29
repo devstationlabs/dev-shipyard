@@ -9,7 +9,7 @@ Requested: **$5,000** (milestone-based)
 
 ## One-liner
 A free, open builder tool that makes shipping safe Clarity contracts on Stacks
-easier: audited templates, one-click testnet deploy, a Clarity editor, and a
+easier: reviewed templates, one-click testnet deploy, a Clarity editor, and a
 Stacks explorer with a **Post-Condition Coverage** audit that catches the #1
 real-world Stacks mistake before users lose funds.
 
@@ -26,7 +26,7 @@ DevStation for Stacks adds a Stacks chain adapter with a **Post-Condition
 Coverage engine** wired into three surfaces:
 
 1. **Clarity templates** (SIP-010 token, SIP-009 NFT, sBTC payment) that ship
-   *with* their post-conditions, pre-audited to zero uncovered transfer paths -
+   *with* their post-conditions, checked to zero uncovered transfer paths -
    worked examples, not boilerplate.
 2. **A Clarity contract editor** (Monaco Clarity mode) with a live
    Post-Condition Coverage panel that walks every public function's transfer
@@ -62,7 +62,7 @@ explorer, so the rule is defined once.
 SIP-010 / SIP-009 / sBTC template, and deploy it to Stacks testnet, each
 template shipping its matching post-conditions.
 **Deliverables:** Stacks chain adapter (network registry, wallet via
-`@stacks/connect`), the three audited templates, deploy flow, and a deploy-history
+`@stacks/connect`), the three reviewed templates, deploy flow, and a deploy-history
 analytics view.
 
 ### M2: Post-Condition Auditor: editor + explorer  ·  ~22h  ·  $2,000

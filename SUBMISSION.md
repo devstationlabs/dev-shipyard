@@ -32,8 +32,9 @@ The platform unifies seven tools that usually live in separate products:
 - **Contract Editor**: a full in-browser Solidity IDE with a Monaco editor,
   multi-version solc compilation, automatic OpenZeppelin import resolution,
   static analysis, and an interactive command terminal.
-- **LaunchKit Templates**: audited, ready-to-deploy contracts (ERC-20, NFT,
-  Soulbound NFT, MultiSig, Timelock, Vesting, Staking, Payment Splitter) with
+- **LaunchKit Templates**: reviewed, ready-to-deploy contracts, not
+  independently audited (ERC-20, NFT, Soulbound NFT, MultiSig, Timelock,
+  Staking, Payment Splitter; Token Vesting is a paid Marketplace listing) with
   live onchain deploy counts and a guided deployment flow.
 - **Inspect (Routebook)**: a transaction decoder that turns any tx hash into a
   human-readable execution map: named contracts, decoded methods and arguments,
@@ -55,12 +56,12 @@ single browser tab.
 
 ## 2. Links
 
-| Field               | Value                                   |
-| ------------------- | --------------------------------------- |
-| **Live App / Demo** | https://devstation.online               |
-| **GitHub Repo**     | https://github.com/linoxbt/dev-shipyard |
-| **Demo Video**      | _[paste your video URL once recorded]_  |
-| **Docs**            | https://devstation.online/docs          |
+| Field               | Value                                          |
+| ------------------- | ---------------------------------------------- |
+| **Live App / Demo** | https://devstation.online                      |
+| **GitHub Repo**     | https://github.com/devstationlabs/dev-shipyard |
+| **Demo Video**      | _[paste your video URL once recorded]_         |
+| **Docs**            | https://devstation.online/docs                 |
 
 ---
 

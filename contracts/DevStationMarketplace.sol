@@ -238,52 +238,49 @@ contract DevStationMarketplace {
 
     /// @notice Pay to pin a listing to the top of the marketplace. The whole
     ///         payment goes to the treasury. Days stack onto any time left.
+    /// @dev Kept for compatibility. Prefer `featureWithMaxPrice` for QUSDC:
+    ///      this charges whatever `featuredPricePerDay` is when it lands.
     function feature(uint256 id, uint256 days_) external payable nonReentrant {
-        Listing storage l = _own(id);
-        require(l.active && !l.hidden, "Listing not available");
-        require(days_ >= 1 && days_ <= MAX_FEATURE_DAYS, "Feature for 1-90 days");
-        uint256 perDay = featuredPricePerDay[l.currency];
-        require(perDay > 0, "Featuring is not open for this currency");
-        uint256 cost = perDay * days_;
+        _feature(id, days_, type(uint256).max);
+    }
 
-        uint64 start = l.featuredUntil > block.timestamp ? l.featuredUntil : uint64(block.timestamp);
-        l.featuredUntil = start + uint64(days_ * 1 days);
-        pending[_tokenOf(l.currency)][treasury] += cost;
-        emit Featured(id, msg.sender, days_, l.featuredUntil, cost);
-
-        _collect(l.currency, cost);
+    /// @notice `feature`, reverting if the total cost would exceed `maxCost`.
+    ///         Protects a QUSDC payer whose allowance is larger than the
+    ///         quoted cost from an owner raising `featuredPricePerDay` first.
+    function featureWithMaxPrice(uint256 id, uint256 days_, uint256 maxCost)
+        external
+        payable
+        nonReentrant
+    {
+        _feature(id, days_, maxCost);
     }
 
     // -------------------------------------------------------------- buyers
 
     /// @notice Buy a one-time listing. Refuses to charge the same wallet twice.
+    /// @dev Kept for compatibility. Charges the price at the time the
+    ///      transaction lands: for QUSDC a creator could raise it with `update`
+    ///      first and take up to the buyer's allowance. Prefer `buyWithMaxPrice`.
     function buy(uint256 id) external payable nonReentrant {
-        Listing storage l = _available(id);
-        require(l.model == MODEL_ONE_TIME, "This listing is paid per deploy");
-        require(msg.sender != l.creator, "You created this listing");
-        require(!_purchased[id][msg.sender], "Already purchased");
+        _buy(id, type(uint256).max);
+    }
 
-        _grant(id, msg.sender);
-        l.sales += 1;
-        uint256 fee = _credit(l.currency, l.creator, l.price);
-        emit Purchased(id, msg.sender, l.creator, l.currency, l.price, fee);
-
-        _collect(l.currency, l.price);
+    /// @notice `buy`, reverting if the listing's price exceeds `maxPrice`.
+    function buyWithMaxPrice(uint256 id, uint256 maxPrice) external payable nonReentrant {
+        _buy(id, maxPrice);
     }
 
     /// @notice Pay for one deploy of a per-deploy template. Charged every time;
     ///         the creator deploys their own template free.
+    /// @dev Kept for compatibility. Prefer `recordDeployWithMaxPrice`, for the
+    ///      same reason as `buyWithMaxPrice`.
     function recordDeploy(uint256 id) external payable nonReentrant {
-        Listing storage l = _available(id);
-        require(l.model == MODEL_PER_DEPLOY, "This listing is a one-time purchase");
-        uint256 due = msg.sender == l.creator ? 0 : l.price;
+        _recordDeploy(id, type(uint256).max);
+    }
 
-        if (!_purchased[id][msg.sender] && msg.sender != l.creator) _grant(id, msg.sender);
-        l.deploys += 1;
-        uint256 fee = _credit(l.currency, l.creator, due);
-        emit DeployRecorded(id, msg.sender, l.creator, l.currency, due, fee);
-
-        _collect(l.currency, due);
+    /// @notice `recordDeploy`, reverting if the price due exceeds `maxPrice`.
+    function recordDeployWithMaxPrice(uint256 id, uint256 maxPrice) external payable nonReentrant {
+        _recordDeploy(id, maxPrice);
     }
 
     /// @notice Tip a listing's creator, in the listing's currency. No fee.
@@ -304,19 +301,15 @@ contract DevStationMarketplace {
     /// @notice Withdraw everything owed to the caller in one currency:
     ///         address(0) for QIE, or the QUSDC address.
     function withdraw(address token) external nonReentrant {
-        require(token == address(0) || (token == qusdc && qusdc != address(0)), "Unknown token");
-        uint256 amount = pending[token][msg.sender];
-        require(amount > 0, "Nothing to withdraw");
-        // Zeroed before the transfer: the reentrancy guard's second line.
-        pending[token][msg.sender] = 0;
-        emit Withdrawn(token, msg.sender, amount);
+        _withdraw(token, msg.sender);
+    }
 
-        if (token == address(0)) {
-            (bool ok, ) = payable(msg.sender).call{value: amount}("");
-            require(ok, "Withdraw failed");
-        } else {
-            _token(abi.encodeWithSelector(IERC20Minimal.transfer.selector, msg.sender, amount));
-        }
+    /// @notice `withdraw`, paying out to `to` instead of the caller. For an
+    ///         account that cannot itself receive QIE (e.g. a contract with no
+    ///         payable fallback), so its balance is never stuck.
+    function withdrawTo(address token, address to) external nonReentrant {
+        require(to != address(0), "Invalid recipient");
+        _withdraw(token, to);
     }
 
     // --------------------------------------------------------------- owner
@@ -404,6 +397,70 @@ contract DevStationMarketplace {
     }
 
     // ------------------------------------------------------------ internal
+
+    function _feature(uint256 id, uint256 days_, uint256 maxCost) private {
+        Listing storage l = _own(id);
+        require(l.active && !l.hidden, "Listing not available");
+        require(days_ >= 1 && days_ <= MAX_FEATURE_DAYS, "Feature for 1-90 days");
+        uint256 perDay = featuredPricePerDay[l.currency];
+        require(perDay > 0, "Featuring is not open for this currency");
+        uint256 cost = perDay * days_;
+        require(cost <= maxCost, "Price above maximum");
+
+        uint64 start = l.featuredUntil > block.timestamp ? l.featuredUntil : uint64(block.timestamp);
+        l.featuredUntil = start + uint64(days_ * 1 days);
+        pending[_tokenOf(l.currency)][treasury] += cost;
+        emit Featured(id, msg.sender, days_, l.featuredUntil, cost);
+
+        _collect(l.currency, cost);
+    }
+
+    function _buy(uint256 id, uint256 maxPrice) private {
+        Listing storage l = _available(id);
+        require(l.model == MODEL_ONE_TIME, "This listing is paid per deploy");
+        require(msg.sender != l.creator, "You created this listing");
+        require(!_purchased[id][msg.sender], "Already purchased");
+        uint256 price = l.price;
+        require(price <= maxPrice, "Price above maximum");
+
+        _grant(id, msg.sender);
+        l.sales += 1;
+        uint256 fee = _credit(l.currency, l.creator, price);
+        emit Purchased(id, msg.sender, l.creator, l.currency, price, fee);
+
+        _collect(l.currency, price);
+    }
+
+    function _recordDeploy(uint256 id, uint256 maxPrice) private {
+        Listing storage l = _available(id);
+        require(l.model == MODEL_PER_DEPLOY, "This listing is a one-time purchase");
+        uint256 due = msg.sender == l.creator ? 0 : l.price;
+        require(due <= maxPrice, "Price above maximum");
+
+        if (!_purchased[id][msg.sender] && msg.sender != l.creator) _grant(id, msg.sender);
+        l.deploys += 1;
+        uint256 fee = _credit(l.currency, l.creator, due);
+        emit DeployRecorded(id, msg.sender, l.creator, l.currency, due, fee);
+
+        _collect(l.currency, due);
+    }
+
+    /// @dev Pays `msg.sender`'s balance in `token` to `to`.
+    function _withdraw(address token, address to) private {
+        require(token == address(0) || (token == qusdc && qusdc != address(0)), "Unknown token");
+        uint256 amount = pending[token][msg.sender];
+        require(amount > 0, "Nothing to withdraw");
+        // Zeroed before the transfer: the reentrancy guard's second line.
+        pending[token][msg.sender] = 0;
+        emit Withdrawn(token, to, amount);
+
+        if (token == address(0)) {
+            (bool ok, ) = payable(to).call{value: amount}("");
+            require(ok, "Withdraw failed");
+        } else {
+            _token(abi.encodeWithSelector(IERC20Minimal.transfer.selector, to, amount));
+        }
+    }
 
     function _own(uint256 id) private view returns (Listing storage l) {
         require(id < _listings.length, "No such listing");

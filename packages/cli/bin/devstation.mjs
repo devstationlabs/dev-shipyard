@@ -45,7 +45,7 @@ process.stderr.write(
       ? "  Reinstall to fetch the binary:  npm install -g @devstationlabs/cli"
       : `  No prebuilt binary for ${process.platform}-${process.arch}.`,
     "  Or install Bun:                 curl -fsSL https://bun.sh/install | bash",
-    "  Or take the binary directly:    https://github.com/linoxbt/dev-shipyard/releases/latest",
+    "  Or take the binary directly:    https://github.com/devstationlabs/dev-shipyard/releases/latest",
     "",
     "If your installer skips scripts (--ignore-scripts), the download above",
     "never ran. Either allow it, or use one of the other two routes.",

@@ -42,8 +42,15 @@ This writes `contracts/out/*.json` and `src/lib/abis/*.ts` (the ABIs the fronten
 ## 3. Deploy to QIE Testnet (chain 1983)
 
 ```
-bun run contracts:deploy
+bun run contracts:deploy --only ProjectRegistry --only ContractLabelRegistry
 ```
+
+You must name what to deploy with `--only <Name>` (repeatable), or pass
+`--all` for all four contracts (`ProjectRegistry`, `ContractLabelRegistry`,
+`TemplateRegistry`, `DevStationMarketplace`) on a chain that has none of them
+yet. There is no default: redeploying a contract a chain already uses gives it
+a fresh, empty address and orphans everything recorded in the old one. The
+script prints the list before it starts (and before the mainnet countdown).
 
 It prints each address and the env lines to copy. Example output:
 
@@ -68,10 +75,13 @@ Restart `bun run dev`. The Projects page now shows **"Reading from on-chain Proj
 When you're ready for mainnet (spends **real** QIE):
 
 ```
-bun run contracts:deploy mainnet
+bun run contracts:deploy mainnet --only <Name>
 ```
 
-There's an 8-second abort window before it broadcasts. Then put the mainnet addresses in your production env (`.env.production` / host env vars) using the same `VITE_*` keys.
+There's an 8-second abort window before it broadcasts. QIE mainnet already
+has all four contracts deployed (see [DEPLOYMENT.md](./DEPLOYMENT.md#registry-contract-addresses));
+do not redeploy one unless you mean to move the app to a new, empty instance
+of it. Then put the mainnet addresses in your production env (`.env.production` / host env vars) using the same `VITE_*` keys.
 
 ---
 

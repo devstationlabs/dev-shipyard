@@ -15,8 +15,12 @@ pragma solidity ^0.8.20;
 ///      `getLabeledContractsPage` for a bounded alternative to
 ///      `getLabeledContracts`, which has no size limit and can be grown by an
 ///      attacker into a read that reverts out-of-gas for every caller.
+///      v3: two-step ownership transfer (`transferOwnership` then
+///      `acceptOwnership`), and byte-length caps on the label strings.
 contract ContractLabelRegistry {
     address public owner;
+    /// @notice Proposed new owner; becomes owner only by calling `acceptOwnership`.
+    address public pendingOwner;
     /// @notice The only address allowed to submit a pre-approved (autoLabeled=true)
     ///         label: DevStation's own deploy flow signer. Anyone can still submit
     ///         a COMMUNITY label (autoLabeled=false) for any address.
@@ -37,9 +41,15 @@ contract ContractLabelRegistry {
     uint256 public totalLabels;
     uint256 public totalApproved;
 
+    uint256 public constant MAX_NAME_BYTES = 128;
+    uint256 public constant MAX_CATEGORY_BYTES = 64;
+    uint256 public constant MAX_DESCRIPTION_BYTES = 1000;
+
     event LabelSubmitted(address indexed contractAddress, string name, address indexed submitter, bool autoLabeled);
     event LabelApproved(address indexed contractAddress);
     event AutoLabelerUpdated(address indexed autoLabeler);
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     modifier onlyOwner() {
         require(msg.sender == owner, "Not owner");
@@ -51,6 +61,22 @@ contract ContractLabelRegistry {
     constructor(address autoLabeler_) {
         owner = msg.sender;
         autoLabeler = autoLabeler_ == address(0) ? msg.sender : autoLabeler_;
+        emit OwnershipTransferred(address(0), msg.sender);
+    }
+
+    /// @notice Start handing ownership to `newOwner` (e.g. a multisig). Takes
+    ///         effect only once `newOwner` calls `acceptOwnership`, so a typo
+    ///         cannot lose the registry. Pass address(0) to cancel.
+    function transferOwnership(address newOwner) external onlyOwner {
+        pendingOwner = newOwner;
+        emit OwnershipTransferStarted(owner, newOwner);
+    }
+
+    function acceptOwnership() external {
+        require(msg.sender == pendingOwner, "Not the pending owner");
+        emit OwnershipTransferred(owner, msg.sender);
+        owner = msg.sender;
+        pendingOwner = address(0);
     }
 
     /// @notice Owner can rotate the authorized auto-labeler (e.g. a new deploy signer).
@@ -73,6 +99,9 @@ contract ContractLabelRegistry {
         bool autoLabeled
     ) external {
         require(bytes(name).length > 0, "Name required");
+        require(bytes(name).length <= MAX_NAME_BYTES, "Name too long");
+        require(bytes(category).length <= MAX_CATEGORY_BYTES, "Category too long");
+        require(bytes(description).length <= MAX_DESCRIPTION_BYTES, "Description too long");
         require(contractAddress != address(0), "Invalid address");
         if (autoLabeled) {
             require(msg.sender == autoLabeler, "Not authorized to auto-label");

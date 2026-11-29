@@ -51,12 +51,12 @@ const PR_RESPONSES = {
 describe("naming a repository", () => {
   it("takes owner/name, a URL, or a clone URL", () => {
     for (const input of [
-      "linoxbt/dev-shipyard",
-      "https://github.com/linoxbt/dev-shipyard",
-      "github.com/linoxbt/dev-shipyard.git",
-      "https://github.com/linoxbt/dev-shipyard/tree/main",
+      "devstationlabs/dev-shipyard",
+      "https://github.com/devstationlabs/dev-shipyard",
+      "github.com/devstationlabs/dev-shipyard.git",
+      "https://github.com/devstationlabs/dev-shipyard/tree/main",
     ]) {
-      expect(parseRepo(input)).toEqual({ owner: "linoxbt", name: "dev-shipyard" });
+      expect(parseRepo(input)).toEqual({ owner: "devstationlabs", name: "dev-shipyard" });
     }
   });
 

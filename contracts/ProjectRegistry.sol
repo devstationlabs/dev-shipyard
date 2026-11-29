@@ -43,6 +43,10 @@ contract ProjectRegistry {
     ) external {
         require(contractAddress != address(0), "Invalid address");
         require(bytes(txHash).length > 0, "txHash required");
+        require(bytes(txHash).length <= 128, "txHash too long");
+        require(bytes(templateId).length <= 128, "templateId too long");
+        require(bytes(projectName).length <= 512, "projectName too long");
+        require(bytes(network).length <= 64, "network too long");
         _deployments[msg.sender].push(
             Deployment({
                 contractAddress: contractAddress,

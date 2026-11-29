@@ -69,7 +69,8 @@ contract TemplateRegistry {
         string calldata abiJson,
         uint96 price
     ) external returns (uint256 id) {
-        require(bytes(name).length > 0, "Name required");
+        require(bytes(name).length > 0 && bytes(name).length <= 100, "Name must be 1-100 bytes");
+        require(bytes(description).length <= 4000, "Description too long");
         require(bytes(source).length > 0, "Source required");
         id = _templates.length;
         _templates.push(

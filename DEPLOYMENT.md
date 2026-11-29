@@ -13,7 +13,9 @@ so far.
 - [Hosting](#hosting)
 - [Network configuration](#network-configuration)
 - [Registry contract addresses](#registry-contract-addresses)
+- [Contract source vs. what is deployed](#contract-source-vs-what-is-deployed)
 - [Deploying registries to a new chain](#deploying-registries-to-a-new-chain)
+- [Keys and on-chain roles](#keys-and-on-chain-roles)
 - [Sponsored deploys (QIE mainnet & BOT Chain mainnet)](#sponsored-deploys-qie-mainnet--bot-chain-mainnet)
 - [AI proxy setup](#ai-proxy-setup)
 
@@ -121,10 +123,9 @@ vars (QIE keeps its legacy no-suffix names for backward compatibility).
 | BOT Chain | Testnet `968`  | _not wired in_                               | _not wired in_                               |
 | BOT Chain | Mainnet `677`  | `0xd7b68abdbae4496cb0bf5ce6c8684bc6f3dd9c9b` | `0x341b13cbab421cd318da7906d894ac1ba5b9fd3f` |
 
-QIE mainnet was redeployed separately from testnet (v2 contract source: see
-`contracts/ContractLabelRegistry.sol`'s `@dev` note, plus this is a distinct
-deployer nonce sequence), so the two networks now have **different**
-addresses, unlike the earlier coincidental match. `src/lib/contracts.ts` now
+QIE mainnet was redeployed separately from testnet (a distinct deployer nonce
+sequence), so the two networks now have **different** addresses, unlike the
+earlier coincidental match. `src/lib/contracts.ts` now
 carries a **separate default per network**, so leaving the mainnet vars unset
 falls back to the correct mainnet pair rather than the testnet one. Setting
 `VITE_PROJECT_REGISTRY_ADDRESS_MAINNET` / `VITE_LABEL_REGISTRY_ADDRESS_MAINNET`
@@ -148,6 +149,26 @@ BOT Chain mainnet's pair above was deployed in two separate transactions
 different block heights but share the same deployer/`autoLabeler` address -
 functionally identical to a single-run deploy.
 
+**Which ContractLabelRegistry version is on QIE mainnet is not established
+by this repository.** This document used to say the mainnet label registry
+runs the "v2" source (where only `autoLabeler` may set `autoLabeled=true`),
+but the code in `src/lib/api/chain.functions.ts` is written on the
+assumption that the deployed registry has **no** access control on
+`autoLabeled`, and nothing here records the bytecode that was deployed.
+Whichever it is, the app does not rely on it: it no longer trusts the
+on-chain `autoLabeled` flag, and shows a label as AUTO only when the
+submitter is the contract's actual creator (read from the explorer) and that
+(submitter, contract) pair has a matching `ProjectRegistry.recordDeployment`.
+Everything else is shown as COMMUNITY. Comparing the deployed runtime code
+against a compile of the v2 source would settle the question.
+
+The marketplace contracts are deployed on QIE mainnet only:
+
+| Contract              | QIE Mainnet `1990`                           | Env var                                  |
+| --------------------- | -------------------------------------------- | ---------------------------------------- |
+| TemplateRegistry      | `0xdfe2f883bab871fe128eedc05c954cf069e67302` | `VITE_TEMPLATE_REGISTRY_ADDRESS_MAINNET` |
+| DevStationMarketplace | `0xeeae4de6198cbcc837240115e86554c6968ba51d` | `VITE_MARKETPLACE_ADDRESS_MAINNET`       |
+
 When an address is unset for a network, DevStation falls back to local
 history and hides the registry-backed UI (Projects, Label Registry, ecosystem
 stats) for that network: nothing crashes, those features are just inactive
@@ -155,13 +176,50 @@ until (re)deployed.
 
 ---
 
+## Contract source vs. what is deployed
+
+Deployed contracts cannot be changed in place. Edits to `contracts/*.sol`
+take effect only if the owner **redeploys** the contract, which gives it a
+new address and leaves everything stored in the old one (recorded
+deployments, labels, listings, unwithdrawn balances) behind at the old
+address. The frontend keeps calling the deployed contracts at the addresses
+above, so source changes add functions and never change the signature of one
+the app already calls: the old and new versions stay interchangeable for the
+app.
+
+Changes in the source that are **not** in the deployed QIE mainnet contracts
+unless they are redeployed:
+
+- `DevStationMarketplace`: `buyWithMaxPrice`, `recordDeployWithMaxPrice` and
+  `featureWithMaxPrice`, which revert if the price has risen above what the
+  caller agreed to. On the deployed contract `buy` / `recordDeploy` /
+  `feature` take no maximum, so a creator who sees a QUSDC purchase pending
+  can raise the price with `update` first and charge the buyer up to their
+  QUSDC allowance (QIE purchases are safe: they must send exactly the price).
+  Until a redeploy, approve only the exact price for QUSDC purchases. Also
+  `withdrawTo(token, to)`, so a creator whose address cannot receive QIE can
+  still withdraw.
+- `ContractLabelRegistry`: a two-step ownership transfer
+  (`transferOwnership` + `acceptOwnership`) and byte-length caps on the label
+  name (128), category (64) and description (1000).
+- `ProjectRegistry` and `TemplateRegistry`: byte-length caps on their string
+  fields.
+
+---
+
 ## Deploying registries to a new chain
 
 ```bash
-bun run contracts:compile                             # compile both registries
-bun run contracts:deploy <family> [testnet|mainnet]   # deploy + print addresses
-bun run contracts:verify <family> [testnet|mainnet]   # source-verify on the explorer
+bun run contracts:compile                                       # compile all four contracts
+bun run contracts:deploy <family> [testnet|mainnet] --only <Name>   # deploy one (repeatable)
+bun run contracts:deploy <family> [testnet|mainnet] --all       # fresh chain only: deploy all four
+bun run contracts:verify <family> [testnet|mainnet]             # source-verify on the explorer
 ```
+
+`contracts:deploy` requires either `--only <Name>` (repeatable) or `--all`:
+there is no default, because redeploying a contract a chain already has
+(above all `ProjectRegistry`) orphans everything recorded in it. It prints
+the list of contracts it will deploy before the 8-second mainnet countdown.
 
 `<family>` is one of `qie` (default) or `bot`. Requires `PRIVATE_KEY` (an unprefixed,
 server-only var: **never** add it to a hosted deploy, the running app has no
@@ -176,7 +234,46 @@ rebuild.
 `.env.local` (the same vars above) and recompiles from source to submit the
 exact solc standard-JSON input to the chain's Blockscout explorer. Run it
 after deploying (once the explorer has indexed the new address, usually
-within a minute or two of the deploy tx confirming).
+within a minute or two of the deploy tx confirming). It covers all four
+contracts, and reads each constructor argument back from the deployed
+contract (`autoLabeler`, `protocolTreasury`, or `treasury` + `qusdc`).
+Verification must reproduce the deployed bytecode exactly, so a contract
+whose source has changed since it was deployed has to be verified against
+the commit it was deployed from: `bun run contracts:verify qie mainnet --ref <commit>`.
+
+---
+
+## Keys and on-chain roles
+
+`PRIVATE_KEY` is not just a one-off local key. On the current QIE mainnet
+deployment a single wallet holds every privileged role, because
+`scripts/deploy.ts` passes the deployer's own address to each constructor:
+
+| Contract              | Roles held by the deployer key                                | Can it be moved?                                                                                                  |
+| --------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| DevStationMarketplace | `owner` (moderation, featured prices) and `treasury` (5% fee) | `owner`: yes, two-step `transferOwnership` / `acceptOwnership`. `treasury`: immutable, only by redeploying        |
+| ContractLabelRegistry | `owner` (approves community labels) and `autoLabeler`         | `autoLabeler`: yes, `setAutoLabeler`. `owner`: only in the new source (two-step transfer), so only by redeploying |
+| TemplateRegistry      | `protocolTreasury` (5% fee)                                   | Immutable, only by redeploying                                                                                    |
+
+The same key is also used beyond the one-time deploy:
+`scripts/publish-marketplace.ts` reads `PRIVATE_KEY` (environment or
+`.env.local`) to publish DevStation's own marketplace listings, alongside
+`RUNNER_TOKEN` from `/etc/devstation-runner.env`, so it is used on the
+machine that runs the build runner, not only on a developer laptop.
+
+Recommendations:
+
+- Move the marketplace's `owner` to a multisig now with the existing two-step
+  transfer: `transferOwnership(<multisig>)` from the deployer, then
+  `acceptOwnership()` from the multisig. A mistyped address cannot take
+  ownership, because nothing changes until the new owner accepts.
+- If the label registry or template registry is ever redeployed, pass a
+  multisig (or a dedicated address) as the treasury and transfer ownership
+  to a multisig straight after deploying, keeping the hot deployer key as
+  `autoLabeler` only.
+- Keep the deployer key off any internet-facing host. Withdraw accrued fees
+  regularly, since the treasury address cannot be changed on the deployed
+  contracts.
 
 ---
 
@@ -210,8 +307,8 @@ constructor-argument workarounds, no registry-misattribution risk to design
 around.
 
 **This is genuinely new infrastructure, not a config toggle to flip lightly.**
-Unlike `PRIVATE_KEY` above: a one-off local CLI key used only to deploy
-DevStation's own registries, each `SPONSOR_PRIVATE_KEY*` is held live by the
+Unlike `PRIVATE_KEY` above (which holds the contracts' privileged roles but
+is not loaded by the web app), each `SPONSOR_PRIVATE_KEY*` is held live by the
 running server and spends real mainnet funds in response to requests. Treat
 each like an exchange hot wallet, and use a separate dedicated wallet per
 chain rather than reusing one key across chains.
@@ -222,13 +319,22 @@ a gas payer.** Requests are authenticated: the caller must sign a message
 is sent to, and that signature is bound to the address + chain and expires
 after 5 minutes, so it cannot be replayed. Signing costs no gas, so a wallet
 with a zero balance can still request. On top of that, requests are
-rate-limited per wallet, per IP and globally.
+rate-limited per wallet, per IP and globally, and `src/routes/api.sponsor-topup.ts`
+enforces three hard limits:
+
+- **One top-up per wallet per 24 hours**, read from the sponsor wallet's own
+  on-chain transaction history, so it holds across server instances and
+  restarts (unlike the in-process rate limiter).
+- **Deploys estimated above 6,000,000 gas are not sponsored** (`too_large`),
+  so a constructor written to burn gas cannot inflate its own payout.
+- **No single top-up may exceed 1/20 of the chain's daily budget**
+  (`too_large`).
 
 Those controls stop an anonymous script from draining the wallet, but they
 do **not** make sponsorship free of abuse: the native token lands in the
-requester's wallet *before* any deploy happens, so nothing forces it to be
-spent on one: someone with several funded-enough wallets can still farm up
-to the cap. Note also that the rate limiter is in-process (see
+requester's wallet _before_ any deploy happens, so nothing forces it to be
+spent on one: someone with many fresh wallets can still farm one capped
+top-up per wallet per day, up to the daily budget. Note also that the rate limiter is in-process (see
 `src/lib/rateLimit.server.ts`), so on serverless it is friction rather than a
 hard guarantee. The durable backstop remains that chain's daily
 budget var (default `5`): a rolling 24h spend ceiling per chain, computed by
@@ -272,7 +378,7 @@ whole setup is **two variables**:
 
 | Variable             | Value          | Notes                                                  |
 | -------------------- | -------------- | ------------------------------------------------------ |
-| `VITE_AI_PROXY`      | `true`         | Public flag: routes the browser through `/api/ai`.    |
+| `VITE_AI_PROXY`      | `true`         | Public flag: routes the browser through `/api/ai`.     |
 | `OPENROUTER_API_KEY` | `sk-or-v1-...` | Server-only. One key serves every model in the picker. |
 
 Optional: `OPENAI_MODEL` pins the default model (any OpenRouter id, e.g.

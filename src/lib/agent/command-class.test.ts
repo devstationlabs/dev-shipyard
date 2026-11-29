@@ -43,7 +43,7 @@ describe("chains of read-only commands", () => {
     expect(
       classifyCommand('command -v gh 2>&1 || echo "gh not on PATH"; gh auth status 2>&1 || true'),
     ).toBe("safe");
-    expect(classifyCommand("gh repo view linoxbt/dev-shipyard")).toBe("safe");
+    expect(classifyCommand("gh repo view devstationlabs/dev-shipyard")).toBe("safe");
   });
 
   it("still gates what changes config, repositories or runs a program", () => {

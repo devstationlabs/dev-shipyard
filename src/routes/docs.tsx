@@ -148,7 +148,7 @@ function DocsHeader({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => 
             CLI
           </Link>
           <a
-            href="https://github.com/linoxbt/dev-shipyard"
+            href="https://github.com/devstationlabs/dev-shipyard"
             target="_blank"
             rel="noreferrer"
             className="hover:text-foreground"
@@ -392,7 +392,7 @@ function DocsFooter() {
           Install the CLI
         </Link>
         <a
-          href="https://github.com/linoxbt/dev-shipyard"
+          href="https://github.com/devstationlabs/dev-shipyard"
           target="_blank"
           rel="noreferrer"
           className="hover:text-foreground"

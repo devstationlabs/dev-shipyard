@@ -75,8 +75,8 @@ DEVSTATION_INSTALL_DIR=/usr/local/bin curl -fsSL https://devstation.online/insta
       <P>Every release carries five binaries and their checksums:</P>
       <Code
         code={`cd /tmp
-curl -fLO https://github.com/linoxbt/dev-shipyard/releases/latest/download/devstation-linux-x64
-curl -fLO https://github.com/linoxbt/dev-shipyard/releases/latest/download/SHA256SUMS
+curl -fLO https://github.com/devstationlabs/dev-shipyard/releases/latest/download/devstation-linux-x64
+curl -fLO https://github.com/devstationlabs/dev-shipyard/releases/latest/download/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
 mkdir -p ~/.devstation/bin
 install -m755 devstation-linux-x64 ~/.devstation/bin/devstation`}

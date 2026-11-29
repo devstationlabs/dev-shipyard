@@ -46,7 +46,7 @@ The script and the screen recording are separate; a video editor marries them.
 
 - **ON SCREEN:** Open Templates. Hover the gallery. Open ERC-20, scroll the
   source and ABI tabs.
-- **VOICEOVER:** "LaunchKit Templates are audited, ready to ship. ERC-20, NFT,
+- **VOICEOVER:** "LaunchKit Templates are reviewed and ready to ship. ERC-20, NFT,
   MultiSig, Timelock, Staking, and more. Every template shows its real onchain
   deploy count, with full source and ABI before you commit."
 
@@ -137,7 +137,7 @@ pronunciation.
    Let me show you around.
 2. The Overview is your home base. Live ecosystem stats, total deployments,
    unique builders, and network activity, all read straight from the chain.
-3. LaunchKit Templates are audited and ready to ship. E-R-C twenty, N-F-T,
+3. LaunchKit Templates are reviewed and ready to ship. E-R-C twenty, N-F-T,
    MultiSig, Timelock, Staking, and more. Every template shows its real onchain
    deploy count, with full source and A-B-I before you commit.
 4. Deploying is a guided flow. DevStation encodes your constructor arguments,

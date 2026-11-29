@@ -230,13 +230,13 @@ describe("authorship and by-id updates", () => {
     const id = useProjects.getState().create("Pushed", WALLET);
     useProjects.getState().update(id, {
       repo: {
-        owner: "linoxbt",
+        owner: "devstationlabs",
         name: "tip-jar",
-        url: "https://github.com/linoxbt/tip-jar",
+        url: "https://github.com/devstationlabs/tip-jar",
         pushedAt: 1,
       },
     });
     const p = useProjects.getState().projects.find((x) => x.id === id)!;
-    expect(p.repo?.url).toBe("https://github.com/linoxbt/tip-jar");
+    expect(p.repo?.url).toBe("https://github.com/devstationlabs/tip-jar");
   });
 });

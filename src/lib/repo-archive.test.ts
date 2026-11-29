@@ -104,8 +104,8 @@ describe("reading a tar", () => {
 describe("the wrapper directory GitHub adds", () => {
   it("strips it when every entry shares it", () => {
     const stripped = stripTopLevel([
-      { path: "linoxbt-repo-abc123/src/a.ts", content: Buffer.from("x") },
-      { path: "linoxbt-repo-abc123/README.md", content: Buffer.from("y") },
+      { path: "devstationlabs-repo-abc123/src/a.ts", content: Buffer.from("x") },
+      { path: "devstationlabs-repo-abc123/README.md", content: Buffer.from("y") },
     ]);
     expect(stripped.map((e) => e.path)).toEqual(["src/a.ts", "README.md"]);
   });

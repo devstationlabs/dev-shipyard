@@ -1,6 +1,14 @@
 # DevStation (dev-shipyard): Technical Evaluation Report
 
-**Repository:** `github.com/linoxbt/dev-shipyard`
+> **Historical document (note added 2026-11-29).** This report describes the
+> repository as it was on 2026-06-07 and is kept for the record only. It is
+> superseded by the current state of the code: findings such as "no tests"
+> and "no CI" no longer hold. The repo now has 1,300+ unit tests (`bun run test`)
+> and CI in `.github/workflows/ci.yml`, and has moved to
+> `github.com/devstationlabs/dev-shipyard`. Do not read its grades or gaps as
+> current.
+
+**Repository:** `github.com/devstationlabs/dev-shipyard`
 **Reviewed:** `main` @ `d8d3fef`, 2026-06-07
 **Scope:** Full codebase after the on-chain rebuild + AI assistant + editor
 features + global network switching.

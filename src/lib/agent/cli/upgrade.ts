@@ -15,7 +15,7 @@ import type { Choice } from "./picker";
 // request in front of the first prompt.
 
 export const PACKAGE = "@devstationlabs/cli";
-const REPO = "linoxbt/dev-shipyard";
+const REPO = "devstationlabs/dev-shipyard";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type InstallMethod = "npm" | "binary" | "source";

@@ -1,13 +1,16 @@
-// Deploys the DevStation registries (ProjectRegistry, ContractLabelRegistry)
-// to a chain. The private key is read from PRIVATE_KEY in .env.local: it
+// Deploys the DevStation contracts (ProjectRegistry, ContractLabelRegistry,
+// TemplateRegistry, DevStationMarketplace) to a chain, one or more at a time.
+// The private key is read from PRIVATE_KEY in .env.local: it
 // never leaves your machine and must never be committed.
 //
 // Usage:
 //   1. Put PRIVATE_KEY=0x... in .env.local  (already gitignored)
 //   2. Compile artifacts first:   bun run scripts/compile.ts
-//   3. Deploy to QIE testnet:     bun run scripts/deploy.ts            (default)
-//      Deploy to QIE mainnet:     bun run scripts/deploy.ts mainnet
-//      Deploy to BOT Chain:       bun run scripts/deploy.ts bot <testnet|mainnet>
+//   3. Choose what to deploy: `--only <Name>` (repeatable) or `--all`. One of
+//      the two is REQUIRED: there is no default (see selectedContracts).
+//      Deploy to QIE testnet:     bun run scripts/deploy.ts --only TemplateRegistry
+//      Deploy to QIE mainnet:     bun run scripts/deploy.ts mainnet --only DevStationMarketplace
+//      Deploy to BOT Chain:       bun run scripts/deploy.ts bot <testnet|mainnet> --all
 //
 // The script prints the deployed addresses AND the exact VITE_ env lines to
 // paste into .env.local. It also writes deployment-output.json (gitignored).
@@ -88,11 +91,13 @@ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
 
 // Which contracts this run should deploy.
 //
-// Deploying everything by default is dangerous now that there are three: the
-// live ProjectRegistry holds every recorded deployment, and redeploying it
-// would orphan all of them behind a fresh, empty address. `--only Name` (repeatable)
-// restricts the run, which is how a NEW contract gets added to a chain that
-// already has the others.
+// There is deliberately NO default. Deploying everything is dangerous now that
+// several contracts are live: the deployed ProjectRegistry holds every recorded
+// deployment, and redeploying it would orphan all of them behind a fresh, empty
+// address (likewise the label registry's labels and the marketplace's listings
+// and balances). `--only Name` (repeatable) restricts the run, which is how a
+// NEW contract gets added to a chain that already has the others; `--all` is
+// for a chain that has none of them yet, and must be asked for explicitly.
 function selectedContracts(): string[] {
   const only = process.argv.filter((a) => a.startsWith("--only=")).map((a) => a.slice(7));
   const flagged: string[] = [];
@@ -100,21 +105,50 @@ function selectedContracts(): string[] {
     if (a === "--only" && process.argv[i + 1]) flagged.push(process.argv[i + 1]);
   });
   const picked = [...only, ...flagged];
-  if (picked.length === 0) return [...CONTRACTS];
+  const all = process.argv.includes("--all");
+  if (all && picked.length > 0) {
+    console.error("ERROR: pass either --all or --only <Name>, not both.");
+    process.exit(1);
+  }
+  if (all) return [...CONTRACTS];
+  if (picked.length === 0) {
+    console.error(
+      "ERROR: say what to deploy: --only <Name> (repeatable) or --all.\n" +
+        `  Known contracts: ${CONTRACTS.join(", ")}\n` +
+        "  --all on a chain that already has DevStation contracts orphans their data\n" +
+        "  (every recorded deployment, label and listing) behind fresh, empty addresses.",
+    );
+    process.exit(1);
+  }
   for (const name of picked) {
     if (!(CONTRACTS as readonly string[]).includes(name)) {
       console.error(`ERROR: unknown contract "${name}". Known: ${CONTRACTS.join(", ")}`);
       process.exit(1);
     }
   }
-  return picked;
+  return [...new Set(picked)];
+}
+
+/** Positional arguments only: flags, and the value after `--only`, removed. */
+function positionalArgs(): string[] {
+  const args = process.argv.slice(2);
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--only") {
+      i++;
+      continue;
+    }
+    if (args[i].startsWith("--")) continue;
+    out.push(args[i]);
+  }
+  return out;
 }
 
 // Backward compatible with the original 0/1-arg QIE-only form
 // (`deploy.ts` / `deploy.ts mainnet`), and adds a `<family> <network>` form
 // for additional chains (`deploy.ts bot testnet` / `deploy.ts bot mainnet`).
 function parseTarget(): { family: string; network: NetworkKey } {
-  const [a, b] = process.argv.slice(2);
+  const [a, b] = positionalArgs();
   if (a === undefined || a === "testnet" || a === "mainnet") {
     return { family: "qie", network: a === "mainnet" ? "mainnet" : "testnet" };
   }
@@ -149,6 +183,9 @@ async function main() {
   loadDotEnvLocal();
 
   const { family, network } = parseTarget();
+  // Resolved before anything touches the network, so a missing --only/--all
+  // fails immediately rather than after the mainnet countdown.
+  const targets = selectedContracts();
   const chain = CHAINS[family][network];
   if (!chain) {
     console.error(`ERROR: ${family} has no ${network} configured.`);
@@ -184,14 +221,16 @@ async function main() {
     process.exit(1);
   }
 
+  console.log(`Will deploy: ${targets.join(", ")}`);
+  console.log(
+    "  Each one gets a NEW address; anything recorded in a previous deployment of it stays at the old address.",
+  );
+
   if (network === "mainnet") {
     console.log(`\n⚠  MAINNET deployment: this spends real ${chain.nativeSymbol}.`);
-    console.log("   Re-run within 8s to proceed (Ctrl-C to abort)...");
+    console.log("   Proceeding in 8s (Ctrl-C to abort)...");
     await new Promise((r) => setTimeout(r, 8000));
   }
-
-  const targets = selectedContracts();
-  console.log(`Deploying: ${targets.join(", ")}`);
 
   const deployed: Record<string, string> = {};
   for (const name of targets) {

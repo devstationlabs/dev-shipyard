@@ -50,8 +50,8 @@ Every release carries five binaries and their checksums:
 
 ```sh
 cd /tmp
-curl -fLO https://github.com/linoxbt/dev-shipyard/releases/latest/download/devstation-linux-x64
-curl -fLO https://github.com/linoxbt/dev-shipyard/releases/latest/download/SHA256SUMS
+curl -fLO https://github.com/devstationlabs/dev-shipyard/releases/latest/download/devstation-linux-x64
+curl -fLO https://github.com/devstationlabs/dev-shipyard/releases/latest/download/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
 install -m755 devstation-linux-x64 ~/.devstation/bin/devstation
 ```

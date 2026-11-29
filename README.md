@@ -4,11 +4,11 @@ The terminal agent: **[docs/CLI.md](docs/CLI.md)** — install, use, debug, unin
 
 **The AI Developer OS for QIE and Web3.** Describe it. Build it. Ship it.
 
-DevStation is a complete, onchain developer console for **QIE**, with **BOT Chain** supported alongside it. It brings the everyday work of a smart-contract developer into one place: write and compile Solidity in the browser, deploy audited templates, generate and deploy contracts with an AI agent, decode any transaction, browse the chain with a built-in block explorer, and label contracts onchain. Everything runs against live networks, and the records that matter (your deployments and the contract label registry) live onchain, per chain, not in a private database.
+DevStation is a complete, onchain developer console for **QIE**, with **BOT Chain** supported alongside it. It brings the everyday work of a smart-contract developer into one place: write and compile Solidity in the browser, deploy reviewed, ready-to-deploy templates (not independently audited), generate and deploy contracts with an AI agent, decode any transaction, browse the chain with a built-in block explorer, and label contracts onchain. Everything runs against live networks, and the records that matter (your deployments and the contract label registry) live onchain, per chain, not in a private database.
 
 - **Live app:** <https://devstation.online>
 - **Networks:** QIE Testnet and **QIE Mainnet (default)**, plus BOT Chain Testnet and Mainnet. Full chain IDs, RPCs, explorers, and registry addresses are in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
-- **Explorer coverage:** both chains are Blockscout-backed, so wallet, deploy, registry, verification and the built-in Explorer dashboard all work natively on each: see [DEPLOYMENT.md](./DEPLOYMENT.md#explorer-availability-per-chain).
+- **Explorer coverage:** both chains are Blockscout-backed, so wallet, deploy, verification and the built-in Explorer dashboard work on each: see [DEPLOYMENT.md](./DEPLOYMENT.md#explorer-availability-per-chain). The onchain registries are wired in on QIE only: BOT Chain's registry addresses are empty by default in `src/lib/contracts.ts`, so the registry-backed features (Projects, Label Registry, ecosystem stats) stay inactive there unless the `VITE_..._BOT_*` address vars are set.
 
 > Originally scaffolded on a TanStack Start template. Now fully wired to the chain: real RPC reads, real deployments, real onchain registries, no mock data on the critical paths.
 
@@ -40,13 +40,13 @@ addresses, see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 
 ## What's inside
 
-| Area                   | What it does                                                                                                                                                      |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **LaunchKit**          | Deploy audited contract templates, write and compile Solidity in the browser, and generate, audit, and deploy contracts with an AI agent, on any supported chain. |
-| **Routebook**          | Decode any transaction, on any supported chain, into a readable call tree with internal calls, events, and onchain contract labels.                               |
-| **Explorer**           | A native, Etherscan-style block explorer for blocks, transactions, addresses, tokens, and holders, across every supported chain and network.                      |
-| **Onchain registries** | A ProjectRegistry records every deployment, and a ContractLabelRegistry gives contracts human-readable names, per chain.                                          |
-| **Docs**               | A built-in, multi-page documentation section at `/docs`.                                                                                                          |
+| Area                   | What it does                                                                                                                                                                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **LaunchKit**          | Deploy reviewed contract templates (not independently audited), write and compile Solidity in the browser, and generate, audit, and deploy contracts with an AI agent, on any supported chain. |
+| **Routebook**          | Decode any transaction, on any supported chain, into a readable call tree with internal calls, events, and onchain contract labels.                                                            |
+| **Explorer**           | A native, Etherscan-style block explorer for blocks, transactions, addresses, tokens, and holders, across every supported chain and network.                                                   |
+| **Onchain registries** | A ProjectRegistry records every deployment, and a ContractLabelRegistry gives contracts human-readable names, per chain.                                                                       |
+| **Docs**               | A built-in, multi-page documentation section at `/docs`.                                                                                                                                       |
 
 ---
 
@@ -54,8 +54,8 @@ addresses, see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 
 ### LaunchKit
 
-- **Marketplace** (`/launchkit/marketplace`): builders sell contract templates, whole apps, agent skills and UI kits, priced in QIE or QUSDC, one-time or per deploy, with tips and paid featured placement. Creators keep 95% and withdraw from the Earnings page. Terms and access live in `DevStationMarketplace` on QIE Mainnet (`0xeeae4de6198cbcc837240115e86554c6968ba51d`, source-verified); paid files are held by the runner and released only to wallets the contract says have paid. The built-in templates (ERC20, ERC721, Soulbound NFT, MultiSig, Timelock, Vesting, Staking, Payment Splitter and more) are listed there as official, free listings with their real onchain deploy counts. `/launchkit/templates` redirects to it.
-- **Contract Editor** (`/launchkit/editor`): a Monaco editor with Solidity highlighting, a file workspace persisted to `localStorage`, a colored compiler terminal with an interactive command prompt, and **in-browser compilation** via a `solc` Web Worker (no backend). Picks any solc 0.7 to 0.8.26 and resolves external imports (for example OpenZeppelin) from a CDN.
+- **Marketplace** (`/launchkit/marketplace`): builders sell contract templates, whole apps, agent skills and UI kits, priced in QIE or QUSDC, one-time or per deploy, with tips and paid featured placement. Creators keep 95% and withdraw from the Earnings page. Terms and access live in `DevStationMarketplace` on QIE Mainnet (`0xeeae4de6198cbcc837240115e86554c6968ba51d`, source-verified); paid files are held by the runner and released only to wallets the contract says have paid. The built-in templates (ERC20, ERC721, Soulbound NFT, MultiSig, Timelock, Staking, Payment Splitter and more) are listed there as official, free listings with their real onchain deploy counts. Two former built-ins are paid official listings instead: Token Vesting (10 QIE) and Stablecoin Invoices (5 QUSDC), see `src/lib/marketplace/paid.ts`. `/launchkit/templates` redirects to it.
+- **Contract Editor** (`/launchkit/editor`): a Monaco editor with Solidity highlighting, a file workspace persisted to `localStorage`, a colored compiler terminal with an interactive command prompt, and **in-browser compilation** via a `solc` Web Worker (no backend). Picks any solc 0.7 to 0.8.26 and resolves OpenZeppelin imports (`@openzeppelin/contracts` and `@openzeppelin/contracts-upgradeable`, pinned to 5.0.2) from a CDN; other external imports are not resolved.
 - **Code with AI** (`/launchkit/ai`): two modes. In **Chat**, the assistant writes secure, production-grade Solidity and audits contracts you paste, graded by severity; generated code blocks open straight in the Contract Editor. In **Agent** mode it goes autonomous: describe a contract, and it generates the source, compiles it in the browser, fixes its own compiler errors (up to five attempts), then deploys with your connected wallet, showing a constructor-argument form to review before you sign. See [AI assistant](#ai-assistant).
 - **Deploy** (`/launchkit/deploy`): a guided flow generated from a template's constructor. DevStation validates and encodes the arguments, compiles in a browser worker, sends the creation transaction through your wallet, and records the deployment onchain. The success screen links straight into Routebook and the DevStation explorer. On **QIE mainnet and BOT Chain mainnet**, an optional "Gas-free deploy" checkbox tops your own connected wallet up with just enough native gas token to cover the deploy, your wallet still signs and sends everything itself, so it's always the real deployer of record, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet--bot-chain-mainnet).
 - **Projects** (`/launchkit/projects`): a per-wallet history of everything you have deployed through DevStation, read from the onchain ProjectRegistry and merged with local history. Scoped to the connected wallet.
@@ -104,7 +104,9 @@ The Solidity assistant works in two modes, resolved from Settings:
 
 ## Onchain registries
 
-Two dependency-free Solidity contracts back the app: **ProjectRegistry** records every deployment against the deploying wallet and keeps a global `totalDeployments` counter (powering the per-wallet Projects page and the Overview's ecosystem stats), and **ContractLabelRegistry** stores human-readable contract labels with a source (auto, community, or verified) and the submitter.
+Two dependency-free Solidity contracts back the core app: **ProjectRegistry** records every deployment against the deploying wallet and keeps a global `totalDeployments` counter (powering the per-wallet Projects page and the Overview's ecosystem stats), and **ContractLabelRegistry** stores human-readable contract labels with a source (auto, community, or verified) and the submitter.
+
+Two more back the Marketplace on QIE Mainnet: **DevStationMarketplace** (listings, purchases, per-deploy payments, tips, featuring) and **TemplateRegistry** (community templates whose Solidity is stored onchain). These are deployed contracts: changes to `contracts/*.sol` only take effect if they are redeployed, see [DEPLOYMENT.md](./DEPLOYMENT.md#contract-source-vs-what-is-deployed).
 
 Each chain is a **separate deployment** with its own addresses: only QIE is currently wired in; the full address table (and how to deploy to the rest) is in **[DEPLOYMENT.md](./DEPLOYMENT.md#registry-contract-addresses)**.
 
@@ -173,7 +175,7 @@ The AI provider, model, and key are chosen in the app's Settings and stored in t
 
 | Variable                  | Purpose                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PRIVATE_KEY`             | Used **only** by `scripts/deploy.ts` to deploy the registry contracts from your machine. Lives in `.env.local`. **Never** add it to a host: the running app has no use for it.                                                                                                                                                                                                       |
+| `PRIVATE_KEY`             | Used by `scripts/deploy.ts` and `scripts/publish-marketplace.ts`, never by the running app. Lives in `.env.local`. **Never** add it to a host. On QIE mainnet this deployer key also holds the contracts' owner, treasury and auto-labeler roles: see [DEPLOYMENT.md](./DEPLOYMENT.md#keys-and-on-chain-roles).                                                                      |
 | `SPONSOR_PRIVATE_KEY`     | Optional. A live, funded QIE mainnet wallet the running app tops visitors' own wallets up from (not a relayer, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet--bot-chain-mainnet)). Unlike `PRIVATE_KEY` above, this one _is_ meant to be set on a host, but only if you understand the abuse model, it's closer to an open token faucet than a scoped gas payer. |
 | `SPONSOR_PRIVATE_KEY_BOT` | Optional. Same as `SPONSOR_PRIVATE_KEY` above, but a separate live wallet funded with BOT for BOT Chain mainnet.                                                                                                                                                                                                                                                                     |
 
@@ -193,32 +195,47 @@ Hosting-preset overrides (`NITRO_PRESET`, etc.) are covered in **[DEPLOYMENT.md]
 ## Project structure
 
 ```
-contracts/              ProjectRegistry.sol, ContractLabelRegistry.sol (+ out/ artifacts)
-scripts/                compile.ts (solc), deploy.ts (viem, per-network)
+contracts/              ProjectRegistry.sol, ContractLabelRegistry.sol, TemplateRegistry.sol,
+                        DevStationMarketplace.sol (+ out/ artifacts)
+scripts/                compile.ts (solc), deploy.ts / verify.ts (viem, per-network),
+                        publish-marketplace.ts (official listings), build-cli.ts (CLI binaries)
+packages/cli/           the `devstation` terminal agent: npm wrapper + binary installer (see docs/CLI.md)
+services/runner/        build runner: runs a generated project's npm install, lint, vite build and
+                        Playwright, and holds paid marketplace files (see its README/ARCHITECTURE.md)
 src/
   routes/               file-based routes (TanStack). __root.tsx is the app shell.
     explorer.$network.* network-scoped block explorer (dashboard, tx, block, address, token, lists)
-    launchkit.*         templates, editor, AI, deploy, projects
+    launchkit.*         marketplace, editor, AI, App Builder, apps, deploy, projects
     routebook.*         transaction inspector + label registry
     docs.*              multi-page documentation
+    api.*               server routes: AI proxy, agent, build, publish, listings, sponsor top-up, GitHub
   components/
     explorer/           explorer UI, lists, search, formatters
     editor/             Monaco editor, terminal, deploy panel, contract interactor
     ai/                 chat + autonomous agent surfaces
+    marketplace/        listing cards, badges, marketplace UI
     deploy/             post-deploy verification + actions
     web3/ layout/ shared/ docs/  wallet, app shell, primitives, docs primitives
   lib/
+    agent/              the coding agent: loop, tools, policy, sandboxed exec, git, MCP
+      cli/              the terminal front end of the same agent (built by scripts/build-cli.ts)
+    appgen/             App Builder: turns a deployed contract into a standalone web app,
+                        previews it, and builds it on the runner
+    marketplace/        listing bundles, content hashing, paid built-ins
+    sponsor/            sponsored-deploy pricing, request auth, 24h spend tracking
+    labels/             label categories and contract-creator lookups
     chains.ts           per-chain viem chains (QIE, BOT Chain) + DEX URLs
-    contracts.ts        per-chain registry addresses + write gas limit
+    contracts.ts        per-chain registry/marketplace addresses + write gas limit
     explorer/           network slug mapping, formatters, Blockscout types
     ai-settings.ts ai.ts ai-agent.ts  AI providers, endpoint resolution, streaming client, agent protocol
     burner/             in-app encrypted wallet (vault, connector, store)
     compiler*.ts        browser solc Web Worker + interface
-    api/                server functions: network status, ecosystem stats, explorer proxy
-                        (explorer.functions.ts for Blockscout, routescan.functions.ts for
+    data/               built-in contract templates
+    api/                server functions: network status, ecosystem stats, explorer proxy,
                         verify (Blockscout), ai
-    abis/               generated registry ABIs + bytecode
-  hooks/                useProjectRegistry, useContractLabels, useExplorer, useTemplateDeploys, useCodeAgent, ...
+    abis/               generated contract ABIs + bytecode
+  hooks/                useProjectRegistry, useContractLabels, useMarketplace, useTemplateRegistry,
+                        useExplorer, useTemplateDeploys, useCodeAgent, ...
 vercel.json             Vercel SSR config: see DEPLOYMENT.md
 netlify.toml            Netlify SSR config: see DEPLOYMENT.md
 public/_redirects       Netlify SSR catch-all
@@ -228,16 +245,17 @@ public/_redirects       Netlify SSR catch-all
 
 ## Scripts
 
-| Command                                           | Description                                                                                    |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `bun run dev`                                     | Dev server (http://localhost:8080)                                                             |
-| `bun run build`                                   | Production build (host-aware preset)                                                           |
-| `bun run preview`                                 | Preview the production build                                                                   |
-| `bun run lint` / `bun run format`                 | ESLint / Prettier                                                                              |
-| `bun run test`                                    | Unit tests (`bun test`) for pure logic: arg parsing, static analysis, diffing, revert decoding |
-| `bun run contracts:compile`                       | Compile registries to ABIs + artifacts                                                         |
-| `bun run contracts:deploy [mainnet]`              | Deploy registries to QIE (testnet by default)                                                  |
-| `bun run contracts:deploy bot [testnet\|mainnet]` | Deploy registries to BOT Chain (testnet by default)                                            |
+| Command                                                         | Description                                                                                       |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `bun run dev`                                                   | Dev server (http://localhost:8080)                                                                |
+| `bun run build`                                                 | Production build (host-aware preset)                                                              |
+| `bun run preview`                                               | Preview the production build                                                                      |
+| `bun run lint` / `bun run format`                               | ESLint / Prettier                                                                                 |
+| `bun run test`                                                  | Unit tests (`bun test`) for pure logic: arg parsing, static analysis, diffing, revert decoding    |
+| `bun run contracts:compile`                                     | Compile the four contracts to ABIs + artifacts                                                    |
+| `bun run contracts:deploy [mainnet] --only <Name>`              | Deploy one contract to QIE (testnet by default); `--only` is repeatable, `--all` deploys all four |
+| `bun run contracts:deploy bot [testnet\|mainnet] --only <Name>` | Same, on BOT Chain (testnet by default)                                                           |
+| `bun run contracts:verify <family> [testnet\|mainnet]`          | Source-verify the deployed contracts on the chain's explorer                                      |
 
 ---
 

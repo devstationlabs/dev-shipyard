@@ -33,7 +33,7 @@ function Introduction() {
   return (
     <DocPage
       title="DevStation documentation"
-      intro="DevStation is the developer platform for QIE. Deploy audited contracts, write and compile Solidity in the browser, build and publish apps with an AI coding agent, sell your work on the Marketplace, and inspect everything on chain, without installing a toolchain. When you want the same agent on your own machine, the DevStation CLI brings it to your terminal."
+      intro="DevStation is the developer platform for QIE. Deploy ready-made contract templates, write and compile Solidity in the browser, build and publish apps with an AI coding agent, sell your work on the Marketplace, and inspect everything on chain, without installing a toolchain. When you want the same agent on your own machine, the DevStation CLI brings it to your terminal."
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Link

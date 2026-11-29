@@ -69,7 +69,7 @@ function Landing() {
       <ImageReveal
         eyebrow="Write"
         title="Describe it. Get real Solidity back."
-        body="Plain language in, audited contracts out: compiled in the browser against the chain you are targeting, with the errors surfaced before anything is signed."
+        body="Plain language in, compiled contracts out: built in the browser against the chain you are targeting, with the errors surfaced before anything is signed."
         src={REVEAL_IMAGES.write}
         side="right"
         footnote="solc 0.8.24 · evmVersion shanghai"
@@ -301,7 +301,7 @@ const FEATURES = [
   {
     icon: Rocket,
     title: "LaunchKit",
-    body: "Deploy audited templates in seconds, or write your own contract in the in-browser editor with real compilation for the chain you target. No CLI, no setup.",
+    body: "Deploy reviewed, ready-to-deploy templates in seconds, or write your own contract in the in-browser editor with real compilation for the chain you target. No CLI, no setup.",
   },
   {
     icon: Search,
@@ -316,7 +316,7 @@ const FEATURES = [
   {
     icon: Sparkles,
     title: "Code with AI",
-    body: "Describe a contract in plain language and get production-ready, audited Solidity back. Bring your own key, or use the built-in server proxy.",
+    body: "Describe a contract in plain language and get compiled Solidity back, built on OpenZeppelin. Review it before you deploy. Bring your own key, or use the built-in server proxy.",
   },
   {
     icon: ShieldCheck,
@@ -368,7 +368,7 @@ function TemplatesShowcase() {
         <SectionHeading
           kicker="LaunchKit templates"
           title="Ship in 60 seconds"
-          subtitle="Self-contained, audited contracts. Configure the constructor, deploy to QIE or BOT Chain, and get a verified onchain record."
+          subtitle="Self-contained, reviewed contracts (not independently audited). Configure the constructor, deploy to QIE or BOT Chain, and get a verified onchain record."
         />
         <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {TEMPLATES.map((t) => (
@@ -512,7 +512,7 @@ function Footer() {
         </nav>
         <div className="flex items-center gap-3 sm:ml-auto">
           <a
-            href="https://github.com/linoxbt/dev-shipyard"
+            href="https://github.com/devstationlabs/dev-shipyard"
             target="_blank"
             rel="noreferrer"
             className="text-meta hover:text-foreground"

@@ -29,7 +29,7 @@ const root = join(here, "..");
 const require = createRequire(import.meta.url);
 const { version } = require(join(root, "package.json"));
 
-const REPO = process.env.DEVSTATION_REPO ?? "linoxbt/dev-shipyard";
+const REPO = process.env.DEVSTATION_REPO ?? "devstationlabs/dev-shipyard";
 const TAG = process.env.DEVSTATION_VERSION ?? `v${version}`;
 const BASE = `https://github.com/${REPO}/releases/download/${TAG}`;
 
