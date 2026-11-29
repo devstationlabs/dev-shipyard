@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   ownerOfSandbox,
   routeOf,
+  sandboxCredentials,
   sandboxHostEnabled,
   sandboxRunner,
   splitId,
@@ -143,5 +144,21 @@ describe("keeping a machine up", () => {
     expect(extensionNeeded(at(want - 30_000), want, now)).toBe(0);
     // No expiry known: the whole window.
     expect(extensionNeeded(undefined, want, now)).toBe(want);
+  });
+});
+
+describe("sandboxCredentials", () => {
+  it("uses another account only when all three settings are there", () => {
+    expect(sandboxCredentials({})).toEqual({});
+    expect(
+      sandboxCredentials({ SANDBOX_VERCEL_TOKEN: "t", SANDBOX_VERCEL_TEAM_ID: "team_x" }),
+    ).toEqual({});
+    expect(
+      sandboxCredentials({
+        SANDBOX_VERCEL_TOKEN: " t ",
+        SANDBOX_VERCEL_TEAM_ID: "team_x",
+        SANDBOX_VERCEL_PROJECT_ID: "prj_y",
+      }),
+    ).toEqual({ token: "t", teamId: "team_x", projectId: "prj_y" });
   });
 });

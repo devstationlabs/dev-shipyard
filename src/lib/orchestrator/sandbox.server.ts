@@ -125,6 +125,22 @@ export function splitId(id: string): { name: string; inner: string } | null {
   return /^ds-[a-z0-9]{8,32}$/.test(name) && /^[\w-]{1,60}$/.test(inner) ? { name, inner } : null;
 }
 
+/**
+ * Which Vercel account the project machines run in. By default the one this
+ * site is deployed on (its OIDC token, or VERCEL_TOKEN, VERCEL_TEAM_ID and
+ * VERCEL_PROJECT_ID). Set SANDBOX_VERCEL_TOKEN, SANDBOX_VERCEL_TEAM_ID and
+ * SANDBOX_VERCEL_PROJECT_ID, all three, to run them in another account: the
+ * site's own VERCEL_* settings stay for its domains.
+ */
+export function sandboxCredentials(
+  env: NodeJS.ProcessEnv = process.env,
+): { token: string; teamId: string; projectId: string } | Record<string, never> {
+  const token = env.SANDBOX_VERCEL_TOKEN?.trim();
+  const teamId = env.SANDBOX_VERCEL_TEAM_ID?.trim();
+  const projectId = env.SANDBOX_VERCEL_PROJECT_ID?.trim();
+  return token && teamId && projectId ? { token, teamId, projectId } : {};
+}
+
 /** Only the latest snapshot of a project is kept, for 60 days: storage stays
  *  bounded and an abandoned project expires (api/cron/sandboxes deletes it). */
 const RETENTION = { count: 1, expiration: SNAPSHOT_MS, deleteEvicted: true };
@@ -399,13 +415,19 @@ export async function sandboxRunner(
         tags: { app: "devstation", ...(init.owner ? { owner: init.owner.toLowerCase() } : {}) },
         keepLastSnapshots: RETENTION,
       };
-      const sandbox = await Sandbox.create(options).catch((error: unknown) => {
-        // A tag the platform will not take must not cost the person their
-        // project: without it, the project simply never receives connected
-        // accounts (ownerOfSandbox answers null).
-        if (!init.owner || !/tag/i.test(String((error as Error)?.message ?? ""))) throw error;
-        return Sandbox.create({ ...options, tags: { app: "devstation" } });
-      });
+      const sandbox = await Sandbox.create({ ...sandboxCredentials(), ...options }).catch(
+        (error: unknown) => {
+          // A tag the platform will not take must not cost the person their
+          // project: without it, the project simply never receives connected
+          // accounts (ownerOfSandbox answers null).
+          if (!init.owner || !/tag/i.test(String((error as Error)?.message ?? ""))) throw error;
+          return Sandbox.create({
+            ...sandboxCredentials(),
+            ...options,
+            tags: { app: "devstation" },
+          });
+        },
+      );
       try {
         const token = randomBytes(32).toString("hex");
         await sandbox.runCommand("mkdir", ["-p", DIR]);
@@ -430,7 +452,7 @@ export async function sandboxRunner(
     try {
       // Looked up without waking it: a status poll from an open tab must not
       // resume a sleeping machine (and pay for it) just to say it is idle.
-      sandbox = await Sandbox.get({ name: ids.name });
+      sandbox = await Sandbox.get({ ...sandboxCredentials(), name: ids.name });
     } catch (error) {
       if (notFound(error)) return fail(404, "That workspace is gone.");
       throw error;
@@ -442,7 +464,7 @@ export async function sandboxRunner(
 
     if (sandbox.status !== "running") {
       // Real work (a message, the files, a screenshot): wake it.
-      sandbox = await Sandbox.get({ name: ids.name, resume: true });
+      sandbox = await Sandbox.get({ ...sandboxCredentials(), name: ids.name, resume: true });
     }
     // Machines made before the retention policy kept every snapshot they
     // ever took: give them the policy, so only the latest stays.
@@ -509,7 +531,7 @@ export async function keepSandboxAwake(workspace: string): Promise<boolean> {
   const ids = splitId(workspace);
   if (!ids) return false;
   try {
-    const sandbox = await Sandbox.get({ name: ids.name });
+    const sandbox = await Sandbox.get({ ...sandboxCredentials(), name: ids.name });
     if (sandbox.status !== "running") return false;
     await keepUpFor(sandbox);
     return true;
@@ -532,6 +554,7 @@ export async function sweepSandboxes(
   let checked = 0;
   let deleted = 0;
   const pages = await Sandbox.list({
+    ...sandboxCredentials(),
     tags: { app: "devstation" },
     sortBy: "statusUpdatedAt",
     sortOrder: "asc",
@@ -541,7 +564,7 @@ export async function sweepSandboxes(
       checked++;
       if (item.status === "running" || now - item.updatedAt < IDLE_DELETE_MS) continue;
       try {
-        const sandbox = await Sandbox.get({ name: item.name });
+        const sandbox = await Sandbox.get({ ...sandboxCredentials(), name: item.name });
         await sandbox.delete({ deleteOrphanSnapshots: true });
         tokens.delete(item.name);
         deleted++;

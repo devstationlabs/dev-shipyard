@@ -86,6 +86,9 @@ export async function readiness(env: NodeJS.ProcessEnv = process.env): Promise<H
     const sandbox =
       has("VERCEL_OIDC_TOKEN") ||
       (has("VERCEL_TOKEN") && has("VERCEL_TEAM_ID") && has("VERCEL_PROJECT_ID")) ||
+      (has("SANDBOX_VERCEL_TOKEN") &&
+        has("SANDBOX_VERCEL_TEAM_ID") &&
+        has("SANDBOX_VERCEL_PROJECT_ID")) ||
       env.VERCEL === "1";
     checks.push({
       name: "agent_host",
