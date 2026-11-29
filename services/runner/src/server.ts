@@ -231,7 +231,10 @@ function validate(body: JobBody): string | null {
   return null;
 }
 
-const server = createServer(async (req, res) => {
+async function handle(
+  req: import("node:http").IncomingMessage,
+  res: import("node:http").ServerResponse,
+): Promise<void> {
   // No CORS headers at all, deliberately. Only DevStation's server calls this,
   // server-to-server, where CORS does not apply. Advertising "*" on an endpoint
   // that runs code invites a browser to try, and the answer is always no.
@@ -1102,6 +1105,22 @@ const server = createServer(async (req, res) => {
     });
   }
   return json(res, outcome.status, outcome.body);
+}
+
+// One request that throws must not take down every running job with it. The
+// handler is async, so a throw anywhere in it is a rejected promise; node's
+// default for an unhandled rejection is to exit the process. `GET /%E0` on a
+// published site did exactly that, unauthenticated.
+const server = createServer((req, res) => {
+  handle(req, res).catch((error: unknown) => {
+    console.error("[runner] request failed:", error);
+    if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain" });
+    res.end("Internal error");
+  });
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[runner] unhandled rejection:", reason);
 });
 
 // Loopback by default, and deliberately.

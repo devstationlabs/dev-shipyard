@@ -13,6 +13,7 @@ import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
 import { projectRegistryAddress, isContractConfigured } from "@/lib/contracts";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
+import { contractCreators } from "@/lib/labels/creators";
 
 function clientFor(chainId: number) {
   const chain = SUPPORTED_CHAINS.find((c) => c.id === chainId) ?? qieTestnet;
@@ -534,6 +535,9 @@ export const getAllLabels = createServerFn({ method: "GET" })
       const txs = Array.isArray(json.result) ? json.result : [];
       // asc order → later writes overwrite earlier ones for the same address.
       const byAddr = new Map<string, EcosystemLabel>();
+      /** Later submissions by someone other than the first submitter. Kept
+       *  only to let the contract's deployer take its own label back. */
+      const overrides = new Map<string, EcosystemLabel[]>();
       for (const t of txs) {
         if (t.to?.toLowerCase() !== registry.toLowerCase()) continue;
         if (!(t.input ?? "").startsWith(SUBMIT_LABEL_SELECTOR)) continue;
@@ -545,6 +549,21 @@ export const getAllLabels = createServerFn({ method: "GET" })
           });
           if (decoded.functionName !== "submitLabel") continue;
           const addr = (decoded.args[0] as string).toLowerCase();
+          // First submitter owns the label; only they (or, below, the
+          // contract's deployer) may change it. Last-write-wins let anyone
+          // rename any contract.
+          const existing = byAddr.get(addr);
+          if (existing && existing.submitter.toLowerCase() !== t.from.toLowerCase()) {
+            (overrides.get(addr) ?? overrides.set(addr, []).get(addr)!).push({
+              address: decoded.args[0] as string,
+              name: decoded.args[1] as string,
+              category: decoded.args[2] as string,
+              autoLabeled: decoded.args[4] as boolean,
+              submitter: t.from,
+              timestamp: Number(t.timeStamp ?? 0),
+            });
+            continue;
+          }
           byAddr.set(addr, {
             address: decoded.args[0] as string,
             name: decoded.args[1] as string,
@@ -559,11 +578,27 @@ export const getAllLabels = createServerFn({ method: "GET" })
       }
 
       const verifiedPairs = await verifiedAutoDeployPairs(chainId);
+      const needCreator = [...byAddr.values()]
+        .filter((l) => l.autoLabeled || overrides.has(l.address.toLowerCase()))
+        .map((l) => l.address);
+      const creators =
+        needCreator.length > 0 ? await contractCreators(chainId, needCreator) : new Map();
+      // The deployer's own latest label replaces a stranger's.
+      for (const [addr, list] of overrides) {
+        const creator = creators?.get(addr);
+        const own = creator
+          ? [...list].reverse().find((l) => l.submitter.toLowerCase() === creator)
+          : undefined;
+        if (own) byAddr.set(addr, own);
+      }
       const labels = [...byAddr.values()].map((l) => {
         if (!l.autoLabeled) return l;
         const pairKey = `${l.submitter.toLowerCase()}:${l.address.toLowerCase()}`;
-        const verified = verifiedPairs !== null && verifiedPairs.has(pairKey);
-        return verified ? l : { ...l, autoLabeled: false };
+        const recorded = verifiedPairs !== null && verifiedPairs.has(pairKey);
+        // The deployer of record, not just a registry entry anyone can write.
+        const deployedBySubmitter =
+          creators !== null && creators.get(l.address.toLowerCase()) === l.submitter.toLowerCase();
+        return recorded && deployedBySubmitter ? l : { ...l, autoLabeled: false };
       });
       return { chainId, labels: labels.reverse() }; // newest first
     } catch {

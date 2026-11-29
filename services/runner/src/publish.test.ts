@@ -7,7 +7,8 @@ import { join } from "node:path";
 // the module is loaded and the real /srv is never touched.
 const dir = mkdtempSync(join(tmpdir(), "publish-"));
 process.env.PUBLISH_DIR = dir;
-const { firstFreeSlug, publishSite, slugStatus, suggestSlugs } = await import("./publish");
+const { firstFreeSlug, publishSite, serveFile, slugStatus, suggestSlugs } =
+  await import("./publish");
 
 const ALICE = "0x1111111111111111111111111111111111111111";
 const BOB = "0x2222222222222222222222222222222222222222";
@@ -89,5 +90,16 @@ describe("publishing when the address is taken", () => {
     const again = publishSite({ slug: "pay-link", files: page, owner: ALICE, fallback: true });
     expect(again).toMatchObject({ ok: true, slug: "pay-link" });
     expect(again.renamedFrom).toBeUndefined();
+  });
+});
+
+describe("serving a published site", () => {
+  it("answers a malformed URL with not-found instead of throwing", () => {
+    expect(publishSite({ slug: "pay-link", files: page, owner: ALICE }).ok).toBe(true);
+    // Used to throw URIError inside the async request handler, which an
+    // unhandled rejection turned into the whole runner exiting.
+    expect(() => serveFile("pay-link.devstation.online", "/%E0")).not.toThrow();
+    expect(serveFile("pay-link.devstation.online", "/%E0")).toBeNull();
+    expect(serveFile("pay-link.devstation.online", "/")?.body.toString()).toContain("hi");
   });
 });

@@ -24,6 +24,7 @@ import {
   type ApprovalRecord,
   type CallType,
 } from "@/lib/data/transactions";
+import { contractCreators } from "@/lib/labels/creators";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
 
 // ERC-20 event topic0 hashes.
@@ -260,8 +261,12 @@ export const decodeTransaction = createServerFn({ method: "POST" })
               `${api}?module=account&action=txlist&address=${labelReg}&sort=asc`,
             );
             const json = (await resp.json()) as {
-              result?: Array<{ to?: string; input?: string; isError?: string }>;
+              result?: Array<{ to?: string; from?: string; input?: string; isError?: string }>;
             };
+            // Every submission per address, oldest first. The registry
+            // accepts a label for any address from anyone, so the most recent
+            // one is whatever the last stranger wrote.
+            const submissions = new Map<string, Array<{ name: string; from: string }>>();
             for (const t of json.result ?? []) {
               if (t.to?.toLowerCase() !== labelReg.toLowerCase()) continue;
               if (!(t.input ?? "").startsWith(SUBMIT_LABEL_SELECTOR)) continue;
@@ -273,10 +278,29 @@ export const decodeTransaction = createServerFn({ method: "POST" })
                 });
                 if (d.functionName !== "submitLabel") continue;
                 const addr = (d.args[0] as string).toLowerCase();
-                if (routeAddrs.has(addr)) names.set(addr, d.args[1] as string);
+                if (!routeAddrs.has(addr)) continue;
+                const list = submissions.get(addr) ?? [];
+                list.push({
+                  name: String(d.args[1]).slice(0, 80),
+                  from: (t.from ?? "").toLowerCase(),
+                });
+                submissions.set(addr, list);
               } catch {
                 /* skip */
               }
+            }
+            // The deployer's own name wins; failing that the first one ever
+            // submitted, marked as unverified so it does not read as a fact.
+            const creators =
+              submissions.size > 0
+                ? await contractCreators(chainId, [...submissions.keys()])
+                : null;
+            for (const [addr, list] of submissions) {
+              const creator = creators?.get(addr);
+              const byDeployer = creator
+                ? [...list].reverse().find((s) => s.from === creator)
+                : undefined;
+              names.set(addr, byDeployer ? byDeployer.name : `${list[0].name} (unverified)`);
             }
           } catch {
             /* explorer unreachable; fall back to built-in + token names */

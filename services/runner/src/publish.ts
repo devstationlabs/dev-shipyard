@@ -385,7 +385,15 @@ export function serveFile(host: string, urlPath: string): ServedFile | null {
     .replace(/\.devstation\.online$/, "");
   const root = resolve(dirFor(slug));
 
-  let rel = decodeURIComponent(urlPath.split("?")[0]).replace(/^\/+/, "");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(urlPath.split("?")[0]);
+  } catch {
+    // Malformed percent-encoding is a bad request, not a crash.
+    return null;
+  }
+  if (decoded.includes("\0")) return null;
+  let rel = decoded.replace(/^\/+/, "");
   if (rel === "" || rel.endsWith("/")) rel += "index.html";
   if (rel === MANIFEST || rel.endsWith(`/${MANIFEST}`)) return null;
 
