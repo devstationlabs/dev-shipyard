@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { verifyMessage } from "viem";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { trustedHosts } from "@/lib/request-host.server";
 import {
   AGENT_AUTH_MESSAGE,
   AGENT_SIG_TTL_MS,
@@ -39,12 +40,6 @@ const bodySchema = z.object({
   domain: z.string().min(1).max(253),
   nonce: z.string().regex(NONCE_PATTERN),
 });
-
-/** The host the request was addressed to, as the browser saw it. */
-function requestHost(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  return (forwarded || request.headers.get("host") || new URL(request.url).host).toLowerCase();
-}
 
 /** Nonces already redeemed, until their signature would have expired anyway.
  *  Per instance, like the rate limits: it stops a captured signature being
@@ -86,7 +81,7 @@ export const Route = createFileRoute("/api/access")({
         if (timing) return fail(timing, AGENT_AUTH_MESSAGE[timing], 401);
         // The message names the site it was signed for. A signature collected
         // by some other page for some other host is refused here.
-        if (domain.toLowerCase() !== requestHost(request)) {
+        if (!trustedHosts(request).has(domain.toLowerCase())) {
           return fail("bad_signature", AGENT_AUTH_MESSAGE.bad_signature, 401);
         }
 

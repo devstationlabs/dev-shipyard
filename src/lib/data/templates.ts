@@ -26,6 +26,9 @@ export interface ConstructorArg {
    *  blank when that address isn't deployed there, so the user is prompted
    *  rather than handed a wrong-network address. */
   defaultFrom?: ArgDefaultSource;
+  /** What a blank field means, for the few arguments where blank has an
+   *  obvious meaning ("0 for unlimited"). Every other blank is an error. */
+  emptyMeans?: string;
 }
 
 export interface Template {
@@ -479,7 +482,7 @@ contract MultiSigWallet {
     }
 
     function addOwner(address owner) external onlyWallet {
-        require(owner != address(0) && !isOwner[owner], "BAD_OWNER");
+        require(owner != address(0) && owner != address(this) && !isOwner[owner], "BAD_OWNER");
         isOwner[owner] = true;
         owners.push(owner);
         emit OwnerAdded(owner);
@@ -505,10 +508,18 @@ contract MultiSigWallet {
         emit RequirementChanged(newRequired);
     }
 
+    /// Confirmations from people who are owners NOW. A removed owner's
+    /// earlier confirmation no longer counts towards the threshold.
+    function currentConfirmations(uint256 id) public view returns (uint256 count) {
+        for (uint256 i = 0; i < owners.length; i++) {
+            if (confirmed[id][owners[i]]) count++;
+        }
+    }
+
     function execute(uint256 id) external onlyOwner {
         require(id < txs.length, "NO_TX");
         Tx storage t = txs[id];
-        require(t.confirmations >= required && !t.executed, "NOT_READY");
+        require(!t.executed && currentConfirmations(id) >= required, "NOT_READY");
         t.executed = true;
         (bool ok, ) = t.to.call{value: t.value}(t.data);
         require(ok, "CALL_FAILED");
@@ -576,6 +587,8 @@ contract SimpleStaking {
     constructor(address stakingToken_, address rewardToken_, uint256 rewardRatePerBlock_, address initialOwner_) {
         require(initialOwner_ != address(0), "ZERO_OWNER");
         require(stakingToken_ != address(0) && rewardToken_ != address(0), "ZERO_TOKEN");
+        // Bounded so the reward arithmetic cannot overflow and lock withdrawals.
+        require(rewardRatePerBlock_ <= 1e30, "RATE_TOO_HIGH");
         stakingToken = IERC20(stakingToken_);
         rewardToken = IERC20(rewardToken_);
         rewardRatePerBlock = rewardRatePerBlock_;
@@ -646,6 +659,9 @@ contract SimpleStaking {
 
     /// End the reward period now. Rewards already earned stay claimable.
     function endRewards() external onlyOwner updateReward(address(0)) {
+        // Once only: a second call would move the end forward again and pay
+        // for the blocks in between.
+        require(rewardEndBlock == type(uint256).max, "ALREADY_ENDED");
         rewardEndBlock = block.number;
         emit RewardsEnded(block.number);
     }
@@ -670,7 +686,10 @@ contract TimelockController {
     uint256 public immutable minDelay;
     mapping(address => bool) public isProposer;
     mapping(address => bool) public isExecutor;
+    /// 0: never scheduled. DONE: executed, and can never be scheduled again.
+    /// Anything else: the time it becomes executable.
     mapping(bytes32 => uint256) public timestamps;
+    uint256 private constant DONE = 1;
 
     event Scheduled(bytes32 indexed id, address target, uint256 value, uint256 readyAt);
     event Executed(bytes32 indexed id);
@@ -692,7 +711,7 @@ contract TimelockController {
     /// A proposer can withdraw a scheduled operation before it runs.
     function cancel(bytes32 id) external {
         require(isProposer[msg.sender], "NOT_PROPOSER");
-        require(timestamps[id] != 0, "NOT_SCHEDULED");
+        require(timestamps[id] > DONE, "NOT_SCHEDULED");
         timestamps[id] = 0;
         emit Cancelled(id);
     }
@@ -707,7 +726,7 @@ contract TimelockController {
         require(isProposer[msg.sender], "NOT_PROPOSER");
         require(delay >= minDelay, "DELAY_TOO_SHORT");
         bytes32 id = hashOperation(target, value, data, salt);
-        require(timestamps[id] == 0, "ALREADY_SCHEDULED");
+        require(timestamps[id] == 0, "ALREADY_SCHEDULED_OR_DONE");
         timestamps[id] = block.timestamp + delay;
         emit Scheduled(id, target, value, block.timestamp + delay);
     }
@@ -716,8 +735,8 @@ contract TimelockController {
         require(isExecutor[msg.sender], "NOT_EXECUTOR");
         bytes32 id = hashOperation(target, value, data, salt);
         uint256 ready = timestamps[id];
-        require(ready != 0 && block.timestamp >= ready, "NOT_READY");
-        timestamps[id] = 0;
+        require(ready > DONE && block.timestamp >= ready, "NOT_READY");
+        timestamps[id] = DONE;
         (bool ok, ) = target.call{value: value}(data);
         require(ok, "CALL_FAILED");
         emit Executed(id);
@@ -1051,6 +1070,7 @@ export const TEMPLATES: Template[] = [
         label: "Max Claims",
         type: "uint",
         placeholder: "0",
+        emptyMeans: "0",
         helper: "Maximum places. Use 0 for unlimited.",
       },
     ],

@@ -296,7 +296,10 @@ export interface CreateArgs {
 export function gitDirOf(workspace: string): string | undefined {
   const dir = join(workspace, ".git");
   try {
-    return existsSync(dir) && statSync(dir).isDirectory() ? dir : undefined;
+    // A directory (a normal repository) or a file (a worktree or submodule's
+    // `gitdir:` pointer). Either is mounted read-only so a command in the
+    // container cannot rewrite it to point git somewhere it controls.
+    return existsSync(dir) ? dir : undefined;
   } catch {
     return undefined;
   }

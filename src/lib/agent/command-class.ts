@@ -151,7 +151,7 @@ const DESTRUCTIVE_WINDOWS: RegExp[] = [
 
 /** Metacharacters that chain, redirect or substitute. Their presence means the
  *  first word no longer tells you what the command does. */
-const CHAINING = /[;&|`$><]|\$\(|&&|\|\|/;
+const CHAINING = /[;&|`$><\r\n]|\$\(|&&|\|\|/;
 
 /**
  * Both sets, on every platform, whatever `platform` says.
@@ -191,6 +191,12 @@ export function classifyCommand(
   for (const pattern of destructivePatterns(platform)) {
     if (pattern.test(trimmed) || pattern.test(unquoted)) return "destructive";
   }
+  // Any `git ... push` however the options before it are spelled or quoted
+  // (`git -C 'a b' push`, `git --work-tree . push`): pushing is critical.
+  for (const part of trimmed.split(/&&|\|\||;|\||&|\r?\n/)) {
+    const words = shellWords(part.trim()) ?? part.trim().split(/\s+/);
+    if (words[0] === "git" && words.slice(1).includes("push")) return "destructive";
+  }
   // A quote or backslash inside the command word means the first word is not
   // what it appears to be, so nothing is assumed about it.
   if (/["'\\]/.test(trimmed.split(/\s+/)[0] ?? "")) return "writes";
@@ -204,7 +210,13 @@ export function classifyCommand(
     // permission as a high-risk command, which is how prompts get clicked
     // through unread. Each part is judged on its own; any part that is not
     // plainly read-only, or any redirect into a file, keeps the whole chain gated.
-    const segments = trimmed.split(/\s*(?:&&|\|\||;|\|)\s*/).filter(Boolean);
+    // A lone `&` (background) and a newline separate commands as surely as
+    // `;` does. Harmless redirects such as `2>&1` are removed first so their
+    // `&` is not read as a separator.
+    const segments = trimmed
+      .replace(HARMLESS_REDIRECT, " ")
+      .split(/\s*(?:&&|\|\||;|\|&|\||&|\r?\n)\s*/)
+      .filter(Boolean);
     return segments.length > 0 && segments.every(segmentReadsOnly) ? "safe" : "writes";
   }
 
@@ -217,42 +229,130 @@ const SUBSTITUTION = /`|\$\(|\$\{|<\(|>\(/;
 /** Redirects that discard output rather than write a file. */
 const HARMLESS_REDIRECT = /\s*(?:[12]?>\s*\/dev\/null|2>&1|&>\s*\/dev\/null)/g;
 
+/**
+ * A command line split into words the way the shell will see them: quotes
+ * removed, backslash escapes applied. Null when the quoting is unbalanced.
+ *
+ * The option checks below used to look at raw words, so `-ex''ec`, `'--output=x'`
+ * and `--o=x` (GNU and git accept unambiguous abbreviations) all slipped past
+ * them while the shell ran exactly the option they were looking for.
+ */
+export function shellWords(line: string): string[] | null {
+  const words: string[] = [];
+  let current = "";
+  let started = false;
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      else current += c;
+      continue;
+    }
+    if (quote === '"') {
+      if (c === '"') quote = null;
+      else if (c === "\\" && i + 1 < line.length && '"\\$`'.includes(line[i + 1]))
+        current += line[++i];
+      else current += c;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      started = true;
+    } else if (c === "\\") {
+      if (i + 1 < line.length) current += line[++i];
+      started = true;
+    } else if (/\s/.test(c)) {
+      if (started) words.push(current);
+      current = "";
+      started = false;
+    } else {
+      current += c;
+      started = true;
+    }
+  }
+  if (quote) return null;
+  if (started) words.push(current);
+  return words;
+}
+
+/** Does this word select one of these long options, abbreviated or not? */
+function longOption(word: string, names: string[]): boolean {
+  if (!word.startsWith("--") || word === "--") return false;
+  const name = word.slice(2).split("=")[0].toLowerCase();
+  return name.length > 0 && names.some((full) => full.startsWith(name));
+}
+
+/** Does this short-option cluster (`-ro`) include one of these letters? */
+function shortOption(word: string, letters: string): boolean {
+  if (!/^-[A-Za-z0-9]/.test(word) || word.startsWith("--")) return false;
+  return [...word.slice(1)].some((ch) => letters.includes(ch));
+}
+
 function segmentReadsOnly(segment: string): boolean {
   const cleaned = segment.replace(HARMLESS_REDIRECT, "").trim();
   if (!cleaned) return true;
   // Any remaining output redirect writes to a file.
   if (/>/.test(cleaned)) return false;
-  const words = cleaned.split(/\s+/);
+  // Any expansion means the words below are not the words that will run:
+  // `find . -exec$IFS...` becomes -exec after the shell has had it.
+  if (/\$/.test(cleaned)) return false;
+  const words = shellWords(cleaned);
+  if (!words || words.length === 0) return false;
   const [head, sub, verb] = words;
   const args = words.slice(1);
-  const has = (re: RegExp) => args.some((word) => re.test(word));
+  const any = (test: (word: string) => boolean) => args.some(test);
   // Allow-listed tools that still have an option which writes a file or runs
   // a program. Any of those makes the command an ordinary gated one.
   switch (head) {
     case "find":
-      if (has(/^-(?:exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$/)) return false;
+      if (any((w) => /^-(?:exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$/.test(w)))
+        return false;
       break;
     case "rg":
-      if (has(/^--pre(?:=|$)|^--pre-glob/)) return false;
+      if (any((w) => longOption(w, ["pre", "pre-glob"]))) return false;
       break;
     case "sort":
-      if (has(/^-[a-zA-Z]*o|^--output|^--compress-program/)) return false;
+      if (any((w) => shortOption(w, "o") || longOption(w, ["output", "compress-program"])))
+        return false;
       break;
     case "tree":
-      if (has(/^-[a-zA-Z]*o$|^--output/)) return false;
+      if (any((w) => shortOption(w, "o") || longOption(w, ["output"]))) return false;
       break;
     case "date":
-      if (has(/^-[a-zA-Z]*s|^--set/)) return false;
+      if (any((w) => (!w.startsWith("-I") && shortOption(w, "s")) || longOption(w, ["set"])))
+        return false;
       break;
     case "file":
-      if (has(/^-[a-zA-Z]*C|^--compile/)) return false;
+      if (any((w) => shortOption(w, "C") || longOption(w, ["compile"]))) return false;
       break;
     case "uniq":
       // `uniq in out` writes `out`.
       if (args.filter((word) => !word.startsWith("-")).length > 1) return false;
       break;
+    case "gh":
+      // `gh auth status --show-token` prints the token for the model to read.
+      if (any((w) => w === "-t" || longOption(w, ["show-token"]))) return false;
+      break;
     case "git":
-      if (has(/^--(?:output|ext-diff|textconv|exec-path|upload-pack|git-dir|work-tree)/))
+      if (
+        any(
+          (w) =>
+            w === "-c" ||
+            w === "-C" ||
+            longOption(w, [
+              "output",
+              "ext-diff",
+              "textconv",
+              "exec-path",
+              "exec",
+              "upload-pack",
+              "git-dir",
+              "work-tree",
+              "config-env",
+            ]),
+        )
+      )
         return false;
       // `git branch` and `git remote` read when they only list.
       if (sub === "branch") {

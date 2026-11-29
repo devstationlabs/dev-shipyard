@@ -114,7 +114,13 @@ export function parseArg(
     if (!v) throw new Error("Enter an address");
     // isAddress also rejects a mixed-case address whose checksum is wrong,
     // which is exactly the typo it exists to catch.
-    if (!isAddress(v)) throw new Error(`"${v}" is not a valid address`);
+    // A single-case address carries no checksum to check, so all-lowercase
+    // and ALL-UPPERCASE hex are both fine; only mixed case is checked.
+    const body = v.slice(2);
+    const singleCase = body === body.toLowerCase() || body === body.toUpperCase();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(v) || (!singleCase && !isAddress(v))) {
+      throw new Error(`"${v}" is not a valid address`);
+    }
     return v as `0x${string}`;
   }
 
@@ -141,6 +147,8 @@ export function parseArg(
 
   if (type === "bool") {
     const lower = v.toLowerCase();
+    // The editor's toggles start unset, which reads as off.
+    if (lower === "") return false;
     if (lower === "true") return true;
     if (lower === "false") return false;
     throw new Error('Enter "true" or "false"');

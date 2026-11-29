@@ -156,7 +156,10 @@ export function compile({
       clearTimeout(timer);
       w.removeEventListener("message", handler);
       w.removeEventListener("error", onError);
-      resetWorker();
+      // Only the worker this compile used. A compile superseded by a version
+      // switch must not tear down the worker that replaced it.
+      if (worker === w) resetWorker();
+      else w.terminate();
       reject(new Error(message));
     };
     const onError = (event: ErrorEvent) =>

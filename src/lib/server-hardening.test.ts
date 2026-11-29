@@ -106,11 +106,20 @@ describe("/api/apps-deploy cannot overwrite somebody else's site", () => {
 });
 
 describe("rate limits key on an address the client cannot choose", () => {
-  test("the platform's own header wins over X-Forwarded-For", () => {
+  test("on Netlify, Netlify's own header wins over X-Forwarded-For", () => {
+    process.env.NETLIFY = "true";
     const req = new Request("https://x/", {
       headers: { "x-forwarded-for": "1.2.3.4", "x-nf-client-connection-ip": "9.9.9.9" },
     });
     expect(clientKeyFromRequest(req)).toBe("9.9.9.9");
+    delete process.env.NETLIFY;
+  });
+
+  test("off Netlify, a client-sent Netlify header is ignored", () => {
+    const req = new Request("https://x/", {
+      headers: { "x-forwarded-for": "5.5.5.5", "x-nf-client-connection-ip": "9.9.9.9" },
+    });
+    expect(clientKeyFromRequest(req)).toBe("5.5.5.5");
   });
 
   test("a spoofed leftmost X-Forwarded-For entry is ignored", () => {
@@ -145,5 +154,56 @@ describe("a published app on a sibling subdomain cannot drive the console's API"
       headers: { origin: "https://evil.devstation.online" },
     });
     expect(crossSiteProblem(get)).toBeNull();
+  });
+});
+
+import { Route as AccessRoute } from "@/routes/api.access";
+import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
+import { agentStartMessage } from "@/lib/agent-access/request-auth";
+describe("a signature phished on another domain does not grant access", () => {
+  test("X-Forwarded-Host cannot make a foreign domain match", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    const issuedAt = Date.now();
+    const nonce = "abcdef0123456789abcdef";
+    const domain = "evil.example";
+    const signature = await account.signMessage({
+      message: agentStartMessage({ address: account.address, issuedAt, domain, nonce }),
+    });
+    const res = await handler(
+      AccessRoute,
+      "POST",
+    )({
+      request: new Request("https://console.devstation.online/api/access", {
+        method: "POST",
+        headers: {
+          host: "console.devstation.online",
+          "x-forwarded-host": "evil.example",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ address: account.address, signature, issuedAt, domain, nonce }),
+      }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  test("a signature for this host is accepted", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    const issuedAt = Date.now();
+    const nonce = "0123456789abcdefabcdef";
+    const domain = "console.devstation.online";
+    const signature = await account.signMessage({
+      message: agentStartMessage({ address: account.address, issuedAt, domain, nonce }),
+    });
+    const res = await handler(
+      AccessRoute,
+      "POST",
+    )({
+      request: new Request("https://console.devstation.online/api/access", {
+        method: "POST",
+        headers: { host: "console.devstation.online", "content-type": "application/json" },
+        body: JSON.stringify({ address: account.address, signature, issuedAt, domain, nonce }),
+      }),
+    });
+    expect(res.status).toBe(200);
   });
 });

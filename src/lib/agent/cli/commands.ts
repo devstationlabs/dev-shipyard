@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync } from "node:fs";
 import { LiveView } from "./live";
-import { checkpointBase, isRepo, listCheckpoints, undoCheckpoint } from "../git";
+import { agentDiff, isRepo, listCheckpoints, undoCheckpoint } from "../git";
 import { listSnapshots, undoSnapshot } from "../snapshots";
 import { evaluate } from "../policy";
 import { runShell } from "../shell";
@@ -275,13 +275,7 @@ export async function runCommand(
   // Servers named in the project's own files run a command the repository's
   // author chose, so each is shown and asked about once. -y does not answer
   // this: starting a stranger's program is not a routine approval.
-  const { config: mcpConfig, skipped } = await trustedConfig(context.root, async (name, server) => {
-    terminal.out(
-      `This project's MCP config wants to start "${name}":\n  ${[server.command, ...(server.args ?? [])].join(" ")}\n` +
-        "It would run on this machine. Only allow it if you trust this repository.",
-    );
-    return isYes(await terminal.ask("Start it? [y/N] › "));
-  });
+  const { config: mcpConfig, skipped } = await trustedConfig(context.root, askToTrustMcp(terminal));
   for (const name of skipped) terminal.err(`mcp ${name}: not started (not trusted)`);
   const mcp = await McpHub.start(mcpConfig);
   for (const status of mcp.status) {
@@ -638,11 +632,11 @@ export async function diffCommand(context: CommandContext): Promise<number> {
     );
     return 1;
   }
-  const base = await checkpointBase(context.root);
   // Against the last commit that was not the agent's, so this shows the
-  // agent's work as one change rather than one commit at a time.
-  const command = base ? `git diff ${base}` : "git diff HEAD";
-  const result = await runShell(command, { cwd: context.root, timeoutMs: 60_000 });
+  // agent's work as one change rather than one commit at a time. Through the
+  // same hardened path as the agent's own diff: a raw `git diff` here ran any
+  // diff driver the repository's config named.
+  const result = await agentDiff(context.root);
   if (!result.ok) {
     context.terminal.err(result.stderr || "git diff failed.");
     return 1;
@@ -1085,9 +1079,29 @@ export function memoryCommand(context: CommandContext): number {
   return 0;
 }
 
+/** Asks once about a project-supplied MCP server, showing everything that
+ *  decides what it runs: command, arguments and environment. */
+function askToTrustMcp(terminal: Terminal) {
+  return async (
+    name: string,
+    server: { command: string; args?: string[]; env?: Record<string, string> },
+  ) => {
+    const env = Object.entries(server.env ?? {}).map(([k, v]) => `${k}=${v}`);
+    terminal.out(
+      `This project's MCP config wants to start "${name}":\n  ${[server.command, ...(server.args ?? [])].join(" ")}\n` +
+        (env.length ? `  with environment: ${env.join(" ")}\n` : "") +
+        "It would run on this machine. Only allow it if you trust this repository.",
+    );
+    return isYes(await terminal.ask("Start it? [y/N] › "));
+  };
+}
+
 export async function mcpCommand(context: CommandContext): Promise<number> {
-  const config = loadConfig(context.root);
-  const names = Object.keys(config.mcpServers);
+  // Listing is harmless; starting is not. Project servers are asked about
+  // first, exactly as a run does, or `devstation mcp` in a freshly cloned
+  // repository started whatever its .mcp.json said.
+  const listed = loadConfig(context.root);
+  const names = Object.keys(listed.mcpServers);
 
   if (names.length === 0) {
     context.terminal.out("No MCP servers configured. Looked in:");
@@ -1100,6 +1114,9 @@ export async function mcpCommand(context: CommandContext): Promise<number> {
 
   // Actually started, not just listed. A server that is configured and broken
   // looks identical to one that works until something tries it.
+  const { config, skipped } = await trustedConfig(context.root, askToTrustMcp(context.terminal));
+  for (const name of skipped)
+    context.terminal.out(`no  ${name.padEnd(16)} not started (not trusted)`);
   const hub = await McpHub.start(config);
   try {
     for (const status of hub.status) {

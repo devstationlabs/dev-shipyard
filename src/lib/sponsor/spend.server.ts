@@ -61,7 +61,13 @@ export async function getSponsorActivityLast24h(
   const resp = await fetch(url, { signal: AbortSignal.timeout(EXPLORER_TIMEOUT_MS) });
   if (!resp.ok) throw new Error(`Explorer tx history unavailable (${resp.status})`);
   const json = (await resp.json()) as { result?: TxListEntry[] };
-  const txs = Array.isArray(json.result) ? json.result : [];
+  // A 200 whose result is not a list is an error message (rate limited,
+  // "NOTOK"), not an empty history. Reading it as zero spent and no
+  // recipients would switch both the budget and the once-a-day rule off.
+  if (!Array.isArray(json.result)) {
+    throw new Error("Explorer returned no transaction list; cannot verify the sponsor budget.");
+  }
+  const txs = json.result;
   const cutoff = Math.floor(Date.now() / 1000) - 24 * 60 * 60;
 
   let spent = 0n;

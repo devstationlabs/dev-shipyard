@@ -45,7 +45,16 @@ describe("parseArg", () => {
     expect(parseArg("TRUE", "bool")).toBe(true);
     expect(parseArg(" False ", "bool")).toBe(false);
     expect(() => parseArg("yes", "bool")).toThrow('"true" or "false"');
-    expect(() => parseArg("", "bool")).toThrow();
+    // An untouched toggle is off.
+    expect(parseArg("", "bool")).toBe(false);
+  });
+
+  test("single-case addresses carry no checksum and are accepted", () => {
+    const lower = "0xd8da6bf26964af9d7eed9e03e53415d37aa96045";
+    expect(parseArg(lower, "address")).toBe(lower);
+    expect(parseArg(`0x${lower.slice(2).toUpperCase()}`, "address")).toBeTruthy();
+    // A mixed-case address with a broken checksum is still a typo.
+    expect(() => parseArg("0xD8da6bf26964af9d7eed9e03e53415d37aa96045", "address")).toThrow();
   });
 
   // Regression test: "uint256[]" and "int128[]" both start with "uint"/"int",

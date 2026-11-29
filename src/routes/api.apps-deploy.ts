@@ -129,6 +129,18 @@ export const Route = createFileRoute("/api/apps-deploy")({
         if (totalBytes > TOTAL_BYTES_LIMIT) {
           return fail("too_large", "That site is larger than 5MB.", 400);
         }
+        // Each path becomes part of a Netlify API URL on the upload below, so a
+        // ".." segment would walk out of /deploys/<id>/files/ to any API path,
+        // with the operator's token. Plain relative file paths only.
+        const badPath = paths.find(
+          (p) =>
+            p.length > 300 ||
+            !/^[A-Za-z0-9._\-/ ]+$/.test(p) ||
+            p.split("/").some((seg) => seg === "" || seg === "." || seg === ".."),
+        );
+        if (badPath !== undefined) {
+          return fail("invalid_body", `Not a valid file path: ${badPath.slice(0, 80)}`, 400);
+        }
         if (!paths.some((p) => p === "index.html" || p.endsWith("/index.html"))) {
           return fail("invalid_body", "A site needs an index.html.", 400);
         }

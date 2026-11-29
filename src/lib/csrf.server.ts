@@ -15,11 +15,7 @@
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-/** The host this request was addressed to, as the client saw it. */
-function requestHost(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  return (forwarded || request.headers.get("host") || new URL(request.url).host).toLowerCase();
-}
+import { trustedHosts } from "./request-host.server";
 
 /** Extra origins allowed to call the API, comma-separated (for a preview
  *  domain in front of the same deployment). Never a wildcard. */
@@ -43,7 +39,7 @@ export function crossSiteProblem(request: Request): string | null {
     } catch {
       return "The request's origin could not be read.";
     }
-    if (host !== requestHost(request) && !allowedOrigins().has(origin.toLowerCase())) {
+    if (!trustedHosts(request).has(host) && !allowedOrigins().has(origin.toLowerCase())) {
       return `Requests from ${origin} are not accepted.`;
     }
     return null;

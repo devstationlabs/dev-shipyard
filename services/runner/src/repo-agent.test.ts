@@ -257,7 +257,11 @@ describe("isolation on the runner", () => {
     // A caller cannot ask for an unisolated run: the field exists for tests and
     // the env var for local development, and neither is reachable from HTTP.
     expect(sandboxEnabled({})).toBe(true);
-    expect(sandboxEnabled({ DEVSTATION_SANDBOX: "off" })).toBe(false);
+    // Off needs a second, explicit opt-in, in every environment.
+    expect(sandboxEnabled({ DEVSTATION_SANDBOX: "off" })).toBe(true);
+    expect(sandboxEnabled({ DEVSTATION_SANDBOX: "off", DEVSTATION_ALLOW_UNSANDBOXED: "1" })).toBe(
+      false,
+    );
     expect(sandboxEnabled({ DEVSTATION_SANDBOX: "on" })).toBe(true);
 
     // Production needs a second, explicit variable. Without it "off" is
@@ -273,7 +277,10 @@ describe("isolation on the runner", () => {
 
     // Whichever way it goes, an operator is told.
     expect(sandboxWarning({})).toBeNull();
-    expect(sandboxWarning({ DEVSTATION_SANDBOX: "off" })).toContain("directly on this host");
+    expect(
+      sandboxWarning({ DEVSTATION_SANDBOX: "off", DEVSTATION_ALLOW_UNSANDBOXED: "1" }),
+    ).toContain("directly on this host");
+    expect(sandboxWarning({ DEVSTATION_SANDBOX: "off" })).toContain("ignored");
     expect(sandboxWarning({ DEVSTATION_SANDBOX: "off", NODE_ENV: "production" })).toContain(
       "ignored",
     );

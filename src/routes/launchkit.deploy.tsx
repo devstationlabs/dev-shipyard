@@ -1105,6 +1105,7 @@ function parseTemplateArgs(
     let raw = (values[a.name] ?? "").trim();
     // The bool toggle starts unset; unset means off.
     if (a.type === "bool" && raw === "") raw = "false";
+    if (raw === "" && a.emptyMeans !== undefined) raw = a.emptyMeans;
     // The list editor keeps a blank row for the next entry: drop blanks rather
     // than report "item 3: enter an address" for a row nobody filled in.
     if (a.type.endsWith("[]")) {

@@ -23,10 +23,10 @@ export interface ShellResult {
 
 const MAX_OUTPUT = 20_000;
 
-function clip(text: string): string {
-  if (text.length <= MAX_OUTPUT) return text;
-  const half = Math.floor(MAX_OUTPUT / 2);
-  return `${text.slice(0, half)}\n… ${text.length - MAX_OUTPUT} characters omitted …\n${text.slice(-half)}`;
+function clip(text: string, max = MAX_OUTPUT): string {
+  if (text.length <= max) return text;
+  const half = Math.floor(max / 2);
+  return `${text.slice(0, half)}\n… ${text.length - max} characters omitted …\n${text.slice(-half)}`;
 }
 
 /**
@@ -40,7 +40,15 @@ function clip(text: string): string {
  */
 export function runShell(
   command: string,
-  opts: { cwd: string; timeoutMs?: number; signal?: AbortSignal; env?: NodeJS.ProcessEnv } = {
+  opts: {
+    cwd: string;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    env?: NodeJS.ProcessEnv;
+    /** Output kept before the middle is elided. Callers that must see ALL of
+     *  the output to make a security decision pass Infinity. */
+    maxOutput?: number;
+  } = {
     cwd: process.cwd(),
   },
 ): Promise<ShellResult> {
@@ -105,8 +113,8 @@ export function runShell(
       resolve({
         ok: code === 0 && !timedOut,
         code,
-        stdout: clip(stdout),
-        stderr: clip(stderr),
+        stdout: clip(stdout, opts.maxOutput),
+        stderr: clip(stderr, opts.maxOutput),
         timedOut,
       });
     };

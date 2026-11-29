@@ -65,13 +65,21 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): bo
  */
 export function clientKeyFromRequest(request: Request): string {
   const h = request.headers;
-  for (const name of [
-    "x-nf-client-connection-ip", // Netlify
-    "x-vercel-forwarded-for", // Vercel
-    "cf-connecting-ip", // Cloudflare
-    "fly-client-ip", // Fly
-  ]) {
-    const value = h.get(name)?.split(",")[0]?.trim();
+  // Only the header of the platform this is actually running on. Checking a
+  // list in order let a client on Vercel send its own
+  // x-nf-client-connection-ip and be a new "IP" every request, because Vercel
+  // passes headers it does not own straight through.
+  const platformHeader = process.env.NETLIFY
+    ? "x-nf-client-connection-ip"
+    : process.env.VERCEL
+      ? "x-real-ip"
+      : process.env.CF_PAGES || process.env.CLOUDFLARE
+        ? "cf-connecting-ip"
+        : process.env.FLY_APP_NAME
+          ? "fly-client-ip"
+          : process.env.CLIENT_IP_HEADER?.toLowerCase();
+  if (platformHeader) {
+    const value = h.get(platformHeader)?.split(",")[0]?.trim();
     if (value) return value;
   }
   const fwd = h.get("x-forwarded-for");
@@ -82,7 +90,5 @@ export function clientKeyFromRequest(request: Request): string {
       .filter(Boolean);
     if (parts.length > 0) return parts[parts.length - 1];
   }
-  const real = h.get("x-real-ip");
-  if (real) return real.trim();
   return "unknown";
 }

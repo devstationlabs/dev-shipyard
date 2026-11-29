@@ -224,3 +224,134 @@ describe("template fixes from the audit", () => {
       expect({ name: o.name, passed: o.passed }).toEqual({ name: o.name, passed: true });
   }, 60_000);
 });
+
+import { encodeFunctionData, getContractAddress, parseAbi } from "viem";
+import { TEST_OTHER, TEST_OWNER } from "@/lib/testing/runner";
+
+// The runner has no placeholder for the contract under test; it is the
+// owner's first deployment.
+const SELF = getContractAddress({ from: TEST_OWNER, nonce: 0n });
+
+describe("fixes from the final review", () => {
+  it("a removed multisig owner's confirmation no longer counts", async () => {
+    const id = TEMPLATES.find((x) => x.name === "MultiSigWallet")!.id;
+    const { abi, bytecode } = artifact(id, "MultiSigWallet");
+    const removeOther = encodeFunctionData({
+      abi: parseAbi(["function removeOwner(address)"]),
+      args: [TEST_OTHER],
+    });
+    const result = await runSuite({
+      abi,
+      bytecode,
+      suite: testSuite.parse({
+        deployArgs: [["$OWNER", "$OTHER"], "1"],
+        tests: [
+          // OTHER queues a transaction and confirms it...
+          {
+            name: "other submits",
+            call: "submit",
+            from: "$OTHER",
+            args: ["$OTHER", "0", "0x"],
+            expect: { emits: "Submit" },
+          },
+          {
+            name: "other confirms",
+            call: "confirm",
+            from: "$OTHER",
+            args: ["0"],
+            expect: { emits: "Confirm" },
+          },
+          // ...and is then removed through the wallet itself.
+          {
+            name: "owner proposes removal",
+            call: "submit",
+            args: [SELF, "0", removeOther],
+            expect: { emits: "Submit" },
+          },
+          {
+            name: "owner confirms removal",
+            call: "confirm",
+            args: ["1"],
+            expect: { emits: "Confirm" },
+          },
+          { name: "removal executes", call: "execute", args: ["1"], expect: { emits: "Execute" } },
+          {
+            name: "the stale confirmation does not count",
+            call: "execute",
+            args: ["0"],
+            expect: { reverts: "NOT_READY" },
+          },
+        ],
+      }),
+    });
+    for (const o of result.outcomes)
+      expect({ name: o.name, passed: o.passed, detail: o.detail }).toEqual({
+        name: o.name,
+        passed: true,
+        detail: undefined,
+      });
+  }, 60_000);
+
+  it("staking rewards can only be ended once", async () => {
+    const suite = testSuite.parse({
+      deploy: [{ as: "$TOKEN", solidity: TOKEN, args: ["$OWNER", "1000000"] }],
+      deployArgs: ["$TOKEN", "$TOKEN", "10", "$OWNER"],
+      tests: [
+        { name: "end", call: "endRewards", expect: { emits: "RewardsEnded" } },
+        {
+          name: "end again",
+          call: "endRewards",
+          warpSeconds: 1200,
+          expect: { reverts: "ALREADY_ENDED" },
+        },
+      ],
+    });
+    const result = await runSuite({
+      abi: art.abi as Abi,
+      bytecode: `0x${art.evm.bytecode.object}`,
+      suite,
+      compileHelper,
+    });
+    expect(result.outcomes.every((o) => o.passed)).toBe(true);
+  }, 60_000);
+
+  it("an executed timelock operation cannot be scheduled again", async () => {
+    const id = TEMPLATES.find((x) => x.name === "TimelockController")!.id;
+    const { abi, bytecode } = artifact(id, "TimelockController");
+    const salt = `0x${"00".repeat(32)}`;
+    const result = await runSuite({
+      abi,
+      bytecode,
+      suite: testSuite.parse({
+        deployArgs: ["60", ["$OWNER"], ["$OWNER"]],
+        tests: [
+          {
+            name: "schedule",
+            call: "schedule",
+            args: ["$OTHER", "0", "0x", salt, "60"],
+            expect: { emits: "Scheduled" },
+          },
+          {
+            name: "execute",
+            call: "execute",
+            args: ["$OTHER", "0", "0x", salt],
+            warpSeconds: 61,
+            expect: { emits: "Executed" },
+          },
+          {
+            name: "replay refused",
+            call: "schedule",
+            args: ["$OTHER", "0", "0x", salt, "60"],
+            expect: { reverts: "ALREADY_SCHEDULED_OR_DONE" },
+          },
+        ],
+      }),
+    });
+    for (const o of result.outcomes)
+      expect({ name: o.name, passed: o.passed, detail: o.detail }).toEqual({
+        name: o.name,
+        passed: true,
+        detail: undefined,
+      });
+  }, 60_000);
+});

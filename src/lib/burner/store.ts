@@ -8,7 +8,6 @@ import {
   clearVault,
   createMnemonic,
   loadVault,
-  normalizeMnemonic,
   saveVault,
   unlockVault,
   type SaveVaultOptions,
@@ -56,9 +55,10 @@ export const useBurner = create<BurnerState>((set) => ({
   },
   importWallet: async (mnemonic, password, opts) => {
     await saveVault(mnemonic, password, opts);
-    const { account } = await unlockVault(password);
+    const { mnemonic: stored, account } = await unlockVault(password);
     activate(account);
-    await saveBurnerSession(normalizeMnemonic(mnemonic));
+    // The session holds exactly what the vault derives from.
+    await saveBurnerSession(stored);
     set({ exists: true, unlocked: true, address: account.address });
   },
   unlock: async (password) => {

@@ -82,8 +82,17 @@ export function createMnemonic(): { mnemonic: string; account: HDAccount } {
   return { mnemonic, account: mnemonicToAccount(mnemonic) };
 }
 
+/** The phrase exactly as the wallet derives from it: whitespace collapsed,
+ *  case kept. A vault saved before phrases were lower-cased on import still
+ *  derives the address it always had; lower-casing it here turned such a
+ *  wallet into a different, empty one after a reload. New vaults are stored
+ *  lower-case already (saveVault normalises on the way in). */
+export function derivationForm(mnemonic: string): string {
+  return mnemonic.trim().split(/\s+/).filter(Boolean).join(" ");
+}
+
 export function accountFromMnemonic(mnemonic: string): HDAccount {
-  return mnemonicToAccount(normalizeMnemonic(mnemonic));
+  return mnemonicToAccount(derivationForm(mnemonic));
 }
 
 /** Canonical form of a pasted phrase: lower-case words separated by single

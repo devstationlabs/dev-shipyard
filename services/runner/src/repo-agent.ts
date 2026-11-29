@@ -339,7 +339,10 @@ async function run(job: RepoJob, input: StartRepoJobInput, signal: AbortSignal) 
  *  no sandbox refuses agent jobs rather than running them bare. */
 export function sandboxEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   if ((env.DEVSTATION_SANDBOX ?? "").toLowerCase() !== "off") return true;
-  return env.NODE_ENV === "production" && env.DEVSTATION_ALLOW_UNSANDBOXED !== "1";
+  // Always two settings, whatever NODE_ENV says: the runner's process may not
+  // be started with NODE_ENV=production, and one forgotten variable should
+  // not be what puts model-chosen commands on the host.
+  return env.DEVSTATION_ALLOW_UNSANDBOXED !== "1";
 }
 
 /** What an operator must be told about the sandbox setting, or null when
@@ -348,8 +351,8 @@ export function sandboxWarning(env: NodeJS.ProcessEnv = process.env): string | n
   if ((env.DEVSTATION_SANDBOX ?? "").toLowerCase() !== "off") return null;
   if (sandboxEnabled(env)) {
     return (
-      "DEVSTATION_SANDBOX=off is ignored because NODE_ENV=production and " +
-      "DEVSTATION_ALLOW_UNSANDBOXED is not 1. Agent jobs still run in the sandbox."
+      "DEVSTATION_SANDBOX=off is ignored because DEVSTATION_ALLOW_UNSANDBOXED is not 1. " +
+      "Agent jobs still run in the sandbox."
     );
   }
   return (

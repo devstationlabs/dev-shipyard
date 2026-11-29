@@ -171,8 +171,17 @@ export class Workspace {
     }
     const resolved = this.resolve(relativePath);
     if (!resolved.ok) return { ok: false, reason: resolved.reason };
+    // The agent's own undo history is not project content either: a forged
+    // checkpoint manifest is a way to make undo write somewhere else.
+    const rel = this.relative(resolved.absolute);
+    if (/^\.devstation\/checkpoints(?:\/|$)/i.test(rel)) {
+      return {
+        ok: false,
+        reason: `${relativePath} is the agent's undo history and was not written.`,
+      };
+    }
     // Checked on the resolved path too, so a symlink pointing at .git is caught.
-    if (isGitInternal(relativePath) || isGitInternal(this.relative(resolved.absolute))) {
+    if (isGitInternal(relativePath) || isGitInternal(rel)) {
       return {
         ok: false,
         reason: `${relativePath} is inside .git, which holds git's configuration and hooks, and was not written.`,

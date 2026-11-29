@@ -45,9 +45,9 @@ turns (4 each by default) run at once; past that a start is refused with a
 "busy" message rather than queued.
 
 `DEVSTATION_SANDBOX=off` runs the agents' commands directly on the host, for
-local development only. It is logged as a warning at startup and reported in
-`/health`, and when `NODE_ENV=production` it is ignored unless
-`DEVSTATION_ALLOW_UNSANDBOXED=1` is set too.
+local development only. It takes effect only together with
+`DEVSTATION_ALLOW_UNSANDBOXED=1`, in every environment; on its own it is
+ignored. Either way it is logged at startup and reported in `/health`.
 
 ## API
 

@@ -12,52 +12,98 @@ export const SIGNING_METHODS = new Set([
   "eth_signTypedData_v4",
 ]);
 
-/** Text of a personal_sign message, whichever way it was encoded. */
-function personalSignText(params: unknown[]): string {
-  const raw = params.find((p) => typeof p === "string" && !/^0x[0-9a-fA-F]{40}$/.test(p));
-  if (typeof raw !== "string") return "";
-  if (/^0x([0-9a-fA-F]{2})*$/.test(raw)) {
+/** Every way a wallet might read this parameter as message bytes.
+ *
+ *  Wallets are lenient: MetaMask treats unprefixed and `0X`-prefixed hex as
+ *  bytes, and swaps the parameters when the first one looks like an address.
+ *  Checking only the shape this code expected let a preview pass the sign-in
+ *  message in any of those other shapes, so every string parameter is read
+ *  every way. */
+function readings(param: string): string[] {
+  const out = [param];
+  const hex = param.replace(/^0x/i, "");
+  if (hex.length > 0 && hex.length % 2 === 0 && /^[0-9a-f]+$/i.test(hex)) {
     try {
-      const bytes = raw
-        .slice(2)
-        .match(/../g)!
-        .map((h) => parseInt(h, 16));
-      return new TextDecoder().decode(new Uint8Array(bytes));
+      const bytes = hex.match(/../g)!.map((h) => parseInt(h, 16));
+      out.push(new TextDecoder().decode(new Uint8Array(bytes)));
     } catch {
-      return raw;
+      /* not text */
     }
   }
-  return raw;
+  return out;
 }
+
+const ADDRESS = /^0x[0-9a-f]{40}$/i;
+
+/** The message text a personal_sign request carries, best reading first. */
+function personalSignText(params: unknown[]): string {
+  const strings = params.filter((p): p is string => typeof p === "string");
+  const message = strings.find((p) => !ADDRESS.test(p)) ?? strings[0] ?? "";
+  const all = readings(message);
+  return all[all.length - 1] ?? message;
+}
+
+const AUTH_MARKERS =
+  /devstation|wants you to sign in with|sign in with your ethereum account|gas top-up request/i;
+
+/** Typed data in whichever form it arrived: a JSON string or an object. */
+function typedDataOf(params: unknown[]): {
+  primaryType?: unknown;
+  types?: Record<string, unknown>;
+  domain?: { name?: unknown; verifyingContract?: unknown; chainId?: unknown };
+} | null {
+  for (const p of params) {
+    let value: unknown = p;
+    if (typeof p === "string") {
+      if (ADDRESS.test(p)) continue;
+      try {
+        value = JSON.parse(p);
+      } catch {
+        continue;
+      }
+    }
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const v = value as { primaryType?: unknown; types?: unknown };
+      if (v.primaryType !== undefined || v.types !== undefined) return value as never;
+    }
+  }
+  return null;
+}
+
+/** Typed-data approvals that hand spending or trading rights to whoever holds
+ *  the signature, with no transaction for the user to see. */
+const RISKY_TYPED = /permit|order|approv|delegat|allowance/i;
 
 /**
  * Why a preview may not make this request at all, or null.
  *
  * DevStation's own sign-in and top-up messages are refused outright: a
  * preview has no reason to ask for them, and a captured one is a 24h grant to
- * the user's purchases, sites and workspaces. Token permits are refused too:
- * they hand spending rights to whoever holds the signature, with no
- * transaction for the user to see.
+ * the user's purchases, sites and workspaces. Token permits and other
+ * off-chain approvals are refused too. A request whose parameters cannot be
+ * read is refused rather than passed on, because the wallet may read it in a
+ * way this code did not.
  */
 export function previewRequestProblem(method: string, params: unknown[]): string | null {
   if (method === "personal_sign") {
-    const text = personalSignText(params);
-    if (/devstation|sign in with your ethereum account/i.test(text)) {
-      return "A preview cannot ask for a DevStation sign-in signature.";
+    if (params.length < 1 || params.length > 3 || params.some((p) => typeof p !== "string")) {
+      return "That signature request could not be read.";
+    }
+    for (const p of params as string[]) {
+      if (readings(p).some((text) => AUTH_MARKERS.test(text))) {
+        return "A preview cannot ask for a DevStation sign-in signature.";
+      }
     }
   }
   if (method === "eth_signTypedData_v4") {
-    const raw = params.find((p) => typeof p === "string" && p.trim().startsWith("{"));
-    let primaryType = "";
-    try {
-      primaryType = String(
-        (JSON.parse(String(raw ?? "{}")) as { primaryType?: unknown }).primaryType ?? "",
-      );
-    } catch {
-      return "That signature request could not be read.";
+    const typed = typedDataOf(params);
+    if (!typed) return "That signature request could not be read.";
+    const typeNames = [String(typed.primaryType ?? ""), ...Object.keys(typed.types ?? {})];
+    if (typeNames.some((name) => RISKY_TYPED.test(name))) {
+      return "A preview cannot ask for a permit or approval signature.";
     }
-    if (/permit/i.test(primaryType)) {
-      return "A preview cannot ask for a token permit signature.";
+    if (AUTH_MARKERS.test(String(typed.domain?.name ?? ""))) {
+      return "A preview cannot ask for a DevStation signature.";
     }
   }
   return null;
@@ -70,5 +116,13 @@ export function describeRequest(method: string, params: unknown[]): string {
   }
   if (method === "personal_sign")
     return `sign this message:\n\n${personalSignText(params).slice(0, 400)}`;
-  return "sign structured data";
+  const typed = typedDataOf(params);
+  return [
+    "sign structured data",
+    typed?.primaryType ? `type ${String(typed.primaryType)}` : "",
+    typed?.domain?.name ? `for ${String(typed.domain.name)}` : "",
+    typed?.domain?.verifyingContract ? `(contract ${String(typed.domain.verifyingContract)})` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

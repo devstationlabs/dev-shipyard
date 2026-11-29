@@ -84,3 +84,46 @@ describe("burner signing confirmation", () => {
     }
   });
 });
+
+describe("what the burner shows before signing", () => {
+  it("shows a permit's spender and amount even behind padding", () => {
+    const typed = {
+      domain: {
+        name: "USDC",
+        chainId: 1990,
+        verifyingContract: "0x1111111111111111111111111111111111111111",
+      },
+      primaryType: "Permit",
+      message: {
+        padding: "x".repeat(5000),
+        owner: "0x2222222222222222222222222222222222222222",
+        spender: "0x3333333333333333333333333333333333333333",
+        value: "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+      },
+    };
+    const text = describeSigningRequest(
+      "eth_signTypedData_v4",
+      ["0x2222222222222222222222222222222222222222", typed],
+      qieMainnet.id,
+    )!;
+    expect(text).toContain("spender");
+    expect(text).toContain("0x3333333333333333333333333333333333333333");
+    expect(text).toContain("Contract: 0x1111111111111111111111111111111111111111");
+  });
+
+  it("shows the most a transaction can cost in fees", () => {
+    const text = describeSigningRequest(
+      "eth_sendTransaction",
+      [
+        {
+          to: "0x1111111111111111111111111111111111111111",
+          value: "0x0",
+          gas: "0x5208",
+          maxFeePerGas: "0xe8d4a51000",
+        },
+      ],
+      qieMainnet.id,
+    )!;
+    expect(text).toContain("Max network fee");
+  });
+});

@@ -56,6 +56,7 @@ function quote(value: string): string {
  */
 const HARDEN =
   "-c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.untrackedCache=false " +
+  "-c commit.gpgSign=false -c tag.gpgSign=false " +
   "-c core.pager=cat -c protocol.ext.allow=never";
 
 /** Passed to every diff so no configured diff driver or textconv runs. */
@@ -71,42 +72,85 @@ function failed(message: string): ShellResult {
 }
 
 /**
- * Repository-local settings that make git run a program.
+ * Repository-local settings git may be run against: an allow-list.
  *
- * The `-c` prefix pins the ones that have fixed names, but filter, textconv
- * and merge drivers are named by the repository, so they cannot be pinned in
- * advance. A workspace whose own config names one is refused instead: the
- * sandboxed shell can write into the workspace, and the host runs git there.
- * Git LFS's standard driver is allowed because it is the one legitimate case
- * that turns up in ordinary repositories.
+ * Git runs programs named in configuration (fsmonitor, hooks, filter, textconv
+ * and merge drivers, gpg and ssh helpers), redirects itself (core.worktree,
+ * include.path, worktree-scoped config) and new ways keep appearing. The
+ * sandboxed shell can write into the workspace, and the host runs git there
+ * after every turn, so the repository's own config is attacker-controlled
+ * input. A list of dangerous keys was tried first and missed several; this
+ * names what ordinary repositories actually contain and refuses the rest.
+ * DEVSTATION_TRUST_GIT_CONFIG=1 turns the check off for someone who has
+ * reviewed their config and needs a setting this does not know.
  */
-const DANGEROUS_KEY =
-  /^(?:filter\.[^.]+\.(?:clean|smudge|process)|diff\.[^.]+\.(?:textconv|command)|merge\.[^.]+\.driver|core\.(?:fsmonitor|hookspath|sshcommand|editor|pager|askpass|gitproxy|alternaterefscommand)|include\.path|includeif\..*|uploadpack\..*|receivepack\..*|sequence\.editor|gpg\..*program|credential\..*helper|remote\..*\.(?:uploadpack|receivepack|vcs))$/i;
-const LFS_VALUE = /^git-lfs (?:clean|smudge|filter-process)(?: -- %f)?(?: --skip)?$/;
+const ALLOWED_KEY = new RegExp(
+  "^(?:" +
+    [
+      "core\\.(?:repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|whitespace|quotepath|checkstat|trustctime|sparsecheckout|sparsecheckoutcone|untrackedcache|commitgraph|multipackindex|preloadindex|longpaths|abbrev|compression|loosecompression|bigfilethreshold|packedgitlimit|deltabasecachelimit|splitindex|protecthfs|protectntfs)",
+      "remote\\.[^.]+\\.(?:url|pushurl|fetch|push|mirror|tagopt|prune|prunetags|promisor|partialclonefilter|skipdefaultupdate|skipfetchall)",
+      "branch\\.[^.]+\\.(?:remote|merge|rebase|pushremote|description|vscode-merge-base|github-pr-owner-number|gk-merge-target)",
+      "user\\.(?:name|email)",
+      "pull\\.(?:rebase|ff|twohead|octopus)",
+      "push\\.(?:default|autosetupremote|followtags)",
+      "fetch\\.(?:prune|prunetags|recursesubmodules|writecommitgraph)",
+      "merge\\.(?:ff|conflictstyle|renamelimit)",
+      "rebase\\.(?:autostash|autosquash|updaterefs)",
+      "init\\.defaultbranch",
+      "submodule\\.[^.]+\\.(?:url|active|path|branch|update)",
+      "submodule\\.recurse",
+      "lfs\\.[a-z0-9.-]+",
+      "filter\\.lfs\\.(?:clean|smudge|process|required)",
+      "extensions\\.(?:objectformat|partialclone|preciousobjects|refstorage)",
+      "gc\\.[a-z0-9.]+",
+      "pack\\.[a-z0-9.]+",
+      "index\\.[a-z0-9.]+",
+      "color\\.[a-z0-9.]+",
+      "advice\\.[a-z0-9.]+",
+      "log\\.[a-z0-9.]+",
+      "status\\.[a-z0-9.]+",
+      "diff\\.(?:renames|algorithm|mnemonicprefix|noprefix|context|indentheuristic|colormoved|submodule)",
+      "feature\\.[a-z0-9.]+",
+      "protocol\\.version",
+      "maintenance\\.[a-z0-9.]+",
+      "http\\.(?:postbuffer|version|sslverify|lowspeedlimit|lowspeedtime)",
+      "github\\.user",
+      "safe\\.bareRepository",
+    ].join("|") +
+    ")$",
+  "i",
+);
+const LFS_VALUE =
+  /^git-lfs (?:clean|smudge|filter-process)(?: --skip)?(?: -- %f)?(?: --skip)?$|^(?:true|false)$/;
 
-/** Why this repository's local config is unsafe to run git against, or null. */
+/** Why this repository's config is unsafe to run git against, or null. */
 export async function repoConfigProblem(root: string): Promise<string | null> {
-  const listed = await runShell(gitCommand("config --local --no-includes --list"), {
-    cwd: root,
-    timeoutMs: 15_000,
-  });
-  // No local config (or not a repository) means nothing to object to.
-  if (!listed.ok) return null;
-  for (const line of listed.stdout.split("\n")) {
-    const eq = line.indexOf("=");
-    const key = (eq === -1 ? line : line.slice(0, eq)).trim();
-    const value = eq === -1 ? "" : line.slice(eq + 1).trim();
-    if (!key || !DANGEROUS_KEY.test(key)) continue;
-    if (/^filter\.lfs\./i.test(key) && LFS_VALUE.test(value)) continue;
-    if (
-      /^core\.(?:fsmonitor|pager|hookspath)$/i.test(key) &&
-      /^(?:false|cat|\/dev\/null)?$/i.test(value)
-    )
-      continue;
-    return (
-      `This repository's .git/config sets ${key}, which makes git run a program. ` +
-      "Git was not run here. Remove that setting if you did not add it."
-    );
+  if (process.env.DEVSTATION_TRUST_GIT_CONFIG === "1") return null;
+  // Local AND worktree-scoped config, read in full. Output used to pass
+  // through the shell runner's 20,000-character clip, so padding the file
+  // hid a filter in the elided middle.
+  for (const scope of ["--local", "--worktree"]) {
+    const listed = await runShell(gitCommand(`config ${scope} --no-includes --list`), {
+      cwd: root,
+      timeoutMs: 15_000,
+      maxOutput: Number.POSITIVE_INFINITY,
+    });
+    // No config in that scope (or not a repository) means nothing to object to.
+    if (!listed.ok) continue;
+    for (const line of listed.stdout.split("\n")) {
+      if (!line.trim()) continue;
+      const eq = line.indexOf("=");
+      const key = (eq === -1 ? line : line.slice(0, eq)).trim();
+      const value = eq === -1 ? "" : line.slice(eq + 1).trim();
+      const allowed =
+        ALLOWED_KEY.test(key) && (!/^filter\.lfs\./i.test(key) || LFS_VALUE.test(value));
+      if (allowed) continue;
+      return (
+        `This repository's git config sets ${key.slice(0, 80)}, which DevStation does not run git with ` +
+        "(it can make git run a program or work outside the folder). Git was not run here. " +
+        "Remove that setting if you did not add it, or set DEVSTATION_TRUST_GIT_CONFIG=1 if you have reviewed it."
+      );
+    }
   }
   return null;
 }

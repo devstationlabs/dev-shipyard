@@ -135,7 +135,7 @@ async function performHandoff(
   }
 
   if (handoff.name === "push_to_github") {
-    const res = await fetch("/api/github/push", {
+    const res = await fetchWithGrant("/api/github/push", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({

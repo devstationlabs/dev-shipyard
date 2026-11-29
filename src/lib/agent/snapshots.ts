@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { listWorkspaceBounded } from "./repo-session";
+import { isGitInternal, Workspace } from "./workspace";
 
 // Undo for a workspace that is not a git repository.
 //
@@ -195,6 +196,27 @@ export function undoSnapshot(root: string): { ok: boolean; message: string } {
   }
 
   const dir = join(storeDir(root), latest.id);
+  // The manifest lives inside the workspace, where a sandboxed command can
+  // rewrite it. Every path in it is resolved through the workspace's own
+  // bounds check (symlinks followed) before anything is written: a manifest
+  // listing "../../.bashrc" used to make undo write outside the project.
+  const workspace = new Workspace(root);
+  const targets: Array<{ from: string; to: string }> = [];
+  for (const path of latest.files) {
+    const resolved = workspace.resolve(path);
+    if (
+      !resolved.ok ||
+      isGitInternal(path) ||
+      path.startsWith(".devstation/") ||
+      /[\\/]\.\.(?:[\\/]|$)|^\.\.(?:[\\/]|$)/.test(path)
+    ) {
+      return {
+        ok: false,
+        message: `That checkpoint lists a file outside the project (${path.slice(0, 80)}), so nothing was restored.`,
+      };
+    }
+    targets.push({ from: join(dir, "files", path), to: resolved.absolute });
+  }
   const kept = new Set(latest.files);
 
   // Anything the agent can see that was not in the snapshot arrived after it.
@@ -205,10 +227,8 @@ export function undoSnapshot(root: string): { ok: boolean; message: string } {
     rmSync(join(root, path), { force: true });
   }
 
-  for (const path of latest.files) {
-    const from = join(dir, "files", path);
+  for (const { from, to } of targets) {
     if (!existsSync(from)) continue;
-    const to = join(root, path);
     mkdirSync(dirname(to), { recursive: true });
     cpSync(from, to);
   }

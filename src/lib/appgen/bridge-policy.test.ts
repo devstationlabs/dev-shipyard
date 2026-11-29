@@ -28,6 +28,42 @@ describe("a preview cannot harvest DevStation's own signatures", () => {
     const typed = JSON.stringify({ primaryType: "Permit", domain: {}, types: {}, message: {} });
     expect(previewRequestProblem("eth_signTypedData_v4", [ADDR, typed])).not.toBeNull();
   });
+  test("unprefixed hex", () => {
+    expect(previewRequestProblem("personal_sign", [hex(signIn).slice(2), ADDR])).not.toBeNull();
+  });
+  test("0X prefix", () => {
+    expect(
+      previewRequestProblem("personal_sign", [`0X${hex(signIn).slice(2)}`, ADDR]),
+    ).not.toBeNull();
+  });
+  test("swapped parameters with an upper-case address prefix", () => {
+    expect(
+      previewRequestProblem("personal_sign", [`0X${ADDR.slice(2)}`, hex(signIn)]),
+    ).not.toBeNull();
+  });
+  test("a permit passed as an object", () => {
+    expect(
+      previewRequestProblem("eth_signTypedData_v4", [
+        ADDR,
+        { primaryType: "Permit", types: {}, domain: {}, message: {} },
+      ]),
+    ).not.toBeNull();
+  });
+  test("a permit hidden as a nested type", () => {
+    const typed = {
+      primaryType: "Mail",
+      types: { Mail: [], PermitDetails: [] },
+      domain: {},
+      message: {},
+    };
+    expect(
+      previewRequestProblem("eth_signTypedData_v4", [ADDR, JSON.stringify(typed)]),
+    ).not.toBeNull();
+  });
+  test("unreadable parameters are refused", () => {
+    expect(previewRequestProblem("personal_sign", [{ raw: "x" }, ADDR])).not.toBeNull();
+    expect(previewRequestProblem("eth_signTypedData_v4", [ADDR, "not json"])).not.toBeNull();
+  });
   test("an ordinary app signature is still allowed through to the user", () => {
     expect(
       previewRequestProblem("personal_sign", [hex("Vote yes on proposal 4"), ADDR]),

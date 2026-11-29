@@ -73,6 +73,27 @@ const MAX_SPONSORED_DEPLOY_GAS = 6_000_000n;
 /** No single top-up may exceed this share of the daily budget. */
 const MAX_TOPUP_SHARE_OF_BUDGET = 20n;
 
+/**
+ * Top-ups sent from this instance that the explorer may not show yet.
+ *
+ * The budget and once-a-day checks read the explorer, which lags the chain by
+ * seconds to minutes. A burst of concurrent requests all read the same "spent
+ * so far" and all passed. Sends are serialised per instance, and anything sent
+ * in the last hour is added on top of what the explorer reports, so the lag
+ * can only make the check stricter, never looser.
+ */
+const recentSends: Array<{ at: number; to: string; wei: bigint }> = [];
+let sending: Promise<unknown> = Promise.resolve();
+function serialised<T>(fn: () => Promise<T>): Promise<T> {
+  const run = sending.then(fn, fn);
+  sending = run.catch(() => {});
+  return run;
+}
+function recent(now = Date.now()) {
+  while (recentSends.length && now - recentSends[0].at > 60 * 60 * 1000) recentSends.shift();
+  return recentSends;
+}
+
 function fail(reason: string, message: string, status: number) {
   return Response.json({ ok: false, reason, message }, { status });
 }
@@ -272,56 +293,62 @@ export const Route = createFileRoute("/api/sponsor-topup")({
         // because this check is not atomic across concurrent requests (see
         // spend.server.ts): it reduces, not eliminates, the chance of a
         // burst of requests overshooting the configured cap.
-        let spentWei: bigint;
-        let recipients: Set<string>;
-        try {
-          ({ spentWei, recipients } = await getSponsorActivityLast24h(chainId, clients.address));
-        } catch (err) {
-          const message = err instanceof Error ? err.message : "Could not verify remaining budget";
-          return fail("topup_failed", message, 502);
-        }
-        if (recipients.has(requesterKey)) {
-          return fail(
-            "rate_limited",
-            "This wallet already received a gas top-up in the last 24 hours. Deploy with your own gas, or try again tomorrow.",
-            429,
-          );
-        }
-        const fullBudgetWei = parseEther(String(cfg.dailyBudgetNative));
-        if (shortfall > fullBudgetWei / MAX_TOPUP_SHARE_OF_BUDGET) {
-          return fail(
-            "too_large",
-            "This deploy needs more gas than a single sponsored top-up covers. Deploy it with your own gas.",
-            400,
-          );
-        }
-        const budgetWei = (fullBudgetWei * 9n) / 10n;
-        if (spentWei + shortfall > budgetWei) {
-          return fail(
-            "budget_exhausted",
-            "Today's gas-sponsorship budget is used up. Deploy with your own wallet, or try again later.",
-            429,
-          );
-        }
+        return serialised(async () => {
+          let spentWei: bigint;
+          let recipients: Set<string>;
+          try {
+            ({ spentWei, recipients } = await getSponsorActivityLast24h(chainId, clients.address));
+          } catch (err) {
+            const message =
+              err instanceof Error ? err.message : "Could not verify remaining budget";
+            return fail("topup_failed", message, 502);
+          }
+          const pending = recent();
+          spentWei += pending.reduce((sum, p) => sum + p.wei, 0n);
+          if (recipients.has(requesterKey) || pending.some((p) => p.to === requesterKey)) {
+            return fail(
+              "rate_limited",
+              "This wallet already received a gas top-up in the last 24 hours. Deploy with your own gas, or try again tomorrow.",
+              429,
+            );
+          }
+          const fullBudgetWei = parseEther(String(cfg.dailyBudgetNative));
+          if (shortfall > fullBudgetWei / MAX_TOPUP_SHARE_OF_BUDGET) {
+            return fail(
+              "too_large",
+              "This deploy needs more gas than a single sponsored top-up covers. Deploy it with your own gas.",
+              400,
+            );
+          }
+          const budgetWei = (fullBudgetWei * 9n) / 10n;
+          if (spentWei + shortfall > budgetWei) {
+            return fail(
+              "budget_exhausted",
+              "Today's gas-sponsorship budget is used up. Deploy with your own wallet, or try again later.",
+              429,
+            );
+          }
 
-        try {
-          const hash = await walletClient.sendTransaction({
-            account: walletClient.account!,
-            chain,
-            to: requester,
-            value: shortfall,
-          });
-          await publicClient.waitForTransactionReceipt({ hash });
-          return Response.json({
-            ok: true,
-            toppedUp: true,
-            amountWei: shortfall.toString(),
-            txHash: hash,
-          });
-        } catch (err) {
-          const message = err instanceof Error ? err.message : "Top-up transfer failed";
-          return fail("topup_failed", message, 502);
-        }
+          try {
+            const hash = await walletClient.sendTransaction({
+              account: walletClient.account!,
+              chain,
+              to: requester,
+              value: shortfall,
+            });
+            recentSends.push({ at: Date.now(), to: requesterKey, wei: shortfall });
+            await publicClient.waitForTransactionReceipt({ hash });
+            return Response.json({
+              ok: true,
+              toppedUp: true,
+              amountWei: shortfall.toString(),
+              txHash: hash,
+            });
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Top-up transfer failed";
+            return fail("topup_failed", message, 502);
+          }
+        });
       },
     },
   },
