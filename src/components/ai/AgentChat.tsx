@@ -72,7 +72,7 @@ export function AgentChat({ className }: { className?: string }) {
         <Bot className="h-4 w-4 text-primary" />
         <span className="font-mono text-xs font-semibold text-foreground">Autonomous Agent</span>
         <span className="font-mono text-[9px] uppercase tracking-wider text-meta">
-          {`${AI_PROVIDERS[settings.provider].models[0].label} · ${AI_PROVIDERS[settings.provider].label}`}
+          {AI_PROVIDERS[settings.provider].models[0].label}
         </span>
         <div className="ml-auto flex items-center gap-2">
           {timeline.length > 0 && !running && (

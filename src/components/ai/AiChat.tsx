@@ -176,7 +176,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
         <Sparkles className="h-4 w-4 text-primary" />
         <span className="font-mono text-xs font-semibold text-foreground">Code with AI</span>
         <span className="font-mono text-[9px] uppercase tracking-wider text-meta">
-          {`${AI_PROVIDERS[settings.provider].models[0].label} · ${AI_PROVIDERS[settings.provider].label}`}
+          {AI_PROVIDERS[settings.provider].models[0].label}
         </span>
         {!configured && (
           <span className="flex items-center gap-1 font-mono text-[10px] text-warning">
@@ -392,7 +392,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       <div>
         <label className={labelCls}>Model</label>
         <div className="rounded border border-border bg-surface px-2 py-1 font-mono text-[11px] text-foreground">
-          {model.label} <span className="text-meta">· {preset.label}</span>
+          {model.label}
         </div>
       </div>
       <div className="rounded border border-primary/30 bg-primary/5 p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground">
