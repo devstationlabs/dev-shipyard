@@ -36,7 +36,8 @@ export interface StoredProject {
   txHash: string;
   blockNumber: number;
   deployedAt: number;
-  status: "VERIFIED" | "PENDING" | "FAILED";
+  /** DEPLOYED until the explorer confirms the source; VERIFIED only then. */
+  status: "DEPLOYED" | "VERIFIED" | "PENDING" | "FAILED";
   constructorArgs: Record<string, string>;
   chainId?: number;
   imageUrl?: string;

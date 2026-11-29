@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useAccount } from "wagmi";
 import { Cpu, ExternalLink, Link2, Rocket, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { getVerificationStatus } from "@/lib/api/verify.functions";
 import { formatDistanceToNow } from "date-fns";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { AddressChip } from "@/components/shared/AddressChip";
@@ -37,7 +39,7 @@ function ProjectsPage() {
     registerOnChain,
     isRegistered,
   } = useProjectRegistry();
-  const { config, chainId } = useActiveChain();
+  const { chainId } = useActiveChain();
   const [selected, setSelected] = useState<DeployedProject | null>(null);
   const [interact, setInteract] = useState<DeployedProject | null>(null);
   const [registering, setRegistering] = useState(false);
@@ -49,7 +51,8 @@ function ProjectsPage() {
         contractAddress: p.address,
         templateId: p.templateId,
         projectName: p.name,
-        network: config.name,
+        // The contract's own network, not whichever one is selected now.
+        network: chainConfig(p.chainId ?? chainId).name,
         txHash: p.txHash,
         chainId: p.chainId ?? chainId,
       });
@@ -86,7 +89,42 @@ function ProjectsPage() {
         chainId: p.chainId,
       }),
     );
-  const projects = [...extra, ...myLocal];
+  const rawProjects = [...extra, ...myLocal];
+
+  // VERIFIED is the explorer's answer, asked per contract, never assumed.
+  // Everything used to be shown, and copied into submissions, as verified.
+  const verifiedQuery = useQuery({
+    queryKey: [
+      "projects-verified",
+      rawProjects.map((p) => `${p.chainId ?? chainId}:${p.address}`).join(","),
+    ],
+    enabled: rawProjects.length > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const results = await Promise.all(
+        rawProjects.slice(0, 50).map(async (p) => {
+          try {
+            const r = await getVerificationStatus({
+              data: { chainId: p.chainId ?? chainId, address: p.address },
+            });
+            return r.verified ? p.address.toLowerCase() : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      return new Set(results.filter((a): a is string => !!a));
+    },
+  });
+  const projects = rawProjects.map((p) => ({
+    ...p,
+    status:
+      p.status === "FAILED" || p.status === "PENDING"
+        ? p.status
+        : verifiedQuery.data?.has(p.address.toLowerCase())
+          ? ("VERIFIED" as const)
+          : ("DEPLOYED" as const),
+  }));
 
   // A pure read over the deployments already fetched: no extra request, and
   // nothing that is not on chain. chainId is the network dimension; there is

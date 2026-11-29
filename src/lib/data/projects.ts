@@ -10,7 +10,8 @@ export interface DeployedProject {
   txHash: string;
   blockNumber: number;
   deployedAt: number; // ms
-  status: "VERIFIED" | "PENDING" | "FAILED";
+  /** DEPLOYED until the explorer confirms the source; VERIFIED only then. */
+  status: "DEPLOYED" | "VERIFIED" | "PENDING" | "FAILED";
   constructorArgs: Record<string, string>;
   /** Compiled ABI, when available (local deployments): powers the Interact panel. */
   abi?: unknown[];

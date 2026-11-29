@@ -449,8 +449,16 @@ pragma solidity ^0.8.20;
 interface IERC20 {
     function transfer(address to, uint256 amount) external returns (bool);
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
+    function balanceOf(address account) external view returns (uint256);
 }
 
+/// Single-asset staking with per-block rewards.
+///
+/// Rewards are paid ONLY from a separately accounted reserve that someone
+/// funds with fundRewards(). Stakers' principal is never used to pay rewards,
+/// even when the staking and reward token are the same token, and a claim
+/// larger than the reserve pays what is there and keeps the rest owed.
+/// The owner can end the reward period; nothing can touch staked principal.
 contract SimpleStaking {
     IERC20 public immutable stakingToken;
     IERC20 public immutable rewardToken;
@@ -460,17 +468,39 @@ contract SimpleStaking {
     uint256 public totalStaked;
     uint256 public rewardPerTokenStored;
     uint256 public lastUpdateBlock;
+    /// Rewards accrue up to this block. Starts open-ended.
+    uint256 public rewardEndBlock = type(uint256).max;
+    /// Reward tokens deposited for paying rewards and not yet paid out.
+    uint256 public rewardReserve;
 
     mapping(address => uint256) public staked;
     mapping(address => uint256) public userRewardPerTokenPaid;
     mapping(address => uint256) public rewards;
 
+    uint256 private locked = 1;
+
     event Staked(address indexed user, uint256 amount);
     event Withdrawn(address indexed user, uint256 amount);
     event RewardPaid(address indexed user, uint256 reward);
+    event RewardsFunded(address indexed from, uint256 amount);
+    event RewardsEnded(uint256 atBlock);
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    modifier nonReentrant() {
+        require(locked == 1, "REENTRANT");
+        locked = 2;
+        _;
+        locked = 1;
+    }
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "NOT_OWNER");
+        _;
+    }
 
     constructor(address stakingToken_, address rewardToken_, uint256 rewardRatePerBlock_, address initialOwner_) {
         require(initialOwner_ != address(0), "ZERO_OWNER");
+        require(stakingToken_ != address(0) && rewardToken_ != address(0), "ZERO_TOKEN");
         stakingToken = IERC20(stakingToken_);
         rewardToken = IERC20(rewardToken_);
         rewardRatePerBlock = rewardRatePerBlock_;
@@ -478,9 +508,14 @@ contract SimpleStaking {
         lastUpdateBlock = block.number;
     }
 
+    function _lastApplicableBlock() internal view returns (uint256) {
+        return block.number < rewardEndBlock ? block.number : rewardEndBlock;
+    }
+
     function rewardPerToken() public view returns (uint256) {
-        if (totalStaked == 0) return rewardPerTokenStored;
-        return rewardPerTokenStored + ((block.number - lastUpdateBlock) * rewardRatePerBlock * 1e18) / totalStaked;
+        uint256 last = _lastApplicableBlock();
+        if (totalStaked == 0 || last <= lastUpdateBlock) return rewardPerTokenStored;
+        return rewardPerTokenStored + ((last - lastUpdateBlock) * rewardRatePerBlock * 1e18) / totalStaked;
     }
 
     function earned(address account) public view returns (uint256) {
@@ -489,21 +524,33 @@ contract SimpleStaking {
 
     modifier updateReward(address account) {
         rewardPerTokenStored = rewardPerToken();
-        lastUpdateBlock = block.number;
-        rewards[account] = earned(account);
-        userRewardPerTokenPaid[account] = rewardPerTokenStored;
+        lastUpdateBlock = _lastApplicableBlock();
+        if (account != address(0)) {
+            rewards[account] = earned(account);
+            userRewardPerTokenPaid[account] = rewardPerTokenStored;
+        }
         _;
     }
 
-    function stake(uint256 amount) external updateReward(msg.sender) {
+    /// Deposit reward tokens. Counted by what actually arrived, so a token
+    /// that charges a transfer fee cannot over-credit the reserve.
+    function fundRewards(uint256 amount) external nonReentrant {
         require(amount > 0, "ZERO");
-        totalStaked += amount;
-        staked[msg.sender] += amount;
-        require(stakingToken.transferFrom(msg.sender, address(this), amount), "TRANSFER_FAILED");
-        emit Staked(msg.sender, amount);
+        uint256 received = _pull(rewardToken, amount);
+        rewardReserve += received;
+        emit RewardsFunded(msg.sender, received);
     }
 
-    function withdraw(uint256 amount) external updateReward(msg.sender) {
+    function stake(uint256 amount) external nonReentrant updateReward(msg.sender) {
+        require(amount > 0, "ZERO");
+        uint256 received = _pull(stakingToken, amount);
+        totalStaked += received;
+        staked[msg.sender] += received;
+        emit Staked(msg.sender, received);
+    }
+
+    function withdraw(uint256 amount) external nonReentrant updateReward(msg.sender) {
+        require(amount > 0, "ZERO");
         require(staked[msg.sender] >= amount, "BALANCE");
         totalStaked -= amount;
         staked[msg.sender] -= amount;
@@ -511,12 +558,33 @@ contract SimpleStaking {
         emit Withdrawn(msg.sender, amount);
     }
 
-    function claimReward() external updateReward(msg.sender) {
-        uint256 reward = rewards[msg.sender];
-        require(reward > 0, "NO_REWARD");
-        rewards[msg.sender] = 0;
+    function claimReward() external nonReentrant updateReward(msg.sender) {
+        uint256 owed = rewards[msg.sender];
+        require(owed > 0, "NO_REWARD");
+        uint256 reward = owed <= rewardReserve ? owed : rewardReserve;
+        require(reward > 0, "RESERVE_EMPTY");
+        rewards[msg.sender] = owed - reward;
+        rewardReserve -= reward;
         require(rewardToken.transfer(msg.sender, reward), "TRANSFER_FAILED");
         emit RewardPaid(msg.sender, reward);
+    }
+
+    /// End the reward period now. Rewards already earned stay claimable.
+    function endRewards() external onlyOwner updateReward(address(0)) {
+        rewardEndBlock = block.number;
+        emit RewardsEnded(block.number);
+    }
+
+    function transferOwnership(address newOwner) external onlyOwner {
+        require(newOwner != address(0), "ZERO_OWNER");
+        emit OwnershipTransferred(owner, newOwner);
+        owner = newOwner;
+    }
+
+    function _pull(IERC20 token, uint256 amount) private returns (uint256) {
+        uint256 before = token.balanceOf(address(this));
+        require(token.transferFrom(msg.sender, address(this), amount), "TRANSFER_FAILED");
+        return token.balanceOf(address(this)) - before;
     }
 }`;
 
@@ -996,12 +1064,12 @@ export const TEMPLATES: Template[] = [
     description:
       "Single-asset staking. Users deposit an ERC-20 token and earn a second token as rewards per block.",
     longDescription:
-      "Standard reward-per-token accounting with a configurable reward rate per block. Stake, withdraw, and claim rewards. Fund the contract with reward tokens before use.",
+      "Standard reward-per-token accounting with a configurable reward rate per block. Stake, withdraw, and claim rewards. Rewards are paid only from a reserve funded with fundRewards(), never from stakers' deposits, and the owner can end the reward period.",
     tags: ["Staking", "Yield", "DeFi"],
     verified: true,
     deployCount: 0,
     solidity: STAKING_SRC,
-    abi: '[{"inputs":[{"name":"stakingToken_","type":"address"},{"name":"rewardToken_","type":"address"},{"name":"rewardRatePerBlock_","type":"uint256"},{"name":"initialOwner_","type":"address"}],"stateMutability":"nonpayable","type":"constructor"},{"inputs":[{"name":"amount","type":"uint256"}],"name":"stake","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"name":"amount","type":"uint256"}],"name":"withdraw","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[],"name":"claimReward","outputs":[],"stateMutability":"nonpayable","type":"function"}]',
+    abi: '[{"inputs":[{"name":"stakingToken_","type":"address"},{"name":"rewardToken_","type":"address"},{"name":"rewardRatePerBlock_","type":"uint256"},{"name":"initialOwner_","type":"address"}],"stateMutability":"nonpayable","type":"constructor"},{"inputs":[{"name":"amount","type":"uint256"}],"name":"stake","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"name":"amount","type":"uint256"}],"name":"withdraw","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[],"name":"claimReward","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"name":"amount","type":"uint256"}],"name":"fundRewards","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[],"name":"endRewards","outputs":[],"stateMutability":"nonpayable","type":"function"}]',
     args: [
       { name: "stakingToken_", label: "Staking Token", type: "address" },
       { name: "rewardToken_", label: "Reward Token", type: "address" },

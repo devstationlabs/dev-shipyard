@@ -60,6 +60,49 @@ interface CompileRequest {
 // scripts/compile.ts pins the same value for the registry contracts.
 export const DEFAULT_EVM_VERSION = "shanghai";
 
+/** EVM targets, oldest first, with the first solc release that accepts each.
+ *  Asking an older compiler for a newer target is not a warning, it is an
+ *  "Invalid EVM version requested" error and no output, which is what every
+ *  version below 0.8.20 in the picker produced while "shanghai" was sent
+ *  unconditionally. */
+const EVM_TARGETS: Array<[target: string, minSolc: string]> = [
+  ["istanbul", "0.5.14"],
+  ["berlin", "0.8.5"],
+  ["london", "0.8.7"],
+  ["paris", "0.8.18"],
+  ["shanghai", "0.8.20"],
+  ["cancun", "0.8.24"],
+];
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/**
+ * The EVM target to actually send: the one asked for, or, when this solc
+ * predates it, the newest one this solc knows. Every fallback is older than
+ * shanghai, so it never introduces MCOPY either.
+ */
+export function evmVersionFor(
+  solcVersion: string,
+  requested: string = DEFAULT_EVM_VERSION,
+): string {
+  const version = solcVersion.replace(/^v/, "").split("+")[0];
+  const wanted = EVM_TARGETS.findIndex(([target]) => target === requested);
+  // An unknown target is passed through untouched for solc to judge.
+  if (wanted === -1) return requested;
+  for (let i = wanted; i >= 0; i--) {
+    if (compareSemver(version, EVM_TARGETS[i][1]) >= 0) return EVM_TARGETS[i][0];
+  }
+  return EVM_TARGETS[0][0];
+}
+
 let nextId = 0;
 let worker: Worker | null = null;
 
@@ -152,7 +195,15 @@ export function compile({
     };
 
     w.addEventListener("message", handler);
-    w.postMessage({ id, sources, version, mainFile, optimize, optimizerRuns, evmVersion });
+    w.postMessage({
+      id,
+      sources,
+      version,
+      mainFile,
+      optimize,
+      optimizerRuns,
+      evmVersion: evmVersionFor(version, evmVersion),
+    });
   });
 }
 

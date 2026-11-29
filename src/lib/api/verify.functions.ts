@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { chainConfig } from "@/lib/chains";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
+import { evmVersionFor } from "@/lib/compiler";
 
 // Contract source verification against the QIE explorer (Blockscout). DevStation
 // templates are self-contained single files, so we use Blockscout's v2
@@ -67,7 +68,9 @@ export const submitVerification = createServerFn({ method: "POST" })
           contract_name: data.contractName,
           is_optimization_enabled: data.optimization,
           optimization_runs: data.optimizationRuns,
-          evm_version: data.evmVersion,
+          // The same mapping the compiler applied, so a contract built with a
+          // solc that predates shanghai is checked against what it really was.
+          evm_version: evmVersionFor(data.compilerVersion, data.evmVersion),
           autodetect_constructor_args: true,
           license_type: data.licenseType,
         }),

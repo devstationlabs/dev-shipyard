@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { DEFAULT_EVM_VERSION, DEFAULT_SOLC_VERSION, SOLC_VERSIONS } from "./compiler";
+import {
+  DEFAULT_EVM_VERSION,
+  DEFAULT_SOLC_VERSION,
+  evmVersionFor,
+  SOLC_VERSIONS,
+} from "./compiler";
 
 describe("compiler defaults", () => {
   it("pins evmVersion to shanghai", () => {
@@ -28,5 +33,25 @@ describe("compiler defaults", () => {
         `${SOLC_VERSIONS[i - 1]} > ${SOLC_VERSIONS[i]}: true`,
       );
     }
+  });
+});
+
+describe("the EVM target sent to each solc version", () => {
+  it("keeps shanghai where solc supports it", () => {
+    expect(evmVersionFor("0.8.20")).toBe("shanghai");
+    expect(evmVersionFor("0.8.26")).toBe("shanghai");
+  });
+  it("falls back to the newest target an older solc accepts", () => {
+    expect(evmVersionFor("0.8.19")).toBe("paris");
+    expect(evmVersionFor("0.8.18")).toBe("paris");
+    expect(evmVersionFor("0.8.17")).toBe("london");
+    expect(evmVersionFor("0.8.7")).toBe("london");
+    expect(evmVersionFor("0.8.6")).toBe("berlin");
+    expect(evmVersionFor("0.8.4")).toBe("istanbul");
+    expect(evmVersionFor("0.7.6")).toBe("istanbul");
+  });
+  it("never sends a target newer than shanghai by default", () => {
+    for (const v of SOLC_VERSIONS)
+      expect(["istanbul", "berlin", "london", "paris", "shanghai"]).toContain(evmVersionFor(v));
   });
 });

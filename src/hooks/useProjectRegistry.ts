@@ -57,7 +57,9 @@ export function useProjectRegistry() {
         txHash: p.txHash,
         blockNumber: 0,
         deployedAt: Date.now(),
-        status: "VERIFIED",
+        // Deployed is a fact; verified is something the explorer has to
+        // confirm. The Projects page asks it (see useVerifiedProjects).
+        status: "DEPLOYED",
         constructorArgs: {},
         chainId: p.chainId,
         imageUrl: p.imageUrl || undefined,
@@ -71,23 +73,29 @@ export function useProjectRegistry() {
       const existing = storage.loadProjects().filter((x) => x.id !== local.id);
       storage.saveProjects([local, ...existing]);
 
-      if (!onChain) return;
+      const targetChain = p.chainId ?? selectedChainId;
+      const targetRegistry = projectRegistryAddress(targetChain);
+      if (!isContractConfigured(targetRegistry)) return;
       // Link the deployment to DevStation's onchain ProjectRegistry. Target the
       // deployment's chain explicitly so it can't land on the wrong network, and
       // pin an explicit gas limit: QIE's eth_estimateGas lowballs storage-writing
       // calls (~24k for a call that needs ~275k), which silently ran the write
       // out of gas. The chain's gas price is a few wei, so a high cap is free.
+      // The registry of the chain the contract is on: registry addresses
+      // differ per chain, and the selected network's address on another chain
+      // is usually an address with no code, where the call "succeeds" and
+      // records nothing.
       await writeContractAsync({
-        address: registry,
+        address: targetRegistry,
         abi: projectRegistryAbi,
         functionName: "recordDeployment",
         args: [p.contractAddress, p.templateId, p.projectName, p.network, p.txHash],
-        chainId: p.chainId ?? selectedChainId,
+        chainId: targetChain,
         gas: ONCHAIN_WRITE_GAS,
       });
       refetch();
     },
-    [onChain, registry, writeContractAsync, refetch, selectedChainId, address],
+    [writeContractAsync, refetch, selectedChainId, address],
   );
 
   // Merge on-chain + local, dedupe by txHash (on-chain wins).
@@ -116,7 +124,8 @@ export function useProjectRegistry() {
       txHash: d.txHash,
       blockNumber: 0,
       deployedAt: Number(d.deployedAt) * 1000,
-      status: "VERIFIED",
+      status: "DEPLOYED",
+      chainId: selectedChainId,
       constructorArgs: {},
     });
   }
@@ -141,9 +150,13 @@ export function useProjectRegistry() {
       txHash: string;
       chainId?: number;
     }) => {
-      if (!onChain) throw new Error("ProjectRegistry is not configured on this network.");
+      const targetChain = p.chainId ?? selectedChainId;
+      const targetRegistry = projectRegistryAddress(targetChain);
+      if (!isContractConfigured(targetRegistry)) {
+        throw new Error("ProjectRegistry is not deployed on this contract's network.");
+      }
       await writeContractAsync({
-        address: registry,
+        address: targetRegistry,
         abi: projectRegistryAbi,
         functionName: "recordDeployment",
         args: [
@@ -153,12 +166,12 @@ export function useProjectRegistry() {
           p.network,
           p.txHash,
         ],
-        chainId: p.chainId ?? selectedChainId,
+        chainId: targetChain,
         gas: ONCHAIN_WRITE_GAS,
       });
       refetch();
     },
-    [onChain, registry, writeContractAsync, refetch, selectedChainId],
+    [writeContractAsync, refetch, selectedChainId],
   );
 
   // Whether a deployment (by txHash) is already linked on-chain.
