@@ -4,7 +4,36 @@ import { cn } from "@/lib/utils";
 // DevStation brand mark: a terminal prompt chevron + caret inside a rounded
 // square, in the amber primary with a teal underscore. Pure SVG so it
 // scales crisply and inherits theme colors.
-export function LogoMark({ className }: { className?: string }) {
+export function LogoMark({
+  className,
+  tone = "brand",
+}: {
+  className?: string;
+  /** "ink": a single dark colour, for the mark set on an amber block. */
+  tone?: "brand" | "ink";
+}) {
+  if (tone === "ink") {
+    return (
+      <svg
+        viewBox="0 0 32 32"
+        className={cn("h-7 w-7", className)}
+        role="img"
+        aria-label="DevStation"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <rect x="1.5" y="1.5" width="29" height="29" rx="6" stroke="#14110f" strokeWidth="1.8" />
+        <path
+          d="M9 11.5L13.5 16L9 20.5"
+          stroke="#14110f"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path d="M16.5 21.5H23" stroke="#14110f" strokeWidth="2.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
   return (
     <svg
       viewBox="0 0 32 32"
