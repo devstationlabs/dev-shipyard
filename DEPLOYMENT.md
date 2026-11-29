@@ -363,7 +363,8 @@ the server. The whole setup is one variable:
 Optional: `FORTYTWO_MODEL` (default `qwen/qwen3.8-27b`), `FORTYTWO_ENDPOINT`
 (default `https://api.fortytwo.network/v1/chat/completions`),
 `AI_REASONING_EFFORT` (default `none`; `low` turns Qwen's reasoning back on,
-at the cost of a slower first token) and `AI_MAX_TOKENS` (default 64000).
+at the cost of a slower first token) and `AI_MAX_TOKENS` (default 235929, Fortytwo's maximum reply length for Qwen;
+higher values are clamped to it).
 
 The proxy only answers signed-in wallets and is rate limited per wallet, per
 IP and globally. Set a spending limit on the Fortytwo key itself as well.

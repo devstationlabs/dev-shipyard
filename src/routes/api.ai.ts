@@ -70,9 +70,19 @@ function configProblem(c: ServerConfig): string | null {
 // about it. Sized for a few complete files rather than one.
 // A real app is 15+ complete files: measured: a swap app truncated mid-run at
 // 16000 and surfaced as "needs another pass", so the ceiling is well above
-// what one app costs. Fortytwo accepts 64000 for qwen/qwen3.8-27b (checked
-// live).
-const MAX_TOKENS = Number(process.env.AI_MAX_TOKENS ?? 64000);
+// what one app costs.
+//
+// It is a ceiling, not a target: a reply ends when the answer does. Fortytwo
+// rejects any max_tokens above 235,929 for qwen/qwen3.8-27b ("must be an
+// integer from 1 to 235929", checked live), and the model's whole window is
+// about 262k tokens, so that is the most one reply can ever be. A larger
+// AI_MAX_TOKENS is clamped to it rather than failing every request.
+const FORTYTWO_MAX_OUTPUT_TOKENS = 235_929;
+function maxTokens(): number {
+  const configured = Number(process.env.AI_MAX_TOKENS ?? FORTYTWO_MAX_OUTPUT_TOKENS);
+  if (!Number.isFinite(configured) || configured < 1) return FORTYTWO_MAX_OUTPUT_TOKENS;
+  return Math.min(Math.floor(configured), FORTYTWO_MAX_OUTPUT_TOKENS);
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface ChatBody {
@@ -92,7 +102,7 @@ async function upstreamRequest(
     temperature: 0.2,
     stream: true,
     stream_options: { include_usage: true },
-    max_tokens: MAX_TOKENS,
+    max_tokens: maxTokens(),
     // Qwen reasons before it answers, and reasoning streams as deltas with no
     // content. On a large prompt that is minutes of silence, which a
     // serverless host kills before the first visible token (seen with an

@@ -72,3 +72,29 @@ describe("Code with AI runs on Fortytwo Qwen", () => {
     expect(await res.text()).toContain("FORTYTWO_API_KEY");
   });
 });
+
+describe("reply length", () => {
+  async function sentMaxTokens(): Promise<unknown> {
+    process.env.FORTYTWO_API_KEY = "ft-test-key";
+    let body: Record<string, unknown> = {};
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return new Response("data: [DONE]\n\n", { status: 200 });
+    }) as typeof fetch;
+    await post({ request: request() });
+    return body.max_tokens;
+  }
+
+  test("defaults to Fortytwo's maximum for Qwen", async () => {
+    delete process.env.AI_MAX_TOKENS;
+    expect(await sentMaxTokens()).toBe(235_929);
+  });
+
+  test("a larger setting is clamped rather than rejected upstream", async () => {
+    process.env.AI_MAX_TOKENS = "500000";
+    expect(await sentMaxTokens()).toBe(235_929);
+    process.env.AI_MAX_TOKENS = "64000";
+    expect(await sentMaxTokens()).toBe(64_000);
+    delete process.env.AI_MAX_TOKENS;
+  });
+});
