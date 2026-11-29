@@ -99,7 +99,11 @@ const startSchema = z.object({
   action: z.literal("start"),
   repo: z.string().min(1).max(200),
   goal: z.string().min(1).max(4000),
-  ref: z.string().max(200).refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.").optional(),
+  ref: z
+    .string()
+    .max(200)
+    .refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.")
+    .optional(),
 });
 
 const pullSchema = z.object({

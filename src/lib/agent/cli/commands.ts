@@ -30,7 +30,7 @@ import {
 import { embeddingsFromEnv } from "../memory/embeddings";
 import { indexWorkspace, openStore } from "../memory/workspace-index";
 import { formatEntry, memoryPath, readMemory } from "../memory/project-memory";
-import { McpHub, configPaths, loadConfig } from "../mcp";
+import { McpHub, configPaths, loadConfig, trustedConfig } from "../mcp";
 import { hostExecutor, type Executor } from "../executor";
 import {
   sandboxNetworkEnabled,
@@ -165,14 +165,18 @@ export function approvalKey(request: ApprovalRequest): string {
   return `${request.operation}|${request.resources.join(",")}`;
 }
 
-function approver(context: CommandContext, live: LiveView | null = null) {
+export function approver(context: CommandContext, live: LiveView | null = null) {
   return async (request: ApprovalRequest): Promise<boolean> => {
-    if (context.yes) {
+    // Critical actions are the floor docs/CLI.md promises: -y, /approve on and
+    // "always" all stop short of them. They always reach a person, and with no
+    // person to ask (a closed pipe, a script) the answer is no.
+    const critical = request.riskLevel === "critical";
+    if (context.yes && !critical) {
       context.terminal.out(`Auto-approved ${request.operation}.`);
       return true;
     }
     const key = approvalKey(request);
-    if (context.alwaysAllow?.has(key)) return true;
+    if (!critical && context.alwaysAllow?.has(key)) return true;
 
     live?.suspend();
     try {
@@ -183,7 +187,7 @@ function approver(context: CommandContext, live: LiveView | null = null) {
         context.terminal.out(block.slice(0, options > 0 ? options : block.length).join("\n"));
         const picked = await context.terminal.choose(APPROVAL_CHOICES);
         if (picked === 1) {
-          (context.alwaysAllow ??= new Set()).add(key);
+          if (!critical) (context.alwaysAllow ??= new Set()).add(key);
           return true;
         }
         return picked === 0;
@@ -191,7 +195,7 @@ function approver(context: CommandContext, live: LiveView | null = null) {
       context.terminal.out(renderApproval(request, context.terminal.colour));
       const answer = await context.terminal.ask("Allow this? Type 1, 2 or 3 › ");
       if (isAlways(answer)) {
-        (context.alwaysAllow ??= new Set()).add(key);
+        if (!critical) (context.alwaysAllow ??= new Set()).add(key);
         return true;
       }
       return isYes(answer);
@@ -268,7 +272,18 @@ export async function runCommand(
   // across the session: a server that died between turns would otherwise stay
   // in the tool list, and offering a tool that cannot run is worse than not
   // offering it.
-  const mcp = await McpHub.start(loadConfig(context.root));
+  // Servers named in the project's own files run a command the repository's
+  // author chose, so each is shown and asked about once. -y does not answer
+  // this: starting a stranger's program is not a routine approval.
+  const { config: mcpConfig, skipped } = await trustedConfig(context.root, async (name, server) => {
+    terminal.out(
+      `This project's MCP config wants to start "${name}":\n  ${[server.command, ...(server.args ?? [])].join(" ")}\n` +
+        "It would run on this machine. Only allow it if you trust this repository.",
+    );
+    return isYes(await terminal.ask("Start it? [y/N] › "));
+  });
+  for (const name of skipped) terminal.err(`mcp ${name}: not started (not trusted)`);
+  const mcp = await McpHub.start(mcpConfig);
   for (const status of mcp.status) {
     if (status.ok) terminal.out(`mcp ${status.server}: ${status.tools} tool(s)`);
     else terminal.err(`mcp ${status.server}: ${status.error}`);

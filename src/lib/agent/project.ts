@@ -163,16 +163,21 @@ export function installCommand(
   name: string,
   opts: { version?: string; dev?: boolean } = {},
 ): string {
+  // Validated by the tool schema, and again here so no other caller can splice
+  // shell into the command line. Version ranges such as ^1.2 or >=2 are kept.
   const version = opts.version?.trim();
+  if (!/^[@a-z0-9._/-]+$/i.test(name)) throw new Error(`Not a package name: ${name}`);
+  if (version && !/^[\w.^~<>=*+-]+$/.test(version)) throw new Error(`Not a version: ${version}`);
+  const q = (v: string) => (/^[\w.@/=+-]+$/.test(v) ? v : `'${v}'`);
   switch (ecosystem) {
     case "npm":
-      return `npm install ${opts.dev ? "-D " : ""}${name}${version ? `@${version}` : ""}`;
+      return `npm install ${opts.dev ? "-D " : ""}${q(`${name}${version ? `@${version}` : ""}`)}`;
     case "pip":
-      return `pip install ${name}${version ? `==${version}` : ""}`;
+      return `pip install ${q(`${name}${version ? `==${version}` : ""}`)}`;
     case "cargo":
-      return `cargo add ${name}${version ? ` --vers ${version}` : ""}`;
+      return `cargo add ${name}${version ? ` --vers ${q(version)}` : ""}`;
     case "go":
-      return `go get ${name}${version ? `@${version}` : ""}`;
+      return `go get ${q(`${name}${version ? `@${version}` : ""}`)}`;
   }
 }
 

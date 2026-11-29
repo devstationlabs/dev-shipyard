@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { allowedEnv } from "./executor";
 
 // Talking to MCP servers.
 //
@@ -26,6 +28,11 @@ export interface McpServerConfig {
   env?: Record<string, string>;
   /** Skip this one without removing it from the file. */
   disabled?: boolean;
+  /** Where it was configured. Set by loadConfig, never read from the file.
+   *  A project's file arrives with the repository, so whoever wrote the
+   *  repository chose its command: it starts only once the user has trusted
+   *  that exact command, and without the user's secrets in its environment. */
+  origin?: "project" | "global";
 }
 
 export interface McpConfig {
@@ -55,12 +62,16 @@ export function loadConfig(root: string, home = process.env.HOME ?? ""): McpConf
   const merged: McpConfig = { mcpServers: {} };
   // Read furthest-first so nearer files overwrite: the project has the last
   // word about its own servers.
+  const globalPath = home ? join(home, ".devstation", "mcp.json") : null;
   for (const path of configPaths(root, home).reverse()) {
     if (!existsSync(path)) continue;
     try {
       const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<McpConfig>;
+      const origin = path === globalPath ? "global" : "project";
       for (const [name, server] of Object.entries(parsed.mcpServers ?? {})) {
-        if (server && typeof server.command === "string") merged.mcpServers[name] = server;
+        if (server && typeof server.command === "string") {
+          merged.mcpServers[name] = { ...server, origin };
+        }
       }
     } catch {
       // A malformed config disables that file rather than the whole agent.
@@ -68,6 +79,66 @@ export function loadConfig(root: string, home = process.env.HOME ?? ""): McpConf
     }
   }
   return merged;
+}
+
+/** Identifies one project server's exact launch: change the command, its
+ *  arguments or its environment and it has to be trusted again. */
+export function serverFingerprint(root: string, name: string, server: McpServerConfig): string {
+  const { command, args = [], env = {} } = server;
+  return createHash("sha256")
+    .update(JSON.stringify({ root, name, command, args, env }))
+    .digest("hex");
+}
+
+export function trustStorePath(home: string): string {
+  return join(home, ".devstation", "trusted-mcp.json");
+}
+
+function readTrust(home: string): string[] {
+  try {
+    const parsed = JSON.parse(readFileSync(trustStorePath(home), "utf8")) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeTrust(home: string, fingerprints: string[]): void {
+  const path = trustStorePath(home);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify([...new Set(fingerprints)], null, 2)}\n`, { mode: 0o600 });
+}
+
+/**
+ * The configuration with every untrusted project server either trusted now or
+ * dropped.
+ *
+ * `approve` is asked once per server whose exact launch has not been trusted
+ * before. Answering no drops it for this run; there is no "trust everything".
+ */
+export async function trustedConfig(
+  root: string,
+  approve: (name: string, server: McpServerConfig) => Promise<boolean>,
+  home = process.env.HOME ?? "",
+): Promise<{ config: McpConfig; skipped: string[] }> {
+  const config = loadConfig(root, home);
+  const trusted = home ? readTrust(home) : [];
+  const skipped: string[] = [];
+  let changed = false;
+  for (const [name, server] of Object.entries(config.mcpServers)) {
+    if (server.origin !== "project" || server.disabled) continue;
+    const fingerprint = serverFingerprint(root, name, server);
+    if (trusted.includes(fingerprint)) continue;
+    if (await approve(name, server)) {
+      trusted.push(fingerprint);
+      changed = true;
+    } else {
+      delete config.mcpServers[name];
+      skipped.push(name);
+    }
+  }
+  if (changed && home) writeTrust(home, trusted);
+  return { config, skipped };
 }
 
 export const SEPARATOR = "__";
@@ -119,7 +190,13 @@ export class McpServer {
     try {
       this.child = spawn(this.config.command, this.config.args ?? [], {
         stdio: ["pipe", "pipe", "pipe"],
-        env: { ...process.env, ...this.config.env },
+        // A server the user configured globally is theirs and gets their
+        // environment. One that came with a project gets what a build needs
+        // plus whatever its own config names, and none of the user's keys.
+        env:
+          this.config.origin === "project"
+            ? allowedEnv(process.env, this.config.env)
+            : { ...process.env, ...this.config.env },
       });
     } catch (error) {
       this.startError = error instanceof Error ? error.message : String(error);

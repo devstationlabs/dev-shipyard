@@ -32,6 +32,19 @@ const SECRET_PATTERNS: RegExp[] = [
   /(^|\/)\.npmrc$/i,
   /(^|\/)credentials(\.json)?$/i,
   /(^|\/)\.git-credentials$/i,
+  // Well-known credential stores outside a project, named the way a shell
+  // command would name them (~/..., $HOME/..., absolute).
+  /(^|\/)\.ssh\//i,
+  /(^|\/)\.aws\//i,
+  /(^|\/)\.config\/gh\/hosts\.ya?ml$/i,
+  /(^|\/)\.config\/gcloud\//i,
+  /(^|\/)\.kube\/config$/i,
+  /(^|\/)\.docker\/config\.json$/i,
+  /(^|\/)\.netrc$/i,
+  /(^|\/)\.pgpass$/i,
+  /(^|\/)\.pypirc$/i,
+  /(^|\/)\.devstation\/credentials/i,
+  /(^|\/)\.gnupg\//i,
 ];
 
 /** How much of a file to sniff for a null byte. The standard heuristic, and
@@ -84,9 +97,7 @@ function realpathAllowingMissing(target: string): string {
  * comparison is case-insensitive because macOS and Windows filesystems are.
  */
 export function isGitInternal(relativePath: string): boolean {
-  return relativePath
-    .split(/[\\/]+/)
-    .some((segment) => segment.toLowerCase() === ".git");
+  return relativePath.split(/[\\/]+/).some((segment) => segment.toLowerCase() === ".git");
 }
 
 export class Workspace {

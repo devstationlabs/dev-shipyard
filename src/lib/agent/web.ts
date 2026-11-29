@@ -35,17 +35,56 @@ const TIMEOUT_MS = 20_000;
 
 /** Ranges nobody on the public internet lives in, and the metadata endpoints
  *  that make this matter. */
+/** An IPv6 address as eight 16-bit numbers, or null. Handles "::" and an
+ *  embedded dotted IPv4 tail. */
+function expandIPv6(ip: string): number[] | null {
+  let text = ip.toLowerCase().split("%")[0];
+  const v4 = text.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) {
+    const p = v4[1].split(".").map(Number);
+    if (p.some((n) => n > 255)) return null;
+    text =
+      text.slice(0, -v4[1].length) +
+      `${((p[0] << 8) | p[1]).toString(16)}:${((p[2] << 8) | p[3]).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 0) return null;
+  const words = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...tail].map((w) =>
+    parseInt(w, 16),
+  );
+  return words.length === 8 && words.every((w) => w >= 0 && w <= 0xffff) ? words : null;
+}
+
+function v4From(hi: number, lo: number): string {
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
 function isPrivateAddress(ip: string): boolean {
   if (isIP(ip) === 6) {
-    const lower = ip.toLowerCase();
+    const w = expandIPv6(ip);
+    // Unparseable is refused, not waved through.
+    if (!w) return true;
+    const zeroPrefix = (n: number) => w.slice(0, n).every((x) => x === 0);
+    // ::, ::1, and the deprecated IPv4-compatible ::a.b.c.d (Node prints
+    // ::127.0.0.1 as ::7f00:1, which a string prefix test never matched).
+    if (zeroPrefix(6)) return w[6] === 0 && w[7] <= 1 ? true : isPrivateAddress(v4From(w[6], w[7]));
+    // IPv4-mapped ::ffff:a.b.c.d and NAT64 64:ff9b::a.b.c.d both reach the
+    // IPv4 address inside them.
+    if (zeroPrefix(5) && w[5] === 0xffff) return isPrivateAddress(v4From(w[6], w[7]));
+    if (w[0] === 0x64 && w[1] === 0xff9b) return isPrivateAddress(v4From(w[6], w[7]));
+    // 6to4 embeds an IPv4 address in the second and third words.
+    if (w[0] === 0x2002) return isPrivateAddress(v4From(w[1], w[2]));
     return (
-      lower === "::1" ||
-      lower === "::" ||
-      lower.startsWith("fc") ||
-      lower.startsWith("fd") ||
-      lower.startsWith("fe80") ||
-      // IPv4 mapped into IPv6, which is otherwise a way straight past this.
-      (lower.startsWith("::ffff:") && isPrivateAddress(lower.slice(7)))
+      (w[0] & 0xfe00) === 0xfc00 || // unique local fc00::/7
+      (w[0] & 0xffc0) === 0xfe80 || // link-local fe80::/10
+      (w[0] & 0xffc0) === 0xfec0 || // site-local fec0::/10, deprecated but routed by some
+      (w[0] & 0xff00) === 0xff00 || // multicast
+      (w[0] === 0x2001 && w[1] === 0) || // Teredo
+      (w[0] === 0x2001 && w[1] === 0xdb8) // documentation
     );
   }
   const parts = ip.split(".").map(Number);
@@ -62,6 +101,8 @@ function isPrivateAddress(ip: string): boolean {
     a >= 224
   );
 }
+
+export { isPrivateAddress };
 
 export interface UrlCheck {
   ok: boolean;

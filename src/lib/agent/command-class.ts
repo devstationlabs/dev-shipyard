@@ -63,7 +63,7 @@ const READ_ONLY = new Set([
   "df",
   "date",
   "whoami",
-  "env",
+  // `env` is not here: `env sh x.sh` runs anything. printenv only prints.
   "printenv",
   "sort",
   "uniq",
@@ -73,9 +73,11 @@ const READ_ONLY = new Set([
 
 /** Read-only subcommands of tools whose other subcommands are not. */
 const READ_ONLY_SUBCOMMANDS: Record<string, Set<string>> = {
-  git: new Set(["status", "log", "diff", "show", "branch", "remote", "rev-parse", "ls-files"]),
+  // branch and remote are handled in segmentReadsOnly: with a name they write.
+  git: new Set(["status", "log", "diff", "show", "rev-parse", "ls-files"]),
   npm: new Set(["ls", "list", "view", "outdated", "--version", "-v"]),
-  bun: new Set(["--version", "-v", "pm"]),
+  // `bun pm` is handled below: `bun pm trust` runs lifecycle scripts.
+  bun: new Set(["--version", "-v"]),
   docker: new Set(["ps", "images", "version"]),
 };
 
@@ -107,6 +109,10 @@ const GH_READS = new Set([
 const DESTRUCTIVE_POSIX: RegExp[] = [
   /\brm\s+(-[a-z]*[rf][a-z]*\s+)+/i,
   /\brm\s+-[a-z]*r/i,
+  /\brm\b[^\n]*\s--(?:recursive|force|no-preserve-root)\b/i,
+  /\bfind\b[^\n]*\s-delete\b/i,
+  /\bshred\b/i,
+  /\btruncate\s+-s\s*0/i,
   /\bdd\s+if=/i,
   /\bmkfs\b/i,
   /\bchmod\s+(-R\s+)?[0-7]*777/i,
@@ -119,7 +125,11 @@ const DESTRUCTIVE_POSIX: RegExp[] = [
   /\bkillall\b|\bpkill\s+-9/i,
   /\bcurl\b[^|]*\|\s*(ba)?sh/i, // pipe-to-shell
   /\bwget\b[^|]*\|\s*(ba)?sh/i,
-  /\bgit\s+push\b[^\n]*(--force|-f)\b/i,
+  // Every push. docs/CLI.md promises the agent cannot push on its own, and
+  // "critical" is the tier no autonomy setting or -y lowers.
+  /\bgit\s+(?:-[cC]\s+\S+\s+|--?[\w-]+(?:=\S+)?\s+)*push\b/i,
+  /\bgit\s+(?:update-ref\s+-d|filter-branch|filter-repo|reflog\s+expire|gc\s+--prune)/i,
+  /\bgh\s+(?:repo|release|secret|variable|ssh-key|gpg-key|api)\b[^\n]*\b(?:delete|remove|rm|-X\s*DELETE|--method\s+DELETE)\b/i,
   /\bgit\s+reset\b[^\n]*--hard/i,
   /\bgit\s+clean\b[^\n]*-[a-z]*f/i,
   /\bgit\s+branch\b[^\n]*-D\b/i,
@@ -174,10 +184,16 @@ export function classifyCommand(
   if (!trimmed) return "safe";
 
   // Destructive wins over everything, including an allow-listed first word:
-  // "ls && rm -rf /" starts with ls.
+  // "ls && rm -rf /" starts with ls. Matched against the command with quotes
+  // and backslashes removed as well, because the shell removes them too:
+  // `'rm' -rf x` and `r\m -rf x` are both `rm -rf x` by the time they run.
+  const unquoted = trimmed.replace(/["'\\]/g, "");
   for (const pattern of destructivePatterns(platform)) {
-    if (pattern.test(trimmed)) return "destructive";
+    if (pattern.test(trimmed) || pattern.test(unquoted)) return "destructive";
   }
+  // A quote or backslash inside the command word means the first word is not
+  // what it appears to be, so nothing is assumed about it.
+  if (/["'\\]/.test(trimmed.split(/\s+/)[0] ?? "")) return "writes";
 
   // Substitution can run anything, whatever the command around it is.
   if (SUBSTITUTION.test(trimmed)) return "writes";
@@ -208,6 +224,55 @@ function segmentReadsOnly(segment: string): boolean {
   if (/>/.test(cleaned)) return false;
   const words = cleaned.split(/\s+/);
   const [head, sub, verb] = words;
+  const args = words.slice(1);
+  const has = (re: RegExp) => args.some((word) => re.test(word));
+  // Allow-listed tools that still have an option which writes a file or runs
+  // a program. Any of those makes the command an ordinary gated one.
+  switch (head) {
+    case "find":
+      if (has(/^-(?:exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$/)) return false;
+      break;
+    case "rg":
+      if (has(/^--pre(?:=|$)|^--pre-glob/)) return false;
+      break;
+    case "sort":
+      if (has(/^-[a-zA-Z]*o|^--output|^--compress-program/)) return false;
+      break;
+    case "tree":
+      if (has(/^-[a-zA-Z]*o$|^--output/)) return false;
+      break;
+    case "date":
+      if (has(/^-[a-zA-Z]*s|^--set/)) return false;
+      break;
+    case "file":
+      if (has(/^-[a-zA-Z]*C|^--compile/)) return false;
+      break;
+    case "uniq":
+      // `uniq in out` writes `out`.
+      if (args.filter((word) => !word.startsWith("-")).length > 1) return false;
+      break;
+    case "git":
+      if (has(/^--(?:output|ext-diff|textconv|exec-path|upload-pack|git-dir|work-tree)/))
+        return false;
+      // `git branch` and `git remote` read when they only list.
+      if (sub === "branch") {
+        return words
+          .slice(2)
+          .every((w) =>
+            /^(?:-a|-r|-v|-vv|--list|--all|--remotes|--show-current|--verbose|--no-color)$/.test(w),
+          );
+      }
+      if (sub === "remote") {
+        return words.slice(2).every((w) => /^(?:-v|--verbose)$/.test(w)) || verb === "get-url";
+      }
+      break;
+    case "bun":
+      if (sub === "pm")
+        return Boolean(
+          verb && ["ls", "bin", "hash", "hash-string", "hash-print", "whoami"].includes(verb),
+        );
+      break;
+  }
   // `git config` reads with --get or --list and writes with anything else.
   if (head === "git" && sub === "config") {
     return words.some((word) => /^(--get(-all|-regexp)?|--list|-l)$/.test(word));

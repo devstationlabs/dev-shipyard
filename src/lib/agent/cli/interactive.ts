@@ -239,7 +239,7 @@ export async function handleSlash(
       context.yes = onOff(rest, !!context.yes);
       terminal.out(
         context.yes
-          ? "Auto-approve on. Every action runs without asking, for the rest of this session. /approve off to be asked again."
+          ? "Auto-approve on. Everything except critical actions runs without asking, for the rest of this session. /approve off to be asked again."
           : "Auto-approve off. Actions that change things will ask first.",
       );
       return "handled";

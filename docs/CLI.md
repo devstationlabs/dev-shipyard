@@ -328,12 +328,29 @@ version` do not ask at all.
 | `autonomous`              | everything except **critical**                                                                               |
 
 **Critical always asks, whatever the setting.** That is deleting a project,
-reading stored credentials, running an arbitrary shell command, and rewinding
-git history. `-y` approves gated actions for that run; it does not lower the
-floor either.
+reading stored credentials, any shell command that matches the destructive list
+(`rm -r`, `git push` in any form, `git reset --hard`, `find -delete`, `gh … delete`
+and the like), and rewinding git history. `-y`, `/approve on` and answering
+"always" all approve gated actions; none of them approves a critical one. With
+no one at the terminal to answer, a critical action is refused.
 
-Two things it cannot do at all: push, and open a pull request. It proposes; you
-decide, with the diff in front of you.
+Shell commands that are not on the read-only list ask at the default setting.
+`--autonomy ask_deploy` and `autonomous` let them run unattended unless they are
+critical.
+
+Its own tools cannot push or open a pull request: those are proposals you
+decide on, with the diff in front of you. A `git push` typed as a shell command
+is critical, so it always reaches you.
+
+MCP servers listed in the project's own `.mcp.json` or `.devstation/mcp.json`
+came with the repository, so each one is shown and has to be allowed before it
+starts, once per exact command (`-y` does not answer this). They run without
+your environment's secrets. Servers in `~/.devstation/mcp.json` are yours and
+start as configured. Calling an MCP tool is a medium-risk action: it asks at the
+default setting.
+
+The `claude-code` and `codex` engines run those tools' own agents, with their
+own permission systems; DevStation's sandbox and this policy do not apply to them.
 
 `devstation tools` prints the whole catalogue and which side of the line each
 tool falls on, for the settings you would actually run with.
@@ -491,10 +508,10 @@ ok  sandbox image    devstation-sandbox:1, running as 1000:1000 (your uid)
 | `command not found` after installing                                                | `~/.devstation/bin` is not on your `PATH`. The installer prints the line to add                                                                                                                                            |
 | `bash: /usr/local/bin/devstation: No such file or directory`                        | your shell cached the path of a `devstation` that has since been removed. `hash -r`, or open a new terminal                                                                                                                |
 | refuses to start, naming Docker or the image                                        | the sandbox is unavailable. Build it with `bun run sandbox:image`, or accept the risk with `--no-sandbox`                                                                                                                  |
-| every shell command fails to reach the network                                      | that is the sandbox working. The agent should use `install_dependency` and `fetch_url` instead                                                                                                                             |
+| every shell command fails to reach the network                                      | `DEVSTATION_SANDBOX_NETWORK=off` is set, which seals the sandbox. The default leaves network on inside the container so installs work; the agent can also use `install_dependency` and `fetch_url`                         |
 | a run stops saying it reached its budget                                            | `--budget` was hit. Raise it, or `--max-steps` if it is looping                                                                                                                                                            |
 | a turn says it only half happened                                                   | some tool calls in that turn failed after others had written. Nothing rolls back on purpose; read what it says and decide                                                                                                  |
-| it will not push or open a pull request                                             | it cannot, by design. `devstation diff`, then do it yourself                                                                                                                                                               |
+| it will not push or open a pull request                                             | its own tools cannot, by design, and a `git push` command always asks. `devstation diff`, then do it yourself                                                                                                              |
 | a session seems stuck                                                               | `devstation status -f` from another terminal shows the live steps                                                                                                                                                          |
 | it crashed mid-run                                                                  | `devstation resume` — sessions are written to `.agent/` after every message                                                                                                                                                |
 

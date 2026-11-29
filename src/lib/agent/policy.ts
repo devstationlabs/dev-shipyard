@@ -129,6 +129,14 @@ const GATED: Array<{ prefix: string; risk: Exclude<RiskLevel, "low">; why: strin
   },
   { prefix: "shell.exec", risk: "critical", why: "This runs an arbitrary command on the host." },
   {
+    // A tool on an MCP server: someone else's process, which can do anything
+    // its author wrote. Medium, so ask_integrations and wider run them
+    // unattended; the default asks, and "always" remembers per tool.
+    prefix: "mcp.call",
+    risk: "medium",
+    why: "This calls a tool on an MCP server, which runs that server's own code and can reach whatever it is connected to.",
+  },
+  {
     // The middle tier. A command that is not recognisably read-only, but is
     // not on the destructive list either. Autonomy can widen this; the
     // critical tier above it never widens.

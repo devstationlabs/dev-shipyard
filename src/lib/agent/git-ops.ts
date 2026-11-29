@@ -170,7 +170,8 @@ export function gitArgProblem(op: GitOp, args: readonly string[]): string | null
 export function isValidRefName(ref: string): boolean {
   if (typeof ref !== "string" || ref.length === 0 || ref.length > 200) return false;
   if (!/^[A-Za-z0-9._/@+-]+$/.test(ref)) return false;
-  if (ref.startsWith("-") || ref.startsWith("/") || ref.endsWith("/") || ref.endsWith(".lock")) return false;
+  if (ref.startsWith("-") || ref.startsWith("/") || ref.endsWith("/") || ref.endsWith(".lock"))
+    return false;
   if (ref.includes("..") || ref.includes("//") || ref.includes("@{")) return false;
   return true;
 }

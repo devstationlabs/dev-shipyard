@@ -191,6 +191,9 @@ export class OpenRouterProvider implements ModelProvider {
           model: this.model,
           messages: toOpenAiMessages(input.system, input.messages),
           stream: true,
+          // Without this an OpenAI-compatible stream reports no usage at all,
+          // so cost stayed at zero and --budget never tripped.
+          stream_options: { include_usage: true },
           max_tokens: maxTokens,
           temperature: 0.2,
           ...(input.tools?.length
@@ -217,6 +220,21 @@ export class OpenRouterProvider implements ModelProvider {
     const label = openRouter ? "OpenRouter" : `The endpoint ${this.endpoint}`;
     const requested = input.maxTokens ?? DEFAULT_MAX_TOKENS;
     let res = await send(requested);
+    // Rate limits and transient server errors are retried twice with backoff,
+    // honouring Retry-After when the server sends one.
+    for (
+      let attempt = 0;
+      attempt < 2 && [429, 500, 502, 503, 504].includes(res.status);
+      attempt++
+    ) {
+      await res.body?.cancel().catch(() => {});
+      const after = Number(res.headers.get("retry-after"));
+      const waitMs =
+        Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 30_000) : 1000 * 2 ** attempt;
+      await new Promise((r) => setTimeout(r, waitMs));
+      if (input.signal?.aborted) break;
+      res = await send(requested);
+    }
 
     // OpenRouter holds credit for the whole max_tokens before it answers. A
     // balance that easily covers the real reply can still be refused because it

@@ -98,7 +98,11 @@ export async function repoConfigProblem(root: string): Promise<string | null> {
     const value = eq === -1 ? "" : line.slice(eq + 1).trim();
     if (!key || !DANGEROUS_KEY.test(key)) continue;
     if (/^filter\.lfs\./i.test(key) && LFS_VALUE.test(value)) continue;
-    if (/^core\.(?:fsmonitor|pager|hookspath)$/i.test(key) && /^(?:false|cat|\/dev\/null)?$/i.test(value)) continue;
+    if (
+      /^core\.(?:fsmonitor|pager|hookspath)$/i.test(key) &&
+      /^(?:false|cat|\/dev\/null)?$/i.test(value)
+    )
+      continue;
     return (
       `This repository's .git/config sets ${key}, which makes git run a program. ` +
       "Git was not run here. Remove that setting if you did not add it."
@@ -198,7 +202,10 @@ export async function undoCheckpoint(root: string): Promise<{ ok: boolean; messa
         "Undo only ever rewinds the agent's own checkpoints.",
     };
   }
-  const subject = await runShell(gitCommand("log -1 --pretty=%s"), { cwd: root, timeoutMs: 30_000 });
+  const subject = await runShell(gitCommand("log -1 --pretty=%s"), {
+    cwd: root,
+    timeoutMs: 30_000,
+  });
   const reset = await runShell(gitCommand("reset --hard HEAD~1"), { cwd: root, timeoutMs: 60_000 });
   if (!reset.ok) return { ok: false, message: reset.stderr || "git reset failed." };
   return { ok: true, message: `Undid ${subject.stdout.trim()}` };
@@ -214,7 +221,10 @@ export async function undoCheckpoint(root: string): Promise<{ ok: boolean; messa
  */
 export async function checkpointBase(root: string): Promise<string | null> {
   if (!isRepo(root)) return null;
-  const log = await runShell(gitCommand("log --pretty=%H%x09%s -n 200"), { cwd: root, timeoutMs: 30_000 });
+  const log = await runShell(gitCommand("log --pretty=%H%x09%s -n 200"), {
+    cwd: root,
+    timeoutMs: 30_000,
+  });
   if (!log.ok) return null;
   for (const line of log.stdout.split("\n")) {
     const [sha, ...rest] = line.split("\t");
@@ -276,7 +286,10 @@ export async function agentStatus(root: string): Promise<ShellResult> {
   const base = await checkpointBase(root);
   if (!base) return status;
 
-  const since = await runShell(gitCommand(`diff ${DIFF_SAFE} --name-status ${base}`), { cwd: root, timeoutMs: 30_000 });
+  const since = await runShell(gitCommand(`diff ${DIFF_SAFE} --name-status ${base}`), {
+    cwd: root,
+    timeoutMs: 30_000,
+  });
   const changed = since.stdout.trim();
   if (!changed) return status;
 
@@ -292,10 +305,13 @@ export async function agentStatus(root: string): Promise<ShellResult> {
 /** The agent's checkpoints, newest first. */
 export async function listCheckpoints(root: string, limit = 20): Promise<string[]> {
   if (!isRepo(root)) return [];
-  const result = await runShell(gitCommand(`log -${Math.max(1, Math.floor(limit))} --pretty=%h%x09%s`), {
-    cwd: root,
-    timeoutMs: 30_000,
-  });
+  const result = await runShell(
+    gitCommand(`log -${Math.max(1, Math.floor(limit))} --pretty=%h%x09%s`),
+    {
+      cwd: root,
+      timeoutMs: 30_000,
+    },
+  );
   if (!result.ok) return [];
   return result.stdout
     .split("\n")

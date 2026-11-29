@@ -87,7 +87,11 @@ function singleQuote(value: string): string {
 
 /** A ref as it may appear in a commit message: git's own ref characters only. */
 export function safeRefLabel(ref: string): string {
-  return String(ref ?? "").replace(/[^A-Za-z0-9._/@+-]/g, "_").slice(0, 200) || "HEAD";
+  return (
+    String(ref ?? "")
+      .replace(/[^A-Za-z0-9._/@+-]/g, "_")
+      .slice(0, 200) || "HEAD"
+  );
 }
 
 export { isValidRefName } from "./git-ops";

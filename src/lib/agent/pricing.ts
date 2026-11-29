@@ -40,8 +40,18 @@ const TABLE: Array<{ match: RegExp; rates: Rates }> = [
   // them without a code change.
   { match: /fable-5[.-]1/i, rates: { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 } },
   { match: /fable/i, rates: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 } },
+  // Older generations were priced higher than the current ones; matched first
+  // so they are not charged at the newer, cheaper rate.
+  {
+    match: /claude-3-opus|opus-4(?:[.-][01])?(?![\d.])|opus-4-(?:0|1)\b/i,
+    rates: { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 },
+  },
   { match: /opus/i, rates: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 } },
   { match: /haiku/i, rates: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 } },
+  {
+    match: /claude-3[.-]\d*-?sonnet|claude-3-sonnet|sonnet-4|sonnet-3/i,
+    rates: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+  },
   { match: /sonnet/i, rates: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 } },
 ];
 

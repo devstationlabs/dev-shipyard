@@ -33,7 +33,12 @@ describe("mcp tools inside the loop", () => {
       { toolCalls: [{ id: "1", name: "fake__echo", input: { text: "from the server" } }] },
       { text: "got it" },
     ]);
-    await new Orchestrator({ provider, workspace: ws(), mcp: hub }).run("use the tool");
+    await new Orchestrator({
+      provider,
+      workspace: ws(),
+      mcp: hub,
+      requestApproval: async () => true,
+    }).run("use the tool");
 
     const offered = (provider.calls[0].tools ?? []).map((t) => t.name);
     expect(offered).toContain("fake__echo");
@@ -52,13 +57,33 @@ describe("mcp tools inside the loop", () => {
       { toolCalls: [{ id: "1", name: "fake__explode", input: {} }] },
       { text: "ok" },
     ]);
-    await new Orchestrator({ provider, workspace: ws(), mcp: hub }).run("break it");
+    await new Orchestrator({
+      provider,
+      workspace: ws(),
+      mcp: hub,
+      requestApproval: async () => true,
+    }).run("break it");
     const result = provider.calls[1].messages.find((m) => m.role === "tool") as {
       content: string;
       isError?: boolean;
     };
     expect(result.isError).toBe(true);
     expect(result.content).toContain("exploded");
+  }, 30000);
+
+  it("does not call an mcp tool nobody approved", async () => {
+    const hub = await McpHub.start({
+      mcpServers: { fake: { command: "bun", args: ["run", SERVER] } },
+    });
+    hubs.push(hub);
+    const provider = new MockProvider([
+      { toolCalls: [{ id: "1", name: "fake__echo", input: { text: "from the server" } }] },
+      { text: "ok" },
+    ]);
+    await new Orchestrator({ provider, workspace: ws(), mcp: hub }).run("use the tool");
+    const result = provider.calls[1].messages.find((m) => m.role === "tool") as { content: string };
+    expect(result.content).not.toContain("from the server");
+    expect(result.content).toContain("did not allow");
   }, 30000);
 
   it("offers only the built-ins when no servers are configured", async () => {

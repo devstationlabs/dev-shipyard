@@ -98,12 +98,20 @@ const sourceSchema = z.discriminatedUnion("kind", [
     kind: z.literal("files"),
     files: filesSchema,
     repo: z.string().max(200).optional(),
-    ref: z.string().max(200).refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.").optional(),
+    ref: z
+      .string()
+      .max(200)
+      .refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.")
+      .optional(),
   }),
   z.object({
     kind: z.literal("github"),
     repo: z.string().min(1).max(200),
-    ref: z.string().max(200).refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.").optional(),
+    ref: z
+      .string()
+      .max(200)
+      .refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.")
+      .optional(),
   }),
 ]);
 type Source = z.infer<typeof sourceSchema>;

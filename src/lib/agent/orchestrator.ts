@@ -37,6 +37,7 @@ import { CODING_AGENT_SYSTEM, GIT_ADDENDUM } from "./system-prompt";
 import { renderContext, retrieve } from "./memory/retrieve";
 import { webSearch, fetchPage } from "./web";
 import type { McpHub } from "./mcp";
+import { evaluate } from "./policy";
 import { asUntrusted } from "./secrets";
 import { readMemory, remember, renderMemory } from "./memory/project-memory";
 import type { MemoryStore } from "./memory/store";
@@ -409,6 +410,26 @@ export class Orchestrator {
 
       if (result.text) summary = result.text;
 
+      // Cut off mid-reply: the last tool call's arguments may be half-written,
+      // and running a truncated command or a half-written file is worse than
+      // running nothing. None of them run; the model is told and goes again.
+      if (result.stopReason === "max_tokens" && result.toolCalls.length > 0) {
+        messages.push({ role: "assistant", content: result.text });
+        messages.push({
+          role: "user",
+          content:
+            "Your last reply hit the output limit before it finished, so none of its tool calls were run. " +
+            "Make smaller steps: fewer tool calls per reply, and smaller file writes.",
+        });
+        this.emit(
+          "step.failed",
+          "Reply was cut off at the output limit; its tool calls were not run.",
+        );
+        // Counted as a step so a model that keeps overrunning hits the step budget.
+        steps++;
+        continue;
+      }
+
       // No tool calls means it is answering rather than working.
       if (result.toolCalls.length === 0) {
         messages.push({ role: "assistant", content: result.text });
@@ -658,6 +679,37 @@ export class Orchestrator {
   }
 
   private async runMcp(call: ProviderToolCall): Promise<{ ok: boolean; output: string }> {
+    // Through the same policy as every built-in tool. These used to run with
+    // no gate at all, which made any configured server's tools a way around it.
+    const verdict = evaluate(
+      {
+        actionId: call.id,
+        taskId: this.opts.taskId ?? "cli",
+        userId: this.opts.userId ?? "",
+        projectId: this.opts.projectId ?? "workspace",
+        operation: "mcp.call",
+        resources: [call.name],
+        environment: "development",
+      },
+      { autonomy: this.opts.autonomy },
+    );
+    if (verdict.decision === "confirm") {
+      const request: ApprovalRequest = {
+        tool: call.name,
+        operation: "mcp.call",
+        resources: [call.name],
+        riskLevel: verdict.riskLevel,
+        why: verdict.why,
+        input: eventInput(call),
+      };
+      this.emit("approval.requested", verdict.why, { tool: call.name, detail: { ...request } });
+      const approved = this.opts.requestApproval ? await this.opts.requestApproval(request) : false;
+      if (!approved) {
+        this.emit("approval.denied", `${call.name} was not allowed.`, { tool: call.name });
+        return { ok: false, output: `The user did not allow ${call.name}. Work without it.` };
+      }
+      this.emit("approval.granted", `${call.name} allowed.`, { tool: call.name });
+    }
     this.emit("step.started", `Calling ${call.name}`, { tool: call.name });
     try {
       const output = await this.opts.mcp!.call(call.name, call.input);
