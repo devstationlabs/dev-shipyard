@@ -4,11 +4,12 @@ The terminal agent: **[docs/CLI.md](docs/CLI.md)** — install, use, debug, unin
 
 **The AI Developer OS for QIE and Web3.** Describe it. Build it. Ship it.
 
-DevStation is a complete, onchain developer console for **QIE**, with **BOT Chain** supported alongside it. It brings the everyday work of a smart-contract developer into one place: write and compile Solidity in the browser, deploy reviewed, ready-to-deploy templates (not independently audited), generate and deploy contracts with an AI agent, decode any transaction, browse the chain with a built-in block explorer, and label contracts onchain. Everything runs against live networks, and the records that matter (your deployments and the contract label registry) live onchain, per chain, not in a private database.
+DevStation is a complete, onchain developer console for **QIE**. It brings the everyday work of a smart-contract developer into one place: write and compile Solidity in the browser, deploy reviewed, ready-to-deploy templates (not independently audited), generate and deploy contracts with an AI agent, decode any transaction, browse the chain with a built-in block explorer, and label contracts onchain. Everything runs against live networks, and the records that matter (your deployments and the contract label registry) live onchain, not in a private database.
 
 - **Live app:** <https://devstation.online>
-- **Networks:** QIE Testnet and **QIE Mainnet (default)**, plus BOT Chain Testnet and Mainnet. Full chain IDs, RPCs, explorers, and registry addresses are in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
-- **Explorer coverage:** both chains are Blockscout-backed, so wallet, deploy, verification and the built-in Explorer dashboard work on each: see [DEPLOYMENT.md](./DEPLOYMENT.md#explorer-availability-per-chain). The onchain registries are wired in on QIE only: BOT Chain's registry addresses are empty by default in `src/lib/contracts.ts`, so the registry-backed features (Projects, Label Registry, ecosystem stats) stay inactive there unless the `VITE_..._BOT_*` address vars are set.
+- **Networks:** QIE Testnet and **QIE Mainnet (default)**, and no other chain. Full chain IDs, RPCs, explorers, and registry addresses are in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
+- **Explorer coverage:** both QIE networks are Blockscout-backed, so wallet, deploy, verification, the onchain registries and the built-in Explorer dashboard work on each: see [DEPLOYMENT.md](./DEPLOYMENT.md#explorer-availability-per-chain).
+- **Coding Agent:** lives on its own site, <https://roots.devstation.online/>. The console's "Coding Agent" link (and the old `/launchkit/coding-agent` address) go there; override with `VITE_CODING_AGENT_URL`.
 
 > Originally scaffolded on a TanStack Start template. Now fully wired to the chain: real RPC reads, real deployments, real onchain registries, no mock data on the critical paths.
 
@@ -57,7 +58,7 @@ addresses, see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 - **Marketplace** (`/launchkit/marketplace`): builders sell contract templates, whole apps, agent skills and UI kits, priced in QIE or QUSDC, one-time or per deploy, with tips and paid featured placement. Creators keep 95% and withdraw from the Earnings page. Terms and access live in `DevStationMarketplace` on QIE Mainnet (`0xeeae4de6198cbcc837240115e86554c6968ba51d`, source-verified); paid files are held by the runner and released only to wallets the contract says have paid. The built-in templates (ERC20, ERC721, Soulbound NFT, MultiSig, Timelock, Staking, Payment Splitter and more) are listed there as official, free listings with their real onchain deploy counts. Two former built-ins are paid official listings instead: Token Vesting (10 QIE) and Stablecoin Invoices (5 QUSDC), see `src/lib/marketplace/paid.ts`. `/launchkit/templates` redirects to it.
 - **Contract Editor** (`/launchkit/editor`): a Monaco editor with Solidity highlighting, a file workspace persisted to `localStorage`, a colored compiler terminal with an interactive command prompt, and **in-browser compilation** via a `solc` Web Worker (no backend). Picks any solc 0.7 to 0.8.26 and resolves OpenZeppelin imports (`@openzeppelin/contracts` and `@openzeppelin/contracts-upgradeable`, pinned to 5.0.2) from a CDN; other external imports are not resolved.
 - **Code with AI** (`/launchkit/ai`): two modes. In **Chat**, the assistant writes secure, production-grade Solidity and audits contracts you paste, graded by severity; generated code blocks open straight in the Contract Editor. In **Agent** mode it goes autonomous: describe a contract, and it generates the source, compiles it in the browser, fixes its own compiler errors (up to five attempts), then deploys with your connected wallet, showing a constructor-argument form to review before you sign. See [AI assistant](#ai-assistant).
-- **Deploy** (`/launchkit/deploy`): a guided flow generated from a template's constructor. DevStation validates and encodes the arguments, compiles in a browser worker, sends the creation transaction through your wallet, and records the deployment onchain. The success screen links straight into Routebook and the DevStation explorer. On **QIE mainnet and BOT Chain mainnet**, an optional "Gas-free deploy" checkbox tops your own connected wallet up with just enough native gas token to cover the deploy, your wallet still signs and sends everything itself, so it's always the real deployer of record, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet--bot-chain-mainnet).
+- **Deploy** (`/launchkit/deploy`): a guided flow generated from a template's constructor. DevStation validates and encodes the arguments, compiles in a browser worker, sends the creation transaction through your wallet, and records the deployment onchain. The success screen links straight into Routebook and the DevStation explorer. On **QIE mainnet**, an optional "Gas-free deploy" checkbox tops your own connected wallet up with just enough native gas token to cover the deploy, your wallet still signs and sends everything itself, so it's always the real deployer of record, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet).
 - **Projects** (`/launchkit/projects`): a per-wallet history of everything you have deployed through DevStation, read from the onchain ProjectRegistry and merged with local history. Scoped to the connected wallet.
 
 ### Routebook
@@ -67,7 +68,7 @@ addresses, see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 
 ### Explorer
 
-A native block explorer scoped to the network in the URL so a link always names its chain: `/explorer/mainnet`, `/explorer/testnet`, `/explorer/bot-mainnet`, `/explorer/bot-testnet` (the bare `/explorer` redirects to your selected network). Each chain reads its own Blockscout v2 API directly.
+A native block explorer scoped to the network in the URL so a link always names its chain: `/explorer/mainnet`, `/explorer/testnet` (the bare `/explorer` redirects to your selected network). Each network reads its own Blockscout v2 API directly.
 
 - **Dashboard:** native token price, market cap, average block time, total blocks and transactions, gas price, network utilization, plus live latest-blocks and latest-transactions feeds and a universal search (address, transaction hash, or block number).
 - **Transaction page:** status, block and confirmations, timestamp, from and to, token transfers, value, fee, gas price, gas usage, EIP-1559 fees, nonce, event logs, and decoded or raw input data.
@@ -173,11 +174,10 @@ The AI provider, model, and key are chosen in the app's Settings and stored in t
 
 ### Server-only
 
-| Variable                  | Purpose                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PRIVATE_KEY`             | Used by `scripts/deploy.ts` and `scripts/publish-marketplace.ts`, never by the running app. Lives in `.env.local`. **Never** add it to a host. On QIE mainnet this deployer key also holds the contracts' owner, treasury and auto-labeler roles: see [DEPLOYMENT.md](./DEPLOYMENT.md#keys-and-on-chain-roles).                                                                      |
-| `SPONSOR_PRIVATE_KEY`     | Optional. A live, funded QIE mainnet wallet the running app tops visitors' own wallets up from (not a relayer, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet--bot-chain-mainnet)). Unlike `PRIVATE_KEY` above, this one _is_ meant to be set on a host, but only if you understand the abuse model, it's closer to an open token faucet than a scoped gas payer. |
-| `SPONSOR_PRIVATE_KEY_BOT` | Optional. Same as `SPONSOR_PRIVATE_KEY` above, but a separate live wallet funded with BOT for BOT Chain mainnet.                                                                                                                                                                                                                                                                     |
+| Variable              | Purpose                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PRIVATE_KEY`         | Used by `scripts/deploy.ts` and `scripts/publish-marketplace.ts`, never by the running app. Lives in `.env.local`. **Never** add it to a host. On QIE mainnet this deployer key also holds the contracts' owner, treasury and auto-labeler roles: see [DEPLOYMENT.md](./DEPLOYMENT.md#keys-and-on-chain-roles).                                                   |
+| `SPONSOR_PRIVATE_KEY` | Optional. A live, funded QIE mainnet wallet the running app tops visitors' own wallets up from (not a relayer, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet)). Unlike `PRIVATE_KEY` above, this one _is_ meant to be set on a host, but only if you understand the abuse model, it's closer to an open token faucet than a scoped gas payer. |
 
 Hosting-preset overrides (`NITRO_PRESET`, etc.) are covered in **[DEPLOYMENT.md](./DEPLOYMENT.md#hosting)**.
 
@@ -224,7 +224,7 @@ src/
     marketplace/        listing bundles, content hashing, paid built-ins
     sponsor/            sponsored-deploy pricing, request auth, 24h spend tracking
     labels/             label categories and contract-creator lookups
-    chains.ts           per-chain viem chains (QIE, BOT Chain) + DEX URLs
+    chains.ts           QIE Testnet and Mainnet as viem chains + DEX URL
     contracts.ts        per-chain registry/marketplace addresses + write gas limit
     explorer/           network slug mapping, formatters, Blockscout types
     ai-settings.ts ai.ts ai-agent.ts  AI providers, endpoint resolution, streaming client, agent protocol
@@ -245,17 +245,16 @@ public/_redirects       Netlify SSR catch-all
 
 ## Scripts
 
-| Command                                                         | Description                                                                                       |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `bun run dev`                                                   | Dev server (http://localhost:8080)                                                                |
-| `bun run build`                                                 | Production build (host-aware preset)                                                              |
-| `bun run preview`                                               | Preview the production build                                                                      |
-| `bun run lint` / `bun run format`                               | ESLint / Prettier                                                                                 |
-| `bun run test`                                                  | Unit tests (`bun test`) for pure logic: arg parsing, static analysis, diffing, revert decoding    |
-| `bun run contracts:compile`                                     | Compile the four contracts to ABIs + artifacts                                                    |
-| `bun run contracts:deploy [mainnet] --only <Name>`              | Deploy one contract to QIE (testnet by default); `--only` is repeatable, `--all` deploys all four |
-| `bun run contracts:deploy bot [testnet\|mainnet] --only <Name>` | Same, on BOT Chain (testnet by default)                                                           |
-| `bun run contracts:verify <family> [testnet\|mainnet]`          | Source-verify the deployed contracts on the chain's explorer                                      |
+| Command                                                | Description                                                                                       |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `bun run dev`                                          | Dev server (http://localhost:8080)                                                                |
+| `bun run build`                                        | Production build (host-aware preset)                                                              |
+| `bun run preview`                                      | Preview the production build                                                                      |
+| `bun run lint` / `bun run format`                      | ESLint / Prettier                                                                                 |
+| `bun run test`                                         | Unit tests (`bun test`) for pure logic: arg parsing, static analysis, diffing, revert decoding    |
+| `bun run contracts:compile`                            | Compile the four contracts to ABIs + artifacts                                                    |
+| `bun run contracts:deploy [mainnet] --only <Name>`     | Deploy one contract to QIE (testnet by default); `--only` is repeatable, `--all` deploys all four |
+| `bun run contracts:verify <family> [testnet\|mainnet]` | Source-verify the deployed contracts on the chain's explorer                                      |
 
 ---
 

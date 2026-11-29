@@ -279,7 +279,7 @@ function TxView() {
           </div>
 
           {/* A partial route must not read as a complete one: say so up front
-              when the RPC could not trace internal calls (e.g. BOT Chain). */}
+              when the RPC could not trace internal calls (an RPC without debug_traceTransaction). */}
           {trace && !trace.available && (
             <div className="mb-3 flex items-start gap-2 rounded border border-warning/40 bg-warning/5 px-3 py-2 font-mono text-xs text-warning">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />

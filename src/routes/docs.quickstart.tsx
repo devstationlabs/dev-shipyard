@@ -51,8 +51,8 @@ function Quickstart() {
             title: "Get gas",
             body: (
               <P>
-                Testnets have a public faucet, linked from the wallet panel. On QIE Mainnet and BOT
-                Chain Mainnet DevStation can top your wallet up with just enough to cover a deploy.
+                Testnets have a public faucet, linked from the wallet panel. On QIE Mainnet
+                DevStation can top your wallet up with just enough to cover a deploy.
               </P>
             ),
           },

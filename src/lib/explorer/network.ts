@@ -1,24 +1,16 @@
 import { useParams } from "@tanstack/react-router";
-import { qieTestnet, qieMainnet, botTestnet, botMainnet, DEFAULT_CHAIN } from "@/lib/chains";
+import { qieTestnet, qieMainnet, DEFAULT_CHAIN } from "@/lib/chains";
 
-// The explorer puts the network in the URL (/explorer/testnet, /explorer/mainnet,
-// /explorer/bot-testnet, /explorer/bot-mainnet) so a link unambiguously refers
-// to one chain. These helpers map between the URL slug and the chain id.
-//
-// "testnet"/"mainnet" (no prefix) are QIE's slugs and are never renamed, every
-// existing /explorer/testnet and /explorer/mainnet link keeps working exactly
-// as before. Other chain families get their own prefixed slugs.
-//
-// Both supported families are Blockscout-backed (confirmed live per chain -
-// see src/lib/chains.ts).
+// The explorer puts the network in the URL (/explorer/testnet, /explorer/mainnet)
+// so a link unambiguously refers to one QIE network. These helpers map between
+// the URL slug and the chain id. Any other slug redirects to the default
+// network (see explorer.$network.tsx), so old links do not dead-end.
 
-export type NetworkSlug = "testnet" | "mainnet" | "bot-testnet" | "bot-mainnet";
+export type NetworkSlug = "testnet" | "mainnet";
 
 const SLUG_CHAIN_ID: Record<NetworkSlug, number> = {
   testnet: qieTestnet.id,
   mainnet: qieMainnet.id,
-  "bot-testnet": botTestnet.id,
-  "bot-mainnet": botMainnet.id,
 };
 
 export function isNetworkSlug(v: string | undefined): v is NetworkSlug {
@@ -42,15 +34,12 @@ export function networkLabel(slug: NetworkSlug): string {
 
 // Groups the explorer's network slugs by chain family, for the family + network
 // switcher in the explorer header. Each entry's `label` is the family's display
-// name (e.g. "QIE", "BOT Chain").
+// name ("QIE").
 export const EXPLORER_CHAIN_FAMILIES: Array<{
   label: string;
   testnetSlug: NetworkSlug;
   mainnetSlug?: NetworkSlug;
-}> = [
-  { label: "QIE", testnetSlug: "testnet", mainnetSlug: "mainnet" },
-  { label: "BOT Chain", testnetSlug: "bot-testnet", mainnetSlug: "bot-mainnet" },
-];
+}> = [{ label: "QIE", testnetSlug: "testnet", mainnetSlug: "mainnet" }];
 
 export function familyForSlug(slug: NetworkSlug) {
   return (
@@ -60,7 +49,7 @@ export function familyForSlug(slug: NetworkSlug) {
 }
 
 // Flattened { slug, label } list for the explorer's single network dropdown,
-// e.g. "QIE Testnet", "QIE Mainnet", "BOT Chain Testnet", "BOT Chain Mainnet".
+// "QIE Testnet" or "QIE Mainnet".
 export const EXPLORER_NETWORK_OPTIONS: Array<{ slug: NetworkSlug; label: string }> =
   EXPLORER_CHAIN_FAMILIES.flatMap((f) => [
     { slug: f.testnetSlug, label: `${f.label} ${networkLabel(f.testnetSlug)}` },

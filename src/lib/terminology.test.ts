@@ -11,8 +11,10 @@ import {
 
 const QIE_MAINNET = 1990;
 const QIE_TESTNET = 1983;
-const BOT_MAINNET = 677;
-const BOT_TESTNET = 968;
+// Any chain that is not QIE. DevStation only offers QIE networks, but the
+// naming helpers must still leave a foreign chain id alone.
+const OTHER_MAINNET = 1;
+const OTHER_TESTNET = 11155111;
 const UNKNOWN = 999999;
 
 describe("tokenStandard", () => {
@@ -30,8 +32,8 @@ describe("tokenStandard", () => {
     expect(tokenStandard("erc721", QIE_MAINNET)).toBe("QIE-721");
   });
 
-  it("leaves BOT Chain untouched", () => {
-    for (const id of [BOT_MAINNET, BOT_TESTNET]) {
+  it("leaves other chains untouched", () => {
+    for (const id of [OTHER_MAINNET, OTHER_TESTNET]) {
       expect(tokenStandard("ERC-20", id)).toBe("ERC-20");
       expect(tokenStandard("ERC-721", id)).toBe("ERC-721");
     }
@@ -65,7 +67,7 @@ describe("tokenStandardWithTechnical", () => {
   });
 
   it("does not duplicate the name when they are the same", () => {
-    expect(tokenStandardWithTechnical("ERC-20", BOT_MAINNET)).toBe("ERC-20");
+    expect(tokenStandardWithTechnical("ERC-20", OTHER_MAINNET)).toBe("ERC-20");
     expect(tokenStandardWithTechnical("ERC-4626", QIE_MAINNET)).toBe("ERC-4626");
   });
 });
@@ -73,14 +75,14 @@ describe("tokenStandardWithTechnical", () => {
 describe("nouns", () => {
   it("is QIE-native on QIE and neutral elsewhere", () => {
     expect(nftNoun(QIE_MAINNET)).toBe("QIE NFT");
-    expect(nftNoun(BOT_MAINNET)).toBe("NFT");
+    expect(nftNoun(OTHER_MAINNET)).toBe("NFT");
     expect(contractNoun(QIE_MAINNET)).toBe("QIE Contract");
-    expect(contractNoun(BOT_MAINNET)).toBe("Contract");
+    expect(contractNoun(OTHER_MAINNET)).toBe("Contract");
   });
 
   it("uses the chain's own token for gas off QIE", () => {
     expect(gasNoun(QIE_MAINNET, "QIE")).toBe("QIE Gas");
-    expect(gasNoun(BOT_MAINNET, "BOT")).toBe("BOT Gas");
+    expect(gasNoun(OTHER_MAINNET, "ETH")).toBe("ETH Gas");
   });
 });
 
@@ -93,12 +95,12 @@ describe("applyTerminology (prose)", () => {
     );
   });
 
-  it("leaves prose untouched on BOT Chain: the whole point of the fix", () => {
-    expect(applyTerminology(SRC, BOT_MAINNET)).toBe(SRC);
-    expect(applyTerminology("A standard ERC-721 collection", BOT_TESTNET)).toBe(
+  it("leaves prose untouched on other chains: the whole point of the fix", () => {
+    expect(applyTerminology(SRC, OTHER_MAINNET)).toBe(SRC);
+    expect(applyTerminology("A standard ERC-721 collection", OTHER_TESTNET)).toBe(
       "A standard ERC-721 collection",
     );
-    expect(applyTerminology("Soulbound NFT", BOT_MAINNET)).toBe("Soulbound NFT");
+    expect(applyTerminology("Soulbound NFT", OTHER_MAINNET)).toBe("Soulbound NFT");
   });
 
   it("handles NFT nouns", () => {

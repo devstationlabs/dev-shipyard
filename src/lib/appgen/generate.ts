@@ -72,7 +72,7 @@ export interface GenerateSpec {
   chainName: string;
   rpcUrl: string;
   explorerUrl: string;
-  /** Native token symbol, e.g. "QIE" or "BOT". */
+  /** Native token symbol, e.g. "QIE". */
   nativeSymbol: string;
   /** Directory the files are written under, inside the workspace. */
   dir?: string;

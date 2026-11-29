@@ -1,9 +1,9 @@
 import { describe, expect, it, beforeEach } from "bun:test";
 
-// Simulate a browser whose SAVED preference is BOT Chain while the app's
-// default is QIE. This is the exact condition that used to produce a
+// Simulate a browser whose SAVED preference is QIE Testnet while the app's
+// default is QIE Mainnet. This is the exact condition that used to produce a
 // server/client hydration mismatch on every chain-dependent string.
-const BOT_MAINNET = 677;
+const SAVED = 1983;
 const store: Record<string, string> = {};
 (globalThis as unknown as { window: unknown }).window = globalThis;
 (globalThis as unknown as { localStorage: unknown }).localStorage = {
@@ -15,7 +15,7 @@ const store: Record<string, string> = {};
     delete store[k];
   },
 };
-store["devstation-network-pref"] = String(BOT_MAINNET);
+store["devstation-network-pref"] = String(SAVED);
 
 const { useNetworkPref } = await import("./active-chain");
 const { DEFAULT_CHAIN } = await import("./chains");
@@ -34,7 +34,7 @@ describe("useNetworkPref SSR determinism", () => {
 
   it("adopts the stored preference only after hydrate()", () => {
     useNetworkPref.getState().hydrate();
-    expect(useNetworkPref.getState().preferredChainId).toBe(BOT_MAINNET);
+    expect(useNetworkPref.getState().preferredChainId).toBe(SAVED);
     expect(useNetworkPref.getState().hydrated).toBe(true);
   });
 
@@ -51,11 +51,22 @@ describe("useNetworkPref SSR determinism", () => {
     expect(useNetworkPref.getState().hydrated).toBe(true);
   });
 
+  it("moves a browser that had BOT Chain saved back onto QIE", () => {
+    // BOT Chain (677 / 968) is no longer a supported network.
+    for (const removed of ["677", "968"]) {
+      store["devstation-network-pref"] = removed;
+      useNetworkPref.setState({ preferredChainId: DEFAULT_CHAIN.id, hydrated: false });
+      useNetworkPref.getState().hydrate();
+      expect(useNetworkPref.getState().preferredChainId).toBe(DEFAULT_CHAIN.id);
+    }
+    store["devstation-network-pref"] = String(SAVED);
+  });
+
   it("ignores an unsupported stored chain id", () => {
     store["devstation-network-pref"] = "999999";
     useNetworkPref.setState({ preferredChainId: DEFAULT_CHAIN.id, hydrated: false });
     useNetworkPref.getState().hydrate();
     expect(useNetworkPref.getState().preferredChainId).toBe(DEFAULT_CHAIN.id);
-    store["devstation-network-pref"] = String(BOT_MAINNET);
+    store["devstation-network-pref"] = String(SAVED);
   });
 });

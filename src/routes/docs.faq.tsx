@@ -34,8 +34,7 @@ function Faq() {
           q="Which networks are supported?"
           a={
             <>
-              QIE Mainnet and Testnet, and BOT Chain Mainnet and Testnet. See{" "}
-              <DocLink to="/docs/networks">Networks</DocLink>.
+              QIE Mainnet and QIE Testnet. See <DocLink to="/docs/networks">Networks</DocLink>.
             </>
           }
         />

@@ -12,7 +12,7 @@ import type { ExStats } from "@/lib/explorer/types";
 // logic below only has to be right once.
 export function useStatsOverview(chainId: number) {
   // Testnet token "prices" are not real market data (thin/fake liquidity feeding
-  // the chain's own price oracle): e.g. BOT Chain's testnet Blockscout reports
+  // the chain's own price oracle): e.g. a Blockscout instance may report
   // a wildly wrong coin_price. Real explorers don't show a price for testnets
   // either, so we don't fetch or display price/market-cap there at all.
   const isTestnet = SUPPORTED_CHAINS.find((c) => c.id === chainId)?.testnet ?? true;

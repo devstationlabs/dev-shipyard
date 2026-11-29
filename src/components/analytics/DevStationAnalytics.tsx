@@ -113,8 +113,8 @@ export function DevStationAnalytics() {
           <p className="mt-2 font-mono text-xs text-muted-foreground">
             DevStation&apos;s on-chain <span className="text-foreground">ProjectRegistry</span>{" "}
             isn&apos;t deployed on this network yet, so per-chain deploy analytics aren&apos;t
-            available here. Analytics are live on chains with the registry (QIE, BOT Chain). Switch
-            networks, or deploy a contract to start recording activity.
+            available here. Analytics are live on networks with the registry. Switch networks, or
+            deploy a contract to start recording activity.
           </p>
           <Link
             to="/launchkit/marketplace"

@@ -38,7 +38,7 @@ function normalizeStandard(standard: string): string {
 
 /**
  * Display name for a token standard on a given chain.
- * "ERC-20" → "QIE-20" on QIE; unchanged on BOT Chain and anything else.
+ * "ERC-20" → "QIE-20" on QIE; unchanged on any other chain.
  * Unknown values pass through untouched, so a new Blockscout token type never
  * renders as blank.
  */
@@ -91,7 +91,7 @@ const PROSE_REPLACEMENTS: Record<string, string> = {
  * Source copy is always stored in NEUTRAL form ("a standard ERC-20 token"),
  * which is what actually renders off QIE. On a QIE chain this swaps in the
  * QIE-native names. Storing the neutral form and substituting: rather than
- * hardcoding "QIE-20" into the data: is what keeps BOT Chain correct; a
+ * hardcoding "QIE-20" into the data: is what keeps any other chain correct; a
  * static QIE string would leak onto every chain.
  */
 export function applyTerminology(text: string, chainId: number): string {
@@ -112,7 +112,7 @@ export function contractNoun(chainId: number): string {
   return isQieChain(chainId) ? "QIE Contract" : "Contract";
 }
 
-/** "QIE Gas" on QIE, "<SYMBOL> Gas" elsewhere (e.g. "BOT Gas"). */
+/** "QIE Gas" on QIE, "<SYMBOL> Gas" elsewhere (e.g. "ETH Gas"). */
 export function gasNoun(chainId: number, nativeTokenSymbol: string): string {
   return isQieChain(chainId) ? "QIE Gas" : `${nativeTokenSymbol} Gas`;
 }

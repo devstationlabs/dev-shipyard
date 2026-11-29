@@ -45,7 +45,7 @@ export interface Template {
    *
    *  ALWAYS stored in neutral EVM wording. The QIE-native form ("QIE-20
    *  Token") is derived per-chain by `templateLabel()`; hardcoding "QIE-20"
-   *  here would leak QIE naming onto BOT Chain. */
+   *  here would leak QIE naming onto a non-QIE chain. */
   displayName?: string;
   category: TemplateCategory;
   description: string;
@@ -1328,7 +1328,7 @@ export function getTemplate(id: string) {
 }
 
 /** Name to show a user for a template, in that chain's vocabulary:
- *  "ERC-20 Token" on BOT Chain, "QIE-20 Token" on QIE.
+ *  "ERC-20 Token" on a non-QIE chain, "QIE-20 Token" on QIE.
  *  Never pass this to the compiler or the verifier: those need `template.name`. */
 export function templateLabel(t: Pick<Template, "name" | "displayName">, chainId: number): string {
   return applyTerminology(t.displayName ?? t.name, chainId);

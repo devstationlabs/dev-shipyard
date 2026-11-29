@@ -1,6 +1,6 @@
 import { createPublicClient, createWalletClient, http, type Chain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { qieMainnet, botMainnet } from "@/lib/chains";
+import { qieMainnet } from "@/lib/chains";
 
 // Server-only sponsor wallets, one per eligible mainnet. Each tops up a
 // requester's OWN wallet with just enough native gas token to cover a deploy
@@ -26,11 +26,6 @@ const SPONSOR_CHAINS: Record<number, { chain: Chain; keyEnv: string; budgetEnv: 
     chain: qieMainnet,
     keyEnv: "SPONSOR_PRIVATE_KEY",
     budgetEnv: "SPONSOR_DAILY_BUDGET_QIE",
-  },
-  [botMainnet.id]: {
-    chain: botMainnet,
-    keyEnv: "SPONSOR_PRIVATE_KEY_BOT",
-    budgetEnv: "SPONSOR_DAILY_BUDGET_BOT",
   },
 };
 

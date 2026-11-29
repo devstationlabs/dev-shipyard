@@ -11,7 +11,6 @@
 //   bun run scripts/compile.ts                       (if not already compiled)
 //   bun run scripts/verify.ts <family> <testnet|mainnet> [--ref <git-ref>]
 //     e.g. bun run scripts/verify.ts qie mainnet
-//          bun run scripts/verify.ts bot mainnet
 //          bun run scripts/verify.ts qie mainnet --ref 15c5c97
 //
 // Verification recompiles the Solidity and must reproduce the deployed
@@ -49,20 +48,6 @@ const CHAINS: Record<string, Partial<Record<NetworkKey, ChainDef>>> = {
       rpc: process.env.VITE_QIE_MAINNET_RPC || "https://rpc1mainnet.qie.digital/",
       explorer: process.env.VITE_QIE_MAINNET_EXPLORER || "https://mainnet.qie.digital",
       envSuffix: "MAINNET",
-    },
-  },
-  bot: {
-    testnet: {
-      id: Number(process.env.VITE_BOT_TESTNET_CHAIN_ID || 968),
-      rpc: process.env.VITE_BOT_TESTNET_RPC || "https://rpc.bohr.life",
-      explorer: process.env.VITE_BOT_TESTNET_EXPLORER || "https://scan.bohr.life",
-      envSuffix: "BOT_TESTNET",
-    },
-    mainnet: {
-      id: Number(process.env.VITE_BOT_MAINNET_CHAIN_ID || 677),
-      rpc: process.env.VITE_BOT_MAINNET_RPC || "https://rpc.botchain.ai",
-      explorer: process.env.VITE_BOT_MAINNET_EXPLORER || "https://scan.botchain.ai",
-      envSuffix: "BOT_MAINNET",
     },
   },
 };

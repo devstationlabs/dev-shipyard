@@ -1,14 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createPublicClient, fallback, http, formatUnits, decodeFunctionData } from "viem";
-import {
-  qieTestnet,
-  qieMainnet,
-  botTestnet,
-  botMainnet,
-  SUPPORTED_CHAINS,
-  chainConfig,
-} from "@/lib/chains";
+import { qieTestnet, qieMainnet, SUPPORTED_CHAINS, chainConfig } from "@/lib/chains";
 import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
 import { projectRegistryAddress, isContractConfigured } from "@/lib/contracts";
@@ -29,15 +22,12 @@ function clientFor(chainId: number) {
 // Groups a chain id by FAMILY (testnet + mainnet of the same chain share a
 // key): used so "unique wallets" is deduped within a family (a wallet that
 // deployed on both QIE testnet and QIE mainnet is one QIE user) without
-// merging unrelated ecosystems together (a wallet on QIE and a wallet on BOT
-// Chain are two separate users, not one). Falls back to the chain id itself
+// merging unrelated ecosystems together. Falls back to the chain id itself
 // for anything not explicitly mapped, so an unmapped chain just never dedupes
 // with another instead of erroring.
 const CHAIN_FAMILY: Record<number, string> = {
   [qieTestnet.id]: "qie",
   [qieMainnet.id]: "qie",
-  [botTestnet.id]: "bot",
-  [botMainnet.id]: "bot",
 };
 
 const chainInput = z.object({ chainId: z.number().optional() });
@@ -75,9 +65,8 @@ export const getNetworkStatus = createServerFn({ method: "GET" })
 // returns coin_price_change_percentage: null, so the explorer can't show a
 // change like Etherscan does for ETH; CoinGecko has it (coin id "qie"), so we
 // fetch price + 24h move server-side as a fallback there. Chains with no known
-// CoinGecko listing (e.g. BOT Chain, as of this writing) return ok:false and
-// the UI falls back to Blockscout's own coin_price field, which BOT Chain's
-// explorer already populates natively.
+// CoinGecko listing return ok:false and the UI falls back to Blockscout's own
+// coin_price field.
 const COINGECKO_ID_BY_CHAIN: Record<number, string> = {
   [qieTestnet.id]: "qie",
   [qieMainnet.id]: "qie",
@@ -112,9 +101,8 @@ export const getChainPrice = createServerFn({ method: "GET" })
   });
 
 // 30-day price history fallback for the explorer's Price chart. Some chains'
-// own Blockscout instance has no price-chart history at all (BOT Chain
-// confirmed live to return chart_data: [] from /stats/charts/market: no
-// oracle configured). Wherever a CoinGecko id is known (see
+// own Blockscout instance has no price-chart history at all (chart_data: []
+// from /stats/charts/market when no oracle is configured). Wherever a CoinGecko id is known (see
 // COINGECKO_ID_BY_CHAIN above), CoinGecko's own market_chart endpoint gives
 // real daily closing prices to chart instead of an empty state.
 export const getChainPriceHistory = createServerFn({ method: "GET" })
@@ -204,9 +192,7 @@ export const getEcosystemStats = createServerFn({ method: "GET" })
 //   - totalContracts: sum of each chain's onchain totalDeployments counter
 //   - totalUsers:     unique wallets PER CHAIN FAMILY, summed. QIE testnet and
 //     QIE mainnet share one dedup set (a wallet that deployed on both is one
-//     QIE user), but that set is never merged with another family's: a
-//     wallet on QIE and a wallet on BOT Chain are two separate users, not
-//     one, even though today only QIE actually has a registry deployed.
+//     QIE user).
 const combinedStatsInput = z.object({
   chains: z
     .array(z.object({ chainId: z.number(), registry: z.string().regex(/^0x[a-fA-F0-9]{40}$/) }))

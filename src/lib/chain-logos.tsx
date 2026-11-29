@@ -1,7 +1,7 @@
 // Per-chain logos for the explorer header (and anywhere a chain mark is shown).
 //
 // Keyed by the chain family's *label*: the same string the explorer header
-// already renders (e.g. "QIE", "BOT Chain").
+// already renders ("QIE").
 // Assets live in public/chains/*.svg; drop official brand files there to
 // upgrade the look: the mapping and fallback stay the same. Any chain without
 // a mapped asset (or whose image fails to load) renders a colored monogram
@@ -17,15 +17,10 @@ interface LogoMeta {
   color: string;
 }
 
-// Match against the family label. Keys are lowercased and matched by prefix so
-// "BOT Chain" resolves without exact-string coupling.
+// Match against the family label. Keys are lowercased and matched by prefix.
 const LOGOS: Array<{ match: string; meta: LogoMeta }> = [
   // Real per-chain brand logos (fetched into public/chains/).
   { match: "qie", meta: { src: "/chains/qie.png", color: "#0A66FF" } },
-  { match: "bot", meta: { src: "/chains/bot.png", color: "#111827" } },
-  // Generic EVM mark, for anywhere a non-family-specific chain badge is shown.
-  { match: "evm", meta: { src: "/chains/ethereum.svg", color: "#627EEA" } },
-  { match: "ethereum", meta: { src: "/chains/ethereum.svg", color: "#627EEA" } },
 ];
 
 export function chainLogo(familyLabel: string): LogoMeta {

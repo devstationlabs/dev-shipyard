@@ -16,7 +16,7 @@ so far.
 - [Contract source vs. what is deployed](#contract-source-vs-what-is-deployed)
 - [Deploying registries to a new chain](#deploying-registries-to-a-new-chain)
 - [Keys and on-chain roles](#keys-and-on-chain-roles)
-- [Sponsored deploys (QIE mainnet & BOT Chain mainnet)](#sponsored-deploys-qie-mainnet--bot-chain-mainnet)
+- [Sponsored deploys (QIE mainnet)](#sponsored-deploys-qie-mainnet)
 - [AI proxy setup](#ai-proxy-setup)
 
 ---
@@ -79,19 +79,16 @@ pattern. Defaults match each chain's own docs (confirmed live via direct RPC
 calls when each chain was added), so these are only needed to override an
 endpoint. QIE's vars have no family infix for backward compatibility.
 
-| Chain     | Network | RPC var                | Explorer var                | Chain ID var                | Default chain ID |
-| --------- | ------- | ---------------------- | --------------------------- | --------------------------- | ---------------- |
-| QIE       | Testnet | `VITE_QIE_TESTNET_RPC` | `VITE_QIE_TESTNET_EXPLORER` | `VITE_QIE_TESTNET_CHAIN_ID` | `1983`           |
-| QIE       | Mainnet | `VITE_QIE_MAINNET_RPC` | `VITE_QIE_MAINNET_EXPLORER` | `VITE_QIE_MAINNET_CHAIN_ID` | `1990`           |
-| BOT Chain | Testnet | `VITE_BOT_TESTNET_RPC` | `VITE_BOT_TESTNET_EXPLORER` | `VITE_BOT_TESTNET_CHAIN_ID` | `968`            |
-| BOT Chain | Mainnet | `VITE_BOT_MAINNET_RPC` | `VITE_BOT_MAINNET_EXPLORER` | `VITE_BOT_MAINNET_CHAIN_ID` | `677`            |
+| Chain | Network | RPC var                | Explorer var                | Chain ID var                | Default chain ID |
+| ----- | ------- | ---------------------- | --------------------------- | --------------------------- | ---------------- |
+| QIE   | Testnet | `VITE_QIE_TESTNET_RPC` | `VITE_QIE_TESTNET_EXPLORER` | `VITE_QIE_TESTNET_CHAIN_ID` | `1983`           |
+| QIE   | Mainnet | `VITE_QIE_MAINNET_RPC` | `VITE_QIE_MAINNET_EXPLORER` | `VITE_QIE_MAINNET_CHAIN_ID` | `1990`           |
 
 Extras:
 
 | Variable             | Purpose                                                                                    |
 | -------------------- | ------------------------------------------------------------------------------------------ |
 | `VITE_QIE_DEX_URL`   | "Get QIE for gas" link (default `https://www.swap.dex.qie.digital/swap`)                   |
-| `VITE_BOT_DEX_URL`   | "Get BOT for gas" link (default `https://dex.botchain.ai/#/swap`)                          |
 | `VITE_QUSDC_ADDRESS` | QUSDC (QIE stablecoin) token address; when set, the wallet shows a read-only QUSDC balance |
 
 ### Explorer availability per chain
@@ -99,12 +96,16 @@ Extras:
 DevStation's built-in Explorer reads a chain's own Blockscout v2 API. Every
 currently-active chain runs Blockscout:
 
-| Chain          | Explorer backend | DevStation Explorer                             |
-| -------------- | ---------------- | ----------------------------------------------- |
-| QIE, BOT Chain | Blockscout       | Full dashboard (blocks, txs, addresses, tokens) |
+| Chain | Explorer backend | DevStation Explorer                             |
+| ----- | ---------------- | ----------------------------------------------- |
+| QIE   | Blockscout       | Full dashboard (blocks, txs, addresses, tokens) |
 
-Contract **verification** works on both chains, through each chain's own
+Contract **verification** works on both QIE networks, through QIE's own
 Blockscout explorer.
+
+DevStation supports QIE only. BOT Chain was supported earlier and has been
+removed: its networks, explorer routes, registries and sponsor wallet are no
+longer wired in, and a browser that had it selected falls back to QIE Mainnet.
 
 ---
 
@@ -116,12 +117,10 @@ Label Registry. Each chain is a **separate deployment**: addresses are not
 shared across chains. Configure them with the `VITE_{PROJECT,LABEL}_REGISTRY_ADDRESS_<FAMILY>_<NETWORK>`
 vars (QIE keeps its legacy no-suffix names for backward compatibility).
 
-| Chain     | Network        | ProjectRegistry                              | ContractLabelRegistry                        |
-| --------- | -------------- | -------------------------------------------- | -------------------------------------------- |
-| QIE       | Testnet `1983` | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` | `0x177294293e6e785a83e036a95de1697e3cc04748` |
-| QIE       | Mainnet `1990` | `0x673e3d4d7f6043d0384e95ce0c110f09e09ec708` | `0xb6075e4cad1f7e7e779e49dcf7df08949797ed81` |
-| BOT Chain | Testnet `968`  | _not wired in_                               | _not wired in_                               |
-| BOT Chain | Mainnet `677`  | `0xd7b68abdbae4496cb0bf5ce6c8684bc6f3dd9c9b` | `0x341b13cbab421cd318da7906d894ac1ba5b9fd3f` |
+| Chain | Network        | ProjectRegistry                              | ContractLabelRegistry                        |
+| ----- | -------------- | -------------------------------------------- | -------------------------------------------- |
+| QIE   | Testnet `1983` | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` | `0x177294293e6e785a83e036a95de1697e3cc04748` |
+| QIE   | Mainnet `1990` | `0x673e3d4d7f6043d0384e95ce0c110f09e09ec708` | `0xb6075e4cad1f7e7e779e49dcf7df08949797ed81` |
 
 QIE mainnet was redeployed separately from testnet (a distinct deployer nonce
 sequence), so the two networks now have **different** addresses, unlike the
@@ -136,18 +135,6 @@ a wrong value here fails silently. Production had
 `VITE_PROJECT_REGISTRY_ADDRESS_MAINNET` pointed at a wallet (EOA) rather than
 the registry, so Projects, Activity and the ecosystem stats on QIE mainnet
 read a dead address with nothing surfacing an error.
-
-BOT Chain testnet previously had a deployed, source-verified pair
-(ProjectRegistry `0x4d6267f8...`, ContractLabelRegistry `0xe36ca612...`, still
-live on `scan.bohr.life`: a deployed contract can't be un-deployed from an
-immutable chain), but their addresses have been removed from local config, so
-DevStation no longer reads or writes them. Redeploy with the steps below and
-set the two `VITE_..._BOT_TESTNET` vars again to bring that back.
-
-BOT Chain mainnet's pair above was deployed in two separate transactions
-(the deployer wallet ran low on BOT mid-deploy), so the two contracts sit at
-different block heights but share the same deployer/`autoLabeler` address -
-functionally identical to a single-run deploy.
 
 **Which ContractLabelRegistry version is on QIE mainnet is not established
 by this repository.** This document used to say the mainnet label registry
@@ -221,7 +208,7 @@ there is no default, because redeploying a contract a chain already has
 (above all `ProjectRegistry`) orphans everything recorded in it. It prints
 the list of contracts it will deploy before the 8-second mainnet countdown.
 
-`<family>` is one of `qie` (default) or `bot`. Requires `PRIVATE_KEY` (an unprefixed,
+`<family>` is `qie` (the default, and the only chain). Requires `PRIVATE_KEY` (an unprefixed,
 server-only var: **never** add it to a hosted deploy, the running app has no
 use for it) set to a funded deployer key in `.env.local`.
 
@@ -277,7 +264,7 @@ Recommendations:
 
 ---
 
-## Sponsored deploys (QIE mainnet & BOT Chain mainnet)
+## Sponsored deploys (QIE mainnet)
 
 Optional, off by default, configured **per chain**. When that chain's sponsor
 private key is set, DevStation can **top up a visitor's own wallet** with
@@ -289,10 +276,9 @@ table (`SPONSOR_ELIGIBLE_CHAIN_IDS` in `src/lib/sponsor/pricing.ts`); this
 never applies to testnet or any other chain family, every testnet here
 already has a public faucet.
 
-| Chain             | Sponsor key env var       | Budget env var             |
-| ----------------- | ------------------------- | -------------------------- |
-| QIE mainnet       | `SPONSOR_PRIVATE_KEY`     | `SPONSOR_DAILY_BUDGET_QIE` |
-| BOT Chain mainnet | `SPONSOR_PRIVATE_KEY_BOT` | `SPONSOR_DAILY_BUDGET_BOT` |
+| Chain       | Sponsor key env var   | Budget env var             |
+| ----------- | --------------------- | -------------------------- |
+| QIE mainnet | `SPONSOR_PRIVATE_KEY` | `SPONSOR_DAILY_BUDGET_QIE` |
 
 **The sponsor wallet never broadcasts the deploy itself.** It sends a plain
 native-token transfer to the requester's own connected wallet
@@ -359,14 +345,6 @@ need it.
 
 Enable a chain by setting its sponsor private key (and optionally its daily
 budget var) on the host and rebuilding: see `.env.example`.
-
-**Open question for BOT Chain specifically:** the padding math in
-`paddedTopupCost` (10x the gas estimate, 1.5x the gas price) was tuned
-against a real undershoot observed on QIE, whose `eth_estimateGas` returns
-meaningfully different numbers between two back-to-back calls for the same
-transaction. Nothing has confirmed whether BOT Chain's estimator behaves the
-same way: the same margin is reused there as the only data point available,
-but watch the first few live sponsored BOT mainnet deploys closely.
 
 ---
 

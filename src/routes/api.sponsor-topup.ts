@@ -10,10 +10,9 @@ import { topupMessage, issuedAtProblem } from "@/lib/sponsor/request-auth";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { verifyMessage } from "viem";
 
-// Gas top-up for a deploy, on whichever mainnets are sponsor-eligible (see
-// isSponsorEligibleChain: QIE and BOT Chain mainnet today). The sponsor
-// wallet for that chain (configured server-side, e.g. via
-// SPONSOR_PRIVATE_KEY / SPONSOR_PRIVATE_KEY_BOT) sends the REQUESTER'S OWN
+// Gas top-up for a deploy on QIE mainnet (see isSponsorEligibleChain). The
+// sponsor wallet (configured server-side via SPONSOR_PRIVATE_KEY) sends the
+// REQUESTER'S OWN
 // wallet just enough native gas token to cover the deploy plus the registry
 // writes that follow it: it never broadcasts the deploy itself. The
 // requester's wallet signs and sends everything (the CREATE,
@@ -215,11 +214,7 @@ export const Route = createFileRoute("/api/sponsor-topup")({
         // picks which sponsor wallet/RPC client is used, via
         // sponsorClients(chainId).
         if (!isSponsorEligibleChain(chainId)) {
-          return fail(
-            "wrong_chain",
-            "Sponsored deploys are only available on QIE mainnet or BOT Chain mainnet.",
-            400,
-          );
+          return fail("wrong_chain", "Sponsored deploys are only available on QIE mainnet.", 400);
         }
         if (!isSponsorConfigured(chainId)) {
           return fail(

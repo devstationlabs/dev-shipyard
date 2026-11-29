@@ -37,43 +37,10 @@ export const qieMainnet = defineChain({
   testnet: false,
 });
 
-// BOT Chain (docs.botchain.ai / dev-docs.botchain.ai). Second chain family
-// alongside QIE: same shape as the QIE config above.
-const BOT_TESTNET_RPC = import.meta.env.VITE_BOT_TESTNET_RPC || "https://rpc.bohr.life";
-const BOT_TESTNET_EXPLORER = import.meta.env.VITE_BOT_TESTNET_EXPLORER || "https://scan.bohr.life";
-const BOT_TESTNET_CHAIN_ID = Number(import.meta.env.VITE_BOT_TESTNET_CHAIN_ID || 968);
-
-const BOT_MAINNET_RPC = import.meta.env.VITE_BOT_MAINNET_RPC || "https://rpc.botchain.ai";
-const BOT_MAINNET_EXPLORER =
-  import.meta.env.VITE_BOT_MAINNET_EXPLORER || "https://scan.botchain.ai";
-const BOT_MAINNET_CHAIN_ID = Number(import.meta.env.VITE_BOT_MAINNET_CHAIN_ID || 677);
-
-// BOT DEX swap (used for the "get BOT for gas" link on mainnet). dex.botchain.ai.
-export const BOT_DEX_SWAP_URL =
-  import.meta.env.VITE_BOT_DEX_URL || "https://dex.botchain.ai/#/swap";
-
-export const botTestnet = defineChain({
-  id: BOT_TESTNET_CHAIN_ID,
-  name: "BOT Chain Testnet",
-  nativeCurrency: { name: "BOT", symbol: "BOT", decimals: 18 },
-  rpcUrls: { default: { http: [BOT_TESTNET_RPC] } },
-  blockExplorers: { default: { name: "BOTScan", url: BOT_TESTNET_EXPLORER } },
-  testnet: true,
-});
-
-export const botMainnet = defineChain({
-  id: BOT_MAINNET_CHAIN_ID,
-  name: "BOT Chain Mainnet",
-  nativeCurrency: { name: "BOT", symbol: "BOT", decimals: 18 },
-  rpcUrls: { default: { http: [BOT_MAINNET_RPC] } },
-  blockExplorers: { default: { name: "BOTScan", url: BOT_MAINNET_EXPLORER } },
-  testnet: false,
-});
-
-// DevStation is a QIE-first console: QIE leads, BOT Chain is also supported.
-// Both run Blockscout, so the explorer, registries and verification work the
-// same way on each.
-export const SUPPORTED_CHAINS = [qieTestnet, qieMainnet, botTestnet, botMainnet] as const;
+// DevStation is a QIE console: QIE Mainnet and QIE Testnet are the only
+// networks. Both run Blockscout, so the explorer, registries and verification
+// work the same way on each.
+export const SUPPORTED_CHAINS = [qieTestnet, qieMainnet] as const;
 
 export const DEFAULT_CHAIN = qieMainnet;
 
@@ -93,22 +60,6 @@ export const CHAIN_CONFIG = {
     faucetUrl: null,
     name: "QIE Mainnet",
     family: "qie",
-  },
-  [botTestnet.id]: {
-    rpcUrl: BOT_TESTNET_RPC,
-    explorerUrl: BOT_TESTNET_EXPLORER,
-    explorerApiUrl: `${BOT_TESTNET_EXPLORER}/api`,
-    faucetUrl: "https://faucet.botchain.ai/basic",
-    name: "BOT Chain Testnet",
-    family: "bot",
-  },
-  [botMainnet.id]: {
-    rpcUrl: BOT_MAINNET_RPC,
-    explorerUrl: BOT_MAINNET_EXPLORER,
-    explorerApiUrl: `${BOT_MAINNET_EXPLORER}/api`,
-    faucetUrl: null,
-    name: "BOT Chain Mainnet",
-    family: "bot",
   },
 } as const;
 
@@ -139,7 +90,7 @@ export function isQieChain(chainId: number): boolean {
 // Fallback gas price (Gwei) shown before the live RPC value arrives.
 export const DEFAULT_GAS_GWEI = 1.2;
 
-// Native currency ticker for a chain (e.g. "QIE", "BOT"), read off the viem
+// Native currency ticker for a chain ("QIE"), read off the viem
 // Chain object so unit labels in the UI aren't hardcoded to one chain family.
 export function nativeSymbol(chainId: number): string {
   return SUPPORTED_CHAINS.find((c) => c.id === chainId)?.nativeCurrency.symbol ?? "QIE";
@@ -148,7 +99,6 @@ export function nativeSymbol(chainId: number): string {
 // Per-family "get gas" DEX link, keyed by mainnet chain id.
 const DEX_BY_MAINNET: Record<number, { url: string; name: string }> = {
   [qieMainnet.id]: { url: QIE_DEX_SWAP_URL, name: "QIE DEX" },
-  [botMainnet.id]: { url: BOT_DEX_SWAP_URL, name: "BOT DEX" },
 };
 
 // "Get <symbol> for gas" target, network-aware: testnet → faucet, mainnet → DEX.

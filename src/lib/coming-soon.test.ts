@@ -98,7 +98,14 @@ describe("one source of truth", () => {
     // a moved page and a broken bookmark.
     const source = read("src/routes/launchkit.app-builder.tsx");
     expect(source).toContain("redirect");
-    expect(source).toContain("/launchkit/coding-agent");
+    expect(source).toContain("CODING_AGENT_URL");
     expect(isComingSoon("/launchkit/app-builder")).toBe(false);
+  });
+
+  it("sends the Coding Agent to its own site", async () => {
+    const { CODING_AGENT_URL } = await import("./site-hosts");
+    expect(CODING_AGENT_URL).toBe("https://roots.devstation.online/");
+    expect(read("src/routes/launchkit.coding-agent.tsx")).toContain("CODING_AGENT_URL");
+    expect(read("src/components/layout/Sidebar.tsx")).toContain("to: CODING_AGENT_URL");
   });
 });

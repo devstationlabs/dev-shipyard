@@ -77,11 +77,11 @@ function Landing() {
       <Features />
       <ImageReveal
         eyebrow="Deploy"
-        title="Onto QIE. Onto BOT Chain."
-        body="The same contract, the same flow, whichever you ship to. Gas is paid in that chain's own token and the deployment is written to that chain's own registry."
+        title="Onto QIE Testnet. Onto QIE Mainnet."
+        body="The same contract, the same flow, whichever network you ship to. Gas is paid in QIE and the deployment is written to that network's own registry."
         src={REVEAL_IMAGES.deploy}
         side="left"
-        footnote="QIE 1990 · 1983  ·  BOT Chain 677 · 968"
+        footnote="QIE Mainnet 1990  ·  QIE Testnet 1983"
       />
       <TemplatesShowcase />
       <ImageReveal
@@ -201,7 +201,7 @@ function Hero({ shown, tagline }: { shown: number; tagline: boolean }) {
           >
             The AI Developer OS for QIE and Web3. Describe what you want built. DevStation writes,
             tests, deploys and verifies the contracts, then generates the app. Nothing to install,
-            on QIE and BOT Chain alike.
+            on QIE Mainnet and Testnet alike.
           </p>
 
           <div
@@ -306,12 +306,12 @@ const FEATURES = [
   {
     icon: Search,
     title: "Routebook",
-    body: "Decode any transaction on QIE or BOT Chain into a readable call tree: internal calls, decoded arguments, token transfers, events, and revert reasons.",
+    body: "Decode any transaction on QIE into a readable call tree: internal calls, decoded arguments, token transfers, events, and revert reasons.",
   },
   {
     icon: Compass,
     title: "Explorer",
-    body: "A native, Etherscan-style block explorer for blocks, transactions, addresses, tokens and holders, across QIE and BOT Chain, testnet and mainnet.",
+    body: "A native, Etherscan-style block explorer for blocks, transactions, addresses, tokens and holders, across QIE testnet and mainnet.",
   },
   {
     icon: Sparkles,
@@ -321,7 +321,7 @@ const FEATURES = [
   {
     icon: ShieldCheck,
     title: "Onchain registries",
-    body: "Every deployment is recorded in an onchain ProjectRegistry (one on QIE, one on BOT Chain), and contracts get human-readable names in the onchain Label Registry.",
+    body: "Every deployment is recorded in an onchain ProjectRegistry on QIE, and contracts get human-readable names in the onchain Label Registry.",
   },
   {
     icon: Tags,
@@ -337,7 +337,7 @@ function Features() {
         <SectionHeading
           kicker="Everything in one console"
           title="The complete onchain developer workflow"
-          subtitle="Write, deploy, inspect and explore: against live QIE and BOT Chain networks, with the records that matter kept onchain."
+          subtitle="Write, deploy, inspect and explore: against live QIE networks, with the records that matter kept onchain."
         />
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f, i) => (
@@ -368,7 +368,7 @@ function TemplatesShowcase() {
         <SectionHeading
           kicker="LaunchKit templates"
           title="Ship in 60 seconds"
-          subtitle="Self-contained, reviewed contracts (not independently audited). Configure the constructor, deploy to QIE or BOT Chain, and get a verified onchain record."
+          subtitle="Self-contained, reviewed contracts (not independently audited). Configure the constructor, deploy to QIE, and get a verified onchain record."
         />
         <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {TEMPLATES.map((t) => (
@@ -409,7 +409,7 @@ const STEPS = [
   {
     n: 1,
     title: "Connect",
-    body: "Connect an existing wallet or generate one in-app, with a recovery phrase you keep, then pick a network: QIE or BOT Chain, testnet or mainnet.",
+    body: "Connect an existing wallet or generate one in-app, with a recovery phrase you keep, then pick a network: QIE testnet or mainnet.",
   },
   {
     n: 2,
@@ -460,7 +460,7 @@ function CtaBand() {
     <section className="border-b border-border bg-surface">
       <div className="mx-auto max-w-3xl py-16 text-center px-4 sm:px-6 lg:px-8">
         <h2 className="font-mono text-2xl font-bold text-foreground sm:text-3xl">
-          Start building on QIE and BOT Chain
+          Start building on QIE
         </h2>
         <p className="mx-auto mt-3 max-w-xl text-sm text-muted-foreground">
           Free to use. You only pay network gas for what you deploy. No installs, no signup.

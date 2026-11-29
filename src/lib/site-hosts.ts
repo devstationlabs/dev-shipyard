@@ -16,6 +16,12 @@
 
 export type HostKind = "site" | "docs" | "console";
 
+/** The Coding Agent lives on its own site. Every "Coding Agent" entry point in
+ *  the console, and the old /launchkit/coding-agent address, goes here. */
+export const CODING_AGENT_URL = String(
+  import.meta.env.VITE_CODING_AGENT_URL || "https://roots.devstation.online/",
+).trim();
+
 /** Set only on the production site, as a build-time env var. */
 export const ROOT_DOMAIN = String(import.meta.env.VITE_ROOT_DOMAIN ?? "")
   .trim()

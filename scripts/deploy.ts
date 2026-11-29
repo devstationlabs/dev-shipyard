@@ -10,7 +10,6 @@
 //      the two is REQUIRED: there is no default (see selectedContracts).
 //      Deploy to QIE testnet:     bun run scripts/deploy.ts --only TemplateRegistry
 //      Deploy to QIE mainnet:     bun run scripts/deploy.ts mainnet --only DevStationMarketplace
-//      Deploy to BOT Chain:       bun run scripts/deploy.ts bot <testnet|mainnet> --all
 //
 // The script prints the deployed addresses AND the exact VITE_ env lines to
 // paste into .env.local. It also writes deployment-output.json (gitignored).
@@ -53,24 +52,6 @@ const CHAINS: Record<string, Partial<Record<NetworkKey, ChainDef>>> = {
       explorer: process.env.VITE_QIE_MAINNET_EXPLORER || "https://mainnet.qie.digital",
       nativeSymbol: "QIE",
       envSuffix: "MAINNET",
-    },
-  },
-  bot: {
-    testnet: {
-      id: Number(process.env.VITE_BOT_TESTNET_CHAIN_ID || 968),
-      name: "BOT Chain Testnet",
-      rpc: process.env.VITE_BOT_TESTNET_RPC || "https://rpc.bohr.life",
-      explorer: process.env.VITE_BOT_TESTNET_EXPLORER || "https://scan.bohr.life",
-      nativeSymbol: "BOT",
-      envSuffix: "BOT_TESTNET",
-    },
-    mainnet: {
-      id: Number(process.env.VITE_BOT_MAINNET_CHAIN_ID || 677),
-      name: "BOT Chain Mainnet",
-      rpc: process.env.VITE_BOT_MAINNET_RPC || "https://rpc.botchain.ai",
-      explorer: process.env.VITE_BOT_MAINNET_EXPLORER || "https://scan.botchain.ai",
-      nativeSymbol: "BOT",
-      envSuffix: "BOT_MAINNET",
     },
   },
 };
@@ -144,9 +125,8 @@ function positionalArgs(): string[] {
   return out;
 }
 
-// Backward compatible with the original 0/1-arg QIE-only form
-// (`deploy.ts` / `deploy.ts mainnet`), and adds a `<family> <network>` form
-// for additional chains (`deploy.ts bot testnet` / `deploy.ts bot mainnet`).
+// `deploy.ts` / `deploy.ts mainnet`, or the explicit `deploy.ts qie <network>`.
+// QIE is the only chain.
 function parseTarget(): { family: string; network: NetworkKey } {
   const [a, b] = positionalArgs();
   if (a === undefined || a === "testnet" || a === "mainnet") {

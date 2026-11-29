@@ -29,8 +29,6 @@ function Explorer() {
         rows={[
           ["QIE Mainnet", "/explorer/mainnet"],
           ["QIE Testnet", "/explorer/testnet"],
-          ["BOT Chain Mainnet", "/explorer/bot-mainnet"],
-          ["BOT Chain Testnet", "/explorer/bot-testnet"],
         ]}
       />
       <P>

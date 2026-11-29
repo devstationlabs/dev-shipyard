@@ -108,7 +108,7 @@ function EvmExplorerLayout() {
 }
 
 // Single dropdown for picking any chain + testnet/mainnet combination the
-// explorer supports, e.g. "QIE Testnet", "BOT Chain Mainnet".
+// explorer supports, e.g. "QIE Testnet", "QIE Mainnet".
 function NetworkDropdown({ slug }: { slug: string }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);

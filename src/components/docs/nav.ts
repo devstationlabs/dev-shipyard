@@ -30,7 +30,7 @@ export const DOC_NAV: DocGroup[] = [
       {
         to: "/docs/networks",
         label: "Networks",
-        description: "QIE and BOT Chain: chain IDs, RPCs, explorers, faucets.",
+        description: "QIE Mainnet and Testnet: chain IDs, RPCs, explorers, faucets.",
       },
       {
         to: "/docs/wallets",

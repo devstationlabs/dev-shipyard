@@ -3,12 +3,8 @@ import { HERO_IMAGES } from "@/lib/landing-images";
 
 const HOLD_MS = 4000;
 
-/** The chain marks ride in the same rotation as the photographs, adjacent and
- *  the same size, so neither chain reads as the bigger one. */
-const MARKS = [
-  { src: "/chains/qie.png", label: "QIE" },
-  { src: "/chains/bot.png", label: "BOT Chain" },
-];
+/** The QIE mark rides in the same rotation as the photographs. */
+const MARKS = [{ src: "/chains/qie.png", label: "QIE" }];
 
 /**
  * The hero's picture: the work this product is about, turning.
@@ -20,9 +16,7 @@ const MARKS = [
  *
  * Each layer crossfades with a distinct scale and rotation coming in and a
  * different one going out, so it reads as one image turning away while the next
- * arrives rather than a flat dissolve. The caption names what is on screen,
- * which is also how the two chains get equal billing: every rotation puts the
- * QIE mark and the BOT mark on the same panel at the same size.
+ * arrives rather than a flat dissolve. The caption names what is on screen.
  *
  * Under prefers-reduced-motion it holds the first frame and stops. A permanently
  * cycling image is exactly the kind of ambient motion that causes problems, and

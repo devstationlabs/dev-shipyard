@@ -5,19 +5,15 @@ import { cn } from "@/lib/utils";
 // The hero's moving picture: the four things DevStation does, each dissolving
 // into the next.
 //
-// The chain alternates every full cycle: QIE, then BOT Chain, then QIE again.
-// That is the point of building it this way rather than writing "works on both"
-// underneath a static screenshot: a visitor who watches for ten seconds sees the
-// same pipeline land on each chain, which is a claim the page demonstrates
-// rather than asserts.
+// The network alternates every full cycle: QIE Mainnet, then QIE Testnet, so a
+// visitor who watches for ten seconds sees the same pipeline land on each.
 
 const SCENE_MS = 3400;
 
-/** The two chains, at equal weight. Order is fixed so the alternation is
- *  predictable rather than random: a visitor should be able to notice it. */
+/** The two QIE networks. Order is fixed so the alternation is predictable. */
 const CHAINS = [
   { family: "qie", name: "QIE Mainnet", token: "QIE", id: 1990, explorer: "QIE Explorer" },
-  { family: "bot", name: "BOT Chain", token: "BOT", id: 677, explorer: "BOTScan" },
+  { family: "qie", name: "QIE Testnet", token: "QIE", id: 1983, explorer: "QIE Explorer" },
 ] as const;
 
 type Line = { text: string; tone?: "prompt" | "code" | "ok" | "meta" | "warn" };

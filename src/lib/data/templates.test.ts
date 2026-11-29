@@ -35,18 +35,18 @@ describe("template data integrity", () => {
 
   it("stores display copy in NEUTRAL EVM wording, never QIE-native", () => {
     // The QIE form is derived per-chain by templateLabel/applyTerminology.
-    // Hardcoding it here is what leaked QIE naming onto BOT Chain before.
+    // Hardcoding it here is what leaked QIE naming onto other chains before.
     for (const t of TEMPLATES) {
       const copy = [t.displayName ?? "", t.description, t.longDescription, ...t.tags].join(" ");
       expect(copy).not.toMatch(/QIE-\d|QIE NFT/);
     }
   });
 
-  it("renders neutral names on BOT Chain and QIE names on QIE", () => {
+  it("renders neutral names on other chains and QIE names on QIE", () => {
     const named = TEMPLATES.filter((t) => t.displayName);
     expect(named.length).toBeGreaterThan(0);
     for (const t of named) {
-      expect(templateLabel(t, 677)).toBe(t.displayName!);
+      expect(templateLabel(t, 1)).toBe(t.displayName!);
       expect(templateLabel(t, 1990)).not.toMatch(/\bERC-\d/);
     }
   });

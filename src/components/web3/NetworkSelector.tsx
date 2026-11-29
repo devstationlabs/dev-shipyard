@@ -4,8 +4,8 @@ import { useActiveChain } from "@/hooks/useActiveChain";
 import { ChainLogo } from "@/lib/chain-logos";
 import { cn } from "@/lib/utils";
 
-// Network selector across DevStation's supported chains (QIE and BOT Chain,
-// testnet + mainnet each). The selected network, not the wallet's current
+// Network selector across DevStation's supported networks (QIE testnet and
+// mainnet). The selected network, not the wallet's current
 // chain: drives reads everywhere in the app.
 export function NetworkSelector({ className }: { className?: string }) {
   const { chainId, supported, select, isTestnet, walletMismatch } = useActiveChain();

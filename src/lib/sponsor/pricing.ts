@@ -1,4 +1,4 @@
-import { qieMainnet, botMainnet } from "@/lib/chains";
+import { qieMainnet } from "@/lib/chains";
 
 // Chains eligible for a gas top-up: mainnet-only per chain family, since
 // every testnet here already has a public faucet. Shared between the server
@@ -6,7 +6,7 @@ import { qieMainnet, botMainnet } from "@/lib/chains";
 // whether to show the "Gas-free deploy" option at all (DeployPanel,
 // launchkit.deploy, useCodeAgent), so the eligibility check lives in exactly
 // one place instead of being copy-pasted per call site.
-export const SPONSOR_ELIGIBLE_CHAIN_IDS = new Set<number>([qieMainnet.id, botMainnet.id]);
+export const SPONSOR_ELIGIBLE_CHAIN_IDS = new Set<number>([qieMainnet.id]);
 
 export function isSponsorEligibleChain(chainId: number): boolean {
   return SPONSOR_ELIGIBLE_CHAIN_IDS.has(chainId);
@@ -30,11 +30,7 @@ export function isSponsorEligibleChain(chainId: number): boolean {
 // reporting "wallet already had enough" for a wallet that didn't. Erring
 // generous costs a small fraction of a native token at this chain's gas
 // price; erring short wastes an entire deploy attempt after a full compile
-// cycle. This same margin is reused as-is for every sponsor-eligible chain
-// (BOT Chain included) since it's the only empirical data point available -
-// nothing in this codebase has confirmed whether other chains' estimators
-// misbehave the same way QIE's does, so watch the first live sponsored
-// deploy on any newly added chain closely before trusting this blindly.
+// cycle.
 export function paddedTopupCost(
   gasEstimate: bigint,
   gasPrice: bigint,

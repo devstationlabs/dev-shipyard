@@ -22,7 +22,7 @@ function Networks() {
     <DocPage
       title="Networks"
       icon={Network}
-      intro="DevStation is built for QIE and also supports BOT Chain. Pick a network in the sidebar and the whole console follows it: templates, deploys, the explorer and analytics all switch to match."
+      intro="DevStation is built for QIE: QIE Mainnet and QIE Testnet. Pick a network in the sidebar and the whole console follows it: templates, deploys, the explorer and analytics all switch to match."
     >
       <H2>Supported networks</H2>
       <Table
@@ -30,13 +30,11 @@ function Networks() {
         rows={[
           ["QIE Mainnet", "1990", "QIE", "rpc1mainnet.qie.digital", "mainnet.qie.digital"],
           ["QIE Testnet", "1983", "QIE", "rpc1testnet.qie.digital", "testnet.qie.digital"],
-          ["BOT Chain Mainnet", "677", "BOT", "rpc.botchain.ai", "scan.botchain.ai"],
-          ["BOT Chain Testnet", "968", "BOT", "rpc.bohr.life", "scan.bohr.life"],
         ]}
       />
       <P>
-        All four are EVM networks. Contracts are Solidity, compiled in the browser, and deployed
-        with any EVM wallet. Each runs a Blockscout-compatible explorer, so blocks, transactions,
+        Both are EVM networks. Contracts are Solidity, compiled in the browser, and deployed with
+        any EVM wallet. Each runs a Blockscout-compatible explorer, so blocks, transactions,
         addresses and source verification all work natively. QIE Mainnet is where the console opens
         before you choose anything.
       </P>
@@ -49,7 +47,7 @@ function Networks() {
       </P>
       <P>
         Explorer links always name their network, for example <C>/explorer/mainnet</C> or{" "}
-        <C>/explorer/bot-testnet</C>, so a link you share opens on the same chain for everyone.
+        <C>/explorer/testnet</C>, so a link you share opens on the same network for everyone.
       </P>
 
       <H2>What runs where</H2>
@@ -68,9 +66,9 @@ function Networks() {
       <H2>Gas</H2>
       <H3>Sponsored deploys on mainnet</H3>
       <P>
-        On QIE Mainnet and BOT Chain Mainnet, DevStation can top your own wallet up with just enough
-        native token to cover a deploy, so you can ship without buying gas first. Your wallet still
-        signs and sends the transaction, so it stays the deployer of record.
+        On QIE Mainnet, DevStation can top your own wallet up with just enough native token to cover
+        a deploy, so you can ship without buying gas first. Your wallet still signs and sends the
+        transaction, so it stays the deployer of record.
       </P>
       <H3>Testnet faucets</H3>
       <P>
@@ -82,9 +80,6 @@ function Networks() {
         items={[
           <>
             QIE: <ExternalLink href="https://www.swap.dex.qie.digital/swap">QIE DEX</ExternalLink>
-          </>,
-          <>
-            BOT: <ExternalLink href="https://dex.botchain.ai/#/swap">BOT DEX</ExternalLink>
           </>,
         ]}
       />

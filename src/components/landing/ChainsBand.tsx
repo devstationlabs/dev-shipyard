@@ -2,15 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { ChainLogo } from "@/lib/chain-logos";
 import { useNetworkStatus } from "@/hooks/useChainData";
-import { qieMainnet, qieTestnet, botMainnet, botTestnet } from "@/lib/chains";
+import { qieMainnet, qieTestnet } from "@/lib/chains";
 import { cn } from "@/lib/utils";
 
-// The two chains DevStation is built on, side by side and the same size.
-//
-// Equal weight is the whole design: same column width, same fields, same live
-// status, in the order they are declared. A visitor reading this should not be
-// able to tell which one came first, because by now neither is an add-on, both
-// carry the full toolchain, their own registries and their own explorer.
+// The chain DevStation is built on: QIE, with its mainnet and testnet.
 
 const FAMILIES = [
   {
@@ -21,15 +16,6 @@ const FAMILIES = [
     explorer: "QIE Explorer",
     slug: "mainnet" as const,
     blurb: "Deploy, verify and inspect against live QIE networks, with every record kept onchain.",
-  },
-  {
-    family: "bot",
-    label: "BOT Chain",
-    mainnet: botMainnet,
-    testnet: botTestnet,
-    explorer: "BOTScan",
-    slug: "bot-mainnet" as const,
-    blurb: "The same editor, the same registries, the same explorer, running natively on BOT.",
   },
 ];
 
@@ -56,19 +42,18 @@ export function ChainsBand() {
       <div className="mx-auto w-full max-w-[2000px] py-14 px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
           <div className="font-mono text-[11px] uppercase tracking-wider text-primary">
-            Two chains, one console
+            One chain, one console
           </div>
           <h2 className="mt-2 font-mono text-2xl font-bold text-foreground sm:text-3xl">
-            Built on QIE and BOT Chain
+            Built on QIE
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Not a primary chain with a second one bolted on. Both are first-class targets: the same
-            templates compile, the same deployments are recorded onchain, and the same explorer
-            reads them back.
+            Everything targets QIE: templates compile for it, deployments are recorded onchain on
+            it, and the built-in explorer reads them back, on mainnet and testnet alike.
           </p>
         </div>
 
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <div className="mt-8 grid max-w-2xl gap-4">
           {FAMILIES.map((f) => (
             <div
               key={f.label}

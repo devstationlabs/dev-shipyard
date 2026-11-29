@@ -34,9 +34,9 @@ export interface VerifyParams {
 const POLL_MS = 4000;
 const MAX_POLLS = 30; // ~2 minutes
 
-/** "the BOT Chain Testnet explorer": the chain's OWN explorer, by name. Both
- *  families run Blockscout, so verification works the same on each, but
- *  telling a BOT Chain user their contract went to "the QIE explorer" is wrong.
+/** "the QIE Testnet explorer": the chain's OWN explorer, by name. Both
+ *  networks run Blockscout; naming the right one tells the user exactly where
+ *  their contract was verified.
  *  Looked up directly rather than via chainConfig(), whose QIE Mainnet
  *  fallback would mislabel an unknown chain. */
 export function explorerName(chainId: number): string {

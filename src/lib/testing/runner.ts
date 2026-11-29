@@ -3,7 +3,7 @@
 //
 // Why a local EVM rather than a testnet: tests must be instant, free, and
 // available even when a network is unreachable: QIE testnet has been down for
-// long stretches and BOT testnet has no funded faucet wallet. Running locally
+// long stretches. Running locally
 // also means a failing test costs nothing and can be retried in the agent's
 // fix loop as fast as a compile.
 //

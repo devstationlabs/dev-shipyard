@@ -159,7 +159,7 @@ export interface TraceInfo {
 }
 
 /** Turn a debug_traceTransaction failure into something a user can act on.
- *  BOT Chain's RPC, for one, does not expose the debug namespace at all. */
+ *  Some RPCs do not expose the debug namespace at all. */
 export function traceUnavailableReason(err: unknown): string {
   const e = err as { code?: number; message?: string; shortMessage?: string; cause?: unknown };
   const text = `${e?.shortMessage ?? ""} ${e?.message ?? ""}`;

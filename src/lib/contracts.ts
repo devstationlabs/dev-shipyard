@@ -8,7 +8,7 @@
 // scripts/deploy.ts (per network) and pasting the addresses into .env.local.
 // See .env.example.
 
-import { qieTestnet, qieMainnet, botTestnet, botMainnet } from "@/lib/chains";
+import { qieTestnet, qieMainnet } from "@/lib/chains";
 
 const env = import.meta.env;
 
@@ -33,10 +33,6 @@ function envAddress(value: string | undefined, fallback = ""): `0x${string}` {
 }
 
 // Per-network registry addresses, keyed by chain id. Env overrides the default.
-// BOT Chain has no default: its registries are a separate deployment (the QIE
-// deployer-nonce coincidence above doesn't carry over to an unrelated chain) -
-// so its addresses stay unset until VITE_*_REGISTRY_ADDRESS_BOT_* is configured,
-// which is exactly the "not deployed yet" fallback path documented above.
 const PROJECT_REGISTRY: Record<number, `0x${string}`> = {
   [qieTestnet.id]: envAddress(
     env.VITE_PROJECT_REGISTRY_ADDRESS_TESTNET || env.VITE_PROJECT_REGISTRY_ADDRESS,
@@ -46,8 +42,6 @@ const PROJECT_REGISTRY: Record<number, `0x${string}`> = {
     env.VITE_PROJECT_REGISTRY_ADDRESS_MAINNET,
     QIE_MAINNET_PROJECT_REGISTRY,
   ),
-  [botTestnet.id]: envAddress(env.VITE_PROJECT_REGISTRY_ADDRESS_BOT_TESTNET),
-  [botMainnet.id]: envAddress(env.VITE_PROJECT_REGISTRY_ADDRESS_BOT_MAINNET),
 };
 
 const LABEL_REGISTRY: Record<number, `0x${string}`> = {
@@ -56,8 +50,6 @@ const LABEL_REGISTRY: Record<number, `0x${string}`> = {
     QIE_TESTNET_LABEL_REGISTRY,
   ),
   [qieMainnet.id]: envAddress(env.VITE_LABEL_REGISTRY_ADDRESS_MAINNET, QIE_MAINNET_LABEL_REGISTRY),
-  [botTestnet.id]: envAddress(env.VITE_LABEL_REGISTRY_ADDRESS_BOT_TESTNET),
-  [botMainnet.id]: envAddress(env.VITE_LABEL_REGISTRY_ADDRESS_BOT_MAINNET),
 };
 
 const TEMPLATE_REGISTRY: Record<number, `0x${string}`> = {
@@ -66,8 +58,6 @@ const TEMPLATE_REGISTRY: Record<number, `0x${string}`> = {
     env.VITE_TEMPLATE_REGISTRY_ADDRESS_MAINNET,
     QIE_MAINNET_TEMPLATE_REGISTRY,
   ),
-  [botTestnet.id]: envAddress(env.VITE_TEMPLATE_REGISTRY_ADDRESS_BOT_TESTNET),
-  [botMainnet.id]: envAddress(env.VITE_TEMPLATE_REGISTRY_ADDRESS_BOT_MAINNET),
 };
 
 /** TemplateRegistry address for a given chain ("" when not deployed there).
@@ -95,8 +85,6 @@ const QIE_TESTNET_MARKETPLACE = "0xec783dbd04509faa96c7edbf26c681408201cd2f";
 const MARKETPLACE: Record<number, `0x${string}`> = {
   [qieTestnet.id]: envAddress(env.VITE_MARKETPLACE_ADDRESS_TESTNET, QIE_TESTNET_MARKETPLACE),
   [qieMainnet.id]: envAddress(env.VITE_MARKETPLACE_ADDRESS_MAINNET, QIE_MAINNET_MARKETPLACE),
-  [botTestnet.id]: envAddress(env.VITE_MARKETPLACE_ADDRESS_BOT_TESTNET),
-  [botMainnet.id]: envAddress(env.VITE_MARKETPLACE_ADDRESS_BOT_MAINNET),
 };
 
 /** DevStationMarketplace address for a given chain ("" when not deployed there). */

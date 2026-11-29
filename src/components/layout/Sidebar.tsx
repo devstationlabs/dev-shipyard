@@ -27,7 +27,7 @@ import { Logo } from "@/components/shared/Logo";
 import { useUi } from "@/lib/ui-state";
 import { useTheme } from "@/lib/theme";
 import { isComingSoon } from "@/lib/coming-soon";
-import { docsHref } from "@/lib/site-hosts";
+import { CODING_AGENT_URL, docsHref } from "@/lib/site-hosts";
 
 const NAV = [
   { to: "/overview", label: "Overview", icon: Home, exact: true },
@@ -42,7 +42,8 @@ const NAV = [
       { to: "/launchkit/editor", label: "Contract Editor", icon: Code2 },
       { to: "/launchkit/ai", label: "Code with AI", icon: Sparkles },
       { to: "/launchkit/deploy", label: "Deploy", icon: Rocket },
-      { to: "/launchkit/coding-agent", label: "Coding Agent", icon: Bot },
+      // Its own site: the link leaves the console.
+      { to: CODING_AGENT_URL, label: "Coding Agent", icon: Bot },
       // My Apps and Projects are reached from the dashboard, not from here.
       // They are personal views of your own work rather than tools, so they
       // belong behind the dashboard that summarises them.
@@ -179,12 +180,13 @@ function SidebarLink({
   active?: boolean;
   onClick?: () => void;
 }) {
-  // The docs are their own site (docs.devstation.online in production), so
-  // the link leaves the console instead of routing inside it.
-  if (to.startsWith("/docs")) {
+  // The docs and the Coding Agent are their own sites, so these links leave
+  // the console instead of routing inside it.
+  const external = /^https?:\/\//.test(to);
+  if (external || to.startsWith("/docs")) {
     return (
       <a
-        href={docsHref(to)}
+        href={external ? to : docsHref(to)}
         onClick={onClick}
         className="flex items-center gap-2 rounded px-2 py-1.5 font-mono text-xs text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
       >
