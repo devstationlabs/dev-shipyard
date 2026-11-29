@@ -228,6 +228,7 @@ contract SimpleERC20 {
 
     event Transfer(address indexed from, address indexed to, uint256 value);
     event Approval(address indexed owner, address indexed spender, uint256 value);
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     modifier onlyOwner() {
         require(msg.sender == owner, "NOT_OWNER");
@@ -265,9 +266,17 @@ contract SimpleERC20 {
     }
 
     function mint(address to, uint256 amount) external onlyOwner {
+        require(to != address(0), "ZERO_ADDR");
         totalSupply += amount;
         balanceOf[to] += amount;
         emit Transfer(address(0), to, amount);
+    }
+
+    /// Hand the mint key to someone else, or to address(0) to give it up for
+    /// good and fix the supply.
+    function transferOwnership(address newOwner) external onlyOwner {
+        emit OwnershipTransferred(owner, newOwner);
+        owner = newOwner;
     }
 
     function burn(uint256 amount) external {
@@ -290,7 +299,7 @@ const ERC721_SRC = `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
 interface IERC721Receiver {
-    function onERC721Received(address, address, uint256, bytes calldata) external returns (bytes4);
+    function onERC721Received(address, address, uint256, bytes memory) external returns (bytes4);
 }
 
 contract SimpleERC721 {
@@ -319,8 +328,11 @@ contract SimpleERC721 {
         owner = initialOwner_;
     }
 
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
     function mint(address to) external returns (uint256) {
         require(msg.sender == owner, "NOT_OWNER");
+        require(to != address(0), "ZERO_ADDR");
         require(nextTokenId < maxSupply, "SOLD_OUT");
         uint256 id = nextTokenId++;
         ownerOf[id] = to;
@@ -356,14 +368,25 @@ contract SimpleERC721 {
     }
 
     function safeTransferFrom(address from, address to, uint256 tokenId) external {
+        safeTransferFrom(from, to, tokenId, "");
+    }
+
+    /// The four-argument form is part of ERC-721; marketplaces call it.
+    function safeTransferFrom(address from, address to, uint256 tokenId, bytes memory data) public {
         transferFrom(from, to, tokenId);
         if (to.code.length != 0) {
             require(
-                IERC721Receiver(to).onERC721Received(msg.sender, from, tokenId, "") ==
+                IERC721Receiver(to).onERC721Received(msg.sender, from, tokenId, data) ==
                     IERC721Receiver.onERC721Received.selector,
                 "UNSAFE_RECIPIENT"
             );
         }
+    }
+
+    function transferOwnership(address newOwner) external {
+        require(msg.sender == owner, "NOT_OWNER");
+        emit OwnershipTransferred(owner, newOwner);
+        owner = newOwner;
     }
 
     function tokenURI(uint256 tokenId) external view returns (string memory) {
@@ -372,7 +395,8 @@ contract SimpleERC721 {
     }
 
     function supportsInterface(bytes4 id) external pure returns (bool) {
-        return id == 0x80ac58cd || id == 0x01ffc9a7;
+        // ERC-721, ERC-721 Metadata, ERC-165.
+        return id == 0x80ac58cd || id == 0x5b5e139f || id == 0x01ffc9a7;
     }
 
     function _toString(uint256 v) internal pure returns (string memory) {
@@ -401,9 +425,20 @@ contract MultiSigWallet {
     event Submit(uint256 indexed id);
     event Confirm(address indexed owner, uint256 indexed id);
     event Execute(uint256 indexed id);
+    event Revoke(address indexed owner, uint256 indexed id);
+    event OwnerAdded(address indexed owner);
+    event OwnerRemoved(address indexed owner);
+    event RequirementChanged(uint256 required);
 
     modifier onlyOwner() {
         require(isOwner[msg.sender], "NOT_OWNER");
+        _;
+    }
+
+    /// Owner changes go through the wallet itself: submit a transaction to
+    /// this contract's own address and confirm it like any other.
+    modifier onlyWallet() {
+        require(msg.sender == address(this), "ONLY_WALLET");
         _;
     }
 
@@ -425,13 +460,53 @@ contract MultiSigWallet {
     }
 
     function confirm(uint256 id) external onlyOwner {
+        require(id < txs.length, "NO_TX");
+        require(!txs[id].executed, "EXECUTED");
         require(!confirmed[id][msg.sender], "ALREADY");
         confirmed[id][msg.sender] = true;
         txs[id].confirmations++;
         emit Confirm(msg.sender, id);
     }
 
+    /// Withdraw a confirmation before the transaction runs.
+    function revoke(uint256 id) external onlyOwner {
+        require(id < txs.length, "NO_TX");
+        require(!txs[id].executed, "EXECUTED");
+        require(confirmed[id][msg.sender], "NOT_CONFIRMED");
+        confirmed[id][msg.sender] = false;
+        txs[id].confirmations--;
+        emit Revoke(msg.sender, id);
+    }
+
+    function addOwner(address owner) external onlyWallet {
+        require(owner != address(0) && !isOwner[owner], "BAD_OWNER");
+        isOwner[owner] = true;
+        owners.push(owner);
+        emit OwnerAdded(owner);
+    }
+
+    function removeOwner(address owner) external onlyWallet {
+        require(isOwner[owner], "NOT_OWNER");
+        require(owners.length - 1 >= required, "BELOW_THRESHOLD");
+        isOwner[owner] = false;
+        for (uint256 i = 0; i < owners.length; i++) {
+            if (owners[i] == owner) {
+                owners[i] = owners[owners.length - 1];
+                owners.pop();
+                break;
+            }
+        }
+        emit OwnerRemoved(owner);
+    }
+
+    function changeRequirement(uint256 newRequired) external onlyWallet {
+        require(newRequired > 0 && newRequired <= owners.length, "BAD_CONFIG");
+        required = newRequired;
+        emit RequirementChanged(newRequired);
+    }
+
     function execute(uint256 id) external onlyOwner {
+        require(id < txs.length, "NO_TX");
         Tx storage t = txs[id];
         require(t.confirmations >= required && !t.executed, "NOT_READY");
         t.executed = true;
@@ -599,11 +674,27 @@ contract TimelockController {
 
     event Scheduled(bytes32 indexed id, address target, uint256 value, uint256 readyAt);
     event Executed(bytes32 indexed id);
+    event Cancelled(bytes32 indexed id);
 
     constructor(uint256 minDelaySeconds, address[] memory proposers, address[] memory executors) {
+        require(proposers.length > 0 && executors.length > 0, "NO_ROLES");
         minDelay = minDelaySeconds;
-        for (uint256 i = 0; i < proposers.length; i++) isProposer[proposers[i]] = true;
-        for (uint256 i = 0; i < executors.length; i++) isExecutor[executors[i]] = true;
+        for (uint256 i = 0; i < proposers.length; i++) {
+            require(proposers[i] != address(0), "ZERO_PROPOSER");
+            isProposer[proposers[i]] = true;
+        }
+        for (uint256 i = 0; i < executors.length; i++) {
+            require(executors[i] != address(0), "ZERO_EXECUTOR");
+            isExecutor[executors[i]] = true;
+        }
+    }
+
+    /// A proposer can withdraw a scheduled operation before it runs.
+    function cancel(bytes32 id) external {
+        require(isProposer[msg.sender], "NOT_PROPOSER");
+        require(timestamps[id] != 0, "NOT_SCHEDULED");
+        timestamps[id] = 0;
+        emit Cancelled(id);
     }
 
     function hashOperation(address target, uint256 value, bytes calldata data, bytes32 salt)
@@ -761,6 +852,10 @@ contract SoulboundNFT {
     mapping(address => uint256) public balanceOf;
 
     event Mint(address indexed to, uint256 indexed tokenId);
+    // ERC-721's Transfer, so wallets and indexers see the mint, and ERC-5192's
+    // Locked, which says the token can never move.
+    event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
+    event Locked(uint256 tokenId);
 
     constructor(string memory name_, string memory symbol_, address initialOwner_) {
         require(initialOwner_ != address(0), "ZERO_OWNER");
@@ -776,7 +871,28 @@ contract SoulboundNFT {
         ownerOf[id] = to;
         balanceOf[to] += 1;
         emit Mint(to, id);
+        emit Transfer(address(0), to, id);
+        emit Locked(id);
         return id;
+    }
+
+    /// ERC-5192: every token is locked to its holder for good.
+    function locked(uint256 tokenId) external view returns (bool) {
+        require(ownerOf[tokenId] != address(0), "NOT_MINTED");
+        return true;
+    }
+
+    // ERC-165: ERC-165 itself, ERC-721 (so wallets display it) and ERC-5192.
+    function supportsInterface(bytes4 id) external pure returns (bool) {
+        return id == 0x01ffc9a7 || id == 0x80ac58cd || id == 0xb45a3c0e;
+    }
+
+    function getApproved(uint256) external pure returns (address) {
+        return address(0);
+    }
+
+    function isApprovedForAll(address, address) external pure returns (bool) {
+        return false;
     }
 
     // Soulbound: tokens can never be transferred or approved once minted.
@@ -784,7 +900,19 @@ contract SoulboundNFT {
         revert("SOULBOUND");
     }
 
+    function safeTransferFrom(address, address, uint256) external pure {
+        revert("SOULBOUND");
+    }
+
+    function safeTransferFrom(address, address, uint256, bytes calldata) external pure {
+        revert("SOULBOUND");
+    }
+
     function approve(address, uint256) external pure {
+        revert("SOULBOUND");
+    }
+
+    function setApprovalForAll(address, bool) external pure {
         revert("SOULBOUND");
     }
 }`;

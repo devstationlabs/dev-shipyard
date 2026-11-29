@@ -105,13 +105,35 @@ export function evmVersionFor(
 
 let nextId = 0;
 let worker: Worker | null = null;
+/** The solc version the current worker has loaded. */
+let workerVersion: string | null = null;
 
-function getWorker(): Worker {
+/** A compile that has not answered in this long is treated as hung. Covers
+ *  the first download of a compiler (several MB) on a slow connection. */
+const COMPILE_TIMEOUT_MS = 180_000;
+
+function resetWorker() {
+  worker?.terminate();
+  worker = null;
+  workerVersion = null;
+}
+
+/**
+ * A worker for this solc version.
+ *
+ * Switching versions gets a fresh worker. soljson registers a global Emscripten
+ * `Module`, and importScripts-ing a second compiler into the same scope reuses
+ * it, so the "new" version could silently be the old one half-replaced. A new
+ * worker has a clean global scope. Compiles of the same version reuse it.
+ */
+function getWorker(version: string): Worker {
+  if (worker && workerVersion !== version) resetWorker();
   if (!worker) {
     // CLASSIC worker (not module): solc's soljson bundle is loaded with
     // importScripts(), which is only available in classic workers. A module
     // worker throws "Module scripts don't support importScripts()".
     worker = new Worker(new URL("./compiler.worker.ts", import.meta.url), { type: "classic" });
+    workerVersion = version;
   }
   return worker;
 }
@@ -125,9 +147,25 @@ export function compile({
   evmVersion = DEFAULT_EVM_VERSION,
 }: CompileRequest): Promise<CompileOutput> {
   const id = ++nextId;
-  const w = getWorker();
+  const w = getWorker(version);
 
   return new Promise((resolve, reject) => {
+    // A crashed worker or one that never answers used to leave the compile
+    // promise pending forever, and the editor spinning with it.
+    const fail = (message: string) => {
+      clearTimeout(timer);
+      w.removeEventListener("message", handler);
+      w.removeEventListener("error", onError);
+      resetWorker();
+      reject(new Error(message));
+    };
+    const onError = (event: ErrorEvent) =>
+      fail(`The compiler stopped unexpectedly${event.message ? `: ${event.message}` : ""}.`);
+    const timer = setTimeout(
+      () => fail("The compiler did not answer in time. Check your connection and try again."),
+      COMPILE_TIMEOUT_MS,
+    );
+    w.addEventListener("error", onError);
     const handler = (
       e: MessageEvent<{
         id: number;
@@ -144,7 +182,9 @@ export function compile({
       }>,
     ) => {
       if (e.data.id !== id) return;
+      clearTimeout(timer);
       w.removeEventListener("message", handler);
+      w.removeEventListener("error", onError);
 
       if (e.data.type === "error") {
         reject(new Error(e.data.message ?? "Compile failed"));

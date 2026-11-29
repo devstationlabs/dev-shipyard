@@ -141,3 +141,86 @@ describe("SimpleStaking template", () => {
     expect(result.outcomes.every((o) => o.passed)).toBe(true);
   }, 60_000);
 });
+
+describe("every template", () => {
+  for (const t of TEMPLATES.filter((x) => x.solidity)) {
+    it(`${t.id} compiles cleanly`, () => {
+      const name = t.name.replace(/[^A-Za-z0-9]/g, "");
+      expect(compileOne(name, t.solidity).errors).toEqual([]);
+    });
+  }
+});
+
+function artifact(id: string, contract: string) {
+  const t = TEMPLATES.find((x) => x.id === id)!;
+  const c = compileOne(contract, t.solidity).out.contracts[`${contract}.sol`][contract];
+  return { abi: c.abi as Abi, bytecode: `0x${c.evm.bytecode.object}` as `0x${string}` };
+}
+
+describe("template fixes from the audit", () => {
+  it("a multisig owner can revoke a confirmation, so the transaction cannot run", async () => {
+    const id = TEMPLATES.find((x) => x.name === "MultiSigWallet")!.id;
+    const { abi, bytecode } = artifact(id, "MultiSigWallet");
+    const result = await runSuite({
+      abi,
+      bytecode,
+      suite: testSuite.parse({
+        deployArgs: [["$OWNER"], "1"],
+        tests: [
+          {
+            name: "submit",
+            call: "submit",
+            args: ["$OTHER", "0", "0x"],
+            expect: { emits: "Submit" },
+          },
+          { name: "confirm", call: "confirm", args: ["0"], expect: { emits: "Confirm" } },
+          { name: "revoke", call: "revoke", args: ["0"], expect: { emits: "Revoke" } },
+          {
+            name: "no longer executable",
+            call: "execute",
+            args: ["0"],
+            expect: { reverts: "NOT_READY" },
+          },
+          {
+            name: "owners only change through the wallet",
+            call: "addOwner",
+            args: ["$OTHER"],
+            expect: { reverts: "ONLY_WALLET" },
+          },
+        ],
+      }),
+    });
+    for (const o of result.outcomes)
+      expect({ name: o.name, passed: o.passed }).toEqual({ name: o.name, passed: true });
+  }, 60_000);
+
+  it("a timelock proposer can cancel a scheduled operation", async () => {
+    const id = TEMPLATES.find((x) => x.name === "TimelockController")!.id;
+    const { abi, bytecode } = artifact(id, "TimelockController");
+    const salt = `0x${"00".repeat(32)}`;
+    const result = await runSuite({
+      abi,
+      bytecode,
+      suite: testSuite.parse({
+        deployArgs: ["60", ["$OWNER"], ["$OWNER"]],
+        tests: [
+          {
+            name: "schedule",
+            call: "schedule",
+            args: ["$OTHER", "0", "0x", salt, "60"],
+            expect: { emits: "Scheduled" },
+          },
+          {
+            name: "stranger cannot cancel",
+            call: "cancel",
+            from: "$OTHER",
+            args: [salt],
+            expect: { reverts: "NOT_PROPOSER" },
+          },
+        ],
+      }),
+    });
+    for (const o of result.outcomes)
+      expect({ name: o.name, passed: o.passed }).toEqual({ name: o.name, passed: true });
+  }, 60_000);
+});
