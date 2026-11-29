@@ -78,3 +78,99 @@ export function cloneTargetProblem(target: string): string | null {
   }
   return null;
 }
+
+/**
+ * Options a model may pass to a git operation. Everything else that starts
+ * with a dash is refused.
+ *
+ * Read-only operations never ask for approval, so their arguments are the
+ * whole of the gate. `git log --output=~/.bashrc` writes any file the user can
+ * write, `--ext-diff` and `--textconv` run configured programs, and `-c`
+ * rewrites configuration for one call. This is an allow-list for the same
+ * reason clone's transports are: an option nobody anticipated fails closed.
+ */
+const SAFE_FLAG = new RegExp(
+  "^(?:" +
+    [
+      "-\\d+",
+      "-n\\d*",
+      "-p",
+      "-s",
+      "-U\\d+",
+      "--",
+      "--cached",
+      "--staged",
+      "--stat",
+      "--shortstat",
+      "--numstat",
+      "--name-only",
+      "--name-status",
+      "--oneline",
+      "--graph",
+      "--all",
+      "--short",
+      "--porcelain",
+      "--branch",
+      "--patch",
+      "--no-patch",
+      "--abbrev-commit",
+      "--decorate",
+      "--reverse",
+      "--first-parent",
+      "--no-merges",
+      "--merges",
+      "--show-current",
+      "--list",
+      "-a",
+      "-r",
+      "-v",
+      "-vv",
+      "--verbose",
+      "--abbrev-ref",
+      "--short",
+      "--show-toplevel",
+      "--is-inside-work-tree",
+      "--verify",
+      "--max-count=\\d+",
+      "--since=[^\\s]{1,40}",
+      "--until=[^\\s]{1,40}",
+      "--author=[^\\s]{1,100}",
+      "--grep=.{1,200}",
+      "--pretty=[\\w%:.,\\- ]{1,200}",
+      "--format=[\\w%:.,\\- ]{1,200}",
+      "--diff-filter=[ACDMRTUXB]{1,8}",
+      "-m",
+      "-am",
+    ].join("|") +
+    ")$",
+);
+
+/** Why these arguments are refused for this operation, or null. Pure. */
+export function gitArgProblem(op: GitOp, args: readonly string[]): string | null {
+  let afterSeparator = false;
+  for (const raw of args) {
+    const arg = String(raw);
+    if (arg.length > 500) return "A git argument is implausibly long.";
+    if (/[\0\r\n]/.test(arg) && !(op === "commit")) return "Git arguments cannot contain newlines.";
+    if (afterSeparator) continue;
+    if (arg === "--") {
+      afterSeparator = true;
+      continue;
+    }
+    if (!arg.startsWith("-")) continue;
+    if (!SAFE_FLAG.test(arg)) {
+      return `The git option ${JSON.stringify(arg.slice(0, 60))} is not allowed here.`;
+    }
+  }
+  return null;
+}
+
+/** Whether a string is shaped like a git ref name. Used at request boundaries
+ *  so a hostile ref is refused rather than sanitised somewhere downstream. */
+export function isValidRefName(ref: string): boolean {
+  if (typeof ref !== "string" || ref.length === 0 || ref.length > 200) return false;
+  if (!/^[A-Za-z0-9._/@+-]+$/.test(ref)) return false;
+  if (ref.startsWith("-") || ref.startsWith("/") || ref.endsWith("/") || ref.endsWith(".lock")) return false;
+  if (ref.includes("..") || ref.includes("//") || ref.includes("@{")) return false;
+  return true;
+}

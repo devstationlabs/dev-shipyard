@@ -263,6 +263,8 @@ export interface CreateArgs {
   pidsLimit: number;
   user: string;
   session: string;
+  /** The workspace's .git directory, when it has one, mounted read-only. */
+  gitDir?: string;
 }
 
 /**
@@ -288,6 +290,18 @@ export interface CreateArgs {
  *                       that is where node_modules/.bin lives.
  *   sleep <deadline>    the container ends itself if we never get to
  */
+/** The workspace's own .git directory, if it is a real directory. A .git
+ *  FILE (worktree, submodule) points outside the workspace, which is not
+ *  mounted at all, so there is nothing in the container to protect. */
+export function gitDirOf(workspace: string): string | undefined {
+  const dir = join(workspace, ".git");
+  try {
+    return existsSync(dir) && statSync(dir).isDirectory() ? dir : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createCommand(args: CreateArgs): string {
   return [
     "docker create",
@@ -306,6 +320,10 @@ export function createCommand(args: CreateArgs): string {
     "--read-only",
     "--tmpfs /tmp:rw,exec,nosuid,mode=1777,size=1g",
     `--volume ${quote(`${args.workspace}:/work:rw`)}`,
+    // .git read-only inside the container. The host runs git in this
+    // directory after every turn; a container that could write .git/config or
+    // .git/hooks could make that host-side git run anything it liked.
+    ...(args.gitDir ? [`--volume ${quote(`${args.gitDir}:/work/.git:ro`)}`] : []),
     "--workdir /work",
     `--user ${quote(args.user)}`,
     "--env HOME=/tmp",
@@ -453,6 +471,7 @@ export function sandboxExecutor(options: SandboxOptions): Executor {
         cpus: options.cpus ?? DEFAULTS.cpus,
         pidsLimit: options.pidsLimit ?? DEFAULTS.pidsLimit,
         user,
+        gitDir: gitDirOf(options.workspace),
       }),
       { cwd: options.workspace, timeoutMs: 60_000 },
     );

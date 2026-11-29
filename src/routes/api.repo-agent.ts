@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isValidRefName } from "@/lib/agent/git-ops";
 import { z } from "zod";
 import { COOKIE_NAME, openSession, readCookie } from "@/lib/github-oauth.server";
 import {
@@ -98,7 +99,7 @@ const startSchema = z.object({
   action: z.literal("start"),
   repo: z.string().min(1).max(200),
   goal: z.string().min(1).max(4000),
-  ref: z.string().max(200).optional(),
+  ref: z.string().max(200).refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.").optional(),
 });
 
 const pullSchema = z.object({

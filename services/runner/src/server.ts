@@ -41,6 +41,7 @@ import {
   validSession,
 } from "./session";
 import { pendingDecisions } from "../../../src/lib/agent/decisions";
+import { isValidRefName } from "../../../src/lib/agent/repo-session";
 import {
   answerAgentDecision,
   cancelAgentJob,
@@ -903,9 +904,12 @@ const server = createServer(async (req, res) => {
       if (!files || typeof files !== "object" || Array.isArray(files)) {
         return json(res, 400, { ok: false, message: "The repository files are required." });
       }
+      if (ref !== undefined && ref !== "" && (typeof ref !== "string" || !isValidRefName(ref))) {
+        return json(res, 400, { ok: false, message: "That is not a valid git ref." });
+      }
       const job = startRepoJob({
         repo: repo.slice(0, 200),
-        ref: typeof ref === "string" && ref ? ref.slice(0, 200) : "main",
+        ref: typeof ref === "string" && ref ? ref : "main",
         goal: goal.slice(0, 4000),
         files: files as Record<string, string>,
       });

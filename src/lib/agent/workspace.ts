@@ -74,6 +74,21 @@ function realpathAllowingMissing(target: string): string {
   }
 }
 
+/**
+ * Is this path inside git's own directory?
+ *
+ * Writing there is code execution, not editing: `.git/config` can name a
+ * program for core.fsmonitor that the next `git status` runs, and
+ * `.git/hooks/*` run on commit. Checkpoints run git on the host after every
+ * turn, so a file tool that could write here could run anything there. The
+ * comparison is case-insensitive because macOS and Windows filesystems are.
+ */
+export function isGitInternal(relativePath: string): boolean {
+  return relativePath
+    .split(/[\\/]+/)
+    .some((segment) => segment.toLowerCase() === ".git");
+}
+
 export class Workspace {
   /** The canonical root. Resolved once, so every comparison is against a path
    *  that has already had its own symlinks followed. */
@@ -145,6 +160,13 @@ export class Workspace {
     }
     const resolved = this.resolve(relativePath);
     if (!resolved.ok) return { ok: false, reason: resolved.reason };
+    // Checked on the resolved path too, so a symlink pointing at .git is caught.
+    if (isGitInternal(relativePath) || isGitInternal(this.relative(resolved.absolute))) {
+      return {
+        ok: false,
+        reason: `${relativePath} is inside .git, which holds git's configuration and hooks, and was not written.`,
+      };
+    }
     if (existsSync(resolved.absolute)) {
       if (statSync(resolved.absolute).isDirectory()) {
         return { ok: false, reason: `${relativePath} is a directory.` };

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isValidRefName } from "@/lib/agent/git-ops";
 import { z } from "zod";
 import { COOKIE_NAME, openSession } from "@/lib/github-oauth.server";
 import {
@@ -97,12 +98,12 @@ const sourceSchema = z.discriminatedUnion("kind", [
     kind: z.literal("files"),
     files: filesSchema,
     repo: z.string().max(200).optional(),
-    ref: z.string().max(200).optional(),
+    ref: z.string().max(200).refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.").optional(),
   }),
   z.object({
     kind: z.literal("github"),
     repo: z.string().min(1).max(200),
-    ref: z.string().max(200).optional(),
+    ref: z.string().max(200).refine((r) => r === "" || isValidRefName(r), "Not a valid git ref.").optional(),
   }),
 ]);
 type Source = z.infer<typeof sourceSchema>;

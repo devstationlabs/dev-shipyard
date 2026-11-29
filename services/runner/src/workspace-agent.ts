@@ -27,7 +27,12 @@ import { randomBytes } from "node:crypto";
 import { Orchestrator, type AgentEvent, type Handoff } from "../../../src/lib/agent/orchestrator";
 import type { ProviderMessage } from "../../../src/lib/agent/providers/types";
 import { looksBinary, Workspace } from "../../../src/lib/agent/workspace";
-import { initLocalRepo, materialise, readWorkspace } from "../../../src/lib/agent/repo-session";
+import {
+  initLocalRepo,
+  isValidRefName,
+  materialise,
+  readWorkspace,
+} from "../../../src/lib/agent/repo-session";
 import { providerFromEnv, type ModelProvider } from "../../../src/lib/agent/providers";
 import { SANDBOX_ADDENDUM, SANDBOX_NETWORK_ADDENDUM } from "../../../src/lib/agent/system-prompt";
 import { hostExecutor, type Executor } from "../../../src/lib/agent/executor";
@@ -212,7 +217,8 @@ export function parseWorkspaceSource(
   if (!raw || typeof raw !== "object") return { error: "A source is required." };
   const r = raw as Record<string, unknown>;
   const repo = typeof r.repo === "string" ? r.repo.slice(0, 200) : undefined;
-  const ref = typeof r.ref === "string" && r.ref ? r.ref.slice(0, 200) : undefined;
+  const ref = typeof r.ref === "string" && r.ref ? r.ref : undefined;
+  if (ref !== undefined && !isValidRefName(ref)) return { error: "That is not a valid git ref." };
   if (r.kind === "blank") return { source: { kind: "blank" }, files: {} };
   if (r.kind === "github") {
     if (!repo || !parseRepo(repo)) return { error: "That is not a GitHub repository." };
