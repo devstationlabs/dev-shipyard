@@ -97,9 +97,13 @@ const ALLOWED_KEY = new RegExp(
       "merge\\.(?:ff|conflictstyle|renamelimit)",
       "rebase\\.(?:autostash|autosquash|updaterefs)",
       "init\\.defaultbranch",
+      // submodule.*.update can be "!command"; only its named modes are kept,
+      // via the value check below.
       "submodule\\.[^.]+\\.(?:url|active|path|branch|update)",
       "submodule\\.recurse",
-      "lfs\\.[a-z0-9.-]+",
+      // Not lfs.* wholesale: lfs.customtransfer.*.path and
+      // lfs.standalonetransferagent name programs git-lfs runs.
+      "lfs\\.(?:repositoryformatversion|url|pushurl|locksverify|fetchinclude|fetchexclude|allowincompletepush|concurrenttransfers|activitytimeout|dialtimeout|tlstimeout|setlockablereadonly|skipdownloaderrors|transfer\\.maxretries|transfer\\.maxretrydelay|https?://\\S+\\.(?:access|locksverify))",
       "filter\\.lfs\\.(?:clean|smudge|process|required)",
       "extensions\\.(?:objectformat|partialclone|preciousobjects|refstorage)",
       "gc\\.[a-z0-9.]+",
@@ -143,7 +147,9 @@ export async function repoConfigProblem(root: string): Promise<string | null> {
       const key = (eq === -1 ? line : line.slice(0, eq)).trim();
       const value = eq === -1 ? "" : line.slice(eq + 1).trim();
       const allowed =
-        ALLOWED_KEY.test(key) && (!/^filter\.lfs\./i.test(key) || LFS_VALUE.test(value));
+        ALLOWED_KEY.test(key) &&
+        (!/^filter\.lfs\./i.test(key) || LFS_VALUE.test(value)) &&
+        (!/^submodule\..+\.update$/i.test(key) || /^(?:checkout|rebase|merge|none)$/i.test(value));
       if (allowed) continue;
       return (
         `This repository's git config sets ${key.slice(0, 80)}, which DevStation does not run git with ` +

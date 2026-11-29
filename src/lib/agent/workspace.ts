@@ -45,6 +45,11 @@ const SECRET_PATTERNS: RegExp[] = [
   /(^|\/)\.pypirc$/i,
   /(^|\/)\.devstation\/credentials/i,
   /(^|\/)\.gnupg\//i,
+  // Another process's environment and memory: on the host, the DevStation
+  // process itself holds the provider keys, and its children are only spared
+  // them by the executor's allow-list.
+  /(^|\/)proc\/[^/]+\/(?:environ|mem|cmdline|maps|auxv|fd|root|cwd)(?:\/|$)/i,
+  /(^|\/)dev\/(?:mem|kmem)$/i,
 ];
 
 /** How much of a file to sniff for a null byte. The standard heuristic, and

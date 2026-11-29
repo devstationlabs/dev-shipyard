@@ -70,9 +70,13 @@ function typedDataOf(params: unknown[]): {
   return null;
 }
 
-/** Typed-data approvals that hand spending or trading rights to whoever holds
- *  the signature, with no transaction for the user to see. */
-const RISKY_TYPED = /permit|order|approv|delegat|allowance/i;
+/** Typed-data approvals that hand spending, trading or execution rights to
+ *  whoever holds the signature, with no transaction for the user to see:
+ *  permits, EIP-3009 transfer authorisations, relayed and Safe transactions,
+ *  orders and intents. Broad on purpose; an app preview that needs one of
+ *  these is better tested with a wallet outside DevStation. */
+const RISKY_TYPED =
+  /permit|order|approv|delegat|allowance|authoriz|transfer|forward|safetx|metatx|meta_tx|withdraw|execut|call|relay|intent|swap/i;
 
 /**
  * Why a preview may not make this request at all, or null.

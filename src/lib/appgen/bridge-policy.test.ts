@@ -71,3 +71,17 @@ describe("a preview cannot harvest DevStation's own signatures", () => {
     expect(previewRequestProblem("eth_sendTransaction", [{ to: ADDR }])).toBeNull();
   });
 });
+
+describe("other off-chain authorisations are refused in a preview", () => {
+  for (const primaryType of [
+    "TransferWithAuthorization",
+    "ReceiveWithAuthorization",
+    "ForwardRequest",
+    "SafeTx",
+  ]) {
+    test(primaryType, () => {
+      const typed = JSON.stringify({ primaryType, types: {}, domain: {}, message: {} });
+      expect(previewRequestProblem("eth_signTypedData_v4", [ADDR, typed])).not.toBeNull();
+    });
+  }
+});

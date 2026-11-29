@@ -276,6 +276,23 @@ export function shellWords(line: string): string[] | null {
   return words;
 }
 
+/** Allow-listed tools that have an option which writes a file or runs a
+ *  program, so a glob expanding to an option name is dangerous for them. */
+const GLOB_SENSITIVE = new Set([
+  "find",
+  "sort",
+  "tree",
+  "file",
+  "rg",
+  "uniq",
+  "date",
+  "git",
+  "gh",
+  "bun",
+  "npm",
+  "docker",
+]);
+
 /** Does this word select one of these long options, abbreviated or not? */
 function longOption(word: string, names: string[]): boolean {
   if (!word.startsWith("--") || word === "--") return false;
@@ -297,11 +314,20 @@ function segmentReadsOnly(segment: string): boolean {
   // Any expansion means the words below are not the words that will run:
   // `find . -exec$IFS...` becomes -exec after the shell has had it.
   if (/\$/.test(cleaned)) return false;
+  // A glob that can expand to a name beginning with "-" turns files into
+  // options: create a file called "-delete", run `find . -*`, and the shell
+  // hands find `-delete`. A word that STARTS with a wildcard can do that; one
+  // with a fixed prefix (`src/*.ts`) cannot. It only matters for the tools
+  // below that have an option which writes or runs something; `ls */` is fine.
+  // `*`, `?x`, `[-]x` or `-*`: a word that starts with a wildcard, or with
+  // a dash and contains one.
+  const leadingGlob = /(^|\s)(?:[*?[]|-\S*[*?[])/.test(cleaned);
   const words = shellWords(cleaned);
   if (!words || words.length === 0) return false;
   const [head, sub, verb] = words;
   const args = words.slice(1);
   const any = (test: (word: string) => boolean) => args.some(test);
+  if (leadingGlob && GLOB_SENSITIVE.has(head)) return false;
   // Allow-listed tools that still have an option which writes a file or runs
   // a program. Any of those makes the command an ordinary gated one.
   switch (head) {
@@ -310,7 +336,9 @@ function segmentReadsOnly(segment: string): boolean {
         return false;
       break;
     case "rg":
-      if (any((w) => longOption(w, ["pre", "pre-glob"]))) return false;
+      // --pre runs a program per file; --search-zip runs decompressors.
+      if (any((w) => longOption(w, ["pre", "pre-glob", "search-zip"]) || shortOption(w, "z")))
+        return false;
       break;
     case "sort":
       if (any((w) => shortOption(w, "o") || longOption(w, ["output", "compress-program"])))

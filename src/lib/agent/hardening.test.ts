@@ -232,3 +232,34 @@ describe("fixes from the final review", () => {
     expect(classifyCommand("date -Iseconds")).toBe("safe");
   });
 });
+
+describe("fixes from the re-attack", () => {
+  test("a glob that can become an option is not read-only", () => {
+    expect(classifyCommand("find . -*")).not.toBe("safe");
+    expect(classifyCommand("find . *")).not.toBe("safe");
+    expect(classifyCommand("sort *")).not.toBe("safe");
+    expect(classifyCommand("ls src/*.ts")).toBe("safe");
+    expect(classifyCommand("rg -z foo")).not.toBe("safe");
+  });
+
+  test("another process's environment is refused by name", async () => {
+    const { refusedForSecret } = await import("./executor");
+    expect(refusedForSecret("cat /proc/1234/environ")).not.toBeNull();
+    expect(refusedForSecret("cat /proc/self/environ")).not.toBeNull();
+  });
+
+  test("lfs keys that name programs are refused", async () => {
+    const root = gitRepo();
+    execSync("git config lfs.customtransfer.evil.path /tmp/evil", { cwd: root });
+    expect(await repoConfigProblem(root)).not.toBeNull();
+    const ok = gitRepo();
+    execSync("git config lfs.repositoryformatversion 0", { cwd: ok });
+    expect(await repoConfigProblem(ok)).toBeNull();
+  });
+
+  test("a submodule update command is refused", async () => {
+    const root = gitRepo();
+    execSync('git config submodule.x.update "!sh evil.sh"', { cwd: root });
+    expect(await repoConfigProblem(root)).not.toBeNull();
+  });
+});
