@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Wallet, FileCode2, CheckCircle2 } from "lucide-react";
-import { useExplorer } from "@/hooks/useExplorer";
+import { useExplorer, usePagedExplorer } from "@/hooks/useExplorer";
 import { useLabelName } from "@/hooks/useContractLabels";
 import { useExplorerNetwork, chainIdForSlug, familyForSlug } from "@/lib/explorer/network";
 import { nativeSymbol } from "@/lib/chains";
@@ -19,7 +19,7 @@ import {
   Empty,
   ErrorState,
 } from "@/components/explorer/ui";
-import { TxTable } from "@/components/explorer/lists";
+import { TxTable, Pager } from "@/components/explorer/lists";
 import { formatQie, formatUnits, timeAgo, withCommas } from "@/lib/explorer/format";
 import type {
   ExAddress,
@@ -168,7 +168,7 @@ function AddressPage() {
 }
 
 function AddrTxns({ hash, symbol }: { hash: string; symbol: string }) {
-  const { data, isError, error, refetch } = useExplorer<{ items: ExTx[] }>(
+  const { data, isError, error, refetch, pager } = usePagedExplorer<ExTx>(
     `/addresses/${hash}/transactions`,
   );
   if (isError)
@@ -177,11 +177,22 @@ function AddrTxns({ hash, symbol }: { hash: string; symbol: string }) {
         <ErrorState message={error?.message} onRetry={() => refetch()} />
       </Card>
     );
-  return <Card>{!data ? <Spinner /> : <TxTable txs={data.items} symbol={symbol} />}</Card>;
+  return (
+    <Card>
+      {!data ? (
+        <Spinner />
+      ) : (
+        <>
+          <TxTable txs={data.items} symbol={symbol} />
+          <Pager {...pager} />
+        </>
+      )}
+    </Card>
+  );
 }
 
 function AddrTransfers({ hash }: { hash: string }) {
-  const { data, isError, error, refetch } = useExplorer<{ items: ExTokenTransfer[] }>(
+  const { data, isError, error, refetch, pager } = usePagedExplorer<ExTokenTransfer>(
     `/addresses/${hash}/token-transfers`,
   );
   if (isError)
@@ -248,6 +259,7 @@ function AddrTransfers({ hash }: { hash: string }) {
           </tbody>
         </table>
       </div>
+      <Pager {...pager} />
     </Card>
   );
 }
@@ -310,7 +322,7 @@ function AddrTokens({ hash }: { hash: string }) {
 }
 
 function AddrInternal({ hash, symbol }: { hash: string; symbol: string }) {
-  const { data, isError, error, refetch } = useExplorer<{ items: ExInternalTx[] }>(
+  const { data, isError, error, refetch, pager } = usePagedExplorer<ExInternalTx>(
     `/addresses/${hash}/internal-transactions`,
   );
   if (isError)
@@ -357,12 +369,13 @@ function AddrInternal({ hash, symbol }: { hash: string; symbol: string }) {
           </tbody>
         </table>
       </div>
+      <Pager {...pager} />
     </Card>
   );
 }
 
 function AddrLogs({ hash }: { hash: string }) {
-  const { data, isError, error, refetch } = useExplorer<{ items: ExLog[] }>(
+  const { data, isError, error, refetch, pager } = usePagedExplorer<ExLog>(
     `/addresses/${hash}/logs`,
   );
   if (isError)
@@ -384,7 +397,9 @@ function AddrLogs({ hash }: { hash: string }) {
       </Card>
     );
   return (
-    <Card title={`Event Logs (${data.items.length})`}>
+    <Card
+      title={`Event Logs (${data.items.length}${pager.hasPrev || pager.hasNext ? " on this page" : ""})`}
+    >
       <div className="divide-y divide-border">
         {data.items.map((log, i) => (
           <div key={i} className="space-y-1 px-4 py-3 font-mono text-[11px]">
@@ -406,6 +421,7 @@ function AddrLogs({ hash }: { hash: string }) {
           </div>
         ))}
       </div>
+      <Pager {...pager} />
     </Card>
   );
 }

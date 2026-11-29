@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   ChevronDown,
@@ -8,6 +8,8 @@ import {
   Share2,
   Download,
   Zap,
+  Info,
+  RefreshCw,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -17,7 +19,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { type RouteCall, type DecodedArg } from "@/lib/data/transactions";
 import { useLabelName } from "@/hooks/useContractLabels";
 import { SUPPORTED_CHAINS, nativeSymbol } from "@/lib/chains";
-import { decodeTransaction } from "@/lib/api/decode.functions";
+import { decodeTransaction, type TraceInfo } from "@/lib/api/decode.functions";
 import { storage } from "@/lib/storage";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -30,17 +32,64 @@ export const Route = createFileRoute("/routebook/$txHash")({
     if (!/^0x[a-fA-F0-9]{64}$/.test(params.txHash)) {
       return {
         tx: null,
+        trace: null,
         hash: params.txHash,
+        kind: "invalid" as const,
         error: "That doesn't look like a valid transaction hash.",
       };
     }
+    // Keep going past a chain whose RPC fails: the hash may well be on the
+    // next one. But remember the failures, because "not found anywhere" is
+    // only true if every chain actually answered.
+    const notFound: string[] = [];
+    const pending: string[] = [];
+    const unreachable: string[] = [];
     for (const c of SUPPORTED_CHAINS) {
-      const res = await decodeTransaction({ data: { txHash: params.txHash, chainId: c.id } });
-      if (res.status === "success") return { tx: res.tx, hash: params.txHash, error: null };
+      try {
+        const res = await decodeTransaction({ data: { txHash: params.txHash, chainId: c.id } });
+        if (res.status === "success") {
+          return {
+            tx: res.tx,
+            trace: res.trace as TraceInfo,
+            hash: params.txHash,
+            kind: "ok" as const,
+            error: null,
+          };
+        }
+        if (res.status === "notfound") notFound.push(c.name);
+        else if (res.status === "pending") pending.push(c.name);
+        else unreachable.push(c.name);
+      } catch {
+        // The server function call itself failed (network drop, server down).
+        unreachable.push(c.name);
+      }
+    }
+    if (pending.length > 0) {
+      return {
+        tx: null,
+        trace: null,
+        hash: params.txHash,
+        kind: "pending" as const,
+        error: `Transaction is pending on ${pending.join(", ")}: it has no receipt yet. Retry once it is mined.`,
+      };
+    }
+    if (unreachable.length > 0) {
+      return {
+        tx: null,
+        trace: null,
+        hash: params.txHash,
+        kind: "unavailable" as const,
+        error:
+          `Could not reach the RPC for ${unreachable.join(", ")}, so this transaction may exist ` +
+          `there.` +
+          (notFound.length > 0 ? ` It was not found on ${notFound.join(", ")}.` : ""),
+      };
     }
     return {
       tx: null,
+      trace: null,
       hash: params.txHash,
+      kind: "notfound" as const,
       error: `Transaction not found on ${SUPPORTED_CHAINS.map((c) => c.name).join(", ")}.`,
     };
   },
@@ -51,8 +100,10 @@ export const Route = createFileRoute("/routebook/$txHash")({
 });
 
 function TxView() {
-  const { tx, hash, error } = Route.useLoaderData();
+  const { tx, trace, hash, error, kind } = Route.useLoaderData();
+  const router = useRouter();
   const [tab, setTab] = useState<"route" | "gas">("route");
+  const [retrying, setRetrying] = useState(false);
 
   // Record successful inspections for the history list.
   useEffect(() => {
@@ -62,16 +113,45 @@ function TxView() {
   if (!tx) {
     return (
       <div>
-        <PageHeader breadcrumb={["DevStation", "Routebook"]} title="Transaction Not Found" />
+        <PageHeader
+          breadcrumb={["DevStation", "Routebook"]}
+          title={
+            kind === "unavailable"
+              ? "Network Unavailable"
+              : kind === "pending"
+                ? "Transaction Pending"
+                : "Transaction Not Found"
+          }
+        />
         <div className="py-6 px-5 sm:px-8 lg:px-12">
           <div className="rounded border border-border bg-surface p-8 text-center">
             <div className="font-mono text-sm text-muted-foreground">
               {error ?? "No decoded data found for this hash."}
             </div>
             <TxHashChip hash={hash} className="mt-3 inline-flex" />
-            <p className="mt-4 text-xs text-meta">
-              Paste any supported-chain transaction hash, or try one of the demo transactions.
-            </p>
+            {kind === "unavailable" || kind === "pending" ? (
+              <div className="mt-4">
+                <button
+                  disabled={retrying}
+                  onClick={async () => {
+                    setRetrying(true);
+                    try {
+                      await router.invalidate();
+                    } finally {
+                      setRetrying(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-border px-3 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("h-3 w-3", retrying && "animate-spin")} />
+                  {retrying ? "Retrying…" : "Retry"}
+                </button>
+              </div>
+            ) : (
+              <p className="mt-4 text-xs text-meta">
+                Paste any supported-chain transaction hash, or try one of the demo transactions.
+              </p>
+            )}
             <Link
               to="/routebook"
               className="mt-4 inline-block rounded bg-primary px-3 py-1.5 font-mono text-xs text-primary-foreground hover:bg-primary-hover"
@@ -197,6 +277,21 @@ function TxView() {
               Gas Breakdown
             </TabBtn>
           </div>
+
+          {/* A partial route must not read as a complete one: say so up front
+              when the RPC could not trace internal calls (e.g. BOT Chain). */}
+          {trace && !trace.available && (
+            <div className="mb-3 flex items-start gap-2 rounded border border-warning/40 bg-warning/5 px-3 py-2 font-mono text-xs text-warning">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <div>
+                <div className="font-bold">Internal calls unavailable on this chain</div>
+                <div className="mt-0.5 text-muted-foreground">
+                  {trace.reason ?? "Only the top-level call is shown."} Events are taken from the
+                  receipt and shown on the top-level call.
+                </div>
+              </div>
+            </div>
+          )}
 
           {tab === "route" ? (
             <div className="grid gap-6 lg:grid-cols-5">

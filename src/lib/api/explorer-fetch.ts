@@ -8,19 +8,20 @@ import { SUPPORTED_CHAINS, chainConfig } from "@/lib/chains";
 // but every server-side call failed with "certificate has expired", which took
 // out the leaderboard, verification rate, ecosystem stats and address history.
 //
-// This tries TLS STRICTLY first and only falls back for a request that failed
-// on the certificate specifically, to a host that appears in our own chain
-// config. The moment the operator renews, the strict attempt succeeds and the
-// fallback stops being reached: no redeploy, no code change.
+// This always tries TLS STRICTLY first. A relaxed retry is OFF by default and
+// only happens when the operator opts in with EXPLORER_ALLOW_INSECURE_TLS=1,
+// and then only for a request that failed on the certificate specifically, to
+// a host that appears in our own chain config. The moment the operator renews,
+// the strict attempt succeeds and the fallback stops being reached.
 //
 // What is being traded, plainly: a relaxed request keeps its encryption but
 // loses authentication, so an attacker positioned on the network path could
 // serve false block data: a balance that is wrong, or a transaction shown as
-// confirmed when it is not. That is why it is scoped to explorer reads (no
-// credential is ever sent to these hosts), server-side only, and switchable.
-//
-// Set EXPLORER_ALLOW_EXPIRED_CERT=0 to turn the fallback off entirely and let
-// these calls fail while the certificate is invalid.
+// confirmed when it is not. That is why it is opt-in (it was once the
+// default): a deployment should not silently accept unauthenticated chain
+// data because a third party let a certificate lapse. Opting in is scoped to
+// explorer reads (no credential is ever sent to these hosts), server-side
+// only, and every host it is used for is logged.
 
 /** Hostnames we will consider relaxing for: exactly the explorers this app
  *  ships, never an arbitrary URL a caller happens to pass in. */
@@ -38,9 +39,12 @@ function allowedHosts(): Set<string> {
   return hosts;
 }
 
+/** Opt-in only. Anything other than an explicit "yes" (unset, empty, a typo)
+ *  keeps verification on: the failure mode of a misconfiguration must be "the
+ *  explorer is down", never "the explorer is unauthenticated". */
 export function fallbackEnabled(): boolean {
-  const raw = (process.env.EXPLORER_ALLOW_EXPIRED_CERT ?? "").trim().toLowerCase();
-  return raw !== "0" && raw !== "false" && raw !== "off";
+  const raw = (process.env.EXPLORER_ALLOW_INSECURE_TLS ?? "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
 }
 
 /** Certificate problems only. A DNS failure, a refused connection or a 500 must
@@ -127,11 +131,14 @@ export async function fetchExplorer(url: string, init?: RequestInit): Promise<Re
     if (!mayRelax(url, init?.method)) throw e;
     const host = new URL(url).hostname.toLowerCase();
 
+    // Logged once per host per process (not per request, which would flood the
+    // logs while a certificate stays broken) so it is visible that the opt-in
+    // is actually being exercised, not just configured.
     if (!warned.has(host)) {
       warned.add(host);
       console.warn(
-        `[explorer] ${host} has an invalid TLS certificate; continuing with verification ` +
-          `disabled for read-only explorer calls. Set EXPLORER_ALLOW_EXPIRED_CERT=0 to stop this.`,
+        `[explorer] ${host} has an invalid TLS certificate; EXPLORER_ALLOW_INSECURE_TLS is set, ` +
+          `so read-only explorer calls continue with verification DISABLED. Unset it to stop this.`,
       );
     }
     const headers: Record<string, string> = { accept: "application/json" };
@@ -141,4 +148,84 @@ export async function fetchExplorer(url: string, init?: RequestInit): Promise<Re
     }
     return insecureGet(url, headers);
   }
+}
+
+/* ─────── Proxy path validation ─────── */
+
+// The explorer proxy (getExplorerData) lets the browser pick a path inside the
+// explorer's Blockscout /api/v2 namespace. A prefix allowlist alone is not a
+// boundary: "/blocks/%2e%2e/%2e%2e/admin" starts with "/blocks/" yet the WHATWG
+// URL parser treats "%2e%2e" as "..", so it resolves to https://<explorer>/admin.
+// So the path is decoded to a fixed point first, any dot segment or encoded
+// separator is refused, and the URL that would actually be fetched is checked
+// again after normalisation.
+
+export const EXPLORER_API_ALLOWED =
+  /^\/(stats|main-page|blocks|transactions|tokens|addresses|search|smart-contracts)(\/|\?|$)/;
+
+const MAX_DECODE_ROUNDS = 4;
+
+/** Decode until stable. null for malformed encoding, for anything still
+ *  changing after a few rounds (nobody legitimately triple-encodes a block
+ *  hash), and for an encoded "/" or "\\" at ANY level: those would let a
+ *  segment that looks harmless now turn into a separator in some later
+ *  decoder (the upstream's router, a proxy in front of it). */
+function decodeToFixedPoint(raw: string): string | null {
+  let cur = raw;
+  for (let i = 0; i < MAX_DECODE_ROUNDS; i++) {
+    if (/%(2f|5c)/i.test(cur)) return null;
+    let next: string;
+    try {
+      next = decodeURIComponent(cur);
+    } catch {
+      return null;
+    }
+    if (next === cur) return cur;
+    cur = next;
+  }
+  return null;
+}
+
+/** The absolute URL to fetch for `path` under `explorerUrl`/api/v2, or null if
+ *  `path` is outside the allowed namespace in any form. */
+export function explorerApiUrl(explorerUrl: string, path: string): string | null {
+  if (!path.startsWith("/") || path.includes("#") || path.includes("\\")) return null;
+  // Control characters (raw or once decoded, e.g. %00/%0a) have no place in a
+  // Blockscout path and are a classic way to confuse a downstream parser.
+  // eslint-disable-next-line no-control-regex
+  const CONTROL = /[\u0000-\u001f\u007f]/;
+  if (CONTROL.test(path)) return null;
+
+  const q = path.indexOf("?");
+  const rawPath = q === -1 ? path : path.slice(0, q);
+  const decoded = decodeToFixedPoint(rawPath);
+  if (decoded === null || CONTROL.test(decoded) || decoded.includes("\\")) return null;
+  // Every segment after the leading "/" must be a real name: "." and ".."
+  // (however they were spelled) are traversal, and an empty segment ("//") is
+  // never a Blockscout route. A single trailing "/" is allowed.
+  const segs = decoded.slice(1).split("/");
+  if (segs.length > 1 && segs[segs.length - 1] === "") segs.pop();
+  if (segs.some((s) => s === "" || s === "." || s === "..")) return null;
+  if (!EXPLORER_API_ALLOWED.test(decoded) || !EXPLORER_API_ALLOWED.test(path)) return null;
+
+  // Belt and braces: build the URL exactly as fetch() will see it and confirm
+  // the normalised result is still on the explorer's origin, inside /api/v2,
+  // under an allowed resource. If any check above has a gap, this catches it.
+  let base: URL;
+  let url: URL;
+  try {
+    base = new URL(explorerUrl);
+    const prefix = `${base.pathname.replace(/\/$/, "")}/api/v2`;
+    url = new URL(`${base.origin}${prefix}${path}`);
+    if (url.origin !== base.origin) return null;
+    if (!url.pathname.startsWith(`${prefix}/`)) return null;
+    const rest = url.pathname.slice(prefix.length);
+    if (!EXPLORER_API_ALLOWED.test(rest)) return null;
+    const restDecoded = decodeToFixedPoint(rest);
+    if (restDecoded === null || restDecoded.split("/").some((s) => s === "." || s === ".."))
+      return null;
+  } catch {
+    return null;
+  }
+  return url.toString();
 }

@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { chainConfig } from "@/lib/chains";
-import { fetchExplorer } from "@/lib/api/explorer-fetch";
+import { fetchExplorer, explorerApiUrl } from "@/lib/api/explorer-fetch";
 
 // Server-side proxy to the QIE explorer's Blockscout v2 API. Fetching from the
 // server avoids browser CORS limits and keeps the explorer working in SSR. The
@@ -13,9 +13,6 @@ import { fetchExplorer } from "@/lib/api/explorer-fetch";
 // serializable, so the proxied Blockscout payload can't be typed as `unknown`).
 type JsonValue = string | number | boolean | null | JsonValue[] | { [k: string]: JsonValue };
 
-const ALLOWED =
-  /^\/(stats|main-page|blocks|transactions|tokens|addresses|search|smart-contracts)(\/|\?|$)/;
-
 const input = z.object({
   chainId: z.number(),
   path: z.string().min(1).max(512),
@@ -25,21 +22,23 @@ export const getExplorerData = createServerFn({ method: "GET" })
   .inputValidator(input)
   .handler(async ({ data }) => {
     const { chainId, path } = data;
-    // ALLOWED only checks the path's prefix, so a value like
-    // "/blocks/../../../admin/secret" still matches it while resolving to a
-    // completely different path once the URL is constructed below (the
-    // fetch/URL parser normalizes ".." segments). Reject any dot-dot segment
-    // outright: this is a same-host path-traversal check, not (only) SSRF:
-    // the host is always the fixed, chainId-derived explorerUrl below, never
-    // caller-controlled, but the "known API namespace" allowlist above is
-    // meant to be a real boundary, not just a prefix match.
-    if (path.includes("..") || !ALLOWED.test(path)) {
+    // explorerApiUrl is the boundary: it decodes the path to a fixed point,
+    // refuses dot segments and encoded separators however they are spelled
+    // (a bare includes("..") check missed "%2e%2e", which the URL parser still
+    // resolves as ".."), and re-checks the normalised URL is inside /api/v2 on
+    // the fixed, chainId-derived explorer host. See explorer-fetch.ts.
+    const url = explorerApiUrl(chainConfig(chainId).explorerUrl, path);
+    if (!url) {
       return { ok: false as const, status: 400, error: "Unsupported explorer path" };
     }
-    const base = chainConfig(chainId).explorerUrl.replace(/\/$/, "");
-    const url = `${base}/api/v2${path}`;
     try {
-      const resp = await fetchExplorer(url, { headers: { accept: "application/json" } });
+      // redirect: "manual" so an upstream 3xx cannot walk the request out of
+      // the validated namespace (or off the host): it surfaces as a non-ok
+      // status below instead of being followed.
+      const resp = await fetchExplorer(url, {
+        headers: { accept: "application/json" },
+        redirect: "manual",
+      });
       if (!resp.ok) {
         return {
           ok: false as const,

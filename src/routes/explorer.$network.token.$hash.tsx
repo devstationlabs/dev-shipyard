@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Coins } from "lucide-react";
-import { useExplorer } from "@/hooks/useExplorer";
+import { useExplorer, usePagedExplorer } from "@/hooks/useExplorer";
 import { useLabelName } from "@/hooks/useContractLabels";
 import {
   Card,
@@ -12,7 +12,9 @@ import {
   Tabs,
   Spinner,
   Empty,
+  ErrorState,
 } from "@/components/explorer/ui";
+import { Pager } from "@/components/explorer/lists";
 import { formatUnits, timeAgo, withCommas } from "@/lib/explorer/format";
 import { useExplorerNetwork, chainIdForSlug } from "@/lib/explorer/network";
 import { tokenStandardWithTechnical } from "@/lib/terminology";
@@ -108,7 +110,15 @@ function TokenTransfers({
   dec: number;
   symbol?: string | null;
 }) {
-  const { data } = useExplorer<{ items: ExTokenTransfer[] }>(`/tokens/${hash}/transfers`);
+  const { data, isError, error, refetch, pager } = usePagedExplorer<ExTokenTransfer>(
+    `/tokens/${hash}/transfers`,
+  );
+  if (isError)
+    return (
+      <Card>
+        <ErrorState message={error?.message} onRetry={() => refetch()} />
+      </Card>
+    );
   if (!data)
     return (
       <Card>
@@ -156,6 +166,7 @@ function TokenTransfers({
           </tbody>
         </table>
       </div>
+      <Pager {...pager} />
     </Card>
   );
 }
@@ -171,7 +182,15 @@ function TokenHolders({
   supply?: string | null;
   symbol?: string | null;
 }) {
-  const { data } = useExplorer<{ items: ExHolder[] }>(`/tokens/${hash}/holders`);
+  const { data, isError, error, refetch, pager, offset } = usePagedExplorer<ExHolder>(
+    `/tokens/${hash}/holders`,
+  );
+  if (isError)
+    return (
+      <Card>
+        <ErrorState message={error?.message} onRetry={() => refetch()} />
+      </Card>
+    );
   if (!data)
     return (
       <Card>
@@ -202,7 +221,7 @@ function TokenHolders({
               const pct = total > 0 ? (Number(h.value) / total) * 100 : 0;
               return (
                 <tr key={i} className="border-t border-border hover:bg-surface-2/50">
-                  <Td className="text-meta">{i + 1}</Td>
+                  <Td className="text-meta">{offset + i + 1}</Td>
                   <Td>
                     <AddrLink hash={h.address.hash} name={h.address.name} short={false} />
                   </Td>
@@ -218,6 +237,7 @@ function TokenHolders({
           </tbody>
         </table>
       </div>
+      <Pager {...pager} />
     </Card>
   );
 }

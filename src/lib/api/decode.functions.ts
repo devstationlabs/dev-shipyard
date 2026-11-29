@@ -7,6 +7,8 @@ import {
   formatUnits,
   getAddress,
   decodeFunctionData,
+  TransactionNotFoundError,
+  TransactionReceiptNotFoundError,
   type Hex,
   type Log,
 } from "viem";
@@ -23,6 +25,7 @@ import {
   type TokenTransfer,
   type ApprovalRecord,
   type CallType,
+  type DecodedEvent,
 } from "@/lib/data/transactions";
 import { contractCreators } from "@/lib/labels/creators";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
@@ -147,6 +150,114 @@ function topicToAddress(topic: Hex): string {
   return getAddress(`0x${topic.slice(26)}`);
 }
 
+/** Whether the route below is a real call trace or only the top-level call.
+ *  Returned alongside the tx (not inside DecodedTx) so the UI can say plainly
+ *  that internal calls are missing instead of implying there were none. */
+export interface TraceInfo {
+  available: boolean;
+  reason?: string;
+}
+
+/** Turn a debug_traceTransaction failure into something a user can act on.
+ *  BOT Chain's RPC, for one, does not expose the debug namespace at all. */
+export function traceUnavailableReason(err: unknown): string {
+  const e = err as { code?: number; message?: string; shortMessage?: string; cause?: unknown };
+  const text = `${e?.shortMessage ?? ""} ${e?.message ?? ""}`;
+  const code = e?.code ?? (e?.cause as { code?: number } | undefined)?.code;
+  if (
+    code === -32601 ||
+    /method .*(not found|not supported|does not exist|not available)|not whitelisted|unsupported method/i.test(
+      text,
+    )
+  ) {
+    return "This chain's RPC does not support debug_traceTransaction, so internal calls are unavailable. Only the top-level call is shown.";
+  }
+  return "The call trace could not be fetched from this chain's RPC, so internal calls are unavailable. Only the top-level call is shown.";
+}
+
+interface ReceiptLog {
+  address: string;
+  topics: readonly Hex[];
+  data: Hex;
+}
+
+/** Decode one receipt log into a route event. Transfer and Approval get named
+ *  args (amounts scaled by the token's decimals); anything else is shown by
+ *  its topic0 and raw topics/data, which is still more honest than nothing. */
+export function logToEvent(
+  log: ReceiptLog,
+  sym: (addr: string) => string,
+  dec: (addr: string) => number,
+): DecodedEvent {
+  const [t0, ...rest] = log.topics;
+  if ((t0 === TRANSFER_TOPIC || t0 === APPROVAL_TOPIC) && log.topics.length === 3) {
+    const isApproval = t0 === APPROVAL_TOPIC;
+    let amount = log.data as string;
+    try {
+      const raw = BigInt(log.data);
+      amount =
+        isApproval && raw >= MAX_UINT / 2n
+          ? "Unlimited"
+          : `${formatUnits(raw, dec(log.address))} ${sym(log.address)}`;
+    } catch {
+      /* non-numeric data: keep the raw hex */
+    }
+    return {
+      name: isApproval ? "Approval" : "Transfer",
+      isApproval,
+      args: [
+        { name: isApproval ? "owner" : "from", type: "address", value: topicToAddress(rest[0]) },
+        { name: isApproval ? "spender" : "to", type: "address", value: topicToAddress(rest[1]) },
+        { name: "value", type: "uint256", value: amount },
+      ],
+    };
+  }
+  return {
+    name: t0 ? `event ${t0.slice(0, 10)}…` : "anonymous event",
+    args: [
+      ...rest.map((t, i) => ({ name: `topic${i + 1}`, type: "bytes32", value: t as string })),
+      ...(log.data && log.data !== "0x" ? [{ name: "data", type: "bytes", value: log.data }] : []),
+    ],
+  };
+}
+
+/** Put each receipt log on a call node. A receipt does not say which frame
+ *  emitted a log, only which address did, so this attributes it to the
+ *  deepest non-reverted node whose target is that address (first in
+ *  execution order on a tie). Reverted frames are skipped because their logs
+ *  never reach the receipt. A log whose address matches no node (or every
+ *  log, when only the top-level call is known) lands on the root, so no
+ *  event is ever silently dropped. Mutates the route tree in place. */
+export function attachLogs(route: RouteCall, events: { address: string; event: DecodedEvent }[]) {
+  const best = new Map<string, { node: RouteCall; depth: number }>();
+  const walk = (node: RouteCall, depth: number) => {
+    if (node.type === "failed") return;
+    const a = node.contractAddress.toLowerCase();
+    const cur = best.get(a);
+    if (!cur || depth > cur.depth) best.set(a, { node, depth });
+    for (const c of node.children) walk(c, depth + 1);
+  };
+  walk(route, 0);
+  for (const { address, event } of events) {
+    (best.get(address.toLowerCase())?.node ?? route).events.push(event);
+  }
+}
+
+/** viem throws these when the node simply has no such tx/receipt. Anything
+ *  else (timeout, 5xx, connection refused) is the RPC being unavailable,
+ *  which must not be reported to the user as "not found". */
+function isNotFound(e: unknown): boolean {
+  return e instanceof TransactionNotFoundError || e instanceof TransactionReceiptNotFoundError;
+}
+async function orNull<T>(p: Promise<T>): Promise<T | null> {
+  try {
+    return await p;
+  } catch (e) {
+    if (isNotFound(e)) return null;
+    throw e;
+  }
+}
+
 const decodeInput = z.object({
   txHash: z.string().regex(/^0x[a-fA-F0-9]{64}$/, "Invalid transaction hash"),
   chainId: z.number().optional(),
@@ -161,8 +272,9 @@ export const decodeTransaction = createServerFn({ method: "POST" })
     async ({
       data,
     }): Promise<
-      | { status: "success"; tx: DecodedTx }
+      | { status: "success"; tx: DecodedTx; trace: TraceInfo }
       | { status: "notfound" }
+      | { status: "pending" }
       | { status: "error"; error: string }
     > => {
       const chainId = data.chainId ?? qieTestnet.id;
@@ -170,11 +282,15 @@ export const decodeTransaction = createServerFn({ method: "POST" })
       const client = clientFor(chainId);
 
       try {
+        // Only a genuine "no such transaction" is notfound; an RPC failure
+        // throws through to the catch below and is reported as an error, so
+        // the page can offer a retry instead of claiming the hash is unknown.
         const [tx, receipt] = await Promise.all([
-          client.getTransaction({ hash }).catch(() => null),
-          client.getTransactionReceipt({ hash }).catch(() => null),
+          orNull(client.getTransaction({ hash })),
+          orNull(client.getTransactionReceipt({ hash })),
         ]);
-        if (!tx || !receipt) return { status: "notfound" };
+        if (!tx) return { status: "notfound" };
+        if (!receipt) return { status: "pending" };
 
         const block = await client.getBlock({ blockNumber: receipt.blockNumber }).catch(() => null);
         const gasPrice = receipt.effectiveGasPrice ?? tx.gasPrice ?? 0n;
@@ -224,13 +340,16 @@ export const decodeTransaction = createServerFn({ method: "POST" })
         // Execution route: prefer callTracer, fall back to a single top-level call.
         const routeAddrs = new Set<string>();
         let route: RouteCall;
+        let traceInfo: TraceInfo = { available: true };
         try {
           const trace = (await client.request({
             method: "debug_traceTransaction" as never,
             params: [hash, { tracer: "callTracer" }] as never,
           })) as RawCall;
           route = mapCallNode(trace, "r", 0, routeAddrs);
-        } catch {
+        } catch (traceErr) {
+          // Not silent: the caller is told the tree is only the top-level call.
+          traceInfo = { available: false, reason: traceUnavailableReason(traceErr) };
           const decoded = decodeCalldata(tx.input);
           const isCreate = !tx.to && !!receipt.contractAddress;
           route = {
@@ -245,6 +364,13 @@ export const decodeTransaction = createServerFn({ method: "POST" })
           };
         }
         collectAddrs(route, routeAddrs);
+        attachLogs(
+          route,
+          (receipt.logs as Log[]).map((log) => ({
+            address: log.address,
+            event: logToEvent(log, sym, dec),
+          })),
+        );
 
         // Resolve human-readable names for every address in the route from the
         // onchain ContractLabelRegistry (batched), then apply them to the tree.
@@ -316,11 +442,18 @@ export const decodeTransaction = createServerFn({ method: "POST" })
         let revertFix: string | undefined;
         if (receipt.status === "reverted") {
           try {
+            // Replay as the original sender with the original value and gas,
+            // against the state just before its block: without `from`, any
+            // msg.sender check (ownership, allowance, balance) reverts for a
+            // different reason than the real tx did, or not at all.
             await client.call({
+              account: tx.from,
               to: tx.to ?? undefined,
               data: tx.input,
               value: tx.value,
-              blockNumber: receipt.blockNumber,
+              gas: tx.gas,
+              blockNumber:
+                receipt.blockNumber > 0n ? receipt.blockNumber - 1n : receipt.blockNumber,
             });
           } catch (err: unknown) {
             const e = err as {
@@ -367,7 +500,7 @@ export const decodeTransaction = createServerFn({ method: "POST" })
           tokenTransfers,
           approvals,
         };
-        return { status: "success", tx: decoded };
+        return { status: "success", tx: decoded, trace: traceInfo };
       } catch (error) {
         return {
           status: "error",

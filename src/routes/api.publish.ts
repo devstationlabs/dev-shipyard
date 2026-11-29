@@ -111,8 +111,18 @@ export const Route = createFileRoute("/api/publish")({
           return Response.json({ configured: cfg.url.length > 0 && cfg.token.length > 0 });
         }
         if (!ADDRESS.test(owner)) return fail("bad_owner", "Unknown wallet.", 400);
+        // Listing is for your own sites only, the same rule as POST/DELETE.
+        // The query used to be trusted as-is, so ?owner=<any wallet> listed
+        // that wallet's sites, including unlisted ones it never linked
+        // anywhere. The wallet listed is the one that signed the grant; the
+        // query value only has to agree with it.
+        const granted = grantedOwner(request);
+        if (!granted) return fail(...NO_GRANT);
+        if (owner.toLowerCase() !== granted.toLowerCase()) {
+          return fail("owner_mismatch", "You can only list your own sites.", 403);
+        }
         const ip = clientKeyFromRequest(request);
-        const res = await toRunner("/publish", { method: "GET" }, owner, ip);
+        const res = await toRunner("/publish", { method: "GET" }, granted, ip);
         if (!res) return fail("unreachable", "Publishing is unavailable.", 502);
         return new Response(await res.text(), {
           status: res.status,
