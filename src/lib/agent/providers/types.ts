@@ -24,7 +24,16 @@ export interface ProviderToolCall {
  */
 export type ProviderMessage =
   | { role: "user"; content: string }
-  | { role: "assistant"; content: string; toolCalls?: ProviderToolCall[] }
+  | {
+      role: "assistant";
+      content: string;
+      toolCalls?: ProviderToolCall[];
+      /** The provider's own content blocks for this turn, passed back verbatim
+       *  on the next request. Anthropic needs its thinking blocks (with their
+       *  signatures) returned alongside the tool calls they led to; rebuilding
+       *  the turn from text and tool calls alone dropped them. */
+      native?: unknown[];
+    }
   | { role: "tool"; toolCallId: string; content: string; isError?: boolean };
 
 /** A tool as the model is told about it. */
@@ -56,6 +65,8 @@ export interface ProviderResult {
   /** Which model actually answered. Not always the one asked for: a refusal
    *  fallback can route the turn elsewhere. */
   model: string;
+  /** Provider-native content blocks, to be echoed back on the next turn. */
+  native?: unknown[];
 }
 
 export interface GenerateInput {

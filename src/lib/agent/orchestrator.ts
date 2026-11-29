@@ -437,7 +437,12 @@ export class Orchestrator {
         break;
       }
 
-      messages.push({ role: "assistant", content: result.text, toolCalls: result.toolCalls });
+      messages.push({
+        role: "assistant",
+        content: result.text,
+        toolCalls: result.toolCalls,
+        ...(result.native ? { native: result.native } : {}),
+      });
       this.progress(steps, summary, messages);
 
       // What this turn is about to change, captured before it changes it.

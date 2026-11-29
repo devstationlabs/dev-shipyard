@@ -334,3 +334,22 @@ describe("when OpenRouter credit is short", () => {
     expect(text).not.toContain("{");
   });
 });
+
+describe("thinking survives a tool turn", () => {
+  it("passes the assistant's native blocks back verbatim, thinking included", async () => {
+    const { toAnthropicMessages } = await import("./anthropic");
+    const thinking = { type: "thinking", thinking: "check the file first", signature: "sig-abc" };
+    const toolUse = { type: "tool_use", id: "t1", name: "read_file", input: { path: "a" } };
+    const out = toAnthropicMessages([
+      { role: "user", content: "go" },
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [{ id: "t1", name: "read_file", input: { path: "a" } }],
+        native: [thinking, toolUse],
+      },
+      { role: "tool", toolCallId: "t1", content: "contents" },
+    ]);
+    expect(out[1]).toEqual({ role: "assistant", content: [thinking, toolUse] } as never);
+  });
+});

@@ -73,21 +73,41 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
-function write(key: string, value: unknown) {
-  if (!hasWindow()) return;
+/** True when the value was stored. */
+function write(key: string, value: unknown): boolean {
+  if (!hasWindow()) return false;
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* storage full or unavailable: non-fatal */
+    /* storage full or unavailable */
+    return false;
   }
+}
+
+/** Project images are data URLs of up to 1.5MB each, and localStorage holds
+ *  about 5MB, so a few of them used to fill it. When that happened the whole
+ *  project list failed to save, silently, and the history was lost. The list
+ *  itself is the record that matters: images are dropped, newest kept first,
+ *  until it fits. */
+function withoutImages(projects: StoredProject[], keep: number): StoredProject[] {
+  return projects.map((p, i) =>
+    i < keep || !p.imageUrl?.startsWith("data:") ? p : { ...p, imageUrl: undefined },
+  );
 }
 
 export const storage = {
   loadProjects(): StoredProject[] {
     return read<StoredProject[]>(KEYS.projects, []);
   },
-  saveProjects(projects: StoredProject[]) {
-    write(KEYS.projects, projects);
+  /** False when even the image-free list could not be stored. */
+  saveProjects(projects: StoredProject[]): boolean {
+    if (write(KEYS.projects, projects)) return true;
+    for (let keep = Math.min(projects.length, 3); keep >= 0; keep--) {
+      if (write(KEYS.projects, withoutImages(projects, keep))) return true;
+    }
+    console.warn("[devstation] Could not save the project list: browser storage is full.");
+    return false;
   },
   clearProjects() {
     if (hasWindow()) localStorage.removeItem(KEYS.projects);

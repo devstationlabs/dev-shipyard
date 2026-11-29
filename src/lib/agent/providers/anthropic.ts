@@ -92,6 +92,18 @@ export function toAnthropicMessages(messages: ProviderMessage[]): Anthropic.Mess
       continue;
     }
 
+    // The turn exactly as the API returned it, thinking blocks included, when
+    // we have it. Only blocks the API accepts back are kept.
+    if (message.native && message.native.length > 0) {
+      const native = (message.native as Array<{ type?: string }>).filter((b) =>
+        ["thinking", "redacted_thinking", "text", "tool_use"].includes(String(b?.type)),
+      ) as Anthropic.ContentBlockParam[];
+      if (native.length > 0) {
+        out.push({ role: "assistant", content: native });
+        continue;
+      }
+    }
+
     const blocks: Anthropic.ContentBlockParam[] = [];
     if (message.content) blocks.push({ type: "text", text: message.content });
     for (const call of message.toolCalls ?? []) {
@@ -169,6 +181,9 @@ export class AnthropicProvider implements ModelProvider {
       toolCalls,
       stopReason: stopReasonOf(message.stop_reason),
       model: message.model,
+      // Echoed back next turn only when there are tool calls: that is when the
+      // API needs the thinking that produced them. Text-only turns end a run.
+      native: toolCalls.length > 0 ? (message.content as unknown[]) : undefined,
       usage: {
         ...EMPTY_USAGE,
         inputTokens: message.usage.input_tokens,
