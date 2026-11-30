@@ -1,0 +1,440 @@
+import { useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { usePublicClient } from "wagmi";
+import { formatEther, type Hex } from "viem";
+import {
+  AlertTriangle,
+  BadgeCheck,
+  FileCode2,
+  Fuel,
+  KeyRound,
+  PenLine,
+  Rocket,
+  Send,
+  ShieldAlert,
+  X,
+} from "lucide-react";
+import { LogoMark } from "@/components/shared/Logo";
+import { WalletText } from "@/components/builder/BuilderName";
+import { useLabelLookup } from "@/hooks/useContractLabels";
+import { useQieName } from "@/hooks/useQieIdentity";
+import { getExplorerData } from "@/lib/api/explorer.functions";
+import {
+  registerApprovalDialog,
+  useApprovalQueue,
+  type PendingApproval,
+} from "@/lib/burner/approval";
+import { cn } from "@/lib/utils";
+
+// DevStation Wallet's approval screen.
+//
+// Replaces the browser's confirm() box ("console.devstation.online says…"),
+// which looked exactly like the prompt a phishing page can raise. Everything a
+// person needs to decide is here, in DevStation's own design: which network
+// (and whether its money is real), what is being done, to which contract (its
+// registered name, and whether its source is verified), how much is sent, and
+// what it will cost in gas. Requests that hand over spending power, or that
+// will fail, say so before anything is signed.
+
+const shortHex = (h: string) => `${h.slice(0, 6)}…${h.slice(-4)}`;
+
+function fmt(wei: bigint, symbol: string): string {
+  const text = formatEther(wei);
+  const [whole, frac = ""] = text.split(".");
+  const trimmed = frac.slice(0, 6).replace(/0+$/, "");
+  const shown = trimmed ? `${whole}.${trimmed}` : whole;
+  return `${shown === "0" && wei > 0n ? "<0.000001" : shown} ${symbol}`;
+}
+
+export function TxApprovalDialog() {
+  const current = useApprovalQueue((s) => s.current);
+  const answer = useApprovalQueue((s) => s.answer);
+
+  useEffect(() => registerApprovalDialog(), []);
+
+  useEffect(() => {
+    if (!current) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") answer(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [current, answer]);
+
+  if (!current) return null;
+  return <ApprovalCard key={current.id} request={current} onAnswer={answer} />;
+}
+
+function ApprovalCard({
+  request,
+  onAnswer,
+}: {
+  request: PendingApproval;
+  onAnswer: (approved: boolean) => void;
+}) {
+  const { details, from, tx } = request;
+  const { network } = details;
+  const isTx = details.kind === "deploy" || details.kind === "call" || details.kind === "transfer";
+  const title =
+    details.kind === "deploy"
+      ? "Deploy a contract"
+      : details.kind === "transfer"
+        ? `Send ${network.symbol}`
+        : details.kind === "call"
+          ? "Approve transaction"
+          : "Sign a message";
+  const Icon =
+    details.kind === "deploy"
+      ? Rocket
+      : details.kind === "transfer"
+        ? Send
+        : details.kind === "call"
+          ? FileCode2
+          : PenLine;
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-background/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tx-approval-title"
+    >
+      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-xl border border-border bg-surface shadow-2xl sm:rounded-xl">
+        {/* Who is asking: DevStation's own wallet, on which network. */}
+        <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
+          <LogoMark className="h-6 w-6" />
+          <div className="min-w-0 flex-1">
+            <div className="font-mono text-[11px] font-semibold text-foreground">
+              DevStation Wallet
+            </div>
+            <div className="truncate font-mono text-[10px] text-meta">
+              <WalletText address={from} />
+            </div>
+          </div>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold",
+              network.testnet
+                ? "border-warning/50 bg-warning/10 text-warning"
+                : "border-success/50 bg-success/10 text-success",
+            )}
+          >
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                network.testnet ? "bg-warning" : "bg-success",
+              )}
+            />
+            {network.name}
+          </span>
+          <button
+            onClick={() => onAnswer(false)}
+            className="rounded p-1 text-meta hover:bg-surface-2 hover:text-foreground"
+            aria-label="Reject"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-4 px-4 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 id="tx-approval-title" className="font-mono text-base font-bold text-foreground">
+                {title}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {network.testnet
+                  ? "Test network: nothing here has real value."
+                  : "QIE Mainnet: this uses real funds and cannot be undone."}
+              </p>
+            </div>
+          </div>
+
+          {isTx ? (
+            <TransactionFacts request={request} tx={tx} />
+          ) : details.kind === "message" ? (
+            <MessageFacts
+              text={details.message?.text ?? ""}
+              readable={!!details.message?.readable}
+            />
+          ) : (
+            <TypedFacts details={details} />
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 border-t border-border px-4 py-3">
+          <button
+            onClick={() => onAnswer(false)}
+            className="rounded border border-border px-4 py-2.5 font-mono text-xs font-semibold text-foreground hover:bg-surface-2"
+          >
+            Reject
+          </button>
+          <button
+            onClick={() => onAnswer(true)}
+            className="rounded bg-primary px-4 py-2.5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+          >
+            {isTx ? (details.kind === "deploy" ? "Deploy" : "Approve") : "Sign"}
+          </button>
+        </div>
+        <p className="px-4 pb-3 text-center font-mono text-[10px] text-meta">
+          Signed in this browser. DevStation never sees your key.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 border-b border-border/60 py-2 last:border-0">
+      <span className="shrink-0 font-mono text-[11px] text-meta">{label}</span>
+      <span className="min-w-0 text-right font-mono text-[11px] text-foreground">{children}</span>
+    </div>
+  );
+}
+
+function Warning({
+  tone = "warning",
+  children,
+}: {
+  tone?: "warning" | "danger";
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex gap-2 rounded border p-2.5 text-xs leading-relaxed",
+        tone === "danger"
+          ? "border-destructive/50 bg-destructive/10 text-foreground"
+          : "border-warning/50 bg-warning/10 text-foreground",
+      )}
+    >
+      {tone === "danger" ? (
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+      ) : (
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      )}
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** A contract or wallet, the way people know it: registry label, .qie name,
+ *  or short address, plus whether its source is verified on the explorer. */
+function Counterparty({ address, chainId }: { address: string; chainId: number }) {
+  const { name: label } = useLabelLookup(address);
+  const qie = useQieName(label ? undefined : address);
+  const { data: info } = useQuery({
+    queryKey: ["approval-address", chainId, address.toLowerCase()],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await getExplorerData({ data: { chainId, path: `/addresses/${address}` } });
+      if (!res.ok) return null;
+      const d = res.data as { is_contract?: boolean; is_verified?: boolean; name?: string | null };
+      return { contract: !!d.is_contract, verified: !!d.is_verified, name: d.name ?? null };
+    },
+  });
+  const display = label ?? qie?.full ?? info?.name ?? null;
+  return (
+    <span className="inline-flex flex-col items-end gap-0.5">
+      <span className="inline-flex items-center gap-1">
+        {display && <span className={label ? "text-info" : "text-foreground"}>{display}</span>}
+        <span className={display ? "text-meta" : "text-foreground"} title={address}>
+          {shortHex(address)}
+        </span>
+      </span>
+      {info?.contract &&
+        (info.verified ? (
+          <span className="inline-flex items-center gap-1 text-[10px] text-success">
+            <BadgeCheck className="h-3 w-3" /> Verified source
+          </span>
+        ) : (
+          <span className="text-[10px] text-warning">Source not verified</span>
+        ))}
+    </span>
+  );
+}
+
+function TransactionFacts({
+  request,
+  tx,
+}: {
+  request: PendingApproval;
+  tx?: Record<string, unknown>;
+}) {
+  const { details, from } = request;
+  const { network } = details;
+  const client = usePublicClient({ chainId: network.chainId });
+  const value = BigInt(details.value?.wei ?? "0");
+
+  // The real cost, worked out the way the transaction will be sent. A failed
+  // estimate almost always means the transaction would revert: said up front,
+  // so nobody pays gas to find out.
+  const estimate = useQuery({
+    queryKey: ["approval-estimate", request.id],
+    enabled: !!client && !!tx,
+    retry: false,
+    queryFn: async () => {
+      const [price, balance] = await Promise.all([
+        client!.getGasPrice(),
+        client!.getBalance({ address: from as Hex }),
+      ]);
+      let gas: bigint | null = details.gas ? BigInt(details.gas) : null;
+      let failure: string | null = null;
+      try {
+        const est = await client!.estimateGas({
+          account: from as Hex,
+          to: (tx?.to as Hex | undefined) ?? undefined,
+          data: ((tx?.data ?? tx?.input) as Hex | undefined) ?? undefined,
+          value,
+        });
+        gas ??= est;
+      } catch (e) {
+        failure =
+          (e as { shortMessage?: string }).shortMessage ??
+          (e instanceof Error ? e.message : "unknown");
+      }
+      const perGas = details.maxFeePerGas ? BigInt(details.maxFeePerGas) : price;
+      return { fee: gas !== null ? gas * perGas : null, balance, failure };
+    },
+  });
+
+  const fee = estimate.data?.fee ?? null;
+  const total = fee !== null ? value + fee : null;
+  const short = estimate.data && total !== null && estimate.data.balance < total;
+  const grant = details.grant;
+
+  const action = useMemo(() => {
+    if (details.kind === "deploy")
+      return `New contract, ${details.dataBytes.toLocaleString()} bytes`;
+    if (details.kind === "transfer") return `Send ${fmt(value, network.symbol)}`;
+    if (details.call) return `${details.call.name}()`;
+    return `Unknown function ${details.selector ?? ""}`;
+  }, [details, network.symbol, value]);
+
+  return (
+    <div className="space-y-3">
+      {grant && !grant.revoke && (
+        <Warning tone="danger">
+          <strong>This gives spending rights.</strong>{" "}
+          {grant.standard === "token" ? (
+            <>
+              <WalletText address={grant.spender} className="font-mono" /> will be able to move{" "}
+              {grant.amount === "unlimited" ? <strong>all</strong> : "up to the approved amount of"}{" "}
+              this token from your wallet{grant.amount === "unlimited" ? ", now and later" : ""}.
+            </>
+          ) : (
+            <>
+              <WalletText address={grant.spender} className="font-mono" /> will be able to move{" "}
+              <strong>every NFT you hold in this collection</strong>.
+            </>
+          )}{" "}
+          Only approve if you trust it.
+        </Warning>
+      )}
+      {estimate.data?.failure && (
+        <Warning>
+          <strong>This will probably fail.</strong> The network rejected a test run:{" "}
+          <span className="break-words font-mono text-[11px]">
+            {estimate.data.failure.slice(0, 200)}
+          </span>
+        </Warning>
+      )}
+      {short && (
+        <Warning>Not enough {network.symbol} in this wallet for the amount plus gas.</Warning>
+      )}
+
+      <div className="rounded border border-border bg-background/60 px-3">
+        <Row label="Action">{action}</Row>
+        {details.to && (
+          <Row label={details.kind === "transfer" ? "To" : "Contract"}>
+            <Counterparty address={details.to} chainId={network.chainId} />
+          </Row>
+        )}
+        {details.call && details.call.args.length > 0 && (
+          <Row label="Details">
+            <span className="flex flex-col items-end gap-0.5">
+              {details.call.args.slice(0, 6).map((a) => (
+                <span key={a.name} className="max-w-[16rem] truncate" title={a.value}>
+                  <span className="text-meta">{a.name}: </span>
+                  {/^0x[a-fA-F0-9]{40}$/.test(a.value) ? <WalletText address={a.value} /> : a.value}
+                </span>
+              ))}
+            </span>
+          </Row>
+        )}
+        <Row label="Amount">
+          <span className={value > 0n ? "font-semibold" : undefined}>
+            {fmt(value, network.symbol)}
+          </span>
+        </Row>
+        <Row label="Network fee">
+          <span className="inline-flex items-center gap-1">
+            <Fuel className="h-3 w-3 text-meta" />
+            {estimate.isLoading
+              ? "estimating…"
+              : fee !== null
+                ? `≈ ${fmt(fee, network.symbol)}`
+                : "unknown"}
+          </span>
+        </Row>
+        {total !== null && value > 0n && (
+          <Row label="Total">
+            <span className="font-semibold">{fmt(total, network.symbol)}</span>
+          </Row>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MessageFacts({ text, readable }: { text: string; readable: boolean }) {
+  const signIn = /wants you to sign in with your Ethereum account/i.test(text);
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        {signIn
+          ? "A sign-in request. Signing proves you own this wallet; it costs nothing and moves no funds."
+          : "Signing costs no gas and sends nothing, but only sign messages you understand."}
+      </p>
+      <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-background/60 p-3 font-mono text-[11px] text-foreground">
+        {readable ? text : `Unreadable data (hex):\n${text}`}
+      </pre>
+    </div>
+  );
+}
+
+function TypedFacts({ details }: { details: PendingApproval["details"] }) {
+  const t = details.typed;
+  const grants = t?.fields.some((f) => ["spender", "operator"].includes(f.name));
+  return (
+    <div className="space-y-3">
+      {grants && (
+        <Warning tone="danger">
+          <strong>This signature can grant spending rights</strong> (a permit). Anyone holding it
+          can use it until it expires. Only sign for an app you trust.
+        </Warning>
+      )}
+      <div className="rounded border border-border bg-background/60 px-3">
+        {t?.app && <Row label="App">{t.app}</Row>}
+        {t?.contract && (
+          <Row label="Contract">
+            <Counterparty address={t.contract} chainId={details.network.chainId} />
+          </Row>
+        )}
+        {t?.primaryType && <Row label="Type">{t.primaryType}</Row>}
+        {t?.fields.map((f) => (
+          <Row key={f.name} label={f.name}>
+            <span className="break-all">{f.value}</span>
+          </Row>
+        ))}
+      </div>
+      <p className="inline-flex items-center gap-1 text-[10px] text-meta">
+        <KeyRound className="h-3 w-3" /> Signing costs no gas.
+      </p>
+    </div>
+  );
+}

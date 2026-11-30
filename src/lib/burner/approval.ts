@@ -1,0 +1,79 @@
+import { create } from "zustand";
+import { approvalDetails, type ApprovalDetails } from "./approval-details";
+
+// The built-in wallet's approval queue.
+//
+// The wallet asks; the TxApprovalDialog (mounted once by Web3Provider)
+// answers. One request is on screen at a time: a page that fires five
+// signatures at once gets five separate decisions, in order, never one click
+// that approves several.
+
+export interface PendingApproval {
+  id: number;
+  /** The wallet asking. */
+  from: string;
+  details: ApprovalDetails;
+  /** The raw transaction, for estimating gas exactly as it will be sent. */
+  tx?: Record<string, unknown>;
+}
+
+interface ApprovalState {
+  current: PendingApproval | null;
+  /** Answer the request on screen. */
+  answer: (approved: boolean) => void;
+}
+
+type Waiting = PendingApproval & { resolve: (approved: boolean) => void };
+
+let nextId = 1;
+const queue: Waiting[] = [];
+/** Whether a dialog is mounted to show requests. Without one, nothing can be
+ *  shown, so requests are refused rather than waiting forever. */
+let dialogMounted = 0;
+
+export const useApprovalQueue = create<ApprovalState>((set) => ({
+  current: null,
+  answer: (approved) => {
+    const head = queue.shift();
+    head?.resolve(approved);
+    const next = queue[0] ?? null;
+    set({ current: next ? strip(next) : null });
+  },
+}));
+
+function strip({ resolve: _resolve, ...rest }: Waiting): PendingApproval {
+  return rest;
+}
+
+export function registerApprovalDialog(): () => void {
+  dialogMounted++;
+  return () => {
+    dialogMounted--;
+    if (dialogMounted === 0) {
+      // The dialog went away with requests still open: refuse them.
+      while (queue.length) queue.shift()?.resolve(false);
+      useApprovalQueue.setState({ current: null });
+    }
+  };
+}
+
+/** Ask the person to approve a signing request. Resolves true or false. */
+export function askApproval(
+  method: string,
+  params: unknown,
+  chainId: number,
+  from: string,
+): Promise<boolean> {
+  const details = approvalDetails(method, params, chainId);
+  if (!details) return Promise.resolve(true);
+  if (dialogMounted === 0) return Promise.resolve(false);
+  const tx =
+    method === "eth_sendTransaction" && Array.isArray(params)
+      ? (params[0] as Record<string, unknown>)
+      : undefined;
+  return new Promise((resolve) => {
+    const entry: Waiting = { id: nextId++, from, details, tx, resolve };
+    queue.push(entry);
+    if (queue.length === 1) useApprovalQueue.setState({ current: strip(entry) });
+  });
+}

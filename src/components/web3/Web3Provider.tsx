@@ -1,3 +1,4 @@
+import { TxApprovalDialog } from "./TxApprovalDialog";
 import { useEffect, useRef, type ReactNode } from "react";
 import { WagmiProvider, useAccount, useConnect, useSignMessage } from "wagmi";
 import { wagmiConfig } from "@/lib/wagmi";
@@ -120,6 +121,7 @@ export function Web3Provider({ children }: { children: ReactNode }) {
       <GrantSigner />
       <WalletAutoReconnect />
       <BurnerIdleLock />
+      <TxApprovalDialog />
       {children}
     </WagmiProvider>
   );

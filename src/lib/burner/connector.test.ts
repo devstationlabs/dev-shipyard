@@ -6,7 +6,7 @@ import { qieMainnet } from "../chains";
 const TO = "0x1111111111111111111111111111111111111111";
 
 describe("burner signing confirmation", () => {
-  it("never prompts for read-only RPC", () => {
+  it("never prompts for read-only RPC", async () => {
     for (const m of [
       "eth_chainId",
       "eth_accounts",
@@ -17,7 +17,7 @@ describe("burner signing confirmation", () => {
       expect(describeSigningRequest(m, [], qieMainnet.id)).toBeNull();
       let asked = false;
       expect(
-        confirmSigningRequest(m, [], qieMainnet.id, () => {
+        await confirmSigningRequest(m, [], qieMainnet.id, () => {
           asked = true;
           return false;
         }),
@@ -65,23 +65,16 @@ describe("burner signing confirmation", () => {
     }
   });
 
-  it("the user's answer decides every signing method", () => {
+  it("the user's answer decides every signing method", async () => {
     for (const m of ["eth_sendTransaction", "personal_sign", "eth_signTypedData_v4"]) {
-      expect(confirmSigningRequest(m, [{}], qieMainnet.id, () => false)).toBe(false);
-      expect(confirmSigningRequest(m, [{}], qieMainnet.id, () => true)).toBe(true);
+      expect(await confirmSigningRequest(m, [{}], qieMainnet.id, () => false)).toBe(false);
+      expect(await confirmSigningRequest(m, [{}], qieMainnet.id, async () => true)).toBe(true);
     }
   });
 
-  it("refuses when there is no window to ask in", () => {
-    // Other test files install a global window; take it away for this check.
-    const g = globalThis as { window?: unknown };
-    const saved = g.window;
-    delete g.window;
-    try {
-      expect(confirmSigningRequest("personal_sign", ["0x00"], qieMainnet.id)).toBe(false);
-    } finally {
-      if (saved !== undefined) g.window = saved;
-    }
+  it("refuses when no approval screen is mounted to ask on", async () => {
+    // Never the browser's confirm(): with no DevStation dialog, no signature.
+    expect(await confirmSigningRequest("personal_sign", ["0x00"], qieMainnet.id)).toBe(false);
   });
 });
 

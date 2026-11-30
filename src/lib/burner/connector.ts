@@ -21,6 +21,7 @@ import type { HDAccount } from "viem/accounts";
 import { qieTestnet, qieMainnet, DEFAULT_CHAIN, SUPPORTED_CHAINS } from "../chains";
 import { useNetworkPref } from "../active-chain";
 import { clearBurnerSession } from "./session";
+import { askApproval } from "./approval";
 
 let activeAccount: HDAccount | null = null;
 // Starts on the app's default chain, and connect() moves it to the network the
@@ -181,19 +182,22 @@ export function describeSigningRequest(
   return `${header}\n\nSign typed data\n${clip(summary)}`;
 }
 
-/** True when the request may proceed: either it doesn't sign, or the user
- *  approved it. No window (SSR, a worker) means no one to ask, so refuse. */
-export function confirmSigningRequest(
+/** True when the request may proceed: either it doesn't sign, or the person
+ *  approved it on DevStation's approval screen (see ./approval and
+ *  components/web3/TxApprovalDialog). With no screen to show it on (SSR, a
+ *  worker, a page without the dialog) it is refused, never signed unasked. */
+export async function confirmSigningRequest(
   method: string,
   params: unknown,
   chainId: number,
-  ask: (text: string) => boolean = (text) =>
-    typeof window !== "undefined" && typeof window.confirm === "function"
-      ? window.confirm(text)
-      : false,
-): boolean {
-  const text = describeSigningRequest(method, params, chainId);
-  return text === null ? true : ask(text);
+  ask: (method: string, params: unknown, chainId: number) => boolean | Promise<boolean> = (
+    m,
+    p,
+    c,
+  ) => askApproval(m, p, c, activeAccount?.address ?? ""),
+): Promise<boolean> {
+  if (!SIGNING_METHODS.has(method)) return true;
+  return !!(await ask(method, params, chainId));
 }
 
 /** EIP-1193 "user rejected": code 4001 is what viem/wagmi map to
@@ -212,7 +216,7 @@ function makeProvider() {
   async function request({ method, params }: EIP1193Parameters): Promise<unknown> {
     if (SIGNING_METHODS.has(method)) {
       if (!activeAccount) throw new Error("Wallet locked");
-      if (!confirmSigningRequest(method, params, activeChainId)) throw userRejected();
+      if (!(await confirmSigningRequest(method, params, activeChainId))) throw userRejected();
     }
     switch (method) {
       case "eth_requestAccounts":
