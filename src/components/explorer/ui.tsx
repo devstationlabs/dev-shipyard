@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Copy, Check, CheckCircle2, XCircle, FileCode2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useQieName } from "@/hooks/useQieIdentity";
 import { shortHash, shortAddr } from "@/lib/explorer/format";
 import { useExplorerNetwork } from "@/lib/explorer/network";
 
@@ -42,17 +43,21 @@ export function AddrLink({
   className?: string;
 }) {
   const network = useExplorerNetwork();
+  // A wallet's .qie name when nothing better is known; never asked for a
+  // known contract, and never shown in place of a full address on purpose.
+  const qie = useQieName(!name && !isContract && short ? hash : undefined);
   return (
     <Link
       to="/explorer/$network/address/$hash"
       params={{ network, hash }}
+      title={hash}
       className={cn(
         "inline-flex items-center gap-1 font-mono text-info hover:underline",
         className,
       )}
     >
       {isContract && <FileCode2 className="h-3 w-3 text-meta" />}
-      {name || (short ? shortAddr(hash) : hash)}
+      {name || qie?.full || (short ? shortAddr(hash) : hash)}
     </Link>
   );
 }

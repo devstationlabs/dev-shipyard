@@ -32,6 +32,7 @@ import { nativeSymbol } from "@/lib/chains";
 import { devstationExplorerBase, slugForChainId } from "@/lib/explorer/network";
 import { shortAddr, timeAgo } from "@/lib/explorer/format";
 import { QIE_ID_REGISTER_URL, formatWalletAge } from "@/lib/qie/identity";
+import { canPresent } from "@/lib/qie/client";
 import { achievementsFor, tierProgress, type Achievement } from "@/lib/builder/achievements";
 import { buildHeatmap, mergeTimeline, type ActivityEvent } from "@/lib/builder/activity";
 import {
@@ -44,7 +45,7 @@ import {
 } from "@/lib/marketplace/listing";
 import type { BuilderChain, BuilderOverview } from "@/lib/api/builder.functions";
 import { ActivityHeatmap } from "./ActivityHeatmap";
-import { BuilderName, Identicon } from "./BuilderName";
+import { BuilderName, Identicon, WalletText } from "./BuilderName";
 import { AccountPanel } from "./AccountPanel";
 
 // A builder's dashboard and public profile, in one component.
@@ -72,7 +73,18 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
   const model = useMemo(() => (data ? summarize(data) : null), [data]);
 
   const names = identity.data?.names ?? [];
-  const primary = names[0] ?? null;
+  // Never a name that was sent to this wallet: anyone can send one.
+  const primary = names.find(canPresent) ?? null;
+  const chosenNames = names.filter((n) => !n.free && !n.received).length;
+  // "Get a name" only when the count is fully explained by names we could
+  // read and none of them is one the wallet chose: a lookup that failed must
+  // never tell an owner to register a name they already hold.
+  const noChosenName =
+    (identity.data?.nameCount ?? 0) === 0 ||
+    (names.length === identity.data?.nameCount &&
+      chosenNames === 0 &&
+      names.every((n) => !n.unverified));
+  const others = names.filter((n) => n !== primary);
   const walletAgeDays =
     identity.data?.walletAgeMs != null ? Math.floor(identity.data.walletAgeMs / 86_400_000) : null;
 
@@ -102,7 +114,9 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
         appsBuilt: myApps.length,
         appsPublished: data?.sites?.length ?? 0,
         labels: model.labels.length,
-        qieNames: identity.data?.nameCount ?? 0,
+        // The achievement is for a name the builder chose, not the random one
+        // QIE gives every new wallet.
+        qieNames: chosenNames,
         walletAgeDays,
         longestStreak: streak,
         leaderboardRank: model.bestRank?.rank ?? null,
@@ -174,8 +188,16 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
                 <span className="truncate">
                   {identity.isLoading ? "…" : primary ? primary.full : shortAddr(address)}
                 </span>
-                {primary && (
+                {primary && !primary.free && (
                   <BadgeCheck className="h-5 w-5 shrink-0 text-info" aria-label="QIE ID" />
+                )}
+                {primary?.free && (
+                  <span
+                    className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] font-normal text-meta"
+                    title="A random name QIE gives every new wallet"
+                  >
+                    free name
+                  </span>
                 )}
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
@@ -191,19 +213,29 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
                 <ShareProfile address={address} />
               </div>
 
-              {names.length > 1 && (
+              {others.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1">
-                  {names.slice(1, 6).map((n) => (
+                  {others.slice(0, 5).map((n) => (
                     <span
                       key={n.tokenId}
-                      className="rounded bg-info/10 px-1.5 py-0.5 font-mono text-[10px] text-info"
+                      className={cn(
+                        "rounded px-1.5 py-0.5 font-mono text-[10px]",
+                        canPresent(n) ? "bg-info/10 text-info" : "bg-surface-2 text-meta",
+                      )}
+                      title={
+                        n.received
+                          ? "Sent to this wallet by someone else"
+                          : n.free
+                            ? "A free name QIE gave this wallet"
+                            : undefined
+                      }
                     >
                       {n.full}
                     </span>
                   ))}
-                  {names.length > 6 && (
+                  {others.length > 5 && (
                     <span className="font-mono text-[10px] text-meta">
-                      +{names.length - 6} more
+                      +{others.length - 5} more
                     </span>
                   )}
                 </div>
@@ -259,14 +291,17 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
                 </div>
               )}
 
-              {owner && !identity.isLoading && (identity.data?.nameCount ?? 0) === 0 && (
+              {owner && !identity.isLoading && noChosenName && (
                 <a
                   href={QIE_ID_REGISTER_URL}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-4 inline-flex items-center gap-1.5 rounded border border-info/40 bg-info/10 px-3 py-1.5 font-mono text-[11px] text-info hover:bg-info/20"
                 >
-                  <BadgeCheck className="h-3.5 w-3.5" /> Get a .qie name so people find you by name
+                  <BadgeCheck className="h-3.5 w-3.5" />{" "}
+                  {primary?.free
+                    ? "Choose your own .qie name, instead of the one QIE gave you"
+                    : "Get a .qie name so people find you by name"}
                 </a>
               )}
             </div>
@@ -721,7 +756,6 @@ function summarize(data: BuilderOverview): Model {
           BigInt(e.amount) > 0n
             ? `${formatAmount(BigInt(e.amount), e.currency)} ${e.currency}`
             : "";
-        const net = c.testnet ? ` · ${c.name}` : "";
         const href = `/launchkit/marketplace/${listingId("market", e.listingId)}`;
         if (e.type === "sale" || e.type === "deploy-sale" || e.type === "tip")
           incomingMarketTimes.push(e.at);
@@ -738,10 +772,8 @@ function summarize(data: BuilderOverview): Model {
                   : e.type === "tip"
                     ? `Tipped on ${listing}`
                     : `Bought ${listing}`,
-          detail:
-            [amount, e.type === "listing" ? "" : shortAddr(e.counterparty)]
-              .filter(Boolean)
-              .join(" · ") + net,
+          detail: [amount, c.testnet ? c.name : ""].filter(Boolean).join(" · "),
+          counterparty: e.type === "listing" ? undefined : e.counterparty,
           href,
           chainId: c.chainId,
           key: `${e.txHash}:${e.type}`,
@@ -1222,8 +1254,12 @@ function TimelineItem({ event }: { event: ActivityEvent }) {
           {timeAgo(new Date(event.at).toISOString())}
         </span>
       </div>
-      {event.detail && (
-        <div className="font-mono text-[10px] text-muted-foreground">{event.detail}</div>
+      {(event.detail || event.counterparty) && (
+        <div className="flex min-w-0 gap-1 font-mono text-[10px] text-muted-foreground">
+          {event.detail && <span className="shrink-0">{event.detail}</span>}
+          {event.detail && event.counterparty && <span aria-hidden>·</span>}
+          {event.counterparty && <WalletText address={event.counterparty} />}
+        </div>
       )}
     </li>
   );

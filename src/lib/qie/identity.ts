@@ -53,6 +53,13 @@ export const qieIdAbi = [
     type: "function",
   },
   {
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    name: "ownerOf",
+    outputs: [{ type: "address" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
     inputs: [
       { name: "owner", type: "address" },
       { name: "index", type: "uint256" },
@@ -87,18 +94,31 @@ export type NameConfidence =
 
 export interface ResolvedName extends QieName {
   confidence: NameConfidence;
+  /** One of the random names QIE gives new wallets for free (registered with
+   *  isFree set), rather than one somebody chose. Still a name the wallet
+   *  owns, so it is shown when the wallet has nothing else. */
+  free?: boolean;
+  /** Sent to this wallet by someone else rather than minted to it. Listed
+   *  with the wallet's names, never used to present the wallet. */
+  received?: boolean;
+  /** Its first owner could not be checked. Not presented, but not called
+   *  "sent" either: that would be a claim nobody verified. */
+  unverified?: boolean;
 }
 
 /** Everything DevStation can say about a wallet's QIE identity. */
 export interface QieIdentity {
   address: string;
-  /** Names the wallet provably holds, in the contract's enumeration order;
-   *  empty is a real answer, not a failure. */
+  /** Names the wallet provably holds: names somebody chose first, then the
+   *  free names QIE handed out, each in the contract's enumeration order.
+   *  Empty is a real answer, not a failure. */
   names: ResolvedName[];
-  /** Names the wallet holds that somebody registered: balanceOf, less the free
-   *  names QIE hands out. May exceed names.length when a registration could
-   *  not be indexed: the count is authoritative, the labels are best effort. */
+  /** Every .qie name the wallet holds (balanceOf). May exceed names.length
+   *  when a registration could not be indexed: the count is authoritative,
+   *  the labels are best effort. */
   nameCount: number;
+  /** How many of the indexed names are free names QIE handed out. */
+  freeCount: number;
   /** Milliseconds since the wallet's first activity, null when unknown. */
   walletAgeMs: number | null;
   firstSeenAt: number | null;

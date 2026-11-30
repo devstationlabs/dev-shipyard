@@ -21,6 +21,7 @@ import {
 } from "@/components/explorer/ui";
 import { TxTable, Pager } from "@/components/explorer/lists";
 import { formatQie, formatUnits, timeAgo, withCommas } from "@/lib/explorer/format";
+import { useQieName } from "@/hooks/useQieIdentity";
 import type {
   ExAddress,
   ExAddrCounters,
@@ -51,6 +52,8 @@ function AddressPage() {
   // verified contract is just its Solidity contract/template name (e.g.
   // "SimpleERC20"), not what the user actually called their project.
   const projectLabel = useLabelName(hash);
+  // A wallet's .qie name; known contracts are never looked up.
+  const qieName = useQieName(addr && !addr.is_contract ? hash : undefined);
 
   // Backfill the resolved name + contract flag onto the recent-search entry, so
   // the SearchBar dropdown can show a human-readable label next time.
@@ -89,8 +92,18 @@ function AddressPage() {
           <Wallet className="h-5 w-5 text-primary" />
         )}
         <h1 className="font-mono text-base font-bold text-foreground">
-          {projectLabel || (isContract ? "Contract" : "Address")}
+          {projectLabel || qieName?.full || (isContract ? "Contract" : "Address")}
         </h1>
+        {!projectLabel && qieName && (
+          <Link
+            to="/dev/$address"
+            params={{ address: addr.hash }}
+            className="font-mono text-[10px] uppercase tracking-wider text-info hover:underline"
+            title={qieName.free ? "A free name QIE gave this wallet" : "This wallet's QIE ID"}
+          >
+            {qieName.free ? "free .qie name" : "QIE ID"} · builder profile
+          </Link>
+        )}
         {projectLabel && (
           <span className="font-mono text-[10px] uppercase tracking-wider text-meta">
             {isContract ? "Contract" : "Address"}

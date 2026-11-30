@@ -19,7 +19,7 @@ import { getAllDeployments, getEcosystemStats } from "@/lib/api/chain.functions"
 import { projectRegistryAddress, isContractConfigured } from "@/lib/contracts";
 import { ChainLogo } from "@/lib/chain-logos";
 import { slugForChainId } from "@/lib/explorer/network";
-import { truncateAddress } from "@/lib/wallet";
+import { WalletText } from "@/components/builder/BuilderName";
 
 const AMBER = "#f59e0b";
 const CATEGORICAL = [
@@ -243,7 +243,7 @@ export function DevStationAnalytics() {
                   params={{ network, hash: d.addr }}
                   className="truncate text-primary hover:underline"
                 >
-                  {truncateAddress(d.addr, 8, 6)}
+                  <WalletText address={d.addr} />
                 </Link>
                 <span className="ml-auto text-foreground">{d.count}</span>
               </div>
@@ -271,7 +271,7 @@ export function DevStationAnalytics() {
               <span className="block truncate text-meta">{d.templateId}</span>
             </span>
             <span className="hidden text-right text-primary sm:block">
-              {truncateAddress(d.deployer, 6, 4)}
+              <WalletText address={d.deployer} />
             </span>
             <span className="inline-flex items-center gap-1 text-right text-meta">
               {d.timestamp ? new Date(d.timestamp * 1000).toLocaleDateString() : "-"}

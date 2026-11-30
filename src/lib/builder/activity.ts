@@ -21,6 +21,8 @@ export interface ActivityEvent {
   at: number;
   title: string;
   detail?: string;
+  /** The other wallet in the event (a buyer, a tipper), shown by .qie name. */
+  counterparty?: string;
   /** In-app route or external URL. */
   href?: string;
   external?: boolean;

@@ -4,7 +4,8 @@ import { Link } from "@tanstack/react-router";
 import { truncateAddress } from "@/lib/wallet";
 import { useActiveChain } from "@/hooks/useActiveChain";
 import { slugForChainId } from "@/lib/explorer/network";
-import { useLabelName } from "@/hooks/useContractLabels";
+import { useLabelLookup } from "@/hooks/useContractLabels";
+import { useQieName } from "@/hooks/useQieIdentity";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -21,8 +22,19 @@ export function AddressChip({ address, showLabel = true, full = false, className
   // Real on-chain names from ContractLabelRegistry. useAllLabels underneath is
   // a shared React Query key with a 15s staleTime, so the many AddressChips on
   // a Routebook call tree all read one cached fetch rather than one each.
-  const onChainName = useLabelName(showLabel ? address : undefined);
-  const label = onChainName ? { name: onChainName } : undefined;
+  const { name: onChainName, settled } = useLabelLookup(showLabel ? address : undefined);
+  // A contract's registry label first; otherwise the wallet's .qie name.
+  // Asked only once the registry has answered: a labelled contract needs no
+  // name lookup, and every lookup spends the visitor's allowance.
+  const qie = useQieName(showLabel && settled && !onChainName && !full ? address : undefined);
+  // A .qie name is shown in the ordinary text colour, not the colour of a
+  // verified registry label: it says who holds the wallet, not what a
+  // contract is.
+  const label = onChainName
+    ? { name: onChainName, verified: true }
+    : qie
+      ? { name: qie.full, verified: false }
+      : undefined;
 
   const copy = () => {
     navigator.clipboard.writeText(address);
@@ -33,7 +45,7 @@ export function AddressChip({ address, showLabel = true, full = false, className
   return (
     <span className={cn("inline-flex items-center gap-1.5 font-mono text-xs", className)}>
       {label ? (
-        <span className="text-info" title={address}>
+        <span className={label.verified ? "text-info" : "text-foreground"} title={address}>
           {label.name}
         </span>
       ) : (

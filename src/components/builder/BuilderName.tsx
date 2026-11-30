@@ -59,7 +59,9 @@ export function BuilderName({
       {name ? (
         <>
           <span className="truncate">{name.full}</span>
-          <BadgeCheck className="h-3 w-3 shrink-0 text-info" aria-label="QIE ID" />
+          {/* The check marks a name the builder chose; a free one QIE handed
+              out is still their name, but not one they picked. */}
+          {!name.free && <BadgeCheck className="h-3 w-3 shrink-0 text-info" aria-label="QIE ID" />}
         </>
       ) : (
         <span className="truncate">{shortAddr(address)}</span>
@@ -71,5 +73,16 @@ export function BuilderName({
     <Link to="/dev/$address" params={{ address }} className="min-w-0 hover:text-primary">
       {content}
     </Link>
+  );
+}
+
+/** A wallet as plain text: its .qie name when it has one, else a short
+ *  address. For places that already sit inside a link or a sentence. */
+export function WalletText({ address, className }: { address: string; className?: string }) {
+  const name = useQieName(address);
+  return (
+    <span className={cn("truncate", className)} title={address}>
+      {name ? name.full : shortAddr(address)}
+    </span>
   );
 }

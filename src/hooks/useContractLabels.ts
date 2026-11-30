@@ -71,13 +71,15 @@ export function useContractLabels() {
 export function useAllLabels(opts?: { refetchInterval?: number }): {
   labels: OnChainLabel[];
   onChain: boolean;
+  /** True once the labels have loaded, failed, or there is no registry. */
+  settled: boolean;
   refetch: () => void;
 } {
   const selectedChainId = useNetworkPref((s) => s.preferredChainId);
   const registry = labelRegistryAddress(selectedChainId);
   const onChain = isContractConfigured(registry);
 
-  const { data, refetch } = useQuery({
+  const { data, refetch, isError } = useQuery({
     queryKey: ["all-labels", selectedChainId, registry],
     queryFn: () => getAllLabels({ data: { chainId: selectedChainId, registry } }),
     enabled: onChain,
@@ -99,7 +101,24 @@ export function useAllLabels(opts?: { refetchInterval?: number }): {
     source: l.autoLabeled ? "AUTO" : "COMMUNITY",
   }));
 
-  return { labels, onChain, refetch: () => void refetch() };
+  return {
+    labels,
+    onChain,
+    settled: !onChain || data !== undefined || isError,
+    refetch: () => void refetch(),
+  };
+}
+
+/** A label lookup that also says whether the registry has answered yet, so a
+ *  caller can wait before falling back to something more expensive. */
+export function useLabelLookup(address: string | undefined): {
+  name: string | null;
+  settled: boolean;
+} {
+  const { labels, settled } = useAllLabels();
+  if (!address) return { name: null, settled };
+  const a = address.toLowerCase();
+  return { name: labels.find((l) => l.address.toLowerCase() === a)?.name ?? null, settled };
 }
 
 // Single label-name lookup, used by Routebook to resolve onchain labels.

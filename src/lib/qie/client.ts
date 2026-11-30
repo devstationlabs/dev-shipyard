@@ -35,6 +35,12 @@ export interface IdentitySources {
   mintedIn: (txHash: string) => Promise<string[]>;
   /** Raw calldata of a registration transaction. */
   txInput: (txHash: string) => Promise<string | null>;
+  /** The wallet a token was originally minted to, or null when that cannot
+   *  be found. Optional: without it every owned name counts as the wallet's
+   *  own. */
+  mintedTo?: (tokenId: string) => Promise<string | null>;
+  /** Whether the address is a contract. Optional: without it, assumed not. */
+  isContract?: () => Promise<boolean>;
   /** Timestamp of the wallet's first activity, ms. */
   firstSeenAt: () => Promise<number | null>;
 }
@@ -55,26 +61,35 @@ export async function resolveNames(
 }
 
 export interface OwnedNames {
-  /** Names somebody registered, in the contract's order. */
+  /** Names somebody chose first, then free names QIE handed out (marked
+   *  `free`), each group in the contract's order. */
   names: ResolvedName[];
-  /** Tokens the wallet holds that are free names QIE handed out. */
+  /** How many of those are free names. */
   freeTokens: number;
 }
 
-/** resolveNames, and how many of the wallet's tokens were free names, so the
- *  count can leave them out too. */
-export async function resolveOwnedNames(
-  count: number,
+/** Labels for a set of owned tokens, from the registrations that minted them. */
+async function labelTokens(
+  owned: string[],
   sources: IdentitySources,
-): Promise<OwnedNames> {
-  if (count <= 0) return { names: [], freeTokens: 0 };
-  const owned = await sources.tokenIds(Math.min(count, MAX_NAMES_INDEXED)).catch(() => []);
-  if (owned.length === 0) return { names: [], freeTokens: 0 };
+  owner: string,
+): Promise<Map<string, ResolvedName>> {
   const ownedSet = new Set(owned);
-
   // Waves of parallel requests rather than a serial chain: a wallet with a
   // dozen names would otherwise wait on dozens of round-trips one after another.
-  const mints = await Promise.all(owned.map((id) => sources.mintTx(id).catch(() => null)));
+  const [mints, recipients] = await Promise.all([
+    Promise.all(owned.map((id) => sources.mintTx(id).catch(() => null))),
+    Promise.all(
+      owned.map((id) =>
+        // undefined: no way to check (trusted, as before); null: could not
+        // be found or checked (unverified).
+        sources.mintedTo && owner
+          ? sources.mintedTo(id).catch(() => null)
+          : Promise.resolve(undefined),
+      ),
+    ),
+  ]);
+  const firstOwner = new Map(owned.map((id, i) => [id, recipients[i]]));
   const txs = [...new Set(mints.filter((tx): tx is string => !!tx))];
 
   const registrations = await Promise.all(
@@ -88,29 +103,90 @@ export async function resolveOwnedNames(
   );
 
   const byToken = new Map<string, ResolvedName>();
-  const free = new Set<string>();
   for (const { txHash, input, minted } of registrations) {
     if (!input || minted.length === 0) continue;
-    // A random name QIE handed out is not the wallet's identity: never shown,
-    // never counted.
-    if (registrationIsFree(input) === true) {
-      for (const id of minted) if (ownedSet.has(id)) free.add(id);
-      continue;
-    }
+    const free = registrationIsFree(input) === true;
     const labels = labelsFromStrings(decodeRegistrationStrings(input));
     // Matched against everything the registration minted, not just this
     // wallet's tokens: a registration can mint names to several wallets, and
     // position only lines up against the full list.
     for (const name of matchNamesToTokens(labels, minted, txHash)) {
-      if (ownedSet.has(name.tokenId)) byToken.set(name.tokenId, name);
+      if (!ownedSet.has(name.tokenId)) continue;
+      const to = firstOwner.get(name.tokenId);
+      // Anyone can send a name to anyone, so a name that arrived by transfer
+      // (or whose first owner could not be checked) is listed but never used
+      // to present the wallet: otherwise "uniswap-router.qie" sent to a scam
+      // address would make it look like the real thing.
+      const unverified = to === null;
+      const received = !!to && to.toLowerCase() !== owner.toLowerCase();
+      byToken.set(name.tokenId, {
+        ...name,
+        ...(free ? { free } : {}),
+        ...(received ? { received } : {}),
+        ...(unverified ? { unverified } : {}),
+      });
     }
   }
-  // The contract's enumeration order, so the first name is stable for every
-  // viewer rather than depending on which explorer call answered first.
-  return {
-    names: owned.map((id) => byToken.get(id)).filter((n): n is ResolvedName => !!n),
-    freeTokens: free.size,
-  };
+  return byToken;
+}
+
+/** Names the wallet chose, then free names QIE gave it, then names it was
+ *  sent; each group in the contract's order. */
+function ordered(owned: string[], byToken: Map<string, ResolvedName>): ResolvedName[] {
+  const names = owned.map((id) => byToken.get(id)).filter((n): n is ResolvedName => !!n);
+  const own = names.filter(canPresent);
+  return [
+    ...own.filter((n) => !n.free),
+    ...own.filter((n) => n.free),
+    ...names.filter((n) => !canPresent(n)),
+  ];
+}
+
+/** A name that may stand for the wallet: minted to it, not sent to it. */
+export function canPresent(name: ResolvedName): boolean {
+  return !name.received && !name.unverified;
+}
+
+/** resolveNames, and how many of the names are free ones QIE handed out. */
+export async function resolveOwnedNames(
+  count: number,
+  sources: IdentitySources,
+  owner = "",
+): Promise<OwnedNames> {
+  if (count <= 0) return { names: [], freeTokens: 0 };
+  const owned = await sources.tokenIds(Math.min(count, MAX_NAMES_INDEXED)).catch(() => []);
+  if (owned.length === 0) return { names: [], freeTokens: 0 };
+  const names = ordered(owned, await labelTokens(owned, sources, owner));
+  return { names, freeTokens: names.filter((n) => n.free).length };
+}
+
+/** Tokens labelled per round when only the first usable name is wanted. */
+const PRIMARY_BATCH = 4;
+
+/**
+ * The one name to show for a wallet wherever it appears: its first chosen
+ * name, or failing that its first free one, and only ever a name minted to
+ * this wallet (see canPresent). Contracts get none. Labels tokens a few at a
+ * time and stops at the first chosen name, so a wallet with sixty names costs
+ * a few explorer calls rather than sixty.
+ */
+export async function resolvePrimaryName(
+  sources: IdentitySources,
+  owner = "",
+): Promise<ResolvedName | null> {
+  const count = await sources.nameCount().catch(() => 0);
+  if (count <= 0) return null;
+  if (sources.isContract && (await sources.isContract().catch(() => true))) return null;
+  const owned = await sources.tokenIds(Math.min(count, MAX_NAMES_INDEXED)).catch(() => []);
+  let fallback: ResolvedName | null = null;
+  for (let i = 0; i < owned.length; i += PRIMARY_BATCH) {
+    const batch = owned.slice(i, i + PRIMARY_BATCH);
+    const names = ordered(batch, await labelTokens(batch, sources, owner)).filter(canPresent);
+    const chosen = names.find((n) => !n.free);
+    if (chosen) return chosen;
+    fallback ??= names[0] ?? null;
+  }
+  return fallback;
 }
 
 /** Everything DevStation can say about a wallet, from real sources only. */
@@ -122,14 +198,15 @@ export async function loadIdentity(
     sources.nameCount().catch(() => 0),
     sources.firstSeenAt().catch(() => null),
   ]);
-  const { names, freeTokens } = await resolveOwnedNames(nameCount, sources).catch(
+  const { names, freeTokens } = await resolveOwnedNames(nameCount, sources, address).catch(
     (): OwnedNames => ({ names: [], freeTokens: 0 }),
   );
 
   return {
     address,
     names,
-    nameCount: Math.max(0, nameCount - freeTokens),
+    nameCount: Math.max(0, nameCount),
+    freeCount: freeTokens,
     firstSeenAt,
     walletAgeMs: firstSeenAt === null ? null : Math.max(0, Date.now() - firstSeenAt),
   };

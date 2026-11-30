@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { loadIdentity, resolveNames, type IdentitySources } from "./client";
+import { loadIdentity, resolveNames, resolvePrimaryName, type IdentitySources } from "./client";
 
 const word = (s: string) => Buffer.from(s, "utf8").toString("hex").padEnd(64, "0");
 const num = (n: number) => n.toString(16).padStart(64, "0");
@@ -83,16 +83,19 @@ describe("resolveNames", () => {
     expect(names.map((n) => n.full)).toEqual(["second.qie", "first.qie"]);
   });
 
-  it("never shows a free name QIE handed out, only names somebody registered", async () => {
-    // QIE's backend gives new wallets a random free name. That is a
-    // placeholder, not the wallet's identity.
+  it("shows a free name QIE handed out when it is all the wallet has, marked free", async () => {
+    // QIE's backend gives new wallets a random free name. It is still the
+    // wallet's QIE ID, so it is shown rather than leaving the wallet nameless.
     const only = await loadIdentity(
       WALLET,
       sources({ txInput: async () => order(true, "ykhli97464") }),
     );
-    expect(only.names).toEqual([]);
-    expect(only.nameCount).toBe(0);
+    expect(only.names.map((n) => [n.full, n.free])).toEqual([["ykhli97464.qie", true]]);
+    expect(only.nameCount).toBe(1);
+    expect(only.freeCount).toBe(1);
+  });
 
+  it("puts a name somebody chose before a free one", async () => {
     const mixed = await loadIdentity(
       WALLET,
       sources({
@@ -103,8 +106,91 @@ describe("resolveNames", () => {
         txInput: async (tx) => (tx === "0x1" ? order(true, "ykhli97464") : order(false, "qieidui")),
       }),
     );
-    expect(mixed.names.map((n) => n.full)).toEqual(["qieidui.qie"]);
-    expect(mixed.nameCount).toBe(1);
+    expect(mixed.names.map((n) => n.full)).toEqual(["qieidui.qie", "ykhli97464.qie"]);
+    expect(mixed.nameCount).toBe(2);
+    expect(mixed.freeCount).toBe(1);
+  });
+
+  it("finds the primary name without labelling every token", async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => String(i + 1));
+    let labelled = 0;
+    const primary = await resolvePrimaryName(
+      sources({
+        nameCount: async () => ids.length,
+        tokenIds: async () => ids,
+        mintTx: async (id) => {
+          labelled++;
+          return `0x${id}`;
+        },
+        mintedIn: async (tx) => [tx.slice(2)],
+        // Token 3 is the first name somebody chose; 1 and 2 are free.
+        txInput: async (tx) => order(Number(tx.slice(2)) < 3, `name${tx.slice(2)}`),
+      }),
+    );
+    expect(primary?.full).toBe("name3.qie");
+    expect(labelled).toBeLessThanOrEqual(4);
+  });
+
+  it("never presents a wallet by a name someone sent it", async () => {
+    // Anyone can transfer a .qie NFT to any address: "uniswap-router.qie"
+    // sent to a scam wallet must not make it look like the real thing.
+    const OWNER = "0x00000000000000000000000000000000000000aa";
+    const spoof = sources({
+      nameCount: async () => 2,
+      tokenIds: async () => ["1", "2"],
+      mintTx: async (id) => `0x${id}`,
+      mintedIn: async (tx) => [tx.slice(2)],
+      txInput: async (tx) => order(false, tx === "0x1" ? "uniswap-router" : "alice"),
+      mintedTo: async (id) => (id === "1" ? "0x00000000000000000000000000000000000000bb" : OWNER),
+    });
+    expect((await resolvePrimaryName(spoof, OWNER))?.full).toBe("alice.qie");
+
+    const onlySpoof = { ...spoof, nameCount: async () => 1, tokenIds: async () => ["1"] };
+    expect(await resolvePrimaryName(onlySpoof, OWNER)).toBeNull();
+
+    // Still listed on the wallet's own profile, marked.
+    const all = await loadIdentity(OWNER, spoof);
+    expect(all.names.map((n) => [n.full, !!n.received])).toEqual([
+      ["alice.qie", false],
+      ["uniswap-router.qie", true],
+    ]);
+  });
+
+  it("gives a contract no name, and treats an unknown first owner as received", async () => {
+    const OWNER = "0x00000000000000000000000000000000000000aa";
+    const named = { txInput: async () => order(false, "alice") };
+    expect(
+      await resolvePrimaryName(sources({ ...named, isContract: async () => true }), OWNER),
+    ).toBeNull();
+    expect(
+      await resolvePrimaryName(
+        sources({
+          ...named,
+          mintedTo: async () => {
+            throw new Error("explorer down");
+          },
+        }),
+        OWNER,
+      ),
+    ).toBeNull();
+  });
+
+  it("does not call a name 'sent' just because its first owner could not be checked", async () => {
+    const OWNER = "0x00000000000000000000000000000000000000aa";
+    const all = await loadIdentity(
+      OWNER,
+      sources({ txInput: async () => order(false, "alice"), mintedTo: async () => null }),
+    );
+    expect(all.names[0]).toMatchObject({ full: "alice.qie", unverified: true });
+    expect(all.names[0].received).toBeUndefined();
+  });
+
+  it("falls back to a free name, and to nothing for a wallet without names", async () => {
+    const freeOnly = await resolvePrimaryName(
+      sources({ txInput: async () => order(true, "ykhli97464") }),
+    );
+    expect(freeOnly).toMatchObject({ full: "ykhli97464.qie", free: true });
+    expect(await resolvePrimaryName(sources({ nameCount: async () => 0 }))).toBeNull();
   });
 
   it("is empty, not broken, for a wallet with no names", async () => {

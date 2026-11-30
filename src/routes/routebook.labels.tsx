@@ -7,6 +7,7 @@ import { AddressChip } from "@/components/shared/AddressChip";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { useContractLabels, useAllLabels, type OnChainLabel } from "@/hooks/useContractLabels";
 import { toast } from "sonner";
+import { WalletText } from "@/components/builder/BuilderName";
 import { LABEL_CATEGORIES } from "@/lib/labels/categories";
 
 export const Route = createFileRoute("/routebook/labels")({
@@ -159,7 +160,7 @@ function Row({ label }: { label: OnChainLabel }) {
         <StatusBadge kind={label.source} />
       </td>
       <td className="px-3 py-2 text-muted-foreground">
-        {label.submitter ? `${label.submitter.slice(0, 6)}…${label.submitter.slice(-4)}` : "-"}
+        {label.submitter ? <WalletText address={label.submitter} /> : "-"}
       </td>
       <td className="px-3 py-2 text-meta">
         {label.submittedAt ? formatDistanceToNow(label.submittedAt, { addSuffix: true }) : "-"}
