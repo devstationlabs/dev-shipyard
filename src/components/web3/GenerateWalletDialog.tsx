@@ -14,7 +14,9 @@ type Mode = "menu" | "create" | "backup" | "unlock" | "import";
 export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
   const burner = useBurner();
   const { connect, connectors } = useConnect();
-  const [mode, setMode] = useState<Mode>(burner.exists ? "unlock" : "menu");
+  // An instant wallet has no password to unlock with: it is continued from the
+  // connect picker, so here the choice is a new or imported wallet instead.
+  const [mode, setMode] = useState<Mode>(burner.exists && !burner.quick ? "unlock" : "menu");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [importPhrase, setImportPhrase] = useState("");

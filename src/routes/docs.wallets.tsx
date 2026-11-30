@@ -14,12 +14,22 @@ function Wallets() {
       icon={Wallet}
       intro="Your wallet is your account. There is no sign-up: deployments, purchases, earnings and your profile all belong to the wallet that made them."
     >
-      <H2>Two kinds of wallet</H2>
+      <H2>Kinds of wallet</H2>
       <Bullets
         items={[
           <>
-            <strong className="text-foreground">A browser wallet</strong>, such as MetaMask or any
-            other EVM wallet. Connect it from the wallet panel at the top of the sidebar.
+            <strong className="text-foreground">An instant wallet</strong>: choose{" "}
+            <strong className="text-foreground">Start instantly</strong> in the wallet panel and a
+            wallet is created in this browser on QIE Testnet, with free test QIE added
+            automatically. No sign-up, no extension, no password or recovery phrase to deal with
+            first. It lives only in this browser, so secure it from Settings (set a password and
+            save its 12-word recovery phrase) before you use it for anything of value.
+          </>,
+          <>
+            <strong className="text-foreground">A browser wallet</strong>, such as QIE Wallet,
+            MetaMask or any other EVM wallet. Connect it from the wallet panel at the top of the
+            sidebar. Before your wallet asks you to confirm a transaction, DevStation shows its own
+            review of it: the network, the contract, the amount and the cost.
           </>,
           <>
             <strong className="text-foreground">A DevStation wallet</strong>, generated in the

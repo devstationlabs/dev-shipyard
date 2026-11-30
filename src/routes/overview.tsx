@@ -91,7 +91,13 @@ function templateName(id: string): string {
 }
 
 function Overview() {
-  const { address, isConnected } = useAccount();
+  const account = useAccount();
+  // The server cannot see this browser's wallet: wallet-specific panels wait
+  // for mount so the server's HTML and the first client render agree.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const isConnected = mounted && account.isConnected;
+  const address = mounted ? account.address : undefined;
   const { chainId } = useActiveChain();
 
   const stats = useCombinedDeployStats();

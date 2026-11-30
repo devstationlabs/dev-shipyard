@@ -1,0 +1,156 @@
+import { afterEach, beforeAll, describe, expect, it, mock } from "bun:test";
+import { parseEther } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { dripMessage } from "@/lib/sponsor/drip";
+
+// The testnet drip against its real handler, with the chain and explorer
+// replaced: who gets test QIE, how often, and what stops it.
+
+const FAUCET = "0x000000000000000000000000000000000000fa11";
+let configured = true;
+let balances = new Map<string, bigint>();
+let history: { spentWei: bigint; recipients: Set<string> } = {
+  spentWei: 0n,
+  recipients: new Set(),
+};
+let explorerDown = false;
+const sent: Array<{ to: string; value: bigint }> = [];
+
+mock.module("@/lib/sponsor/faucet.server", () => ({
+  faucetConfig: () => ({
+    privateKey: configured ? `0x${"1".repeat(64)}` : null,
+    dripWei: parseEther("1"),
+    dailyBudgetWei: parseEther("10"),
+  }),
+  faucetClients: () =>
+    configured
+      ? {
+          address: FAUCET,
+          publicClient: {
+            getBalance: async ({ address }: { address: string }) =>
+              balances.get(address.toLowerCase()) ?? 0n,
+            waitForTransactionReceipt: async () => ({ status: "success" }),
+          },
+          walletClient: {
+            account: { address: FAUCET },
+            sendTransaction: async ({ to, value }: { to: string; value: bigint }) => {
+              sent.push({ to, value });
+              return "0xhash";
+            },
+          },
+        }
+      : null,
+}));
+mock.module("@/lib/sponsor/spend.server", () => ({
+  getSponsorActivityLast24h: async () => {
+    if (explorerDown) throw new Error("explorer 502");
+    return history;
+  },
+}));
+
+type Handler = (ctx: { request: Request }) => Promise<Response>;
+let POST: Handler;
+let GET: Handler;
+beforeAll(async () => {
+  const { Route } = await import("@/routes/api.testnet-drip");
+  const h = (Route as unknown as { options: { server: { handlers: Record<string, Handler> } } })
+    .options.server.handlers;
+  POST = h.POST;
+  GET = h.GET;
+});
+
+let ip = 0;
+async function ask(
+  opts: { account?: ReturnType<typeof privateKeyToAccount>; tamper?: boolean } = {},
+) {
+  const account = opts.account ?? privateKeyToAccount(generatePrivateKey());
+  const issuedAt = Date.now();
+  const signature = await account.signMessage({
+    message: dripMessage({
+      address: account.address,
+      issuedAt: opts.tamper ? issuedAt - 1 : issuedAt,
+    }),
+  });
+  const res = await POST({
+    request: new Request("https://console.devstation.online/api/testnet-drip", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": `10.1.0.${++ip}` },
+      body: JSON.stringify({ address: account.address, signature, issuedAt }),
+    }),
+  });
+  return { res, body: (await res.json()) as Record<string, unknown>, account };
+}
+
+afterEach(() => {
+  configured = true;
+  balances = new Map();
+  history = { spentWei: 0n, recipients: new Set() };
+  explorerDown = false;
+  sent.length = 0;
+});
+
+describe("testnet drip", () => {
+  it("says whether it is set up, and how much it gives", async () => {
+    const body = (await (
+      await GET({ request: new Request("https://x/api/testnet-drip") })
+    ).json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ configured: true, amountQie: 1 });
+  });
+
+  it("sends test QIE to a new wallet that signed for it", async () => {
+    const { res, body, account } = await ask();
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ ok: true, funded: true, txHash: "0xhash" });
+    expect(sent).toEqual([{ to: account.address, value: parseEther("1") }]);
+  });
+
+  it("refuses a signature that does not match the request", async () => {
+    const { res, body } = await ask({ tamper: true });
+    expect(res.status).toBe(401);
+    expect(body.reason).toBe("unauthorized");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("sends nothing to a wallet that already has test QIE", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    balances.set(account.address.toLowerCase(), parseEther("5"));
+    const { body } = await ask({ account });
+    expect(body).toMatchObject({ ok: true, funded: false });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("funds a wallet once a day, by the faucet's own on-chain history", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    history = { spentWei: 0n, recipients: new Set([account.address.toLowerCase()]) };
+    const { res, body } = await ask({ account });
+    expect(res.status).toBe(429);
+    expect(body.reason).toBe("rate_limited");
+  });
+
+  it("stops at 90% of the daily budget", async () => {
+    history = { spentWei: parseEther("8.5"), recipients: new Set() };
+    const { res, body } = await ask();
+    expect(res.status).toBe(429);
+    expect(body.reason).toBe("budget_exhausted");
+  });
+
+  it("an outage on DevStation's side does not use up the wallet's daily allowance", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    explorerDown = true;
+    for (let i = 0; i < 3; i++) {
+      const { res } = await ask({ account });
+      expect(res.status).toBe(502);
+    }
+    explorerDown = false;
+    const { res, body } = await ask({ account });
+    expect(res.status).toBe(200);
+    expect(body.funded).toBe(true);
+  });
+
+  it("says so, with the QIE faucet, when no faucet wallet is configured", async () => {
+    configured = false;
+    const { res, body } = await ask();
+    expect(res.status).toBe(501);
+    expect(String(body.message)).toContain("qie.digital/faucet");
+  });
+});

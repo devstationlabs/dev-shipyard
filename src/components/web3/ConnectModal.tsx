@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Wallet, Plus, X } from "lucide-react";
 import { useConnect, type Connector } from "wagmi";
 import { GenerateWalletDialog } from "./GenerateWalletDialog";
+import { InstantWallet } from "./InstantWallet";
 
 // Lightweight connect picker that replaces the RainbowKit modal. It lists the
 // injected connectors wagmi discovers (QIE Wallet, MetaMask, …) plus the in-app
@@ -36,6 +37,13 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="space-y-2">
+          <InstantWallet onDone={onClose} />
+          {external.length > 0 && (
+            <div className="flex items-center gap-2 pt-1 font-mono text-[10px] uppercase tracking-wider text-meta">
+              <span className="h-px flex-1 bg-border" /> or connect a wallet{" "}
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          )}
           {external.length === 0 && (
             <p className="rounded border border-border bg-background p-3 font-mono text-[11px] text-meta">
               No browser wallet detected. Install the{" "}
@@ -46,8 +54,8 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                 className="text-primary hover:underline"
               >
                 QIE Wallet extension
-              </a>
-              , or generate one below.
+              </a>{" "}
+              for mainnet, or generate a password-protected wallet below.
             </p>
           )}
           {external.map((c) => (
@@ -68,10 +76,10 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
             </span>
             <span>
               <span className="block font-mono text-xs font-medium text-foreground">
-                Generate DevStation Wallet
+                DevStation Wallet with a password
               </span>
               <span className="block font-mono text-[10px] text-meta">
-                In-app, password-encrypted. Great for testnet.
+                Create, import or unlock a password-protected wallet.
               </span>
             </span>
           </button>

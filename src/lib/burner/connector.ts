@@ -20,7 +20,9 @@ import {
 import type { HDAccount } from "viem/accounts";
 import { qieTestnet, qieMainnet, DEFAULT_CHAIN, SUPPORTED_CHAINS } from "../chains";
 import { useNetworkPref } from "../active-chain";
-import { clearBurnerSession } from "./session";
+import { clearBurnerSession, pauseBurnerSession } from "./session";
+import { loadVault } from "./vault";
+import { dripMessage } from "../sponsor/drip";
 import { askApproval } from "./approval";
 
 let activeAccount: HDAccount | null = null;
@@ -200,6 +202,24 @@ export async function confirmSigningRequest(
   return !!(await ask(method, params, chainId));
 }
 
+/**
+ * Sign DevStation's testnet funds request with the built-in wallet, without
+ * the approval screen. It can only sign that one fixed text (built here from
+ * the address and a time), which moves nothing: anything else a page or code
+ * asks to sign goes through the provider and the approval screen.
+ */
+export async function signTestnetFundsRequest(issuedAt: number): Promise<{
+  address: `0x${string}`;
+  signature: `0x${string}`;
+}> {
+  if (!activeAccount) throw new Error("Wallet locked");
+  const address = activeAccount.address;
+  return {
+    address,
+    signature: await activeAccount.signMessage({ message: dripMessage({ address, issuedAt }) }),
+  };
+}
+
 /** EIP-1193 "user rejected": code 4001 is what viem/wagmi map to
  *  UserRejectedRequestError, so callers treat it like a declined popup. */
 function userRejected(): Error {
@@ -305,7 +325,10 @@ export function burnerConnector() {
       // setBurnerAccount, whose listener would emit a second "disconnect" into
       // the disconnect wagmi is already running. The encrypted vault stays.
       activeAccount = null;
-      clearBurnerSession();
+      // An instant wallet has no password to come back with: pause it rather
+      // than clear the only copy of its key (see session.ts).
+      if (loadVault()?.quick) pauseBurnerSession();
+      else clearBurnerSession();
       for (const fn of disconnectListeners) fn();
     },
     async getAccounts() {

@@ -36,6 +36,13 @@ function prune(bucket: Bucket, windowMs: number, now: number) {
  * Returns true if `key` is allowed to proceed under `limit` requests per
  * `windowMs`, recording this call as a hit when allowed.
  */
+/** Give back the most recent hit on `key`: for a request that was let
+ *  through but then failed on the server's side, so a person is not charged
+ *  for an outage. */
+export function refundRateLimit(key: string): void {
+  buckets.get(key)?.hits.pop();
+}
+
 export function checkRateLimit(key: string, limit: number, windowMs: number): boolean {
   const now = Date.now();
   let bucket = buckets.get(key);

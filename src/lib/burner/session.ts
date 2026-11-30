@@ -141,6 +141,9 @@ interface SessionBlob {
   iv: string;
   /** Absolute ms. Pushed forward by touchBurnerSession on activity. */
   expiresAt: number;
+  /** An instant wallet's session: it has no password to fall back on, so it
+   *  does not expire until the wallet is secured or removed. */
+  persistent?: true;
 }
 
 const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
@@ -158,10 +161,16 @@ function readBlob(): SessionBlob | null {
   }
 }
 
-export async function saveBurnerSession(mnemonic: string): Promise<void> {
+/** Keep the unlocked wallet for this browser. Returns whether it was kept:
+ *  an ordinary wallet can fall back on its password, an instant one cannot,
+ *  so its caller must know. */
+export async function saveBurnerSession(
+  mnemonic: string,
+  opts: { persistent?: boolean } = {},
+): Promise<boolean> {
   try {
     const key = await deviceKey(true);
-    if (!key) return; // no IndexedDB: refuse rather than fall back to plaintext
+    if (!key) return false; // no IndexedDB: refuse rather than fall back to plaintext
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt(
       { name: "AES-GCM", iv },
@@ -171,19 +180,24 @@ export async function saveBurnerSession(mnemonic: string): Promise<void> {
     const blob: SessionBlob = {
       ct: b64(ct),
       iv: b64(iv.buffer),
-      expiresAt: expiryFromNow(),
+      expiresAt: opts.persistent ? Number.MAX_SAFE_INTEGER : expiryFromNow(),
+      ...(opts.persistent ? { persistent: true as const } : {}),
     };
     localStorage.setItem(BLOB_KEY, JSON.stringify(blob));
+    // A wallet being saved is a wallet in use: it is no longer paused.
+    resumeBurnerSession();
+    return true;
   } catch {
     /* a failure here means the user re-enters their password, which is safe */
+    return false;
   }
 }
 
-/** Bumps the unlock window. Cheap no-op when nothing is unlocked. */
 export function touchBurnerSession(): void {
   const blob = readBlob();
   if (!blob) return;
   if (blob.expiresAt <= Date.now()) return;
+  if (blob.persistent) return; // never shortened by activity
   try {
     localStorage.setItem(BLOB_KEY, JSON.stringify({ ...blob, expiresAt: expiryFromNow() }));
   } catch {
@@ -198,7 +212,9 @@ export function isBurnerSessionIdle(): boolean {
 
 /** True when something is stored, without decrypting it. Lets callers skip the
  *  async work when there is plainly nothing to restore. */
+/** A session the app may restore on load: present, unexpired, not paused. */
 export function hasBurnerSession(): boolean {
+  if (isBurnerSessionPaused()) return false;
   const blob = readBlob();
   return !!blob && blob.expiresAt > Date.now();
 }
@@ -214,8 +230,10 @@ export async function loadBurnerSession(): Promise<string | null> {
     const key = await deviceKey(false);
     if (!key) {
       // The key is gone (cleared site data, different profile). The ciphertext
-      // is now undecryptable, so it is dead weight.
-      clearBurnerSession();
+      // is now undecryptable, so it is dead weight, unless it belongs to an
+      // instant wallet: that blob is its only copy, so a read that failed this
+      // once (a storage hiccup) must not destroy it.
+      if (!blob.persistent) clearBurnerSession();
       return null;
     }
     const plain = await crypto.subtle.decrypt(
@@ -225,7 +243,7 @@ export async function loadBurnerSession(): Promise<string | null> {
     );
     return new TextDecoder().decode(plain);
   } catch {
-    clearBurnerSession();
+    if (!blob.persistent) clearBurnerSession();
     return null;
   }
 }
@@ -242,5 +260,38 @@ export function clearBurnerSession(): void {
     }
   } catch {
     /* ignore */
+  }
+}
+
+// --- pausing an instant wallet ---------------------------------------------
+//
+// Disconnecting an ordinary wallet clears its session: its password brings it
+// back. An instant wallet has no password, so clearing would lose it. It is
+// paused instead: not restored on the next visit, until the person reconnects
+// it from the connect picker.
+
+const PAUSE_KEY = "devstation-burner-paused";
+
+export function pauseBurnerSession(): void {
+  try {
+    localStorage.setItem(PAUSE_KEY, "1");
+  } catch {
+    /* ignore */
+  }
+}
+
+export function resumeBurnerSession(): void {
+  try {
+    localStorage.removeItem(PAUSE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function isBurnerSessionPaused(): boolean {
+  try {
+    return localStorage.getItem(PAUSE_KEY) === "1";
+  } catch {
+    return false;
   }
 }

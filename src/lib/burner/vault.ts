@@ -20,6 +20,10 @@ const PBKDF2_ITERATIONS = 310_000;
 export interface EncryptedVault {
   version: 1;
   address: `0x${string}`;
+  /** An instant wallet: created in one click under a random password nobody
+   *  was shown, kept unlocked by this browser's device key until the person
+   *  secures it with a password of their own (see store.secureWallet). */
+  quick?: true;
   ciphertext: string; // base64
   salt: string; // base64
   iv: string; // base64
@@ -127,6 +131,8 @@ export interface SaveVaultOptions {
    *  that wallet's key on this device, so replacing it without the old seed
    *  phrase backed up loses the funds for good. */
   overwrite?: boolean;
+  /** Mark the vault as an instant wallet (see EncryptedVault.quick). */
+  quick?: boolean;
 }
 
 /** Encrypt a mnemonic under a password and persist the vault to localStorage. */
@@ -161,6 +167,7 @@ export async function saveVault(
     salt: bufToB64(salt.buffer),
     iv: bufToB64(iv.buffer),
     createdAt: new Date().toISOString(),
+    ...(opts.quick ? { quick: true as const } : {}),
   };
   localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
   return vault;

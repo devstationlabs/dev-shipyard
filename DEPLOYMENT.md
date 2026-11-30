@@ -292,6 +292,24 @@ exactly like a normal self-paid deploy. That means the connected wallet is
 constructor-argument workarounds, no registry-misattribution risk to design
 around.
 
+### Free test QIE for instant wallets (QIE Testnet)
+
+"Start instantly" creates a wallet in the browser and asks
+`/api/testnet-drip` for test QIE so the person can deploy straight away. QIE's
+own faucet has no public API, so this sends from a DevStation testnet wallet:
+
+| Setting                         | Default | Meaning                              |
+| ------------------------------- | ------- | ------------------------------------ |
+| `TESTNET_FAUCET_PRIVATE_KEY`    | unset   | Key of the funded QIE Testnet wallet |
+| `TESTNET_DRIP_QIE`              | `1`     | Test QIE sent to each new wallet     |
+| `TESTNET_DRIP_DAILY_BUDGET_QIE` | `200`   | Rolling 24h ceiling (stops at 90%)   |
+
+Each request is signed by the wallet being funded; a wallet that already has
+test QIE gets nothing; a wallet is funded once per 24h (read from the faucet
+wallet's on-chain history, so it holds across instances); and there are
+per-IP and global limits. Without the key, new wallets are pointed at
+https://www.qie.digital/faucet instead.
+
 **This is genuinely new infrastructure, not a config toggle to flip lightly.**
 Unlike `PRIVATE_KEY` above (which holds the contracts' privileged roles but
 is not loaded by the web app), each `SPONSOR_PRIVATE_KEY*` is held live by the

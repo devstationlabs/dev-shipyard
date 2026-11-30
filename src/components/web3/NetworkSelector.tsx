@@ -8,7 +8,12 @@ import { cn } from "@/lib/utils";
 // mainnet). The selected network, not the wallet's current
 // chain: drives reads everywhere in the app.
 export function NetworkSelector({ className }: { className?: string }) {
-  const { chainId, supported, select, isTestnet, walletMismatch } = useActiveChain();
+  const { chainId, supported, select, isTestnet, walletMismatch: mismatch } = useActiveChain();
+  // Only the browser knows the wallet's network: the warning waits for mount,
+  // so the server's HTML and the first client render agree.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const walletMismatch = mounted && mismatch;
 
   const [open, setOpen] = useState(false);
   const [openUpward, setOpenUpward] = useState(false);
