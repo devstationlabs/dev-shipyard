@@ -1,19 +1,22 @@
 // Publishes the paid listings in marketplace-content/paid to DevStationMarketplace
-// on QIE Mainnet from DevStation's wallet, then stores their files on the runner
-// so buyers can download them.
+// on QIE Mainnet from DevStation's wallet, then stores their files with the
+// console so buyers can download them.
 //
 // For each listing: hash the files, publish (unless a listing with the same
-// files is already live under this wallet), upload the files to the runner,
-// then download them back and check the hash, so what buyers get is exactly
-// what the chain lists.
+// files is already live under this wallet), upload the files through the
+// console's /api/listings exactly as a creator's browser does (sign in once at
+// /api/access, then PUT), then download them back and check the hash, so what
+// buyers get is exactly what the chain lists. Run it again at any time: a
+// listing that is already live is only re-uploaded, never published twice.
 //
 // Usage:
 //   bun run scripts/publish-marketplace.ts --dry-run          show what would happen
 //   bun run scripts/publish-marketplace.ts [slug ...]          publish all, or the named ones
 //
-// Reads PRIVATE_KEY from .env.local and RUNNER_TOKEN from /etc/devstation-runner.env
-// (or the environment). Never prints either.
+// Reads PRIVATE_KEY from .env.local (or the environment) and never prints it.
+// CONSOLE_URL picks the console (default https://console.devstation.online).
 
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import {
@@ -25,6 +28,7 @@ import {
   http,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { agentStartMessage } from "../src/lib/agent-access/request-auth";
 import { devStationMarketplaceAbi } from "../src/lib/abis/devStationMarketplace";
 import { bundleHash, bundleProblem, type Bundle } from "../src/lib/marketplace/bundle";
 import {
@@ -89,24 +93,50 @@ function publishGas(textBytes: number): bigint {
   return 900_000n + BigInt(Math.ceil(textBytes / 32)) * 25_000n;
 }
 
+/** Signs in to the console once, as a creator's browser does, and returns the
+ *  session cookie that /api/listings accepts. */
+async function signIn(
+  consoleUrl: string,
+  account: ReturnType<typeof privateKeyToAccount>,
+): Promise<string> {
+  const domain = new URL(consoleUrl).host;
+  const issuedAt = Date.now();
+  const nonce = randomBytes(16).toString("hex");
+  const signature = await account.signMessage({
+    message: agentStartMessage({ address: account.address, issuedAt, domain, nonce }),
+  });
+  const res = await fetch(`${consoleUrl}/api/access`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ address: account.address, signature, issuedAt, domain, nonce }),
+  });
+  const cookie = res.headers.get("set-cookie")?.split(";")[0];
+  if (!res.ok || !cookie) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(`Signing in to ${consoleUrl} failed: ${body.message ?? res.status}`);
+  }
+  return cookie;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
   const only = args.filter((a) => !a.startsWith("--"));
 
   const local = envFile(join(ROOT, ".env.local"));
-  const runnerEnv = envFile("/etc/devstation-runner.env");
   const key = process.env.PRIVATE_KEY || local.PRIVATE_KEY;
-  const runnerToken = process.env.RUNNER_TOKEN || runnerEnv.RUNNER_TOKEN;
-  const runnerUrl = (process.env.RUNNER_URL || "http://127.0.0.1:8792").replace(/\/+$/, "");
+  const consoleUrl = (process.env.CONSOLE_URL || "https://console.devstation.online").replace(
+    /\/+$/,
+    "",
+  );
   if (!key) throw new Error("PRIVATE_KEY is not set in the environment or .env.local.");
-  if (!runnerToken && !dryRun) throw new Error("RUNNER_TOKEN is not set.");
 
   const account = privateKeyToAccount((key.startsWith("0x") ? key : `0x${key}`) as `0x${string}`);
   const publicClient = createPublicClient({ chain: qieMainnet, transport: http() });
   const wallet = createWalletClient({ account, chain: qieMainnet, transport: http() });
   const balance = await publicClient.getBalance({ address: account.address });
   console.log(`publisher ${account.address}, ${formatUnits(balance, 18)} QIE`);
+  let session: string | null = null;
 
   // What this wallet already has listed, by content hash.
   const mine = (await publicClient.readContract({
@@ -218,27 +248,25 @@ async function main() {
       console.log(`  published as m-${id} in ${txHash}`);
     }
 
-    const headers = {
-      authorization: `Bearer ${runnerToken}`,
-      "content-type": "application/json",
-      "x-devstation-owner": account.address,
-      "x-devstation-caller": "publish-marketplace",
-    };
-    const put = await fetch(`${runnerUrl}/listings/${qieMainnet.id}/${id}`, {
+    session ??= await signIn(consoleUrl, account);
+    const listingUrl = `${consoleUrl}/api/listings`;
+    const put = await fetch(listingUrl, {
       method: "PUT",
-      headers,
-      body: JSON.stringify({ files }),
+      headers: { cookie: session, "content-type": "application/json" },
+      body: JSON.stringify({ chainId: qieMainnet.id, id, files }),
     });
     const putBody = (await put.json().catch(() => ({}))) as { ok?: boolean; message?: string };
     if (!put.ok || putBody.ok === false)
       throw new Error(`${slug}: upload refused: ${putBody.message ?? put.status}`);
 
-    const get = await fetch(`${runnerUrl}/listings/${qieMainnet.id}/${id}`, { headers });
+    const get = await fetch(`${listingUrl}?chainId=${qieMainnet.id}&id=${id}`, {
+      headers: { cookie: session },
+    });
     const got = (await get.json().catch(() => ({}))) as { files?: Bundle };
     if (!got.files || (await bundleHash(got.files)).toLowerCase() !== contentHash.toLowerCase()) {
       throw new Error(`${slug}: the stored files do not hash to the listing's content hash.`);
     }
-    console.log(`  files stored on the runner and verified against the chain`);
+    console.log(`  files stored on ${consoleUrl} and verified against the chain`);
     results[slug] = {
       id,
       listing: `m-${id}`,

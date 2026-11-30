@@ -13,10 +13,12 @@
 
 export type Bundle = Record<string, string>;
 
-/** The same ceilings as a published app, so anything that can be built and
- *  published can also be sold. */
+/** File count matches a published app. Size is 4 MB rather than an app's
+ *  10 MB because an upload reaches the console as one request, and Netlify
+ *  caps a function request at 6 MB: 4 MB of text still fits after JSON
+ *  escaping. */
 export const MAX_BUNDLE_FILES = 200;
-export const MAX_BUNDLE_BYTES = 10 * 1024 * 1024;
+export const MAX_BUNDLE_BYTES = 4 * 1024 * 1024;
 const MAX_PATH_LENGTH = 200;
 
 export function canonicalBundle(files: Bundle): string {
@@ -86,7 +88,7 @@ export function bundleProblem(files: unknown): string | null {
     }
   }
   if (bundleBytes(files as Bundle) > MAX_BUNDLE_BYTES) {
-    return "Listings are limited to 10 MB of files.";
+    return `Listings are limited to ${MAX_BUNDLE_BYTES / 1024 / 1024} MB of files.`;
   }
   return null;
 }

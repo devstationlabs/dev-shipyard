@@ -90,7 +90,7 @@ function SellingDocs() {
         head={["Limit", "Value"]}
         rows={[
           ["Files per listing", "200"],
-          ["Total size", "10 MB"],
+          ["Total size", "4 MB"],
           ["Listing details", "4,000 bytes of metadata"],
         ]}
       />

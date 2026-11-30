@@ -18,6 +18,7 @@ import { useMarketplace } from "@/hooks/useMarketplace";
 import { useProjects } from "@/lib/appgen/projects";
 import { useUserTemplates } from "@/lib/user-templates";
 import { compile } from "@/lib/compiler";
+import { UploadPendingError } from "@/lib/marketplace/pending-uploads";
 import { bundleBytes, bundleProblem, type Bundle } from "@/lib/marketplace/bundle";
 import {
   KINDS,
@@ -189,6 +190,16 @@ function SellPage() {
         params: { listingId: listingId("market", id) },
       });
     } catch (e) {
+      if (e instanceof UploadPendingError) {
+        // The listing exists on chain; its page has Finish upload.
+        toast.warning(e.message, { duration: 12_000 });
+        void market.refetchSummaries();
+        void navigate({
+          to: "/launchkit/marketplace/$listingId",
+          params: { listingId: listingId("market", e.listingId) },
+        });
+        return;
+      }
       toast.error(
         (e instanceof Error ? e.message : "Publishing failed.").split("\n")[0].slice(0, 220),
       );

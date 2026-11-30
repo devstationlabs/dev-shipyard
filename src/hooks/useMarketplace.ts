@@ -8,6 +8,12 @@ import { useNetworkPref } from "@/lib/active-chain";
 import { fetchWithGrant } from "@/lib/agent-access/grant";
 import { bundleHash, bundleProblem, type Bundle } from "@/lib/marketplace/bundle";
 import {
+  clearPendingUpload,
+  loadPendingUpload,
+  savePendingUpload,
+  UploadPendingError,
+} from "@/lib/marketplace/pending-uploads";
+import {
   currencyCode,
   currencyFromCode,
   kindCode,
@@ -303,8 +309,26 @@ export function useMarketplace() {
       });
       const body = await readJson(res);
       if (!res.ok) throw new Error(String(body.message ?? "Uploading the files failed."));
+      await clearPendingUpload(chainId, await bundleHash(files));
     },
     [chainId],
+  );
+
+  /** A copy of a listing's files still waiting to upload from this browser. */
+  const pendingFiles = useCallback(
+    (listing: Pick<MarketListing, "contentHash">) =>
+      loadPendingUpload(chainId, listing.contentHash),
+    [chainId],
+  );
+
+  /** Uploads the files this browser kept for a listing whose upload failed. */
+  const finishUpload = useCallback(
+    async (listing: Pick<MarketListing, "id" | "contentHash">) => {
+      const files = await loadPendingUpload(chainId, listing.contentHash);
+      if (!files) throw new Error("This browser has no saved copy of the listing's files.");
+      await uploadFiles(listing.id, files);
+    },
+    [chainId, uploadFiles],
   );
 
   /** A listing's files, checked against the hash recorded on-chain. */
@@ -339,6 +363,8 @@ export function useMarketplace() {
       const problem = bundleProblem(input.files);
       if (problem) throw new Error(problem);
       const contentHash = await bundleHash(input.files);
+      // Kept until the server confirms it has the files: see pending-uploads.ts.
+      await savePendingUpload(chainId, contentHash, input.files);
       const metadataJson = serializeMetadata(input.metadata);
       const textBytes = new TextEncoder().encode(
         input.name + input.description + metadataJson,
@@ -378,10 +404,17 @@ export function useMarketplace() {
       }
       if (id === null)
         throw new Error("Published, but the listing id could not be read from the receipt.");
-      await uploadFiles(id, input.files);
+      try {
+        await uploadFiles(id, input.files);
+      } catch (e) {
+        throw new UploadPendingError(
+          id,
+          (e instanceof Error ? e.message : "the server did not answer").replace(/\.$/, ""),
+        );
+      }
       return { id };
     },
-    [contract, mined, requireReady, uploadFiles, writeContractAsync],
+    [chainId, contract, mined, requireReady, uploadFiles, writeContractAsync],
   );
 
   const update = useCallback(
@@ -470,6 +503,8 @@ export function useMarketplace() {
     hasAccess,
     publish,
     uploadFiles,
+    pendingFiles,
+    finishUpload,
     downloadFiles,
     update,
     withdraw,

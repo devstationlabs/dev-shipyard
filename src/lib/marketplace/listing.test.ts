@@ -114,6 +114,6 @@ describe("bundles", () => {
     expect(bundleProblem({ "/etc/passwd": "x" })).toContain("safe");
     expect(bundleProblem({ "a//b.ts": "x" })).toContain("safe");
     expect(bundleProblem({ "a.ts": 5 })).toContain("not text");
-    expect(bundleProblem({ "big.txt": "x".repeat(10 * 1024 * 1024 + 1) })).toContain("10 MB");
+    expect(bundleProblem({ "big.txt": "x".repeat(4 * 1024 * 1024 + 1) })).toContain("4 MB");
   });
 });

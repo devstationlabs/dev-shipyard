@@ -1,0 +1,92 @@
+// Where the console keeps marketplace listing files.
+//
+// On Netlify, in Netlify Blobs: the site's own key-value store, which needs no
+// account or key of its own and survives deploys. Off Netlify (local
+// development, a self-hosted server), in a folder on disk: LISTINGS_DIR, or
+// .data/listings under the working directory.
+//
+// A serverless host with no Blobs is refused rather than given the disk: its
+// disk is wiped between invocations, so files a creator uploaded would vanish
+// after the listing was already sold. Saying "storage is not set up" is better
+// than accepting an upload that cannot be kept.
+
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import type { ListingStore } from "./listing-files";
+
+const BLOB_STORE = "marketplace-listing-files";
+
+function blobsAvailable(): boolean {
+  return (
+    !!process.env.NETLIFY_BLOBS_CONTEXT ||
+    !!(globalThis as { netlifyBlobsContext?: unknown }).netlifyBlobsContext
+  );
+}
+
+function serverless(): boolean {
+  const e = process.env;
+  return !!(e.AWS_LAMBDA_FUNCTION_NAME || e.LAMBDA_TASK_ROOT || e.NETLIFY || e.VERCEL);
+}
+
+async function blobStore(): Promise<ListingStore> {
+  const { getStore } = await import("@netlify/blobs");
+  // Strong consistency: a buyer who pays a second after the creator uploads
+  // must see the files, not an edge cache's "not uploaded yet".
+  const store = getStore({ name: BLOB_STORE, consistency: "strong" });
+  return {
+    async read(key) {
+      const value = await store.get(key, { type: "text" });
+      return value ?? null;
+    },
+    async write(key, value) {
+      await store.set(key, value);
+    },
+  };
+}
+
+export function diskStore(root: string): ListingStore {
+  const base = resolve(root);
+  const pathFor = (key: string) => {
+    const path = resolve(join(base, key));
+    // listingKey() only produces safe keys; this is the belt to its braces.
+    if (!path.startsWith(base + "/")) throw new Error("Bad listing key");
+    return path;
+  };
+  return {
+    async read(key) {
+      try {
+        return await readFile(pathFor(key), "utf8");
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw err;
+      }
+    },
+    async write(key, value) {
+      const path = pathFor(key);
+      await mkdir(dirname(path), { recursive: true });
+      // Written aside and renamed, so a crash mid-write never leaves a buyer a
+      // truncated bundle that fails its hash check.
+      const temporary = `${path}.tmp`;
+      await writeFile(temporary, value);
+      await rename(temporary, path);
+    },
+  };
+}
+
+/** The store for this server, or null when none can keep files safely. */
+export async function listingStore(): Promise<ListingStore | null> {
+  const dir = process.env.LISTINGS_DIR;
+  if (blobsAvailable() || process.env.NETLIFY || process.env.SITE_ID) {
+    try {
+      return await blobStore();
+    } catch (err) {
+      // getStore() throws when the Blobs context is missing. Said once in the
+      // function log, where whoever runs the site will look.
+      console.error("[devstation] Netlify Blobs unavailable for listing files:", err);
+      if (!dir) return null;
+    }
+  }
+  if (dir) return diskStore(dir);
+  if (serverless()) return null;
+  return diskStore(join(process.cwd(), ".data", "listings"));
+}

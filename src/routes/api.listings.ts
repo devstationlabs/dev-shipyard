@@ -2,14 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import {
+  listingChain,
+  readListingFiles,
+  storeListingFiles,
+  type ListingResult,
+} from "@/lib/marketplace/listing-files";
+import { listingStore } from "@/lib/marketplace/listing-storage.server";
 
-// Marketplace files: a thin proxy in front of the runner's /listings.
+// Marketplace files: upload as a listing's creator, download as a buyer.
 //
-// The runner stores a listing's files and asks DevStationMarketplace on-chain
-// who may have them. What it cannot check is WHO is asking: that is this
-// route's job. The wallet sent on is the one that signed at /api/access, never
-// one named in the request, so nobody can download under a buyer's address or
-// upload under a creator's.
+// The files are kept by the console itself (Netlify Blobs on Netlify, a folder
+// on disk elsewhere; see lib/marketplace/listing-storage.server.ts), and
+// DevStationMarketplace on chain decides who may have them
+// (lib/marketplace/listing-files.ts). This route decides WHO is asking: the
+// wallet is the one that signed at /api/access, never one named in the
+// request, so nobody can download under a buyer's address or upload under a
+// creator's.
 //
 // Free listings download without signing in: the contract grants every wallet
 // access to them, so the zero address is sent and the chain says yes.
@@ -43,32 +52,19 @@ function grantedWallet(request: Request): string | null {
   return owner && ADDRESS.test(owner) ? owner : null;
 }
 
-function runnerConfig() {
-  const e = process.env;
-  return { url: (e.RUNNER_URL ?? "").replace(/\/+$/, ""), token: e.RUNNER_TOKEN ?? "" };
-}
-
-async function toRunner(path: string, init: RequestInit, wallet: string, caller: string) {
-  const cfg = runnerConfig();
-  if (!cfg.url || !cfg.token) return null;
-  return fetch(`${cfg.url}${path}`, {
-    ...init,
-    headers: {
-      ...(init.headers ?? {}),
-      authorization: `Bearer ${cfg.token}`,
-      "x-devstation-owner": wallet,
-      "x-devstation-caller": caller,
-    },
-  }).catch(() => null);
-}
-
-async function relay(res: Response | null) {
-  if (!res) return fail("unreachable", "Marketplace files are unavailable right now.", 502);
-  return new Response(await res.text(), {
-    status: res.status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
+function reply(result: ListingResult) {
+  return Response.json(result.body, {
+    status: result.status,
+    headers: { "cache-control": "no-store" },
   });
 }
+
+const NO_STORAGE = () =>
+  fail(
+    "storage_unavailable",
+    "File storage is not set up on this server, so listing files cannot be kept. Nothing was charged.",
+    503,
+  );
 
 export const Route = createFileRoute("/api/listings")({
   server: {
@@ -85,14 +81,23 @@ export const Route = createFileRoute("/api/listings")({
         if (!checkRateLimit(`listings:get:${ip}`, DOWNLOADS_PER_IP, WINDOW_MS)) {
           return fail("rate_limited", "Too many downloads. Try again later.", 429);
         }
-        const wallet = grantedWallet(request) ?? ANONYMOUS;
-        const res = await toRunner(
-          `/listings/${parsed.data.chainId}/${parsed.data.id}`,
-          { method: "GET" },
-          wallet,
-          ip,
-        );
-        return relay(res);
+        const granted = grantedWallet(request);
+        const store = await listingStore();
+        if (!store) return NO_STORAGE();
+        const result = await readListingFiles({
+          chain: listingChain(),
+          store,
+          chainId: parsed.data.chainId,
+          id: parsed.data.id,
+          wallet: granted ?? ANONYMOUS,
+        });
+        // A paid listing, asked for by a browser that has not signed: it may be
+        // the buyer or the creator, so ask them to sign (the client does this
+        // on "no_grant") rather than telling someone who paid to buy it.
+        if (!granted && result.status === 403) {
+          return fail("no_grant", "Sign once with your wallet to download. It costs no gas.", 401);
+        }
+        return reply(result);
       },
 
       // Upload a listing's files, as its creator, after publishing on-chain.
@@ -122,17 +127,18 @@ export const Route = createFileRoute("/api/listings")({
         ) {
           return fail("rate_limited", "Too many uploads from this wallet.", 429);
         }
-        const res = await toRunner(
-          `/listings/${parsed.data.chainId}/${parsed.data.id}`,
-          {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ files: parsed.data.files }),
-          },
-          wallet,
-          ip,
+        const store = await listingStore();
+        if (!store) return NO_STORAGE();
+        return reply(
+          await storeListingFiles({
+            chain: listingChain(),
+            store,
+            chainId: parsed.data.chainId,
+            id: parsed.data.id,
+            owner: wallet,
+            files: parsed.data.files,
+          }),
         );
-        return relay(res);
       },
     },
   },

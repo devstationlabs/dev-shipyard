@@ -346,7 +346,9 @@ function Overview() {
           >
             <p className="text-xs text-muted-foreground">
               {market.configured
-                ? `${totalSales.toLocaleString()} sales and paid deploys · ${TEMPLATES.length} official templates`
+                ? totalSales > 0
+                  ? `${totalSales.toLocaleString()} sales and paid deploys · ${TEMPLATES.length} official templates`
+                  : `${TEMPLATES.length} official templates, ready to deploy`
                 : "Community listings are on QIE Mainnet. Switch network to see them."}
             </p>
             <Link

@@ -19,6 +19,7 @@ import {
   Share2,
   ShoppingBag,
   Store,
+  Upload,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { CodeBlock } from "@/components/shared/CodeBlock";
@@ -612,6 +613,12 @@ function MarketListingView({
     queryFn: () => market.hasAccess(listing.id),
   });
   const unlocked = listing.price === 0n || isCreator || !!bought;
+  // Files this browser kept because the upload after publishing failed.
+  const { data: pending, refetch: refetchPending } = useQuery({
+    queryKey: ["marketplace", "pending-upload", market.chainId, listing.contentHash],
+    enabled: isCreator,
+    queryFn: () => market.pendingFiles(listing),
+  });
   const perDeploy = listing.model === "per-deploy";
   const { creator: creatorShare } = splitSale(listing.price);
 
@@ -873,6 +880,30 @@ function MarketListingView({
             </p>
 
             <div className="mt-4 grid gap-2">
+              {isCreator && pending && (
+                <div className="rounded border border-warning/50 bg-warning/10 p-2.5">
+                  <p className="font-mono text-[11px] leading-relaxed text-foreground">
+                    Your files have not reached DevStation yet, so buyers cannot download them. A
+                    copy is saved in this browser.
+                  </p>
+                  <div className="mt-2">
+                    <ActionButton
+                      primary
+                      busy={busy === "finish-upload"}
+                      onClick={() =>
+                        run("finish-upload", async () => {
+                          await market.finishUpload(listing);
+                          await refetchPending();
+                          toast.success("Files uploaded. Your listing is complete.");
+                        })
+                      }
+                      icon={Upload}
+                    >
+                      Finish upload
+                    </ActionButton>
+                  </div>
+                </div>
+              )}
               {isCreator && (
                 <Link
                   to="/launchkit/marketplace/creator"

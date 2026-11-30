@@ -48,3 +48,6 @@ packages/cli/devstation.js
 
 # Benchmark results (timestamped, regenerated)
 bench/results/
+
+# Listing files kept on disk by a self-hosted console
+.data
