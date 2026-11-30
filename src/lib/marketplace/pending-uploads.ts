@@ -39,9 +39,14 @@ async function run<T>(
   if (!db) return null;
   try {
     return await new Promise<T | null>((resolve) => {
-      const req = fn(db.transaction(STORE, mode).objectStore(STORE));
-      req.onsuccess = () => resolve(req.result ?? null);
-      req.onerror = () => resolve(null);
+      const tx = db.transaction(STORE, mode);
+      const req = fn(tx.objectStore(STORE));
+      // Settled by the TRANSACTION, not the request: a write can succeed as a
+      // request and still be rolled back when the transaction aborts (a full
+      // disk reports QuotaExceededError only then), and "saved" must mean saved.
+      tx.oncomplete = () => resolve(req.result ?? null);
+      tx.onabort = () => resolve(null);
+      tx.onerror = () => resolve(null);
     });
   } finally {
     db.close();
@@ -49,13 +54,14 @@ async function run<T>(
 }
 
 /** Best effort: a browser that cannot store it still publishes, it just has
- *  no copy to retry from. */
+ *  no copy to retry from. Says whether the copy was kept, so the error a
+ *  creator sees never promises a copy that does not exist. */
 export async function savePendingUpload(
   chainId: number,
   contentHash: string,
   files: Bundle,
-): Promise<void> {
-  await run("readwrite", (s) => s.put(files, key(chainId, contentHash)));
+): Promise<boolean> {
+  return (await run("readwrite", (s) => s.put(files, key(chainId, contentHash)))) !== null;
 }
 
 export async function loadPendingUpload(
@@ -70,15 +76,85 @@ export async function clearPendingUpload(chainId: number, contentHash: string): 
   await run("readwrite", (s) => s.delete(key(chainId, contentHash)));
 }
 
+/** The server's answer to an upload it will not accept, as it gave it. */
+export class UploadRefused extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "UploadRefused";
+  }
+
+  /** Refusals that trying again cannot change: the files themselves do not
+   *  match what the listing records. Not "not_creator": that can be a sign-in
+   *  left over from another wallet, and signing again as the creator fixes it.
+   *  Everything else (network, server trouble, a declined signature) may well
+   *  work later. */
+  get permanent(): boolean {
+    return ["invalid_files", "hash_mismatch", "invalid", "invalid_body"].includes(this.reason);
+  }
+}
+
+/** Worth asking again in a moment: the server or the network had trouble,
+ *  or the server's RPC node has not yet seen the block the listing was just
+ *  published in ("no such listing" straight after publishing). */
+function transient(status: number, reason: string): boolean {
+  // Missing storage is a setup problem: asking again only spends the
+  // wallet's upload allowance.
+  if (reason === "storage_unavailable") return false;
+  return status >= 500 || status === 429 || (status === 404 && reason === "no_listing");
+}
+
+/**
+ * Sends an upload, retrying briefly when the failure is likely to pass.
+ * Resolves when the server has the files; throws UploadRefused otherwise.
+ */
+export async function sendUpload(
+  send: () => Promise<Response>,
+  // Plain fetch, no DOM: also used by scripts/publish-marketplace.ts.
+  opts: { attempts?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<void> {
+  const attempts = opts.attempts ?? 4;
+  const delayMs = opts.delayMs ?? 1500;
+  const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  let last = new UploadRefused(0, "network", "the server could not be reached");
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    let res: Response;
+    try {
+      res = await send();
+    } catch {
+      last = new UploadRefused(0, "network", "the server could not be reached");
+      if (attempt < attempts) await sleep(delayMs * attempt);
+      continue;
+    }
+    if (res.ok) return;
+    const body = (await res.json().catch(() => ({}))) as { reason?: string; message?: string };
+    const reason = String(body.reason ?? "");
+    last = new UploadRefused(
+      res.status,
+      reason,
+      String(body.message ?? "Uploading the files failed.").replace(/\.$/, ""),
+    );
+    if (!transient(res.status, reason) || attempt === attempts) break;
+    await sleep(delayMs * attempt);
+  }
+  throw last;
+}
+
 /** Thrown when the listing is on chain but its files did not reach the server. */
 export class UploadPendingError extends Error {
   constructor(
     readonly listingId: number,
     reason: string,
+    saved: boolean,
   ) {
     super(
       `Your listing is on chain, but its files did not upload (${reason}). ` +
-        "Open the listing and choose Finish upload; your files are saved in this browser.",
+        (saved
+          ? "Open the listing and choose Finish upload; your files are saved in this browser."
+          : "This browser could not save a copy of the files, so they cannot be re-sent from here."),
     );
     this.name = "UploadPendingError";
   }

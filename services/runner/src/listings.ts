@@ -6,7 +6,8 @@
 // endpoint working for self-hosted setups, with its files under its state
 // directory.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   readListingFiles as readShared,
@@ -39,10 +40,16 @@ function fsStore(root: string): ListingStore {
       const path = join(root, key);
       mkdirSync(dirname(path), { recursive: true });
       // Written aside and renamed, so a crash mid-write never leaves a buyer a
-      // truncated bundle that fails its hash check.
-      const temporary = `${path}.tmp`;
-      writeFileSync(temporary, value);
-      renameSync(temporary, path);
+      // truncated bundle. Unique per write, so two concurrent uploads of the
+      // same listing cannot rename each other's half-written file into place.
+      const temporary = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+      try {
+        writeFileSync(temporary, value);
+        renameSync(temporary, path);
+      } catch (err) {
+        rmSync(temporary, { force: true });
+        throw err;
+      }
     },
   };
 }

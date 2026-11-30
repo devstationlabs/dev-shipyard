@@ -435,18 +435,25 @@ async function handle(
       if (!withinRateLimit(`listing:${caller}`)) {
         return json(res, 429, { ok: false, message: "Too many uploads from this client." });
       }
-      let raw = "";
+      // Collected as bytes and decoded once: decoding chunk by chunk splits a
+      // multi-byte character that straddles two chunks into U+FFFD, and the
+      // files then fail their hash check.
+      const chunks: Buffer[] = [];
+      let size = 0;
       let tooBig = false;
-      req.on("data", (chunk) => {
-        raw += chunk;
+      req.on("data", (chunk: Buffer) => {
+        size += chunk.length;
         // A bundle may be up to MAX_BUNDLE_BYTES of text; JSON escaping can grow it.
-        if (raw.length > MAX_BUNDLE_BYTES * 2) {
+        if (size > MAX_BUNDLE_BYTES * 2) {
           tooBig = true;
           req.destroy();
+          return;
         }
+        chunks.push(chunk);
       });
       await new Promise((r) => req.on("end", r).on("close", r));
       if (tooBig) return json(res, 413, { ok: false, message: "Request too large" });
+      const raw = Buffer.concat(chunks).toString("utf8");
       let body: { files?: unknown };
       try {
         body = JSON.parse(raw || "{}") as typeof body;

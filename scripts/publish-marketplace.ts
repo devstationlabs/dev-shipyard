@@ -30,7 +30,13 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { agentStartMessage } from "../src/lib/agent-access/request-auth";
 import { devStationMarketplaceAbi } from "../src/lib/abis/devStationMarketplace";
-import { bundleHash, bundleProblem, type Bundle } from "../src/lib/marketplace/bundle";
+import {
+  bundleHash,
+  bundleProblem,
+  publishProblem,
+  type Bundle,
+} from "../src/lib/marketplace/bundle";
+import { sendUpload } from "../src/lib/marketplace/pending-uploads";
 import {
   currencyCode,
   kindCode,
@@ -136,7 +142,10 @@ async function main() {
   const wallet = createWalletClient({ account, chain: qieMainnet, transport: http() });
   const balance = await publicClient.getBalance({ address: account.address });
   console.log(`publisher ${account.address}, ${formatUnits(balance, 18)} QIE`);
-  let session: string | null = null;
+  // Signed in before anything goes on chain, so a wrong CONSOLE_URL or a
+  // console that will not accept this wallet stops the run before it spends
+  // gas publishing a listing whose files then cannot be uploaded.
+  const session = dryRun ? "" : await signIn(consoleUrl, account);
 
   // What this wallet already has listed, by content hash.
   const mine = (await publicClient.readContract({
@@ -201,6 +210,11 @@ async function main() {
       continue;
     }
 
+    // The 4 MB ceiling is for publishing something new; a listing already on
+    // chain is only having its files re-uploaded.
+    const tooBigToPublish = already ? null : publishProblem(files);
+    if (tooBigToPublish) throw new Error(`${slug}: ${tooBigToPublish}`);
+
     let id: number;
     let txHash: string | null = null;
     if (already) {
@@ -248,16 +262,18 @@ async function main() {
       console.log(`  published as m-${id} in ${txHash}`);
     }
 
-    session ??= await signIn(consoleUrl, account);
     const listingUrl = `${consoleUrl}/api/listings`;
-    const put = await fetch(listingUrl, {
-      method: "PUT",
-      headers: { cookie: session, "content-type": "application/json" },
-      body: JSON.stringify({ chainId: qieMainnet.id, id, files }),
+    // Retried like the browser's upload: the console's RPC node may not have
+    // seen the block the listing was published in a moment ago.
+    await sendUpload(() =>
+      fetch(listingUrl, {
+        method: "PUT",
+        headers: { cookie: session, "content-type": "application/json" },
+        body: JSON.stringify({ chainId: qieMainnet.id, id, files }),
+      }),
+    ).catch((e: Error) => {
+      throw new Error(`${slug}: upload refused: ${e.message}`);
     });
-    const putBody = (await put.json().catch(() => ({}))) as { ok?: boolean; message?: string };
-    if (!put.ok || putBody.ok === false)
-      throw new Error(`${slug}: upload refused: ${putBody.message ?? put.status}`);
 
     const get = await fetch(`${listingUrl}?chainId=${qieMainnet.id}&id=${id}`, {
       headers: { cookie: session },

@@ -5,13 +5,15 @@ import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
 import { isContractConfigured, marketplaceAddress, qusdcAddress } from "@/lib/contracts";
 import { useNetworkPref } from "@/lib/active-chain";
-import { fetchWithGrant } from "@/lib/agent-access/grant";
-import { bundleHash, bundleProblem, type Bundle } from "@/lib/marketplace/bundle";
+import { ensureGrant, fetchWithGrant } from "@/lib/agent-access/grant";
+import { bundleHash, bundleProblem, publishProblem, type Bundle } from "@/lib/marketplace/bundle";
 import {
   clearPendingUpload,
   loadPendingUpload,
   savePendingUpload,
+  sendUpload,
   UploadPendingError,
+  UploadRefused,
 } from "@/lib/marketplace/pending-uploads";
 import {
   currencyCode,
@@ -302,13 +304,25 @@ export function useMarketplace() {
 
   const uploadFiles = useCallback(
     async (id: number, files: Bundle) => {
-      const res = await fetchWithGrant("/api/listings", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chainId, id, files }),
-      });
-      const body = await readJson(res);
-      if (!res.ok) throw new Error(String(body.message ?? "Uploading the files failed."));
+      const send = () =>
+        sendUpload(() =>
+          fetchWithGrant("/api/listings", {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chainId, id, files }),
+          }),
+        );
+      try {
+        await send();
+      } catch (e) {
+        // The sign-in cookie names the wallet that last signed, which is not
+        // necessarily the one connected now (switching accounts keeps the
+        // cookie). Sign once as the current wallet and try again before
+        // believing "not the creator".
+        if (!(e instanceof UploadRefused) || e.reason !== "not_creator") throw e;
+        if (!(await ensureGrant())) throw e;
+        await send();
+      }
       await clearPendingUpload(chainId, await bundleHash(files));
     },
     [chainId],
@@ -326,7 +340,15 @@ export function useMarketplace() {
     async (listing: Pick<MarketListing, "id" | "contentHash">) => {
       const files = await loadPendingUpload(chainId, listing.contentHash);
       if (!files) throw new Error("This browser has no saved copy of the listing's files.");
-      await uploadFiles(listing.id, files);
+      try {
+        await uploadFiles(listing.id, files);
+      } catch (e) {
+        // A refusal no retry can change: stop offering the button.
+        if (e instanceof UploadRefused && e.permanent) {
+          await clearPendingUpload(chainId, listing.contentHash);
+        }
+        throw e;
+      }
     },
     [chainId, uploadFiles],
   );
@@ -360,17 +382,28 @@ export function useMarketplace() {
       files: Bundle;
     }): Promise<{ id: number }> => {
       requireReady();
-      const problem = bundleProblem(input.files);
+      const problem = publishProblem(input.files);
       if (problem) throw new Error(problem);
       const contentHash = await bundleHash(input.files);
       // Kept until the server confirms it has the files: see pending-uploads.ts.
-      await savePendingUpload(chainId, contentHash, input.files);
+      // A copy already waiting for an earlier listing with these same files is
+      // left alone if this attempt never reaches the chain.
+      const hadCopy = (await loadPendingUpload(chainId, contentHash)) !== null;
+      const saved = await savePendingUpload(chainId, contentHash, input.files);
       const metadataJson = serializeMetadata(input.metadata);
       const textBytes = new TextEncoder().encode(
         input.name + input.description + metadataJson,
       ).length;
-      const receipt = await mined(
-        await writeContractAsync({
+      const forget = async () => {
+        if (saved && !hadCopy) await clearPendingUpload(chainId, contentHash);
+      };
+      // The saved copy is dropped only when nothing can be on chain: the wallet
+      // never sent the transaction, or its receipt says it reverted. A timeout
+      // or a flaky RPC while waiting may still end in a mined listing, so the
+      // copy stays for Finish upload.
+      let hash: `0x${string}`;
+      try {
+        hash = await writeContractAsync({
           address: contract,
           abi: devStationMarketplaceAbi,
           functionName: "publish",
@@ -385,8 +418,16 @@ export function useMarketplace() {
             contentHash,
           ],
           gas: publishGas(textBytes),
-        }),
-      );
+        });
+      } catch (e) {
+        await forget();
+        throw e;
+      }
+      const receipt = await client!.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") {
+        await forget();
+        throw new Error("The transaction failed on-chain.");
+      }
       let id: number | null = null;
       for (const log of receipt.logs) {
         if (log.address.toLowerCase() !== contract.toLowerCase()) continue;
@@ -407,14 +448,22 @@ export function useMarketplace() {
       try {
         await uploadFiles(id, input.files);
       } catch (e) {
+        if (e instanceof UploadRefused && e.permanent) {
+          // Retrying the same files cannot succeed, so no Finish upload button.
+          await clearPendingUpload(chainId, contentHash);
+          throw new Error(
+            `Your listing is on chain as m-${id}, but its files were refused: ${e.message}.`,
+          );
+        }
         throw new UploadPendingError(
           id,
           (e instanceof Error ? e.message : "the server did not answer").replace(/\.$/, ""),
+          saved || hadCopy,
         );
       }
       return { id };
     },
-    [chainId, contract, mined, requireReady, uploadFiles, writeContractAsync],
+    [chainId, client, contract, requireReady, uploadFiles, writeContractAsync],
   );
 
   const update = useCallback(

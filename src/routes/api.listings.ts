@@ -62,7 +62,7 @@ function reply(result: ListingResult) {
 const NO_STORAGE = () =>
   fail(
     "storage_unavailable",
-    "File storage is not set up on this server, so listing files cannot be kept. Nothing was charged.",
+    "Listing files are not available on this server right now: its file storage is not set up. Try again later.",
     503,
   );
 

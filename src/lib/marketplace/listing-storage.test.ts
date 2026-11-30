@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BlobsServer } from "@netlify/blobs/server";
@@ -53,6 +53,24 @@ describe("listing storage on disk", () => {
       expect(await store.read("1983/1/x.json")).toBe("data");
       expect(await store.read("1983/2/x.json")).toBeNull();
       await expect(store.write("../escape.json", "x")).rejects.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("concurrent uploads of one listing", () => {
+  test("never leave a half-written file in place", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "race-"));
+    try {
+      const store = diskStore(dir);
+      const key = "1990/5/0xabc.json";
+      const a = JSON.stringify({ "a.txt": "a".repeat(2_000_000) });
+      const b = JSON.stringify({ "b.txt": "b".repeat(2_000_000) });
+      await Promise.all(Array.from({ length: 8 }, (_, i) => store.write(key, i % 2 ? a : b)));
+      const final = await store.read(key);
+      expect([a, b]).toContain(final as string);
+      expect(readdirSync(join(dir, "1990", "5")).filter((f) => f.endsWith(".tmp"))).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

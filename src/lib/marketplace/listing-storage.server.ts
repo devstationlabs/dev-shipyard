@@ -10,8 +10,9 @@
 // after the listing was already sold. Saying "storage is not set up" is better
 // than accepting an upload that cannot be kept.
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { ListingStore } from "./listing-files";
 
 const BLOB_STORE = "marketplace-listing-files";
@@ -49,7 +50,11 @@ export function diskStore(root: string): ListingStore {
   const pathFor = (key: string) => {
     const path = resolve(join(base, key));
     // listingKey() only produces safe keys; this is the belt to its braces.
-    if (!path.startsWith(base + "/")) throw new Error("Bad listing key");
+    // relative() rather than a "/" prefix test, so it holds on Windows too.
+    const inside = relative(base, path);
+    if (!inside || inside.startsWith("..") || isAbsolute(inside)) {
+      throw new Error("Bad listing key");
+    }
     return path;
   };
   return {
@@ -65,10 +70,17 @@ export function diskStore(root: string): ListingStore {
       const path = pathFor(key);
       await mkdir(dirname(path), { recursive: true });
       // Written aside and renamed, so a crash mid-write never leaves a buyer a
-      // truncated bundle that fails its hash check.
-      const temporary = `${path}.tmp`;
-      await writeFile(temporary, value);
-      await rename(temporary, path);
+      // truncated bundle. The temporary name is unique per write: two uploads
+      // of the same listing at once (two tabs, the script and a browser) must
+      // not rename each other's half-written file into place.
+      const temporary = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+      try {
+        await writeFile(temporary, value);
+        await rename(temporary, path);
+      } catch (err) {
+        await rm(temporary, { force: true });
+        throw err;
+      }
     },
   };
 }

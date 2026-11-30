@@ -13,12 +13,27 @@
 
 export type Bundle = Record<string, string>;
 
-/** File count matches a published app. Size is 4 MB rather than an app's
- *  10 MB because an upload reaches the console as one request, and Netlify
- *  caps a function request at 6 MB: 4 MB of text still fits after JSON
- *  escaping. */
+/** The same ceilings as a published app. This is what makes a bundle VALID,
+ *  and listings already on chain were published under it, so it stays: a
+ *  lower number here would make files people paid for undownloadable. */
 export const MAX_BUNDLE_FILES = 200;
-export const MAX_BUNDLE_BYTES = 4 * 1024 * 1024;
+export const MAX_BUNDLE_BYTES = 10 * 1024 * 1024;
+
+/** The ceiling for publishing a NEW listing. An upload reaches the console as
+ *  one request, and Netlify caps a function request at 6 MB: 4 MB of text
+ *  still fits after JSON escaping. Checked before anything goes on chain, so
+ *  nobody pays gas for a listing whose files cannot be uploaded. */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+/** bundleProblem, plus the size a new listing can be uploaded at. */
+export function publishProblem(files: unknown): string | null {
+  const problem = bundleProblem(files);
+  if (problem) return problem;
+  if (bundleBytes(files as Bundle) > MAX_UPLOAD_BYTES) {
+    return `New listings are limited to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB of files.`;
+  }
+  return null;
+}
 const MAX_PATH_LENGTH = 200;
 
 export function canonicalBundle(files: Bundle): string {

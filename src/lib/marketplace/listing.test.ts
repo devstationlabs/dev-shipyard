@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { bundleHash, bundleProblem, canonicalBundle } from "./bundle";
+import { bundleHash, bundleProblem, canonicalBundle, publishProblem } from "./bundle";
 import {
   formatPrice,
   kindCode,
@@ -114,6 +114,11 @@ describe("bundles", () => {
     expect(bundleProblem({ "/etc/passwd": "x" })).toContain("safe");
     expect(bundleProblem({ "a//b.ts": "x" })).toContain("safe");
     expect(bundleProblem({ "a.ts": 5 })).toContain("not text");
-    expect(bundleProblem({ "big.txt": "x".repeat(4 * 1024 * 1024 + 1) })).toContain("4 MB");
+    expect(bundleProblem({ "big.txt": "x".repeat(10 * 1024 * 1024 + 1) })).toContain("10 MB");
+    // A listing already on chain at 6 MB stays valid; a NEW one that size is refused.
+    const six = { "big.txt": "x".repeat(6 * 1024 * 1024) };
+    expect(bundleProblem(six)).toBeNull();
+    expect(publishProblem(six)).toContain("4 MB");
+    expect(publishProblem({ "a.txt": "x" })).toBeNull();
   });
 });

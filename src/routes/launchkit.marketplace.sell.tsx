@@ -19,7 +19,7 @@ import { useProjects } from "@/lib/appgen/projects";
 import { useUserTemplates } from "@/lib/user-templates";
 import { compile } from "@/lib/compiler";
 import { UploadPendingError } from "@/lib/marketplace/pending-uploads";
-import { bundleBytes, bundleProblem, type Bundle } from "@/lib/marketplace/bundle";
+import { bundleBytes, publishProblem, type Bundle } from "@/lib/marketplace/bundle";
 import {
   KINDS,
   formatPrice,
@@ -101,7 +101,7 @@ function SellPage() {
   }, [kind]);
 
   const price = parsePrice(priceInput, currency);
-  const problem = bundleProblem(files);
+  const problem = publishProblem(files);
   const paths = useMemo(() => Object.keys(files).sort(), [files]);
 
   const compileTemplate = async () => {

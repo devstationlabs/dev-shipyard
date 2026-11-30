@@ -13,7 +13,15 @@
 // in Netlify Blobs (or on disk off Netlify), the runner on its own disk. Both
 // pass a ListingStore. Nothing here imports Node, so either can use it.
 
-import { createPublicClient, fallback, http } from "viem";
+import {
+  BaseError,
+  ContractFunctionRevertedError,
+  createPublicClient,
+  ExecutionRevertedError,
+  fallback,
+  http,
+  RpcRequestError,
+} from "viem";
 import { bundleHash, bundleProblem, type Bundle } from "./bundle";
 import { devStationMarketplaceAbi } from "../abis/devStationMarketplace";
 import { isContractConfigured, marketplaceAddress } from "../contracts";
@@ -168,13 +176,21 @@ export async function readListingFiles(input: {
   return { status: 200, body: { ok: true, contentHash: facts.contentHash, files } };
 }
 
-/** Whether a reverted read means "no such listing" (the contract's own
- *  require) rather than an RPC that could not be reached. */
-function isRevert(err: unknown): boolean {
-  const text =
-    String((err as { name?: string; message?: string })?.name ?? "") +
-    String((err as { message?: string })?.message ?? "");
-  return /revert|ContractFunctionExecutionError|execution reverted/i.test(text);
+/** Whether a failed read was the contract itself reverting (getListing's
+ *  "No such listing") rather than an RPC that could not be reached. viem wraps
+ *  BOTH in ContractFunctionExecutionError, so the wrapper's name says nothing:
+ *  only a ContractFunctionRevertedError somewhere in the cause chain means the
+ *  node answered and the contract said no. */
+export function isContractRevert(err: unknown): boolean {
+  if (!(err instanceof BaseError)) return false;
+  return !!err.walk(
+    (e) =>
+      e instanceof ContractFunctionRevertedError ||
+      e instanceof ExecutionRevertedError ||
+      // The node answered, and what it said was a revert, in a shape viem
+      // did not map (e.g. -32000 "execution reverted: No such listing").
+      (e instanceof RpcRequestError && /revert/i.test(`${e.details} ${e.shortMessage}`)),
+  );
 }
 
 /** Reads DevStationMarketplace over each chain's public RPC. */
@@ -216,7 +232,7 @@ export function rpcListingChain(): ListingChain {
           hidden: listing.hidden,
         };
       } catch (err) {
-        if (isRevert(err)) return null;
+        if (isContractRevert(err)) return null;
         throw err;
       }
     },
