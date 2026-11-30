@@ -1,36 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader } from "@/components/shared/PageHeader";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { useActiveChain } from "@/hooks/useActiveChain";
-
-import { DevStationAnalytics } from "@/components/analytics/DevStationAnalytics";
-
-import { ChainLogo } from "@/lib/chain-logos";
+// The Analytics page was removed: the overview and the explorer carry the
+// numbers it showed. The address stays as a redirect because it has been
+// linked to, and a dead bookmark is a worse answer than a moved page.
 
 export const Route = createFileRoute("/analytics")({
-  head: () => ({
-    meta: [
-      { title: "Analytics: DevStation" },
-      {
-        name: "description",
-        content: "DevStation deployment & network analytics for the selected chain.",
-      },
-    ],
-  }),
-  component: EvmAnalytics,
+  beforeLoad: () => {
+    throw redirect({ to: "/overview", replace: true });
+  },
 });
-
-function EvmAnalytics() {
-  const { chain } = useActiveChain();
-  return (
-    <div>
-      <PageHeader
-        breadcrumb={["DevStation", "Analytics"]}
-        title="DevStation Analytics"
-        subtitle={`On-chain deployment activity on ${chain.name}`}
-        action={<ChainLogo family={chain.name} size={24} />}
-      />
-      <DevStationAnalytics />
-    </div>
-  );
-}

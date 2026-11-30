@@ -1,6 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
-  BarChart3,
   Bot,
   BookOpen,
   Code2,
@@ -32,7 +31,6 @@ import { CODING_AGENT_URL, docsHref } from "@/lib/site-hosts";
 const NAV = [
   { to: "/overview", label: "Overview", icon: Home, exact: true },
   { to: "/explorer", label: "Explorer", icon: Compass },
-  { to: "/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/activity", label: "Dashboard", icon: LayoutDashboard },
   { to: "/leaderboard", label: "Leaderboard", icon: Trophy },
   {

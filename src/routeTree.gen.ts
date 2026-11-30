@@ -39,6 +39,7 @@ import { Route as DocsQuickstartRouteImport } from './routes/docs.quickstart'
 import { Route as DocsQieIdRouteImport } from './routes/docs.qie-id'
 import { Route as DocsNetworksRouteImport } from './routes/docs.networks'
 import { Route as DocsMarketplaceRouteImport } from './routes/docs.marketplace'
+import { Route as DocsLeaderboardRouteImport } from './routes/docs.leaderboard'
 import { Route as DocsLaunchkitRouteImport } from './routes/docs.launchkit'
 import { Route as DocsLabelsRouteImport } from './routes/docs.labels'
 import { Route as DocsFaqRouteImport } from './routes/docs.faq'
@@ -241,6 +242,11 @@ const DocsNetworksRoute = DocsNetworksRouteImport.update({
 const DocsMarketplaceRoute = DocsMarketplaceRouteImport.update({
   id: '/marketplace',
   path: '/marketplace',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsLeaderboardRoute = DocsLeaderboardRouteImport.update({
+  id: '/leaderboard',
+  path: '/leaderboard',
   getParentRoute: () => DocsRoute,
 } as any)
 const DocsLaunchkitRoute = DocsLaunchkitRouteImport.update({
@@ -550,6 +556,7 @@ export interface FileRoutesByFullPath {
   '/docs/faq': typeof DocsFaqRoute
   '/docs/labels': typeof DocsLabelsRoute
   '/docs/launchkit': typeof DocsLaunchkitRoute
+  '/docs/leaderboard': typeof DocsLeaderboardRoute
   '/docs/marketplace': typeof DocsMarketplaceRoute
   '/docs/networks': typeof DocsNetworksRoute
   '/docs/qie-id': typeof DocsQieIdRoute
@@ -633,6 +640,7 @@ export interface FileRoutesByTo {
   '/docs/faq': typeof DocsFaqRoute
   '/docs/labels': typeof DocsLabelsRoute
   '/docs/launchkit': typeof DocsLaunchkitRoute
+  '/docs/leaderboard': typeof DocsLeaderboardRoute
   '/docs/marketplace': typeof DocsMarketplaceRoute
   '/docs/networks': typeof DocsNetworksRoute
   '/docs/qie-id': typeof DocsQieIdRoute
@@ -717,6 +725,7 @@ export interface FileRoutesById {
   '/docs/faq': typeof DocsFaqRoute
   '/docs/labels': typeof DocsLabelsRoute
   '/docs/launchkit': typeof DocsLaunchkitRoute
+  '/docs/leaderboard': typeof DocsLeaderboardRoute
   '/docs/marketplace': typeof DocsMarketplaceRoute
   '/docs/networks': typeof DocsNetworksRoute
   '/docs/qie-id': typeof DocsQieIdRoute
@@ -804,6 +813,7 @@ export interface FileRouteTypes {
     | '/docs/faq'
     | '/docs/labels'
     | '/docs/launchkit'
+    | '/docs/leaderboard'
     | '/docs/marketplace'
     | '/docs/networks'
     | '/docs/qie-id'
@@ -887,6 +897,7 @@ export interface FileRouteTypes {
     | '/docs/faq'
     | '/docs/labels'
     | '/docs/launchkit'
+    | '/docs/leaderboard'
     | '/docs/marketplace'
     | '/docs/networks'
     | '/docs/qie-id'
@@ -970,6 +981,7 @@ export interface FileRouteTypes {
     | '/docs/faq'
     | '/docs/labels'
     | '/docs/launchkit'
+    | '/docs/leaderboard'
     | '/docs/marketplace'
     | '/docs/networks'
     | '/docs/qie-id'
@@ -1273,6 +1285,13 @@ declare module '@tanstack/react-router' {
       path: '/marketplace'
       fullPath: '/docs/marketplace'
       preLoaderRoute: typeof DocsMarketplaceRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/docs/leaderboard': {
+      id: '/docs/leaderboard'
+      path: '/leaderboard'
+      fullPath: '/docs/leaderboard'
+      preLoaderRoute: typeof DocsLeaderboardRouteImport
       parentRoute: typeof DocsRoute
     }
     '/docs/launchkit': {
@@ -1660,6 +1679,7 @@ interface DocsRouteChildren {
   DocsFaqRoute: typeof DocsFaqRoute
   DocsLabelsRoute: typeof DocsLabelsRoute
   DocsLaunchkitRoute: typeof DocsLaunchkitRoute
+  DocsLeaderboardRoute: typeof DocsLeaderboardRoute
   DocsMarketplaceRoute: typeof DocsMarketplaceRoute
   DocsNetworksRoute: typeof DocsNetworksRoute
   DocsQieIdRoute: typeof DocsQieIdRoute
@@ -1691,6 +1711,7 @@ const DocsRouteChildren: DocsRouteChildren = {
   DocsFaqRoute: DocsFaqRoute,
   DocsLabelsRoute: DocsLabelsRoute,
   DocsLaunchkitRoute: DocsLaunchkitRoute,
+  DocsLeaderboardRoute: DocsLeaderboardRoute,
   DocsMarketplaceRoute: DocsMarketplaceRoute,
   DocsNetworksRoute: DocsNetworksRoute,
   DocsQieIdRoute: DocsQieIdRoute,

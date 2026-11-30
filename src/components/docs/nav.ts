@@ -44,8 +44,13 @@ export const DOC_NAV: DocGroup[] = [
     items: [
       {
         to: "/docs/console",
-        label: "Overview & Analytics",
-        description: "The overview, analytics, leaderboard and settings.",
+        label: "Overview & Settings",
+        description: "The overview, the leaderboard and settings.",
+      },
+      {
+        to: "/docs/leaderboard",
+        label: "Leaderboard & Points",
+        description: "How builders are ranked: what earns points, tiers and ties.",
       },
       {
         to: "/docs/dashboard",

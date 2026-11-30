@@ -378,8 +378,12 @@ function Overview() {
             title="Latest deployments"
             subtitle="Recorded through DevStation, on every network"
             action={
-              <Link to="/analytics" className="font-mono text-[11px] text-primary hover:underline">
-                Analytics →
+              <Link
+                to="/explorer/$network"
+                params={{ network: "mainnet" }}
+                className="font-mono text-[11px] text-primary hover:underline"
+              >
+                Explorer →
               </Link>
             }
           >

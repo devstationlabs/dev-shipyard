@@ -465,7 +465,7 @@ function Networks() {
             mainnet and testnet.
           </>
         }
-        note="Pick a network in the console and everything follows it: templates, deploys, the explorer and analytics."
+        note="Pick a network in the console and everything follows it: templates, deploys and the explorer."
       />
       <div className="overflow-x-auto border-t border-[var(--paper-line)]">
         <table className="w-full min-w-[560px] text-[13px]">

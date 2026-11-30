@@ -9,19 +9,20 @@ import {
   Table,
   Callout,
   ConsoleLink,
+  DocLink,
 } from "@/components/docs/primitives";
 
 export const Route = createFileRoute("/docs/console")({
-  head: () => ({ meta: [{ title: "Overview & Analytics · DevStation Docs" }] }),
+  head: () => ({ meta: [{ title: "Overview & Settings · DevStation Docs" }] }),
   component: ConsoleDocs,
 });
 
 function ConsoleDocs() {
   return (
     <DocPage
-      title="Overview & Analytics"
+      title="Overview & Settings"
       icon={Home}
-      intro="The pages that show the state of DevStation as a whole: the overview you land on, analytics for a network, the leaderboard, and the settings that shape the console."
+      intro="The pages that show the state of DevStation as a whole: the overview you land on, the leaderboard, and the settings that shape the console."
     >
       <H2>Overview</H2>
       <P>
@@ -43,29 +44,13 @@ function ConsoleDocs() {
         says which network is missing, rather than silently reporting a smaller number.
       </Callout>
 
-      <H2>Analytics</H2>
-      <P>
-        <ConsoleLink to="/analytics">Analytics</ConsoleLink> charts deployment activity on the
-        selected network: deployments over time, the templates people use, and how many distinct
-        wallets are building. Switch networks in the sidebar to compare chains.
-      </P>
-
       <H2>Leaderboard</H2>
       <P>
-        The <ConsoleLink to="/leaderboard">leaderboard</ConsoleLink> ranks builders by contracts
-        deployed through DevStation on the selected network.
-      </P>
-      <Bullets
-        items={[
-          "A rank is a count of successful recordDeployment transactions in the ProjectRegistry.",
-          "Reverted transactions are excluded, so failed attempts cannot inflate anyone.",
-          "Nothing on a profile can be edited to move up: the ranking is read from chain.",
-          "Builders with a .qie name are shown by it. Click anyone to open their public profile.",
-        ]}
-      />
-      <P>
-        If the explorer that indexes the registry is unreachable, the leaderboard says so instead of
-        showing a partial ranking.
+        The <ConsoleLink to="/leaderboard">leaderboard</ConsoleLink> ranks builders on QIE Mainnet
+        by everything they build with DevStation: contracts, apps, listings, sales, deploys, tips
+        and clones. Builders with a .qie name are shown by it; click anyone to open their public
+        profile. How the points are worked out is on{" "}
+        <DocLink to="/docs/leaderboard">Leaderboard &amp; Points</DocLink>.
       </P>
 
       <H2>Settings</H2>

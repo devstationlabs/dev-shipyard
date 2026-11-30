@@ -41,7 +41,7 @@ const COLUMNS: Array<{ title: string; links: Array<[string, string]> }> = [
       ["Explorer", consoleHref("/explorer/mainnet")],
       ["Routebook", consoleHref("/routebook")],
       ["Marketplace", consoleHref("/launchkit/marketplace")],
-      ["Analytics", consoleHref("/analytics")],
+      ["Leaderboard", consoleHref("/leaderboard")],
     ],
   },
   {

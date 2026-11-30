@@ -40,8 +40,8 @@ function Registries() {
       <H2>ProjectRegistry</H2>
       <P>
         Records every contract deployed through DevStation against the wallet that deployed it, with
-        a global counter. Your dashboard, the leaderboard, analytics and the overview totals are all
-        read from it.
+        a global counter. Your dashboard, the leaderboard and the overview totals are all read from
+        it.
       </P>
       <Code
         language="solidity"

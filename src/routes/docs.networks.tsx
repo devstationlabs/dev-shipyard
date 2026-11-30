@@ -22,7 +22,7 @@ function Networks() {
     <DocPage
       title="Networks"
       icon={Network}
-      intro="DevStation is built for QIE: QIE Mainnet and QIE Testnet. Pick a network in the sidebar and the whole console follows it: templates, deploys, the explorer and analytics all switch to match."
+      intro="DevStation is built for QIE: QIE Mainnet and QIE Testnet. Pick a network in the sidebar and the whole console follows it: templates, deploys and the explorer all switch to match."
     >
       <H2>Supported networks</H2>
       <Table
@@ -58,7 +58,7 @@ function Networks() {
           ["Explorer and Routebook", "Every network"],
           ["Marketplace listings, purchases and payouts", "QIE Mainnet"],
           ["QIE ID (.qie names)", "QIE Mainnet, whatever network is selected"],
-          ["Leaderboard and analytics", "The selected network"],
+          ["Leaderboard", "QIE Mainnet"],
           ["Overview ecosystem totals", "Every network, combined"],
         ]}
       />

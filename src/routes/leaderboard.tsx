@@ -3,12 +3,13 @@ import { ComingSoon } from "@/components/shared/ComingSoon";
 import { isComingSoon } from "@/lib/coming-soon";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
-import { Sigma, Trophy, Users } from "lucide-react";
+import { Trophy, Users } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getLeaderboard } from "@/lib/api/profile.functions";
 import { useNetworkPref } from "@/lib/active-chain";
 import { chainConfig } from "@/lib/chains";
 import { ACTIVITIES, activityPoints } from "@/lib/leaderboard";
+import { docsHref } from "@/lib/site-hosts";
 import { TIER_LABEL } from "@/lib/reputation";
 import { BuilderName } from "@/components/builder/BuilderName";
 
@@ -148,57 +149,14 @@ function LeaderboardPage() {
           </p>
         )}
 
-        <Formula />
+        <p className="font-mono text-[11px] text-meta">
+          How points are worked out:{" "}
+          <a href={docsHref("/docs/leaderboard")} className="text-primary hover:underline">
+            Leaderboard &amp; Points
+          </a>
+          .
+        </p>
       </div>
     </div>
-  );
-}
-
-function Formula() {
-  return (
-    <section className="rounded border border-border bg-surface p-4 sm:p-5">
-      <h2 className="flex items-center gap-2 font-mono text-sm font-bold text-foreground">
-        <Sigma className="h-4 w-4 text-primary" /> How points work
-      </h2>
-      <p className="mt-2 font-mono text-xs text-foreground">points = Σ weight × log₂(1 + count)</p>
-      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-muted-foreground">
-        The first of anything earns its full weight, the third earns double, the seventh triple.
-        Doing more always helps, but range helps most: a contract, an app, a listing and a sale
-        outscore twenty contracts. What other people choose (buying, deploying, tipping) weighs more
-        than what a builder does alone, and nothing a builder does to their own listings counts.
-        Wallets that run DevStation itself are left off.
-      </p>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[560px] text-left font-mono text-xs">
-          <thead className="text-meta">
-            <tr className="border-b border-border">
-              <th className="py-2 pr-3 font-normal">Activity</th>
-              <th className="py-2 pr-3 text-right font-normal">Weight</th>
-              <th className="py-2 pr-3 text-right font-normal">1 / 3 / 7</th>
-              <th className="py-2 pr-3 font-normal">What counts</th>
-              <th className="py-2 font-normal">Source</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ACTIVITIES.map((a) => (
-              <tr key={a.key} className="border-b border-border last:border-0">
-                <td className="py-2 pr-3 text-foreground">{a.label}</td>
-                <td className="py-2 pr-3 text-right text-foreground">{a.weight}</td>
-                <td className="py-2 pr-3 text-right text-muted-foreground">
-                  {[1, 3, 7].map((n) => activityPoints(a.weight, n)).join(" / ")}
-                </td>
-                <td className="py-2 pr-3 text-muted-foreground">{a.counts}</td>
-                <td className="py-2 text-meta">
-                  {a.source === "chain" ? "On chain" : "DevStation"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-3 font-mono text-[10px] text-meta">
-        Tiers: Builder from 20 points, Regular from 60, Veteran from 120. Ties share a rank.
-      </p>
-    </section>
   );
 }
