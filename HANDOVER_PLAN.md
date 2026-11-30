@@ -1,158 +1,195 @@
-# DevStation: Delivery Plan in 10 Phases
+# DevStation: Delivery Plan in 15 Phases
 
-Prepared 30 November 2026. Covers Schedule A, the four requests from VortX after
-the walkthrough, and the Schedule B handover. Agreement signed 29 November 2026;
-the three-week window ends **Sunday 20 December 2026**.
+Updated 30 November 2026. Covers everything VortX has asked for so far:
 
-Two codebases are involved:
+- **S1–S16**: the agreed scope (Schedule A, as restated in VortX's scope message).
+- **R1–R4**: the four requests after the walkthrough (marketplace publish, .qie
+  names everywhere, a styled approval screen, a Remix plugin).
+- **P1–P8**: VortX's priority list ("idea to a live app on QIE with real users
+  in under 5 minutes").
+- **U**: VortX's upgrade list (their Phase 1, targeted at ~3–4 weeks, and Phase 2).
+- **H**: the handover at completion.
 
-- **Console + landing site** (devstation.online, console.devstation.online,
-  docs.devstation.online): this repository.
-- **Roots** (roots.devstation.online, the plain-language app builder with
-  publish): a separate repository on a different GitHub account.
+Two codebases are involved: **console + landing site** (this repository) and
+**Roots**, the app builder at roots.devstation.online (a separate repository on
+a different GitHub account). Phases marked *Roots* are mostly done there.
 
-Each phase lists the scope points it closes, what "done" means, and its target
-dates. Phases 0 to 2 are VortX's requests 1 to 3 and come first.
-
----
-
-## Phase 0: Marketplace publish works end to end (VortX request 1)
-
-**Target: Tue 1 Dec to Thu 3 Dec**
-
-Cause found: the console's marketplace file service (the "runner") is not
-reachable from production. The live API returns exactly the demo's error,
-"Marketplace files are unavailable right now".
-
-- Host the runner service (`services/runner`) and connect the console to it
-  (`RUNNER_URL`, `RUNNER_TOKEN`).
-- Test the whole flow on QIE Mainnet and Testnet: create a listing onchain,
-  upload its files, buy it (QIE and QUSDC), download it as the buyer, withdraw
-  earnings as the creator.
-- Replace the generic error with one that says which step failed and what to do.
-- Hide the "0 sales and paid deploys" zero counter (closes Schedule A 15).
-
-**Done when:** a new listing can be published, bought and downloaded on the live
-console, recorded on video.
-
-## Phase 1: .qie names wherever a wallet appears (VortX request 2)
-
-**Target: Thu 3 Dec to Sat 5 Dec**
-
-- Find why the name is missing on the builder dashboard, using VortX's wallet.
-  Likely cause: QIE's free, randomly generated names (like `ykhli97464.qie`)
-  are hidden on purpose, or the name arrived by transfer. Agree with VortX which
-  names should show.
-- One shared address component that shows the .qie name (with the address
-  on hover or copy), used everywhere: header wallet, builder dashboard,
-  leaderboard, overview, marketplace, projects, explorer (blocks, transactions,
-  addresses, token holders), Routebook.
-- Names looked up in batches and cached, so long lists stay fast.
-
-**Done when:** a wallet that owns a .qie name shows it on every screen listed.
-
-## Phase 2: Styled transaction approval screen (VortX request 3)
-
-**Target: Sat 5 Dec to Wed 9 Dec**
-
-- Replace the browser pop-up in the built-in wallet with a DevStation approval
-  screen showing the network (Mainnet or Testnet, in colour), the contract (its
-  name from the Label Registry, verified or not), the function being called,
-  the amount, estimated gas and fee in QIE, and warnings for token approvals.
-- The same screen for message and typed-data signatures.
-- For MetaMask and QIE Wallet, a DevStation review step before the wallet's
-  own pop-up, with the same details.
-
-**Done when:** no browser `confirm` pop-up is left anywhere in the app.
-
-**→ Requests 1 to 3 ready for VortX's review on Wednesday 9 December.**
+The order follows VortX's priorities, after the three fixes they asked for first.
 
 ---
 
-## Phase 3: Start with no sign-up, funded wallet (Schedule A 1, 3, 13)
+## Phase 0: Marketplace publish works end to end (R1)
 
-**Target: 9 Dec to 11 Dec**
+Target: 1–3 Dec · ~3 days
 
-- A new built-in wallet is funded with test QIE automatically (a rate-limited
-  faucet drip from a DevStation-held testnet wallet; needs faucet access from
-  QIE under clause 5).
-- Roots: let people start building before signing in (Roots repository).
-- "Sign in with QIE ID": sign in with the wallet, greeted by .qie name.
-- QIE Wallet and MetaMask already connect (13 is done); recheck on both.
+Cause found: production cannot reach the marketplace file service (the
+"runner"); the live API returns exactly the demo's error.
 
-## Phase 4: QIE templates and payments (Schedule A 3, 6)
+- Host the runner (`services/runner`), connect the console (`RUNNER_URL`, `RUNNER_TOKEN`).
+- Test on Mainnet and Testnet: list, upload files, buy (QIE and QUSDC),
+  download as buyer, withdraw as creator.
+- Errors that say which step failed and what to do.
 
-**Target: 10 Dec to 13 Dec**
+## Phase 1: .qie names wherever a wallet appears (R2)
 
-- New templates: pay a .qie name, trust-score check, QUSDC payments, QIEDEX
-  swap (needs the QIEDEX router addresses from QIE).
-- QIE payments pre-wired in apps generated by Roots.
+Target: 3–5 Dec · ~3 days
 
-## Phase 5: App builder deploy and per-app dashboard (Schedule A 2, 4, 5)
+- Find why the name is missing on the builder dashboard, using VortX's wallet
+  (likely QIE's free auto-generated names being hidden on purpose, or a name
+  received by transfer); agree which names should show.
+- One shared address component showing the .qie name everywhere: header,
+  dashboard, leaderboard, overview, marketplace, projects, explorer, Routebook.
+- Batched, cached lookups.
 
-**Target: 11 Dec to 15 Dec** (mostly in the Roots repository)
+## Phase 2: Styled transaction approval screen (R3)
 
-- Plain English in, contract plus website out, with one Deploy button.
+Target: 5–9 Dec · ~3 days
+
+- Replace the browser pop-up with a DevStation screen: network (in colour),
+  contract name and verified status, function, amount, gas and fee in QIE,
+  warnings for token approvals; the same for message signatures.
+- A DevStation review step before MetaMask's or QIE Wallet's own pop-up.
+
+**→ R1–R3 ready for review on Wednesday 9 December.**
+
+---
+
+## Phase 3: Instant funded test wallet, no sign-up (S1, S13, P1, U)
+
+~2 days
+
+- One click creates a browser wallet on QIE Testnet and funds it with test QIE
+  automatically: no faucet page, no extension (a rate-limited drip from a
+  DevStation testnet wallet, funded with the test QIE VortX is sending).
+- QIE Wallet stays the route for mainnet; MetaMask still supported (S13 is
+  already live, retested here).
+
+## Phase 4: Idea to live app, nothing technical to think about (S2, P2) · *Roots*
+
+~4 days
+
+- Plain English in, contract plus a ready website out, on a live link, with one
+  Deploy button.
+- **No wallets, gas or compiling to think about**: Roots creates and funds the
+  wallet behind the scenes, sponsors testnet gas, and hides compilation.
+- No email sign-in needed to start building.
+
+## Phase 5: Sign in with QIE ID and payments for every app's users (S3, P3, U)
+
+~3 days · depends on QIE's sandbox
+
+- Generated apps come with Sign in with QIE ID and QIE payments already wired,
+  so **their own users** can sign up and pay from day one.
+- Sign in with QIE ID in DevStation itself.
+- **QIE ID on testnet**: today names are read from Mainnet only; add testnet
+  names once VortX provides them.
+- Switch to VortX's stable RPC (a settings change; the code already supports it).
+
+## Phase 6: Mainnet switch and per-app dashboard (S4, S5, P4, P5) · *Roots*
+
+~3 days
+
 - One switch from Testnet to Mainnet, paid through QIE Wallet.
-- A dashboard per app: signups, payments and transactions.
+- A simple dashboard per app: signups, payments, transactions.
 
-## Phase 6: Developer tools (Schedule A 7, 8, 9, 10)
+## Phase 7: QIE-only, one-click templates (S6, P6, U)
 
-**Target: 14 Dec to 16 Dec**
+~3 days · QIEDEX needs router addresses from QIE
+
+- .qie name payments, **.qie name lookups**, trust-score checks, QUSDC
+  payments, a QIEDEX swap. Each deployable in one click.
+
+## Phase 8: Learn and test (S7, S8, S9, U)
+
+~4 days
 
 - Interactive tutorials in the editor that check each step: first contract,
-  own token, escrow, Sign in with QIE ID, accepting a payment.
-- The test panel (every function as a form, decoded results) on every
-  post-deploy screen, not only the editor's.
-- Browser terminal gains `test` and `verify`, with the DevStation CLI's
+  own token, escrow, Sign in with QIE ID, accepting a payment with QIE ID.
+- Auto test panel after **every** deploy (template, editor, AI agent, app
+  builder): every function as a form, readable results, decoded transactions.
+- Verification runs **automatically after every deploy**, on both networks
+  (already one-click on the deploy screen; extended to the other paths).
+
+## Phase 9: Browser terminal and sharing (S10, S11, U)
+
+~3 days
+
+- Terminal runs `test`, `deploy` and `verify` with the DevStation CLI's
   command names.
-- One-click verification (9) is already live; retest on both networks.
+- Share and fork links: **one link opens a project ready to run**; import
+  from GitHub.
 
-## Phase 7: Sharing, plugins and Hackathon 4 (Schedule A 11, 12, 14)
+## Phase 10: Plugin system (S12)
 
-**Target: 15 Dec to 17 Dec**
+~3 days
 
-- Share links and fork links for projects; import a project from GitHub.
-- A plugin system so QIE and partners can add tools (QIEDEX, QIELend, QIE ID,
-  faucet) without changing the core code.
-- A showcase of live apps and a Hackathon 4 leaderboard.
+- Partners add tools (QIEDEX, QIELend, QIE ID, faucet) without changing core
+  code: a plugin manifest, a registry, and sandboxed loading.
 
-## Phase 8: QIE plugin for Remix (Schedule A 17, VortX request 4)
+## Phase 11: Trust, proof and Hackathon 4 readiness (S14, S15, P7, P8, U)
 
-**Scoping answer to VortX: with the reply on the 1–3 timeline. Build: about
-5 to 7 working days once agreed.**
+~3 days
 
-What it would take:
+- Every zero counter replaced with real usage or hidden, across all pages.
+- "Audited" stays off AI-generated code (already done; rechecked).
+- A showcase of live apps **and of builders**; a hackathon leaderboard.
+- Ready to be listed as QIE's official hackathon IDE: capacity and abuse
+  limits on the faucet drip, sponsored gas and the AI, plus monitoring.
 
-- A Remix plugin (web plugin in an iframe) with QIE Testnet and Mainnet built in.
-- Deploy the contract Remix compiled, through MetaMask, QIE Wallet or a funded
-  test wallet held by the plugin.
-- One-click verification on the QIE explorer, and a link to the contract in
-  DevStation.
-- Submitted to the Remix plugin directory under QIE's account. Remix's review
-  time is outside our control.
+## Phase 12: Run on a QIE domain (H4)
 
-## Phase 9: Final testing, recording and handover (Schedule A 16, Schedule B)
+~2 days
 
-**Target: 17 Dec to 20 Dec**
+- `devstation.online` is hardcoded in about 30 places (including request
+  security checks, GitHub sign-in and app publishing); move it all into
+  configuration.
+- Staging deployment at devstation.qie.digital for VortX to test before handover.
 
-- Full retest of every Schedule A point on both networks.
-- The 5-minute idea-to-live-app screen recording.
-- Handover:
-  - full source for the console, Roots and the landing site moved into
-    VortX's GitHub organisation;
-  - domains, hosting, database and user data moved to VortX's accounts;
-  - all API keys and admin access handed over or reissued to VortX;
-  - deployment documentation for running DevStation at devstation.qie.digital;
-  - IP assignment (including the Remix plugin), then two weeks of support.
+## Phase 13: QIE plugin for Remix (R4, add-on, not in the agreed scope)
+
+~5–7 days once agreed, plus Remix's review time
+
+- Remix web plugin with QIE Testnet and Mainnet, deploy through MetaMask, QIE
+  Wallet or a funded test wallet, one-click verification, links to DevStation;
+  published under QIE's account.
+
+## Phase 14: Recording and handover (S16, H)
+
+~3 days
+
+- The 5-minute idea-to-live-app recording, timed to prove "under 5 minutes".
+- Source: this repository (console + landing) and Roots (needs its account
+  owner to transfer it) into VortX's GitHub.
+- Domains, hosting, database and user data moved to VortX; all API keys and
+  third-party accounts handed over or reissued.
+- **Onchain admin**: transfer ownership of the Label Registry and Marketplace.
+  The Marketplace's fee wallet (`treasury`) is fixed forever in the deployed
+  contract, so it must be redeployed with VortX's wallet and listings migrated.
+- Deployment docs for devstation.qie.digital; IP assigned to VortX Capital;
+  two weeks of support.
 
 ---
 
-## Timeline risk
+## Needs a decision from VortX
 
-Phases 0 to 2 fit comfortably and are ready by 9 December. Phases 3 to 8 cover
-twelve open Schedule A points plus the Remix plugin. Finishing all of them by
-20 December leaves no slack. Remix review time and QIE resources (faucet access,
-QIEDEX addresses, QIE ID access) also fall outside our control; under clause 5,
-any delay in those extends the timeline. A realistic finish with the Remix
-plugin included is **early January 2027**, or 20 December without it.
+1. **"Any EVM chain"**: the upgrade list says the easiest place to build on
+   any EVM chain, but the agreed scope and the rest of their messages are
+   QIE-only, and other chains were removed at their direction. Not planned
+   unless they confirm it.
+2. **Payment terms**: the scope message says $5k "once the scope below is
+   complete and handed over", while the signed agreement pays in three
+   milestones ($1k after the walkthrough). Confirm the agreement's milestones
+   still apply.
+3. **Hackathon 4 date**: decides whether phases are reordered.
+
+## Depends on QIE (clause 5)
+
+Test QIE (promised today), a stable RPC, testnet QIE ID names, a Sign in with
+QIE ID sandbox, QIEDEX router addresses. Any delay extends the timeline.
+
+## Timeline
+
+Phases 0–2: by **9 December**. Phases 3–14 add up to about **39 working days**
+(about 8 weeks; about 33, or 7 weeks, without Remix), well beyond the agreement's 3 weeks.
+VortX's own upgrade list targets ~3–4 weeks for their first phase alone, so
+they already expect longer. Agree a revised timeline in writing (clause 14).
