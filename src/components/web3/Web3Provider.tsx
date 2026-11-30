@@ -1,4 +1,5 @@
 import { TxApprovalDialog } from "./TxApprovalDialog";
+import { addReview } from "@/lib/web3/external-review";
 import { useEffect, useRef, type ReactNode } from "react";
 import { WagmiProvider, useAccount, useConnect, useSignMessage } from "wagmi";
 import { wagmiConfig } from "@/lib/wagmi";
@@ -114,6 +115,30 @@ function GrantSigner() {
   return null;
 }
 
+// MetaMask, QIE Wallet and other browser wallets: DevStation's review screen
+// before the wallet's own confirmation (see lib/web3/external-review.ts). The
+// built-in wallet already asks on that screen, so it is left alone.
+function ExternalWalletReview() {
+  // Wrapped as soon as a connector exists, reconnecting included: a wallet
+  // client created while reconnecting binds the provider's request function,
+  // so waiting for "connected" could leave that client unreviewed.
+  const { connector } = useAccount();
+  useEffect(() => {
+    if (!connector || connector.id === "devstation-burner") return;
+    let cancelled = false;
+    void connector
+      .getProvider()
+      .then((provider) => {
+        if (!cancelled) addReview(provider, connector.name);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [connector]);
+  return null;
+}
+
 export function Web3Provider({ children }: { children: ReactNode }) {
   return (
     <WagmiProvider config={wagmiConfig} reconnectOnMount>
@@ -122,6 +147,7 @@ export function Web3Provider({ children }: { children: ReactNode }) {
       <WalletAutoReconnect />
       <BurnerIdleLock />
       <TxApprovalDialog />
+      <ExternalWalletReview />
       {children}
     </WagmiProvider>
   );

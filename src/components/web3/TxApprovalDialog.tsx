@@ -72,7 +72,7 @@ function ApprovalCard({
   request: PendingApproval;
   onAnswer: (approved: boolean) => void;
 }) {
-  const { details, from, tx } = request;
+  const { details, from, tx, external } = request;
   const { network } = details;
   const isTx = details.kind === "deploy" || details.kind === "call" || details.kind === "transfer";
   const title =
@@ -105,7 +105,7 @@ function ApprovalCard({
           <LogoMark className="h-6 w-6" />
           <div className="min-w-0 flex-1">
             <div className="font-mono text-[11px] font-semibold text-foreground">
-              DevStation Wallet
+              {external ? `DevStation review · ${external}` : "DevStation Wallet"}
             </div>
             <div className="truncate font-mono text-[10px] text-meta">
               <WalletText address={from} />
@@ -114,15 +114,21 @@ function ApprovalCard({
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold",
-              network.testnet
-                ? "border-warning/50 bg-warning/10 text-warning"
-                : "border-success/50 bg-success/10 text-success",
+              !network.supported
+                ? "border-destructive/50 bg-destructive/10 text-destructive"
+                : network.testnet
+                  ? "border-warning/50 bg-warning/10 text-warning"
+                  : "border-success/50 bg-success/10 text-success",
             )}
           >
             <span
               className={cn(
                 "h-1.5 w-1.5 rounded-full",
-                network.testnet ? "bg-warning" : "bg-success",
+                !network.supported
+                  ? "bg-destructive"
+                  : network.testnet
+                    ? "bg-warning"
+                    : "bg-success",
               )}
             />
             {network.name}
@@ -146,9 +152,11 @@ function ApprovalCard({
                 {title}
               </h2>
               <p className="text-xs text-muted-foreground">
-                {network.testnet
-                  ? "Test network: nothing here has real value."
-                  : "QIE Mainnet: this uses real funds and cannot be undone."}
+                {!network.supported
+                  ? "Your wallet is not on a QIE network. Check it before continuing."
+                  : network.testnet
+                    ? "Test network: nothing here has real value."
+                    : `${network.name}: this uses real funds and cannot be undone.`}
               </p>
             </div>
           </div>
@@ -176,11 +184,19 @@ function ApprovalCard({
             onClick={() => onAnswer(true)}
             className="rounded bg-primary px-4 py-2.5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
           >
-            {isTx ? (details.kind === "deploy" ? "Deploy" : "Approve") : "Sign"}
+            {external
+              ? `Continue in ${external}`
+              : isTx
+                ? details.kind === "deploy"
+                  ? "Deploy"
+                  : "Approve"
+                : "Sign"}
           </button>
         </div>
         <p className="px-4 pb-3 text-center font-mono text-[10px] text-meta">
-          Signed in this browser. DevStation never sees your key.
+          {external
+            ? `${external} asks you to confirm next. DevStation never sees your key.`
+            : "Signed in this browser. DevStation never sees your key."}
         </p>
       </div>
     </div>

@@ -15,6 +15,9 @@ export interface PendingApproval {
   details: ApprovalDetails;
   /** The raw transaction, for estimating gas exactly as it will be sent. */
   tx?: Record<string, unknown>;
+  /** Set when this is DevStation's review before an external wallet (MetaMask,
+   *  QIE Wallet) shows its own confirmation: the wallet's name. */
+  external?: string;
 }
 
 interface ApprovalState {
@@ -57,12 +60,18 @@ export function registerApprovalDialog(): () => void {
   };
 }
 
+/** Whether a review screen is mounted to show requests on. */
+export function approvalScreenAvailable(): boolean {
+  return dialogMounted > 0;
+}
+
 /** Ask the person to approve a signing request. Resolves true or false. */
 export function askApproval(
   method: string,
   params: unknown,
   chainId: number,
   from: string,
+  external?: string,
 ): Promise<boolean> {
   const details = approvalDetails(method, params, chainId);
   if (!details) return Promise.resolve(true);
@@ -72,7 +81,7 @@ export function askApproval(
       ? (params[0] as Record<string, unknown>)
       : undefined;
   return new Promise((resolve) => {
-    const entry: Waiting = { id: nextId++, from, details, tx, resolve };
+    const entry: Waiting = { id: nextId++, from, details, tx, external, resolve };
     queue.push(entry);
     if (queue.length === 1) useApprovalQueue.setState({ current: strip(entry) });
   });

@@ -78,6 +78,15 @@ describe("what the approval screen shows", () => {
     expect(d.typed?.app).toBe("Token");
   });
 
+  it("never calls another chain QIE", () => {
+    const d = approvalDetails("eth_sendTransaction", [{ to: TOKEN, value: "0x1" }], 1)!;
+    expect(d.network).toMatchObject({ supported: false, testnet: false, symbol: "native token" });
+    expect(d.network.name).toContain("Unsupported network");
+    expect(
+      approvalDetails("eth_sendTransaction", [{ to: TOKEN }], qieMainnet.id)!.network.supported,
+    ).toBe(true);
+  });
+
   it("is nothing for read-only methods", () => {
     expect(approvalDetails("eth_call", [], qieMainnet.id)).toBeNull();
   });

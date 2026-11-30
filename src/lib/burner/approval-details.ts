@@ -23,7 +23,7 @@ import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
 import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
 import { templateRegistryAbi } from "@/lib/abis/templateRegistry";
-import { SUPPORTED_CHAINS, DEFAULT_CHAIN } from "@/lib/chains";
+import { SUPPORTED_CHAINS } from "@/lib/chains";
 
 export type RequestKind = "deploy" | "call" | "transfer" | "message" | "typed-data";
 
@@ -44,7 +44,15 @@ export interface SpendingGrant {
 
 export interface ApprovalDetails {
   kind: RequestKind;
-  network: { chainId: number; name: string; testnet: boolean; symbol: string };
+  network: {
+    chainId: number;
+    name: string;
+    testnet: boolean;
+    symbol: string;
+    /** False for a chain DevStation does not run on: an external wallet can
+     *  be on any network, and nothing about it should read as QIE. */
+    supported: boolean;
+  };
   /** Contract or wallet the transaction goes to; absent for a deploy. */
   to?: string;
   /** Native token sent, as an exact decimal string, and in wei. */
@@ -156,9 +164,11 @@ export function networkOf(chainId: number): ApprovalDetails["network"] {
   const chain = SUPPORTED_CHAINS.find((c) => c.id === chainId);
   return {
     chainId,
-    name: chain?.name ?? `Chain ${chainId}`,
+    name:
+      chain?.name ?? (chainId > 0 ? `Unsupported network (chain ${chainId})` : "Unknown network"),
     testnet: !!chain?.testnet,
-    symbol: chain?.nativeCurrency.symbol ?? DEFAULT_CHAIN.nativeCurrency.symbol,
+    symbol: chain?.nativeCurrency.symbol ?? "native token",
+    supported: !!chain,
   };
 }
 
