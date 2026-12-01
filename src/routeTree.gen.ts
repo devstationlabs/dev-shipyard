@@ -13,6 +13,7 @@ import { Route as StatusRouteImport } from './routes/status'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as RemixPluginRouteImport } from './routes/remix-plugin'
 import { Route as OverviewRouteImport } from './routes/overview'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
 import { Route as ExplorerRouteImport } from './routes/explorer'
@@ -40,6 +41,7 @@ import { Route as DocsWalletsRouteImport } from './routes/docs.wallets'
 import { Route as DocsVerificationRouteImport } from './routes/docs.verification'
 import { Route as DocsSellingRouteImport } from './routes/docs.selling'
 import { Route as DocsRoutebookRouteImport } from './routes/docs.routebook'
+import { Route as DocsRemixRouteImport } from './routes/docs.remix'
 import { Route as DocsRegistriesRouteImport } from './routes/docs.registries'
 import { Route as DocsQuickstartRouteImport } from './routes/docs.quickstart'
 import { Route as DocsQieIdRouteImport } from './routes/docs.qie-id'
@@ -124,6 +126,11 @@ const ShowcaseRoute = ShowcaseRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RemixPluginRoute = RemixPluginRouteImport.update({
+  id: '/remix-plugin',
+  path: '/remix-plugin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OverviewRoute = OverviewRouteImport.update({
@@ -259,6 +266,11 @@ const DocsSellingRoute = DocsSellingRouteImport.update({
 const DocsRoutebookRoute = DocsRoutebookRouteImport.update({
   id: '/routebook',
   path: '/routebook',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsRemixRoute = DocsRemixRouteImport.update({
+  id: '/remix',
+  path: '/remix',
   getParentRoute: () => DocsRoute,
 } as any)
 const DocsRegistriesRoute = DocsRegistriesRouteImport.update({
@@ -604,6 +616,7 @@ export interface FileRoutesByFullPath {
   '/explorer': typeof ExplorerRouteWithChildren
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
+  '/remix-plugin': typeof RemixPluginRoute
   '/settings': typeof SettingsRoute
   '/showcase': typeof ShowcaseRoute
   '/start': typeof StartRoute
@@ -643,6 +656,7 @@ export interface FileRoutesByFullPath {
   '/docs/qie-id': typeof DocsQieIdRoute
   '/docs/quickstart': typeof DocsQuickstartRoute
   '/docs/registries': typeof DocsRegistriesRoute
+  '/docs/remix': typeof DocsRemixRoute
   '/docs/routebook': typeof DocsRoutebookRoute
   '/docs/selling': typeof DocsSellingRoute
   '/docs/verification': typeof DocsVerificationRoute
@@ -700,6 +714,7 @@ export interface FileRoutesByTo {
   '/analytics': typeof AnalyticsRoute
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
+  '/remix-plugin': typeof RemixPluginRoute
   '/settings': typeof SettingsRoute
   '/showcase': typeof ShowcaseRoute
   '/start': typeof StartRoute
@@ -739,6 +754,7 @@ export interface FileRoutesByTo {
   '/docs/qie-id': typeof DocsQieIdRoute
   '/docs/quickstart': typeof DocsQuickstartRoute
   '/docs/registries': typeof DocsRegistriesRoute
+  '/docs/remix': typeof DocsRemixRoute
   '/docs/routebook': typeof DocsRoutebookRoute
   '/docs/selling': typeof DocsSellingRoute
   '/docs/verification': typeof DocsVerificationRoute
@@ -797,6 +813,7 @@ export interface FileRoutesById {
   '/explorer': typeof ExplorerRouteWithChildren
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
+  '/remix-plugin': typeof RemixPluginRoute
   '/settings': typeof SettingsRoute
   '/showcase': typeof ShowcaseRoute
   '/start': typeof StartRoute
@@ -836,6 +853,7 @@ export interface FileRoutesById {
   '/docs/qie-id': typeof DocsQieIdRoute
   '/docs/quickstart': typeof DocsQuickstartRoute
   '/docs/registries': typeof DocsRegistriesRoute
+  '/docs/remix': typeof DocsRemixRoute
   '/docs/routebook': typeof DocsRoutebookRoute
   '/docs/selling': typeof DocsSellingRoute
   '/docs/verification': typeof DocsVerificationRoute
@@ -897,6 +915,7 @@ export interface FileRouteTypes {
     | '/explorer'
     | '/leaderboard'
     | '/overview'
+    | '/remix-plugin'
     | '/settings'
     | '/showcase'
     | '/start'
@@ -936,6 +955,7 @@ export interface FileRouteTypes {
     | '/docs/qie-id'
     | '/docs/quickstart'
     | '/docs/registries'
+    | '/docs/remix'
     | '/docs/routebook'
     | '/docs/selling'
     | '/docs/verification'
@@ -993,6 +1013,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/leaderboard'
     | '/overview'
+    | '/remix-plugin'
     | '/settings'
     | '/showcase'
     | '/start'
@@ -1032,6 +1053,7 @@ export interface FileRouteTypes {
     | '/docs/qie-id'
     | '/docs/quickstart'
     | '/docs/registries'
+    | '/docs/remix'
     | '/docs/routebook'
     | '/docs/selling'
     | '/docs/verification'
@@ -1089,6 +1111,7 @@ export interface FileRouteTypes {
     | '/explorer'
     | '/leaderboard'
     | '/overview'
+    | '/remix-plugin'
     | '/settings'
     | '/showcase'
     | '/start'
@@ -1128,6 +1151,7 @@ export interface FileRouteTypes {
     | '/docs/qie-id'
     | '/docs/quickstart'
     | '/docs/registries'
+    | '/docs/remix'
     | '/docs/routebook'
     | '/docs/selling'
     | '/docs/verification'
@@ -1188,6 +1212,7 @@ export interface RootRouteChildren {
   ExplorerRoute: typeof ExplorerRouteWithChildren
   LeaderboardRoute: typeof LeaderboardRoute
   OverviewRoute: typeof OverviewRoute
+  RemixPluginRoute: typeof RemixPluginRoute
   SettingsRoute: typeof SettingsRoute
   ShowcaseRoute: typeof ShowcaseRoute
   StartRoute: typeof StartRoute
@@ -1258,6 +1283,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/remix-plugin': {
+      id: '/remix-plugin'
+      path: '/remix-plugin'
+      fullPath: '/remix-plugin'
+      preLoaderRoute: typeof RemixPluginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/overview': {
@@ -1447,6 +1479,13 @@ declare module '@tanstack/react-router' {
       path: '/routebook'
       fullPath: '/docs/routebook'
       preLoaderRoute: typeof DocsRoutebookRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/docs/remix': {
+      id: '/docs/remix'
+      path: '/remix'
+      fullPath: '/docs/remix'
+      preLoaderRoute: typeof DocsRemixRouteImport
       parentRoute: typeof DocsRoute
     }
     '/docs/registries': {
@@ -1925,6 +1964,7 @@ interface DocsRouteChildren {
   DocsQieIdRoute: typeof DocsQieIdRoute
   DocsQuickstartRoute: typeof DocsQuickstartRoute
   DocsRegistriesRoute: typeof DocsRegistriesRoute
+  DocsRemixRoute: typeof DocsRemixRoute
   DocsRoutebookRoute: typeof DocsRoutebookRoute
   DocsSellingRoute: typeof DocsSellingRoute
   DocsVerificationRoute: typeof DocsVerificationRoute
@@ -1958,6 +1998,7 @@ const DocsRouteChildren: DocsRouteChildren = {
   DocsQieIdRoute: DocsQieIdRoute,
   DocsQuickstartRoute: DocsQuickstartRoute,
   DocsRegistriesRoute: DocsRegistriesRoute,
+  DocsRemixRoute: DocsRemixRoute,
   DocsRoutebookRoute: DocsRoutebookRoute,
   DocsSellingRoute: DocsSellingRoute,
   DocsVerificationRoute: DocsVerificationRoute,
@@ -2060,6 +2101,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExplorerRoute: ExplorerRouteWithChildren,
   LeaderboardRoute: LeaderboardRoute,
   OverviewRoute: OverviewRoute,
+  RemixPluginRoute: RemixPluginRoute,
   SettingsRoute: SettingsRoute,
   ShowcaseRoute: ShowcaseRoute,
   StartRoute: StartRoute,

@@ -28,7 +28,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 10 Plugins | Done (on the branch): plugin manifest, sandboxed panels and SDK, official QIEDEX, QIELend, QIE ID and faucet plugins, install by URL, partner submissions, editor dock and terminal commands, review-screen names and AI context. |
 | 11 Trust and readiness | Done (on the branch): zero counters hidden, showcase, leaderboard periods, durable daily caps on the AI, drip, sponsorship and publishing, /status and /api/status for monitoring. Hackathon 4 dates to be set when QIE publishes them. |
 | 12 QIE domain | Code done (on the branch): every domain from configuration. Staging at devstation.qie.digital on hold; steps in DEPLOYMENT.md. |
-| 4–6, 13–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
+| 13 Remix plugin | Done (on the branch): QIE for Remix at /remix-plugin, tested in app.remix.live; directory listing PR and Remix's review still to do. Also fixed: pages now carry the anti-framing headers. |
+| 4–6, 14–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -270,6 +271,21 @@ Devpost, so "deployed" leads straight to "submitted":
 - Remix web plugin with QIE Testnet and Mainnet, deploy through MetaMask, QIE
   Wallet or a funded test wallet, one-click verification, links to DevStation;
   published under QIE's account.
+- Done 1 Dec (on the branch): the plugin is a page DevStation serves at
+  /remix-plugin, tested inside the real Remix (app.remix.live, Remix 2.6.17):
+  it reads what Remix compiled, deploys on QIE Testnet or Mainnet with
+  MetaMask, QIE Wallet or the instant test wallet (DevStation's review screen
+  for every transaction), verifies the source on QIE's explorer from the exact
+  compiler input (rebuilt from solc's metadata; recompiling it gives
+  byte-identical bytecode), writes progress to Remix's terminal and links to
+  DevStation. Only Remix's hosts may frame it or talk to it. Docs at
+  /docs/remix; the profile for Remix's plugin directory is at
+  /remix/profile.json. Still to do outside the code: a pull request to
+  ethereum/remix-plugins-directory (under QIE's account, if QIE wants it
+  listed there) and Remix's review.
+- Found and fixed on the way: Netlify's header rules only reached static
+  files, so pages went out without frame-ancestors / X-Frame-Options (the
+  clickjacking protection). server.ts now sets them on every page.
 
 ## Phase 14: Recording and handover (S16, H)
 

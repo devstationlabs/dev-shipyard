@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { crossSiteProblem } from "./lib/csrf.server";
+import { withFrameHeaders } from "./lib/security/frame-headers";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -53,7 +54,11 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      // Pages leave with frame headers (netlify.toml's only reach static files).
+      return withFrameHeaders(
+        await normalizeCatastrophicSsrResponse(response),
+        new URL(request.url).pathname,
+      );
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

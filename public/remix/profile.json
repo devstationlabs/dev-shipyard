@@ -1,0 +1,17 @@
+{
+  "name": "qie",
+  "displayName": "QIE",
+  "description": "Deploy and verify on QIE Testnet and Mainnet: MetaMask, QIE Wallet or a free test wallet, with automatic source verification on QIE's explorer.",
+  "documentation": "https://docs.devstation.online/remix",
+  "version": "1.0.0",
+  "methods": [],
+  "kind": "",
+  "icon": "https://console.devstation.online/icon-192.png",
+  "location": "sidePanel",
+  "url": "https://console.devstation.online/remix-plugin",
+  "repo": "https://github.com/devstationlabs/dev-shipyard",
+  "maintainedBy": "DevStation for QIE",
+  "authorContact": "https://devstation.online",
+  "targets": ["remix"],
+  "targetVersions": { "remix": ">=0.30.0" }
+}

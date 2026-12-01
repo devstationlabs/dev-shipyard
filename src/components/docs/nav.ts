@@ -79,6 +79,11 @@ export const DOC_NAV: DocGroup[] = [
         description: "Write, compile and deploy Solidity in the browser.",
       },
       {
+        to: "/docs/remix",
+        label: "QIE for Remix",
+        description: "Deploy and verify on QIE from Remix.",
+      },
+      {
         to: "/docs/plugins",
         label: "Plugins",
         description: "QIEDEX, QIELend, QIE ID and the faucet in DevStation; build your own.",

@@ -118,6 +118,13 @@ function PluginsPage() {
         <SubmitPlugin />
       </div>
 
+      <div className="mt-4 flex items-center justify-between rounded border border-border bg-surface p-4 font-mono text-xs">
+        <span className="text-foreground">QIE for Remix</span>
+        <Link to="/docs/remix" className="text-primary hover:underline">
+          Add to Remix →
+        </Link>
+      </div>
+
       {open && <PanelModal entry={open} onClose={() => setOpen(null)} />}
     </div>
   );
