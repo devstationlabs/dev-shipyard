@@ -81,12 +81,7 @@ function ListingPage() {
   if (!parsed) {
     return (
       <Shell title="Listing">
-        <EmptyState
-          icon={Store}
-          title="No such listing"
-          body="That link does not point at anything in the marketplace."
-          action={<BackLink />}
-        />
+        <EmptyState icon={Store} title="No such listing" action={<BackLink />} />
       </Shell>
     );
   }
@@ -128,7 +123,7 @@ function Shell({
 function BackLink() {
   return (
     <Link to="/launchkit/marketplace" className="font-mono text-xs text-primary hover:underline">
-      Back to the marketplace →
+      Back to marketplace
     </Link>
   );
 }
@@ -192,12 +187,7 @@ function BuiltinListing({ slug }: { slug: string }) {
   if (!tpl) {
     return (
       <Shell title="Listing">
-        <EmptyState
-          icon={Store}
-          title="No such template"
-          body="That built-in template does not exist."
-          action={<BackLink />}
-        />
+        <EmptyState icon={Store} title="No such template" action={<BackLink />} />
       </Shell>
     );
   }
@@ -228,9 +218,6 @@ function BuiltinListing({ slug }: { slug: string }) {
               item={{ price: 0n, currency: "QIE", model: "one-time" }}
               className="text-base"
             />
-            <p className="mt-2 text-xs text-muted-foreground">
-              Free for everyone, maintained by DevStation.
-            </p>
             <div className="mt-4 grid gap-2">
               <Link
                 to="/launchkit/deploy"
@@ -410,9 +397,6 @@ function OfficialListingView({ item }: { item: OfficialListing }) {
               item={{ price: 0n, currency: "QIE", model: "one-time" }}
               className="text-base"
             />
-            <p className="mt-2 text-xs text-muted-foreground">
-              Free for everyone, maintained by DevStation.
-            </p>
             <div className="mt-4 grid gap-2">
               {item.kind !== "skill" && (
                 <ActionButton
@@ -421,7 +405,7 @@ function OfficialListingView({ item }: { item: OfficialListing }) {
                   onClick={() => void clone()}
                   icon={AppWindow}
                 >
-                  Clone into my apps
+                  Clone to my apps
                 </ActionButton>
               )}
               <ActionButton
@@ -470,12 +454,7 @@ function LegacyListing({ id }: { id: number }) {
   if (!tpl || !tpl.active) {
     return (
       <Shell title="Listing">
-        <EmptyState
-          icon={Store}
-          title="This listing is not available"
-          body="It may have been delisted, or it is on another network."
-          action={<BackLink />}
-        />
+        <EmptyState icon={Store} title="This listing is not available" action={<BackLink />} />
       </Shell>
     );
   }
@@ -510,10 +489,6 @@ function LegacyListing({ id }: { id: number }) {
                 className="text-base"
               />
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Source is public. Paying records your deploy against this template and pays its
-              creator.
-            </p>
             <div className="mt-4 grid gap-2">
               <button
                 onClick={() => void openLegacy()}
@@ -558,12 +533,7 @@ function MarketListingPage({ id }: { id: number }) {
   if (!market.configured) {
     return (
       <Shell title="Listing">
-        <EmptyState
-          icon={Store}
-          title="Switch to QIE Mainnet"
-          body="Community listings live on QIE Mainnet. Switch networks in the sidebar to open this one."
-          action={<BackLink />}
-        />
+        <EmptyState icon={Store} title="Switch to QIE Mainnet" action={<BackLink />} />
       </Shell>
     );
   }
@@ -576,12 +546,7 @@ function MarketListingPage({ id }: { id: number }) {
   if (!listing || listing.hidden) {
     return (
       <Shell title="Listing">
-        <EmptyState
-          icon={Store}
-          title="This listing is not available"
-          body="It does not exist on this network, or it has been taken down."
-          action={<BackLink />}
-        />
+        <EmptyState icon={Store} title="This listing is not available" action={<BackLink />} />
       </Shell>
     );
   }
@@ -858,9 +823,7 @@ function MarketListingView({
                   </ul>
                 ) : (
                   <p className="font-mono text-[11px] text-meta">
-                    {unlocked
-                      ? "Open the files to see what is inside."
-                      : "The files unlock when you buy."}
+                    {unlocked ? "Open to see the files" : "Unlocks on purchase"}
                   </p>
                 )}
               </div>
@@ -872,20 +835,17 @@ function MarketListingView({
         <aside className="space-y-3 lg:sticky lg:top-4 lg:self-start">
           <Panel>
             <PriceTag item={listing} className="text-lg" />
-            <p className="mt-2 text-xs text-muted-foreground">
-              {listing.price === 0n
-                ? "Free for everyone."
-                : perDeploy
-                  ? "Paid each time you deploy it. The creator receives 95%."
-                  : "Pay once, keep it forever. The creator receives 95%."}
-            </p>
+            {listing.price > 0n && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                {perDeploy ? "Per deploy" : "Pay once, keep forever"}
+              </p>
+            )}
 
             <div className="mt-4 grid gap-2">
               {isCreator && pending && (
                 <div className="rounded border border-warning/50 bg-warning/10 p-2.5">
                   <p className="font-mono text-[11px] leading-relaxed text-foreground">
-                    Your files have not reached DevStation yet, so buyers cannot download them. A
-                    copy is saved in this browser.
+                    Files not uploaded yet: buyers can't download them.
                   </p>
                   <div className="mt-2">
                     <ActionButton
@@ -910,13 +870,13 @@ function MarketListingView({
                   to="/launchkit/marketplace/creator"
                   className="inline-flex items-center justify-center gap-2 rounded border border-primary/50 bg-primary/10 px-3 py-2 font-mono text-xs text-primary"
                 >
-                  You created this · Manage it
+                  Manage listing
                 </Link>
               )}
 
               {!market.address ? (
                 <p className="rounded border border-border bg-surface-2 p-2 text-center font-mono text-[11px] text-muted-foreground">
-                  Connect a wallet to {listing.price === 0n ? "open" : "buy"} this.
+                  Connect a wallet to {listing.price === 0n ? "open" : "buy"}
                 </p>
               ) : perDeploy && !isCreator ? (
                 <ActionButton primary busy={busy === "deploy"} onClick={deployPerUse} icon={Rocket}>
@@ -932,7 +892,7 @@ function MarketListingView({
                 </ActionButton>
               ) : listing.kind === "app" || listing.kind === "ui-kit" ? (
                 <ActionButton primary busy={busy === "clone"} onClick={cloneApp} icon={AppWindow}>
-                  Clone into my apps
+                  Clone to my apps
                 </ActionButton>
               ) : (
                 <ActionButton
@@ -977,15 +937,12 @@ function MarketListingView({
               <div className="flex items-center gap-2 font-mono text-xs font-bold text-foreground">
                 <Gift className="h-3.5 w-3.5 text-primary" /> Tip the creator
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                Tips go to them in full. No platform fee.
-              </p>
               <div className="mt-3 flex gap-2">
                 <input
                   value={tipInput}
                   onChange={(e) => setTipInput(e.target.value)}
                   inputMode="decimal"
-                  placeholder={`Amount in ${listing.currency}`}
+                  placeholder={`Amount (${listing.currency})`}
                   className="min-w-0 flex-1 rounded border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
                 />
                 <button

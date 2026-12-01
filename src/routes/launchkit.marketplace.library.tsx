@@ -26,16 +26,12 @@ function LibraryPage() {
       <PageHeader
         breadcrumb={["DevStation", "Marketplace", "Library"]}
         title="Your library"
-        subtitle="Everything this wallet has bought. Open any of it again, whenever you like."
+        subtitle="What this wallet has bought"
       />
       <MarketNav active="library" />
       <div className="px-5 py-6 sm:px-8 lg:px-12">
         {!market.address ? (
-          <EmptyState
-            icon={Wallet}
-            title="Connect a wallet"
-            body="Your purchases are recorded on-chain against your wallet. Connect it to see them."
-          />
+          <EmptyState icon={Wallet} title="Connect a wallet" />
         ) : loading ? (
           <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
             {Array.from({ length: 3 }, (_, i) => (
@@ -46,13 +42,13 @@ function LibraryPage() {
           <EmptyState
             icon={Library}
             title="Nothing here yet"
-            body="Buy a template, app, skill or UI kit and it stays here for good."
+            body="Purchases stay here for good"
             action={
               <Link
                 to="/launchkit/marketplace"
                 className="rounded bg-primary px-3 py-1.5 font-mono text-xs font-bold text-primary-foreground hover:bg-primary-hover"
               >
-                Browse the marketplace
+                Browse
               </Link>
             }
           />

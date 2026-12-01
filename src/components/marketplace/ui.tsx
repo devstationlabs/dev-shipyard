@@ -150,7 +150,10 @@ export function ListingCard({ item }: { item: CatalogItem }) {
       <h3 className="relative mt-2 line-clamp-1 font-mono text-sm font-bold text-foreground">
         {item.name}
       </h3>
-      <p className="relative mt-1 line-clamp-2 min-h-[2rem] text-[11px] leading-relaxed text-muted-foreground">
+      <p
+        className="relative mt-1 line-clamp-1 text-[11px] text-muted-foreground"
+        title={description}
+      >
         {description}
       </p>
 
@@ -211,7 +214,6 @@ export function CardSkeleton() {
       <div className="h-4 w-24 rounded bg-surface-2" />
       <div className="mt-4 h-5 w-2/3 rounded bg-surface-2" />
       <div className="mt-3 h-3 w-full rounded bg-surface-2" />
-      <div className="mt-2 h-3 w-4/5 rounded bg-surface-2" />
       <div className="mt-auto h-4 w-full rounded bg-surface-2" />
     </div>
   );
@@ -243,14 +245,14 @@ export function EmptyState({
 }: {
   icon: ComponentType<{ className?: string }>;
   title: string;
-  body: string;
+  body?: string;
   action?: ReactNode;
 }) {
   return (
     <div className="rounded-lg border border-dashed border-border bg-surface/50 px-6 py-14 text-center">
       <Icon className="mx-auto h-7 w-7 text-meta" />
       <p className="mt-3 font-mono text-sm text-foreground">{title}</p>
-      <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">{body}</p>
+      {body && <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">{body}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );

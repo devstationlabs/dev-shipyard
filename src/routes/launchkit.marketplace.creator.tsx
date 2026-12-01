@@ -61,11 +61,7 @@ function CreatorPage() {
   if (!market.address) {
     return (
       <Layout>
-        <EmptyState
-          icon={Wallet}
-          title="Connect a wallet"
-          body="Earnings and listings belong to the wallet that published them."
-        />
+        <EmptyState icon={Wallet} title="Connect a wallet" />
       </Layout>
     );
   }
@@ -96,20 +92,19 @@ function CreatorPage() {
           }
         />
         <StatTile
-          label="Earned from sales, all time"
+          label="Earned, all time"
           value={
             <span className="text-base">
               {formatAmount(gross.QIE, "QIE")} QIE · {formatAmount(gross.QUSDC, "QUSDC")} QUSDC
             </span>
           }
-          hint="Your 95%, before tips"
         />
       </section>
 
       {legacy.earnings > 0n && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3">
           <span className="font-mono text-xs text-foreground">
-            {formatEther(legacy.earnings)} QIE waiting from your older template listings
+            {formatEther(legacy.earnings)} QIE from older listings
           </span>
           <button
             onClick={() =>
@@ -138,11 +133,7 @@ function CreatorPage() {
           </Link>
         </div>
         {mine.length === 0 ? (
-          <EmptyState
-            icon={Coins}
-            title="No listings yet"
-            body="List a template, app, skill or UI kit and your sales show up here."
-          />
+          <EmptyState icon={Coins} title="No listings yet" />
         ) : (
           <div className="space-y-3">
             {mine.map((listing) => (
@@ -167,7 +158,7 @@ function Layout({ children }: { children: React.ReactNode }) {
       <PageHeader
         breadcrumb={["DevStation", "Marketplace", "Earnings"]}
         title="Earnings"
-        subtitle="What you have sold, what you are owed, and how your listings are doing."
+        subtitle="Sales, payouts and listings"
       />
       <MarketNav active="creator" />
       <div className="space-y-6 px-5 py-6 sm:px-8 lg:px-12">{children}</div>
@@ -310,9 +301,7 @@ function ListingRow({
       {listing.active && !listing.hidden && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
           <Star className="h-3.5 w-3.5 text-primary" />
-          <span className="font-mono text-[11px] text-muted-foreground">
-            Feature at the top of the marketplace for
-          </span>
+          <span className="font-mono text-[11px] text-muted-foreground">Feature for</span>
           <select
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}

@@ -212,8 +212,8 @@ function SellPage() {
     <>
       <PageHeader
         breadcrumb={["DevStation", "Marketplace", "Sell"]}
-        title="Sell on the marketplace"
-        subtitle="List what you have built. Buyers pay in QIE or QUSDC, you keep 95%, and tips are all yours."
+        title="Sell"
+        subtitle="Keep 95% of every sale"
       />
       <MarketNav active="sell" />
     </>
@@ -224,11 +224,7 @@ function SellPage() {
       <div>
         {header}
         <div className="px-5 py-6 sm:px-8 lg:px-12">
-          <EmptyState
-            icon={Wallet}
-            title="Connect a wallet to sell"
-            body="Listings, sales and earnings are recorded against the wallet that publishes them."
-          />
+          <EmptyState icon={Wallet} title="Connect a wallet to sell" />
         </div>
       </div>
     );
@@ -238,11 +234,7 @@ function SellPage() {
       <div>
         {header}
         <div className="px-5 py-6 sm:px-8 lg:px-12">
-          <EmptyState
-            icon={Wallet}
-            title="Switch to QIE Mainnet"
-            body="The marketplace contract lives on QIE Mainnet. Switch networks in the sidebar to list there."
-          />
+          <EmptyState icon={Wallet} title="Switch to QIE Mainnet" />
         </div>
       </div>
     );
@@ -305,7 +297,9 @@ function SellPage() {
                       <span className="block font-mono text-sm font-bold text-foreground">
                         {k.singular}
                       </span>
-                      <span className="mt-1 block text-xs text-muted-foreground">{k.blurb}</span>
+                      <span className="mt-1 block truncate text-xs text-muted-foreground">
+                        {k.blurb}
+                      </span>
                     </span>
                   </button>
                 );
@@ -317,7 +311,7 @@ function SellPage() {
             <div className="space-y-3">
               {drafts.templates.length > 0 && (
                 <div>
-                  <label className={labelCls}>Start from a template you saved</label>
+                  <label className={labelCls}>Saved draft</label>
                   <select
                     onChange={(e) => {
                       const draft = drafts.templates.find((t) => t.id === e.target.value);
@@ -358,8 +352,7 @@ function SellPage() {
                   disabled={compiling}
                   className="inline-flex items-center gap-2 rounded border border-border px-3 py-2 font-mono text-xs text-foreground hover:border-primary hover:text-primary disabled:opacity-50"
                 >
-                  {compiling && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Compile to check
-                  it
+                  {compiling && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Compile
                 </button>
                 {paths.length > 0 && (
                   <span className="inline-flex items-center gap-1 font-mono text-[11px] text-success">
@@ -385,7 +378,6 @@ function SellPage() {
                 <EmptyState
                   icon={FilePlus2}
                   title="No apps to sell yet"
-                  body="Build one with the Coding Agent, then come back and list it."
                   action={
                     <Link
                       to="/launchkit/coding-agent"
@@ -397,7 +389,7 @@ function SellPage() {
                 />
               ) : (
                 <>
-                  <label className={labelCls}>Choose an app you built</label>
+                  <label className={labelCls}>Your apps</label>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {projects.projects.map((project) => {
                       const count = Object.keys(project.files).length;
@@ -443,9 +435,6 @@ function SellPage() {
                 rows={18}
                 className={`${field} leading-relaxed`}
               />
-              <p className="font-mono text-[10px] text-meta">
-                Works with the Coding Agent and the DevStation CLI, and with Claude Code skills.
-              </p>
             </div>
           )}
 
@@ -454,9 +443,7 @@ function SellPage() {
               <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-background px-4 py-10 text-center transition hover:border-primary">
                 <Upload className="h-6 w-6 text-meta" />
                 <span className="font-mono text-xs text-foreground">Add component files</span>
-                <span className="font-mono text-[10px] text-meta">
-                  .tsx, .ts, .css, .json, .md. Text files only.
-                </span>
+                <span className="font-mono text-[10px] text-meta">.tsx .ts .css .json .md</span>
                 <input
                   type="file"
                   multiple
@@ -493,17 +480,17 @@ function SellPage() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value.slice(0, 200))}
                   className={field}
-                  placeholder="What it does, in a sentence"
+                  placeholder="What it does"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className={labelCls}>Details shown before purchase</label>
+                <label className={labelCls}>Details</label>
                 <textarea
                   value={readme}
                   onChange={(e) => setReadme(e.target.value.slice(0, 2500))}
                   rows={6}
                   className={`${field} resize-y`}
-                  placeholder="Features, how to use it, what is included."
+                  placeholder="Features, usage, contents"
                 />
               </div>
               <div>
@@ -516,7 +503,7 @@ function SellPage() {
                 />
               </div>
               <div>
-                <label className={labelCls}>Tags (comma separated)</label>
+                <label className={labelCls}>Tags</label>
                 <input
                   value={tags}
                   onChange={(e) => setTags(e.target.value)}
@@ -526,7 +513,7 @@ function SellPage() {
               </div>
               {(kind === "app" || kind === "ui-kit") && (
                 <div className="sm:col-span-2">
-                  <label className={labelCls}>Live demo link (optional)</label>
+                  <label className={labelCls}>Demo link</label>
                   <input
                     value={demoUrl}
                     onChange={(e) => setDemoUrl(e.target.value)}
@@ -556,9 +543,6 @@ function SellPage() {
                       )}
                     >
                       <span className="block font-mono text-sm font-bold text-foreground">{c}</span>
-                      <span className="mt-1 block text-[11px] text-muted-foreground">
-                        {c === "QUSDC" ? "A dollar price that stays put." : "QIE's native coin."}
-                      </span>
                     </button>
                   ))}
                 </div>
@@ -566,12 +550,12 @@ function SellPage() {
 
               {kind === "template" && (
                 <div>
-                  <label className={labelCls}>How buyers pay</label>
+                  <label className={labelCls}>Pricing</label>
                   <div className="grid grid-cols-2 gap-2">
                     {(
                       [
-                        ["one-time", "Once", "Buy it, keep it, deploy as often as you like."],
-                        ["per-deploy", "Per deploy", "Paid again every time someone deploys it."],
+                        ["one-time", "Once", "Unlimited deploys"],
+                        ["per-deploy", "Per deploy", "Paid on each deploy"],
                       ] as const
                     ).map(([key, title, body]) => (
                       <button
@@ -609,9 +593,7 @@ function SellPage() {
                   {price === null ? (
                     <span className="text-danger">Enter a price, or 0 for free.</span>
                   ) : price === 0n ? (
-                    <span className="text-success">
-                      Free for everyone. Buyers can still tip you.
-                    </span>
+                    <span className="text-success">Free · tips allowed</span>
                   ) : (
                     <>
                       <span className="text-muted-foreground">
@@ -628,12 +610,13 @@ function SellPage() {
                 </div>
               </div>
 
-              <div className="rounded border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground">
-                Publishing records the listing on QIE Mainnet (one transaction), then uploads{" "}
-                {Object.keys(kind === "skill" ? { "SKILL.md": skill } : files).length} file(s),{" "}
-                {Math.ceil(bundleBytes(kind === "skill" ? { "SKILL.md": skill } : files) / 1024)}{" "}
-                KB, which unlock for buyers. You may be asked to sign once so DevStation knows the
-                upload is yours.
+              <div
+                className="rounded border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground"
+                title="One transaction records the listing; files unlock for buyers. You may sign once to prove the upload is yours."
+              >
+                QIE Mainnet · {Object.keys(kind === "skill" ? { "SKILL.md": skill } : files).length}{" "}
+                file(s),{" "}
+                {Math.ceil(bundleBytes(kind === "skill" ? { "SKILL.md": skill } : files) / 1024)} KB
               </div>
             </div>
           )}
@@ -666,7 +649,7 @@ function SellPage() {
               ) : (
                 <Check className="h-3.5 w-3.5" />
               )}
-              {publishing ? "Publishing…" : "Publish listing"}
+              {publishing ? "Publishing…" : "Publish"}
             </button>
           )}
         </div>

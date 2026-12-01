@@ -13,8 +13,6 @@ import {
   MarketNav,
   StatTile,
 } from "@/components/marketplace/ui";
-import { chainConfig } from "@/lib/chains";
-import { useNetworkPref } from "@/lib/active-chain";
 
 const kinds = ["template", "app", "skill", "ui-kit"] as const;
 
@@ -49,7 +47,6 @@ function popularity(item: CatalogItem) {
 function Browse() {
   const { kind, q } = Route.useSearch();
   const navigate = useNavigate({ from: "/launchkit/marketplace/" });
-  const chainId = useNetworkPref((s) => s.preferredChainId);
   const { items, stats, loading, marketLive } = useCatalog();
 
   const [query, setQuery] = useState(q ?? "");
@@ -112,11 +109,6 @@ function Browse() {
               <h1 className="font-mono text-2xl font-bold text-foreground sm:text-3xl">
                 Build it once. <span className="text-primary">Get paid every time.</span>
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                Contract templates, whole apps, agent skills and UI kits from builders on{" "}
-                {chainConfig(chainId).name}. Buy in QIE or QUSDC, or list your own work and keep 95%
-                of every sale.
-              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Link
@@ -135,8 +127,8 @@ function Browse() {
           </div>
           <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
             <StatTile label="Listings" value={stats.listings} />
-            <StatTile label="Creators" value={stats.creators} hint="selling on-chain" />
-            <StatTile label="Creator share" value="95%" hint="5% platform fee, tips free" />
+            <StatTile label="Creators" value={stats.creators} />
+            <StatTile label="Creator share" value="95%" />
             <StatTile label="Pay with" value="QIE · QUSDC" />
           </div>
         </div>
@@ -184,7 +176,7 @@ function Browse() {
                     {k.label}
                     <span className="font-normal text-meta">{countOf(k.kind)}</span>
                   </span>
-                  <span className="mt-0.5 line-clamp-2 block text-[11px] text-muted-foreground">
+                  <span className="mt-0.5 line-clamp-1 block text-[11px] text-muted-foreground">
                     {k.blurb}
                   </span>
                 </span>
@@ -241,9 +233,7 @@ function Browse() {
               {filtered.length} {filtered.length === 1 ? "listing" : "listings"}
               {kind ? ` in ${KINDS.find((k) => k.kind === kind)?.label}` : ""}
             </span>
-            {!marketLive && (
-              <span>Community listings are on QIE Mainnet: switch networks to see them.</span>
-            )}
+            {!marketLive && <span>Community listings: QIE Mainnet</span>}
           </div>
           {loading && items.length === 0 ? (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
@@ -255,7 +245,7 @@ function Browse() {
             <EmptyState
               icon={Store}
               title="Nothing matches that yet"
-              body="Clear the filters, or be the first to list something here."
+              body="Try clearing the filters"
               action={
                 <Link
                   to="/launchkit/marketplace/sell"

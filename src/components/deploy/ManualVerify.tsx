@@ -100,7 +100,7 @@ export function ManualVerify({ chainId, address, defaultCompilerVersion }: Props
           value={version}
           onChange={(e) => setVersion(e.target.value)}
           className="rounded border border-border bg-surface px-2 py-1 font-mono text-[10px] text-foreground"
-          title="solc version used to deploy"
+          title="The solc version you deployed with (DevStation deploys with the optimizer off)"
         >
           {SOLC_VERSIONS.map((v) => (
             <option key={v} value={v}>
@@ -112,14 +112,10 @@ export function ManualVerify({ chainId, address, defaultCompilerVersion }: Props
       <textarea
         value={source}
         onChange={(e) => setSource(e.target.value)}
-        placeholder="// Paste the exact Solidity source you deployed (imports like @openzeppelin/... are resolved automatically)"
+        placeholder="// Paste the exact source you deployed"
         spellCheck={false}
         className="h-40 w-full resize-y rounded border border-border bg-surface p-2 font-mono text-[11px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
       />
-      <p className="font-mono text-[10px] text-meta">
-        Use the same solc version you deployed with. DevStation deploys with the optimizer off (200
-        runs).
-      </p>
 
       {(message || error) && (
         <div className="flex items-center gap-2 font-mono text-[11px]">

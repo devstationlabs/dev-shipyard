@@ -11,6 +11,7 @@ import {
   Upload,
   Search,
   Compass,
+  Info,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAccount, useDeployContract, usePublicClient } from "wagmi";
@@ -349,7 +350,7 @@ function DeployWizard() {
           log(
             result.toppedUp
               ? `[${ts()}] [Deploy] ✓ Wallet funded (${result.txHash})`
-              : `[${ts()}] [Deploy] Wallet already had enough gas: no top-up needed`,
+              : `[${ts()}] [Deploy] Enough gas: no top-up needed`,
             "success",
           );
         } catch (err) {
@@ -395,9 +396,7 @@ function DeployWizard() {
       const blockNumber = Number(receipt.blockNumber);
       log(`[${ts()}] [Deploy] ✓ Confirmed in block ${blockNumber}`, "success");
       log(`[${ts()}] [Deploy] ✓ Contract deployed at ${deployedAddr}`, "success");
-      log(
-        `[${ts()}] [Projects] Saving it to your DevStation projects: approve in your wallet, or reject to skip (optional).`,
-      );
+      log(`[${ts()}] [Projects] Save to your projects? (optional: reject to skip)`);
 
       await recordDeployment({
         contractAddress: deployedAddr,
@@ -419,18 +418,14 @@ function DeployWizard() {
         // silently losing the registry write is why a deploy could succeed and
         // then never appear on the Projects page with no explanation.
         const why = err instanceof Error ? err.message : "unknown error";
-        log(
-          `[${ts()}] [Registry] Could not record this deploy onchain (${why}). ` +
-            `It is saved locally: you can register it later from Projects.`,
-          "warning",
-        );
+        log(`[${ts()}] [Registry] Not recorded onchain (${why}); saved locally.`, "warning");
       });
 
       // Verify on-chain: register the contract's name in the ContractLabelRegistry
       // (a second signature). Non-blocking: deploy already succeeded.
       if (labelsOnChain) {
         log(
-          `[${ts()}] [Verify] Naming it "${projectName || template.name}" in the explorer: approve, or reject to skip (optional).`,
+          `[${ts()}] [Verify] Name it "${projectName || template.name}" in the explorer? (optional)`,
         );
         try {
           await submitLabel({
@@ -470,13 +465,13 @@ function DeployWizard() {
         <PageHeader
           breadcrumb={["DevStation", "LaunchKit", "Deploy"]}
           title="Deploy a Contract"
-          subtitle="Step 1 of 3: Select a verified template to get started."
+          subtitle="Step 1 of 3 · Template"
         />
         <div className="space-y-4 py-6 px-5 sm:px-8 lg:px-12">
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Search templates..."
+            placeholder="Search templates"
             className="w-full max-w-md rounded border border-border bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
           />
           <div className="grid gap-2 md:grid-cols-2">
@@ -525,7 +520,12 @@ function DeployWizard() {
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{t.description}</p>
+                    <p
+                      className="mt-1 line-clamp-1 text-xs text-muted-foreground"
+                      title={t.description}
+                    >
+                      {t.description}
+                    </p>
                   </div>
                 </button>
               );
@@ -537,7 +537,7 @@ function DeployWizard() {
               onClick={handleConfigure}
               className="flex items-center gap-2 rounded bg-primary px-4 py-2 font-mono text-xs font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
             >
-              Continue with {template?.name ?? "..."} <ArrowRight className="h-3 w-3" />
+              Continue <ArrowRight className="h-3 w-3" />
             </button>
           </div>
         </div>
@@ -555,16 +555,15 @@ function DeployWizard() {
         <PageHeader
           breadcrumb={["DevStation", "LaunchKit", "Deploy", templateLabel(template, chainId)]}
           title={`Configure ${templateLabel(template, chainId)}`}
-          subtitle="Step 2 of 3: Fill in constructor arguments and review deployment."
+          subtitle="Step 2 of 3 · Configure"
         />
         <div className="grid gap-6 p-6 lg:grid-cols-5">
           {/* Form */}
           <div className="space-y-4 lg:col-span-3">
             {template.mainnetOnly && chain.id !== qieMainnet.id && (
               <div className="flex flex-wrap items-center gap-3 rounded border border-warning/40 bg-warning/10 p-4">
-                <p className="min-w-0 flex-1 text-xs text-foreground">
-                  <strong>QIE Mainnet only.</strong> {template.mainnetOnly} Deploying uses real QIE
-                  for gas (a fraction of a cent).
+                <p className="min-w-0 flex-1 text-xs text-foreground" title={template.mainnetOnly}>
+                  <strong>QIE Mainnet only</strong> · uses real QIE for gas
                 </p>
                 <button
                   onClick={() => select(qieMainnet.id)}
@@ -619,16 +618,10 @@ function DeployWizard() {
                   placeholder={template.name}
                   className="mt-1 w-full rounded border border-border bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
                 />
-                <span className="mt-1 block text-[10px] text-meta">
-                  This name will appear in Routebook whenever this contract is involved in a
-                  transaction.
-                </span>
               </label>
               {templateNeedsImage(template) && (
                 <div className="mt-3">
-                  <span className="font-mono text-xs text-muted-foreground">
-                    Project Image <span className="text-meta">(this template uses an image)</span>
-                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">Project Image</span>
                   <div className="mt-1 flex items-center gap-2">
                     <label className="flex cursor-pointer items-center gap-1.5 rounded border border-border px-3 py-2 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary">
                       <Upload className="h-3.5 w-3.5" /> Upload Image
@@ -654,9 +647,6 @@ function DeployWizard() {
                       onError={(e) => (e.currentTarget.style.display = "none")}
                     />
                   )}
-                  <span className="mt-1 block text-[10px] text-meta">
-                    Upload a file or paste a URL. Stored with the deployment record.
-                  </span>
                 </div>
               )}
             </div>
@@ -727,8 +717,7 @@ function DeployWizard() {
                     disabled
                     className="h-3.5 w-3.5 rounded border-border"
                   />
-                  Gas-free deploy, not needed, your wallet already has enough{" "}
-                  {nativeSymbol(chain.id)}
+                  Gas-free deploy (not needed)
                 </span>
               ) : (
                 <label className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
@@ -739,17 +728,13 @@ function DeployWizard() {
                     onChange={(e) => setUseSponsor(e.target.checked)}
                     className="h-3.5 w-3.5 rounded border-border"
                   />
-                  {needsTopup === null
-                    ? "Checking gas requirement…"
-                    : "Gas-free deploy (DevStation tops up your wallet)"}
+                  {needsTopup === null ? "Checking gas requirement…" : "Gas-free deploy"}
                 </label>
               )
             ) : (
               onSponsorChain && (
                 <span className="font-mono text-[10px] text-meta">
-                  {sponsorChecking
-                    ? "Checking gas sponsorship…"
-                    : "Gas-free deploy isn't available right now: you'll pay gas from your own wallet."}
+                  {sponsorChecking ? "Checking gas sponsorship…" : "Gas-free deploy unavailable"}
                 </span>
               )
             )}
@@ -760,7 +745,7 @@ function DeployWizard() {
               className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded bg-primary px-5 py-2 font-mono text-xs font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
             >
               <Rocket className="h-3.5 w-3.5" />
-              {isConnected ? "Deploy Contract" : "Connect Wallet to Deploy"}
+              {isConnected ? "Deploy" : "Connect wallet"}
             </button>
           </div>
         </div>
@@ -794,7 +779,7 @@ function DeployWizard() {
         <PageHeader
           breadcrumb={["DevStation", "LaunchKit", "Deploy", templateLabel(template, chainId)]}
           title="Deploying…"
-          subtitle="Step 3 of 3: Compile, sign in your wallet, broadcast, confirm."
+          subtitle="Step 3 of 3 · Deploy"
         />
         <div className="space-y-4 py-6 px-5 sm:px-8 lg:px-12">
           <TerminalOutput lines={deployLines} instant />
@@ -827,7 +812,6 @@ function DeployWizard() {
         <PageHeader
           breadcrumb={["DevStation", "LaunchKit", "Deploy", templateLabel(template, chainId)]}
           title="Deployed"
-          subtitle="Your contract is live on-chain."
         />
         <div className="space-y-6 py-6 px-5 sm:px-8 lg:px-12">
           {/* Success banner */}
@@ -865,14 +849,14 @@ function DeployWizard() {
                     params={{ network: slugForChainId(chain.id), hash: deployResult.txHash }}
                     className="inline-flex items-center gap-1.5 rounded border border-border px-3 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
                   >
-                    <Compass className="h-3.5 w-3.5" /> Tx on DevStation Explorer
+                    <Compass className="h-3.5 w-3.5" /> Transaction
                   </Link>
                   <Link
                     to="/explorer/$network/address/$hash"
                     params={{ network: slugForChainId(chain.id), hash: deployResult.address }}
                     className="inline-flex items-center gap-1.5 rounded border border-border px-3 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
                   >
-                    <Compass className="h-3.5 w-3.5" /> Contract on DevStation Explorer
+                    <Compass className="h-3.5 w-3.5" /> Contract
                   </Link>
                 </div>
               </div>
@@ -912,13 +896,13 @@ function DeployWizard() {
           <div className="grid gap-4 lg:grid-cols-3">
             {/* ENV */}
             <ResultCard
-              title="Download .env File"
+              title=".env file"
               action={
                 <button
                   onClick={() => download(envContent, ".env")}
                   className="flex items-center gap-1 rounded bg-primary px-3 py-1.5 font-mono text-xs text-primary-foreground hover:bg-primary-hover"
                 >
-                  <Download className="h-3 w-3" /> Download .env
+                  <Download className="h-3 w-3" /> Download
                 </button>
               }
             >
@@ -932,7 +916,7 @@ function DeployWizard() {
 
             {/* Submission */}
             <ResultCard
-              title="Hackathon Submission"
+              title="Hackathon submission"
               action={
                 <button
                   onClick={() => {
@@ -940,8 +924,9 @@ function DeployWizard() {
                     toast.success("Submission copied to clipboard");
                   }}
                   className="flex items-center gap-1 rounded border border-primary px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/10"
+                  title="Pre-filled from your deployment. Add your GitHub and demo URL."
                 >
-                  <Copy className="h-3 w-3" /> Copy Submission
+                  <Copy className="h-3 w-3" /> Copy
                 </button>
               }
             >
@@ -951,21 +936,18 @@ function DeployWizard() {
                 maxHeight="220px"
                 showLineNumbers={false}
               />
-              <p className="mt-2 text-[10px] text-meta">
-                Pre-filled from your deployment. Add your GitHub and demo URL before submitting.
-              </p>
             </ResultCard>
 
             {/* Routebook */}
             <ResultCard
-              title="View in Routebook"
+              title="Routebook"
               action={
                 <Link
                   to="/routebook/$txHash"
                   params={{ txHash: deployResult.txHash }}
                   className="flex items-center gap-1 rounded bg-info px-3 py-1.5 font-mono text-xs text-background hover:bg-info/80"
                 >
-                  Open in Routebook <ArrowRight className="h-3 w-3" />
+                  Open <ArrowRight className="h-3 w-3" />
                 </Link>
               }
             >
@@ -981,13 +963,6 @@ function DeployWizard() {
                 </div>
                 <div className="text-success">✓ Success</div>
               </div>
-              <Link
-                to="/explorer/$network/address/$hash"
-                params={{ network: slugForChainId(chain.id), hash: deployResult.address }}
-                className="mt-2 inline-flex items-center gap-1 font-mono text-[10px] text-meta hover:text-primary"
-              >
-                Or view the contract on the DevStation explorer <ArrowRight className="h-3 w-3" />
-              </Link>
             </ResultCard>
           </div>
 
@@ -996,7 +971,7 @@ function DeployWizard() {
               to="/launchkit/projects"
               className="rounded border border-border px-4 py-2 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
             >
-              Go to My Projects
+              My projects
             </Link>
             <button
               onClick={() => {
@@ -1050,7 +1025,6 @@ function ArgField({
             }`}
           />
         </button>
-        {arg.helper && <Helper>{arg.helper}</Helper>}
         {error && <ArgError>{error}</ArgError>}
       </div>
     );
@@ -1094,7 +1068,6 @@ function ArgField({
             + Add item
           </button>
         </div>
-        {arg.helper && <Helper>{arg.helper}</Helper>}
         {error && <ArgError>{error}</ArgError>}
       </div>
     );
@@ -1115,7 +1088,6 @@ function ArgField({
         placeholder={arg.placeholder}
         className="mt-1 w-full rounded border border-border bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
       />
-      {arg.helper && <Helper>{arg.helper}</Helper>}
       {error && <ArgError>{error}</ArgError>}
     </div>
   );
@@ -1124,14 +1096,17 @@ function ArgField({
 function Label({ arg }: { arg: ConstructorArg }) {
   return (
     <label className="flex items-center justify-between font-mono text-xs text-foreground">
-      <span>{arg.label}</span>
+      <span className="inline-flex items-center gap-1">
+        {arg.label}
+        {arg.helper && (
+          <span title={arg.helper} aria-label={arg.helper} className="text-meta">
+            <Info className="h-3 w-3" />
+          </span>
+        )}
+      </span>
       <span className="text-[10px] text-meta">{arg.type}</span>
     </label>
   );
-}
-
-function Helper({ children }: { children: React.ReactNode }) {
-  return <p className="mt-1 text-[10px] text-meta">{children}</p>;
 }
 
 function ArgError({ children }: { children: React.ReactNode }) {

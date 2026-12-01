@@ -84,7 +84,7 @@ export function VerifyCard({
         <span
           className={verified ? "text-success" : failed ? "text-warning" : "text-muted-foreground"}
         >
-          {message || `Ready to verify on ${explorer}.`}
+          {message || "Not verified yet"}
         </span>
       </div>
 
@@ -92,9 +92,10 @@ export function VerifyCard({
         {(failed || state === "idle") && (
           <button
             onClick={run}
+            title={`Verify on ${explorer}`}
             className="rounded border border-primary px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/10"
           >
-            {failed ? "Retry verification" : `Verify on ${explorer.replace(/^the /, "")}`}
+            {failed ? "Retry" : "Verify"}
           </button>
         )}
         <Link
@@ -102,7 +103,7 @@ export function VerifyCard({
           params={{ network: slugForChainId(chainId), hash: address }}
           className="inline-flex items-center gap-1 font-mono text-[10px] text-meta hover:text-primary"
         >
-          View the contract on the DevStation explorer <Compass className="h-3 w-3" />
+          Explorer <Compass className="h-3 w-3" />
         </Link>
       </div>
     </div>
