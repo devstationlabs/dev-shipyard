@@ -100,7 +100,7 @@ export function AccountPanel({ returnTo = "/activity" }: { returnTo?: string }) 
 
   const unlinkGithub = async () => {
     if (await act("github", { action: "unlink_github" })) {
-      toast.success("GitHub unlinked. You can connect a different account now.");
+      toast.success("GitHub unlinked");
       void read();
     }
   };
@@ -144,9 +144,7 @@ export function AccountPanel({ returnTo = "/activity" }: { returnTo?: string }) 
                 </button>
               </>
             ) : github?.configured === false ? (
-              <span className="font-mono text-[11px] text-meta">
-                GitHub sign-in is not set up on this deployment.
-              </span>
+              <span className="font-mono text-[11px] text-meta">GitHub sign-in unavailable</span>
             ) : (
               <a
                 href={`/api/github?start=1&return=${encodeURIComponent(returnTo)}`}
@@ -185,7 +183,7 @@ export function AccountPanel({ returnTo = "/activity" }: { returnTo?: string }) 
               </>
             ) : !mailReady ? (
               <span className="font-mono text-[11px] text-meta">
-                Email verification is not set up on this deployment yet.
+                Email verification unavailable
               </span>
             ) : account?.pendingEmail ? (
               <>
@@ -238,10 +236,7 @@ export function AccountPanel({ returnTo = "/activity" }: { returnTo?: string }) 
             )}
           </div>
 
-          <p className="font-mono text-[10px] leading-4 text-meta">
-            One GitHub account per wallet, and one wallet per GitHub account. Your email is only
-            ever shown to you.
-          </p>
+          <p className="font-mono text-[10px] text-meta">Email visible only to you</p>
         </div>
       )}
     </section>

@@ -463,7 +463,7 @@ export function AppBuilderPage() {
     ? "Your app will appear here."
     : buildNote
       ? buildNote
-      : "The build did not finish, so there is nothing to show yet. Say what went wrong above and it will be fixed.";
+      : "Build did not finish";
 
   const send = useCallback(
     async (forced?: "review") => {
@@ -1020,12 +1020,12 @@ export function AppBuilderPage() {
           {busy ? (
             <>
               <Loader2 className="h-2.5 w-2.5 shrink-0 animate-spin" />
-              Showing the previous build while the new one runs.
+              Previous build, rebuilding…
             </>
           ) : (
             <>
               <TriangleAlert className="h-2.5 w-2.5 shrink-0" />
-              This preview is from an earlier build: the code has changed since.
+              Out of date: code changed
             </>
           )}
         </div>
@@ -1058,12 +1058,7 @@ export function AppBuilderPage() {
       <div className="flex h-full items-center justify-center p-6">
         <div className="max-w-sm rounded border border-dashed border-border p-12 text-center">
           <ShieldCheck className="mx-auto h-6 w-6 text-meta" />
-          <p className="mt-3 font-mono text-xs text-muted-foreground">
-            Connect a wallet to build an app.
-          </p>
-          <p className="mt-1 font-mono text-[10px] text-meta">
-            Your apps are saved against your wallet, so you can reopen and publish them later.
-          </p>
+          <p className="mt-3 font-mono text-xs text-muted-foreground">Connect a wallet</p>
         </div>
       </div>
     );

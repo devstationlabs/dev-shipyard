@@ -62,9 +62,6 @@ function AppsPage() {
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
           <h1 className="font-mono text-sm font-bold text-foreground">Apps</h1>
-          <p className="mt-0.5 font-mono text-[11px] text-meta">
-            Everything you have built here. Files and the conversation are kept together.
-          </p>
         </div>
         <button
           onClick={startNew}
@@ -77,10 +74,7 @@ function AppsPage() {
       {projects.length === 0 ? (
         <div className="rounded border border-dashed border-border p-10 text-center">
           <Wand2 className="mx-auto h-5 w-5 text-meta" />
-          <p className="mt-3 font-mono text-xs text-muted-foreground">No apps yet.</p>
-          <p className="mt-1 font-mono text-[11px] text-meta">
-            Describe what you want and DevStation builds it, then keep talking to change it.
-          </p>
+          <p className="mt-3 font-mono text-xs text-muted-foreground">No apps yet</p>
           <button
             onClick={startNew}
             className="mt-4 inline-flex items-center gap-1.5 rounded border border-primary px-3 py-1.5 font-mono text-[11px] text-primary hover:bg-primary/10"

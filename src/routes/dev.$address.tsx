@@ -39,7 +39,7 @@ function DeveloperProfile() {
       <PageHeader
         breadcrumb={["DevStation", "Builders", name?.full ?? shortAddr(address)]}
         title={name?.full ?? shortAddr(address)}
-        subtitle="Builder profile. Every figure is read from chain and cannot be self-reported."
+        subtitle="Read from chain"
       />
       <BuilderDashboard address={address} owner={owner} />
     </div>

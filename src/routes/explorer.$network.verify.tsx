@@ -98,9 +98,7 @@ function VerifyPage() {
         </h1>
       </div>
       <p className="font-mono text-xs text-meta">
-        Verify a contract&apos;s source on the {family.label} {network} explorer (single-file /
-        flattened Solidity). Once verified, the contract page shows its source, ABI, and Read/Write
-        functions.
+        {family.label} {network} explorer
       </p>
 
       <Card title="Contract details">
@@ -163,9 +161,11 @@ function VerifyPage() {
                   </option>
                 ))}
               </select>
-              <span className="text-[10px] text-meta">
-                Must match what the source was compiled with. Contracts built in DevStation use
-                shanghai; Hardhat and Foundry default to cancun.
+              <span
+                className="text-[10px] text-meta"
+                title="Must match the compile. Hardhat and Foundry default to cancun."
+              >
+                DevStation uses shanghai
               </span>
             </Field>
 
@@ -205,7 +205,7 @@ function VerifyPage() {
             </Field>
           </div>
 
-          <Field label="Solidity Source Code (flattened / single file)" required>
+          <Field label="Source (single flattened file)" required>
             <textarea
               value={sourceCode}
               onChange={(e) => setSourceCode(e.target.value)}
@@ -215,10 +215,7 @@ function VerifyPage() {
               disabled={busy}
               className="w-full resize-y rounded border border-border bg-background px-2 py-2 font-mono text-[11px] leading-relaxed text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
             />
-            <span className="text-[10px] text-meta">
-              Must include all imports inline. Use the Contract Editor&apos;s flatten output for
-              contracts with OpenZeppelin imports.
-            </span>
+            <span className="text-[10px] text-meta">Imports inlined</span>
           </Field>
 
           {compileError && (

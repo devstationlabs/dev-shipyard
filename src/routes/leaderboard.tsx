@@ -50,8 +50,8 @@ function LeaderboardPage() {
     <div>
       <PageHeader
         breadcrumb={["DevStation", "Leaderboard"]}
-        title="Builder leaderboard"
-        subtitle={`Ranked by everything built with DevStation on ${chain.name}: contracts, apps, listings, sales, deploys, tips and clones.`}
+        title="Leaderboard"
+        subtitle={chain.name}
       />
       <div className="space-y-6 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
         {isLoading ? (
@@ -60,18 +60,14 @@ function LeaderboardPage() {
           <div className="rounded border border-dashed border-border p-12 text-center">
             <Users className="mx-auto h-6 w-6 text-meta" />
             <p className="mt-3 font-mono text-xs text-muted-foreground">
-              Rankings cannot be read right now.
-            </p>
-            <p className="mt-1 font-mono text-[10px] text-meta">
-              Every source the board reads from was unreachable. Try again shortly.
+              Rankings unavailable. Try again shortly.
             </p>
           </div>
         ) : entries.length === 0 ? (
           <div className="rounded border border-dashed border-border p-12 text-center">
             <Trophy className="mx-auto h-6 w-6 text-meta" />
             <p className="mt-3 font-mono text-xs text-muted-foreground">
-              Nothing built on {chain.name} yet. The first contract, app or listing takes the top
-              spot.
+              No builders on {chain.name} yet
             </p>
           </div>
         ) : (
@@ -142,20 +138,21 @@ function LeaderboardPage() {
         )}
 
         {data?.available && missing.length > 0 && (
-          <p className="font-mono text-[11px] text-meta">
-            Not counted right now, because the source did not answer:{" "}
-            {missing.map((key) => ACTIVITIES.find((a) => a.key === key)?.label ?? key).join(", ")}.
-            Ranks use everything else.
+          <p
+            className="font-mono text-[11px] text-meta"
+            title="These sources did not answer; ranks use everything else"
+          >
+            Missing:{" "}
+            {missing.map((key) => ACTIVITIES.find((a) => a.key === key)?.label ?? key).join(", ")}
           </p>
         )}
 
-        <p className="font-mono text-[11px] text-meta">
-          How points are worked out:{" "}
-          <a href={docsHref("/docs/leaderboard")} className="text-primary hover:underline">
-            Leaderboard &amp; Points
-          </a>
-          .
-        </p>
+        <a
+          href={docsHref("/docs/leaderboard")}
+          className="inline-block font-mono text-[11px] text-primary hover:underline"
+        >
+          How points work
+        </a>
       </div>
     </div>
   );

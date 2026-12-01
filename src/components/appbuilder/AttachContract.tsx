@@ -80,9 +80,7 @@ export function AttachContract({ chainId, attached, onAttach }: Props) {
 
       {open && (
         <div className="absolute right-0 top-6 z-50 w-72 space-y-2 rounded border border-border bg-surface p-2 shadow-lg">
-          <p className="font-mono text-[10px] text-meta">
-            Optional. Attach a contract and the app is wired to it: address, chain and ABI baked in.
-          </p>
+          <p className="font-mono text-[10px] text-meta">Optional</p>
 
           {deployed.length > 0 && (
             <div className="max-h-32 space-y-0.5 overflow-y-auto">

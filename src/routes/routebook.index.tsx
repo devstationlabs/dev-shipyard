@@ -13,14 +13,13 @@ const DEMOS = [
     hash: "0x62e6d1771316c6c802f61015b588c5d12bb8fe5f2e7bae2f49de0584d0251da8",
     icon: Coins,
     title: "ERC-20 transfer",
-    blurb:
-      "A token transfer: decoded transfer(to, amount) call plus 1,000 DMO1 moving in Token Movements.",
+    blurb: "Decoded call and token movement",
   },
   {
     hash: "0x9ad9367de62261ec16c3b80fb4d61308b18c6da0a56ce5433bfaf04706e7ccf9",
     icon: FileCode2,
     title: "ProjectRegistry.recordDeployment(…)",
-    blurb: "A registry write: named contract, decoded method, and every argument typed out.",
+    blurb: "Named contract, every argument decoded",
   },
 ];
 
@@ -64,7 +63,7 @@ function RoutebookHome() {
       <PageHeader
         breadcrumb={["DevStation", "Routebook"]}
         title="Routebook: Transaction Inspector"
-        subtitle="Turn any transaction into a readable execution map."
+        subtitle="Decode any transaction"
       />
       <div className="py-6 px-5 sm:px-8 lg:px-12">
         <div className="mx-auto max-w-3xl">
@@ -117,7 +116,7 @@ function RoutebookHome() {
           {/* Try a demo: two real mainnet txs that decode into a named route */}
           <div className="mt-6">
             <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-meta">
-              Try a demo transaction
+              Demo transactions
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {DEMOS.map((d) => (
@@ -133,17 +132,13 @@ function RoutebookHome() {
                     </span>
                     <ArrowRight className="ml-auto h-3.5 w-3.5 text-meta transition group-hover:translate-x-0.5 group-hover:text-primary" />
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{d.blurb}</p>
+                  <p className="mt-1.5 line-clamp-1 text-xs text-muted-foreground" title={d.blurb}>
+                    {d.blurb}
+                  </p>
                   <span className="mt-1 block font-mono text-[10px] text-meta">QIE Mainnet</span>
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="mt-6 rounded border border-border bg-surface p-6 text-center font-mono text-xs text-meta">
-            <div className="mb-2 text-2xl">{"{ }"}</div>
-            Paste any supported-chain transaction hash above to decode its execution route, token
-            movements, and approvals: live from the chain.
           </div>
         </div>
       </div>

@@ -25,11 +25,7 @@ function CodeWithAi() {
       <PageHeader
         breadcrumb={["DevStation", "LaunchKit", "Code with AI"]}
         title="Code with AI"
-        subtitle={
-          mode === "agent"
-            ? "Autonomous agent: generate, compile, auto-fix, and deploy a contract, without leaving this page."
-            : "Write, debug, and explain Solidity contracts with an AI assistant."
-        }
+        subtitle={mode === "agent" ? "Generate, compile, fix, deploy" : "Write and debug Solidity"}
       />
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden py-4 px-5 sm:px-8 lg:px-12">
         {/* Mode switch */}

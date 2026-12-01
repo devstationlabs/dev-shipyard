@@ -148,9 +148,7 @@ function TxView() {
                 </button>
               </div>
             ) : (
-              <p className="mt-4 text-xs text-meta">
-                Paste any supported-chain transaction hash, or try one of the demo transactions.
-              </p>
+              <p className="mt-4 text-xs text-meta">Paste a transaction hash</p>
             )}
             <Link
               to="/routebook"
@@ -172,7 +170,7 @@ function TxView() {
       <PageHeader
         breadcrumb={["DevStation", "Routebook", tx.toName ?? "Transaction"]}
         title="Transaction Route"
-        subtitle="Decoded execution map · token movements · approvals"
+        subtitle="Calls · token movements · approvals"
         action={
           <div className="flex gap-2">
             <button
@@ -284,10 +282,11 @@ function TxView() {
             <div className="mb-3 flex items-start gap-2 rounded border border-warning/40 bg-warning/5 px-3 py-2 font-mono text-xs text-warning">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <div>
-                <div className="font-bold">Internal calls unavailable on this chain</div>
-                <div className="mt-0.5 text-muted-foreground">
-                  {trace.reason ?? "Only the top-level call is shown."} Events are taken from the
-                  receipt and shown on the top-level call.
+                <div
+                  className="font-bold"
+                  title={`${trace.reason ?? "Only the top-level call is shown."} Events come from the receipt.`}
+                >
+                  Top-level call only
                 </div>
               </div>
             </div>
@@ -302,7 +301,7 @@ function TxView() {
                 {/* Token Movements */}
                 <Panel title="Token Movements">
                   {tx.tokenTransfers.length === 0 ? (
-                    <Empty>No token transfers in this transaction.</Empty>
+                    <Empty>No token transfers</Empty>
                   ) : (
                     <div className="divide-y divide-border">
                       {tx.tokenTransfers.map(

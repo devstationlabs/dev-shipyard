@@ -314,10 +314,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
 
       {overview.isError && !model ? (
         <div className="rounded-xl border border-border bg-surface p-10 text-center">
-          <p className="font-mono text-sm text-foreground">This profile could not be loaded.</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            The QIE network or its explorer did not answer. Nothing is wrong with the wallet.
-          </p>
+          <p className="font-mono text-sm text-foreground">Network not answering</p>
           <button
             onClick={() => void overview.refetch()}
             className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 font-mono text-xs hover:border-primary hover:text-primary"
@@ -488,7 +485,7 @@ function OverviewTab({
           }
         >
           {timeline.length === 0 ? (
-            <Empty>Nothing yet. Deploy a contract or list something and it shows up here.</Empty>
+            <Empty>Nothing yet</Empty>
           ) : (
             <ol className="divide-y divide-border/60">
               {timeline.slice(0, 6).map((e) => (
@@ -597,7 +594,7 @@ function ContractsTab({ model }: { model: Model }) {
         <Empty>
           No contracts yet.{" "}
           <Link to="/launchkit/deploy" className="text-primary hover:underline">
-            Deploy one in three steps →
+            Deploy one →
           </Link>
         </Empty>
       </Card>
@@ -756,7 +753,7 @@ function MarketplaceTab({ model, owner }: { model: Model; owner: boolean }) {
             Nothing listed yet.{" "}
             {owner && (
               <Link to="/launchkit/marketplace/sell" className="text-primary hover:underline">
-                Sell a template, app or skill →
+                Sell →
               </Link>
             )}
           </Empty>
@@ -1034,12 +1031,8 @@ function StandingDetail({ model }: { model: Model }) {
         <div className="h-full rounded-full bg-primary" style={{ width: `${s.progress * 100}%` }} />
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        {s.next
-          ? `${s.next.at - s.points} more points to ${TIER_LABEL[s.next.tier]}.`
-          : "Top tier reached."}{" "}
-        {s.rank
-          ? `Ranked #${s.rank.rank} of ${s.rank.of} on QIE Mainnet.`
-          : "Not on the mainnet leaderboard yet."}
+        {s.next ? `${s.next.at - s.points} to ${TIER_LABEL[s.next.tier]}` : "Top tier"}
+        {s.rank ? ` · #${s.rank.rank} of ${s.rank.of}` : ""}
       </p>
       <a
         href={docsHref("/docs/leaderboard")}
@@ -1072,7 +1065,9 @@ function AchievementRow({ a }: { a: Achievement }) {
             </span>
           )}
         </div>
-        <p className="text-[11px] leading-snug text-muted-foreground">{a.description}</p>
+        <p className="line-clamp-1 text-[11px] text-muted-foreground" title={a.description}>
+          {a.description}
+        </p>
         {!a.earned && (
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-2">
             <div

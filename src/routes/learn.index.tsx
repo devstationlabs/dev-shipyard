@@ -77,10 +77,6 @@ function Learn() {
             <p className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
               <GraduationCap className="h-3.5 w-3.5 text-primary" /> Tutorials
             </p>
-            <p className="mt-1 text-[12px] text-muted-foreground">
-              Short lessons in the editor. Each step is checked; each tutorial ends with your
-              contract live on QIE Testnet.
-            </p>
           </div>
           <ul className="flex-1 space-y-2 p-3">
             {TUTORIALS.map((t) => {
@@ -99,7 +95,10 @@ function Learn() {
                       </span>
                       {finished && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
                     </div>
-                    <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+                    <p
+                      className="mt-1 line-clamp-1 text-[12px] text-muted-foreground"
+                      title={t.summary}
+                    >
                       {t.summary}
                     </p>
                     <div className="mt-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-meta">
@@ -131,10 +130,6 @@ function Learn() {
               );
             })}
           </ul>
-          <p className="border-t border-border px-4 py-3 text-[11px] text-meta">
-            Coming next: Sign in with QIE ID and taking payments with a QIE ID, once QIE&apos;s
-            sign-in sandbox is available.
-          </p>
         </>
       }
       tabs={<WorkspaceTab kind="home" label="Home" active />}
@@ -147,9 +142,7 @@ function Learn() {
             <h1 className="font-mono text-2xl font-semibold tracking-tight text-foreground">
               Dev<span className="text-primary">Station</span>
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Learn, build and deploy on QIE, from your first contract to a live app.
-            </p>
+            <p className="text-sm text-muted-foreground">Learn and build on QIE</p>
           </div>
           <Link
             to="/learn/$tutorialId"
@@ -164,7 +157,7 @@ function Learn() {
         <WalletStep className="mt-6" />
 
         <div className="mt-8 grid gap-8 md:grid-cols-3">
-          <HomeColumn title="Get started" hint="Filled in; press Deploy and it is live on testnet.">
+          <HomeColumn title="Get started">
             {STARTERS.map((s) => (
               <HomeLink
                 key={s.id}
@@ -177,7 +170,7 @@ function Learn() {
             ))}
           </HomeColumn>
 
-          <HomeColumn title="Learn" hint="Step by step, with AI explanations.">
+          <HomeColumn title="Learn">
             {TUTORIALS.map((t) => (
               <HomeLink
                 key={t.id}
@@ -190,16 +183,11 @@ function Learn() {
             <HomeLink href={docsHref("/docs/quickstart")} icon={BookOpen} label="Docs" external />
           </HomeColumn>
 
-          <HomeColumn title="Files" hint="Write your own, or start from someone else's.">
+          <HomeColumn title="Files">
             <HomeLink to="/launchkit/editor" icon={Code2} label="New contract" />
-            <HomeLink to="/launchkit/ai" icon={Sparkles} label="Ask the AI to write one" />
+            <HomeLink to="/launchkit/ai" icon={Sparkles} label="Ask the AI" />
             <HomeLink to="/launchkit/deploy" icon={LayoutTemplate} label="Templates" />
-            <HomeLink
-              href={CODING_AGENT_URL}
-              icon={Wand2}
-              label="Build an app from an idea"
-              external
-            />
+            <HomeLink href={CODING_AGENT_URL} icon={Wand2} label="Build an app" external />
           </HomeColumn>
         </div>
 
@@ -223,21 +211,12 @@ function Learn() {
   );
 }
 
-function HomeColumn({
-  title,
-  hint,
-  children,
-}: {
-  title: string;
-  hint: string;
-  children: React.ReactNode;
-}) {
+function HomeColumn({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
       <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
         {title}
       </h2>
-      <p className="mt-0.5 text-[11px] text-meta">{hint}</p>
       <ul className="mt-3 space-y-1">{children}</ul>
     </div>
   );

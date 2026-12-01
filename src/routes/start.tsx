@@ -67,10 +67,7 @@ function Start() {
       <h1 className="mt-2 font-mono text-2xl font-semibold text-foreground md:text-3xl">
         What do you want to do?
       </h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-        Everything here starts on QIE Testnet: free, nothing to install, and nothing you do can cost
-        real money. Move to mainnet whenever you are ready.
-      </p>
+      <p className="mt-2 font-mono text-xs text-meta">Free on QIE Testnet</p>
 
       <WalletStep />
 
@@ -78,9 +75,6 @@ function Start() {
         <h2 id="starters" className="font-mono text-sm font-semibold text-foreground">
           Try a starter
         </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Everything is filled in. Check it, press Deploy, and it is live on QIE Testnet.
-        </p>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           {STARTERS.map((s) => {
             const Icon = STARTER_ICON[s.id] ?? Sparkles;
@@ -98,11 +92,14 @@ function Start() {
                 <span className="mt-3 font-mono text-sm font-semibold text-foreground">
                   {s.title}
                 </span>
-                <span className="mt-1 flex-1 text-xs leading-relaxed text-muted-foreground">
+                <span
+                  className="mt-1 line-clamp-1 flex-1 text-xs text-muted-foreground"
+                  title={s.blurb}
+                >
                   {s.blurb}
                 </span>
                 <span className="mt-3 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary">
-                  Deploy on testnet
+                  Deploy
                   <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
                 </span>
               </Link>
@@ -120,40 +117,36 @@ function Start() {
             to="/learn"
             icon={BookOpen}
             title="Follow a tutorial"
-            body="Build a contract step by step: the AI explains each line, a quick question checks you got it. About 10 minutes."
-            cta="Open the tutorials"
+            body="Step by step, about 10 minutes"
+            cta="Tutorials"
           />
           <Way
             href={CODING_AGENT_URL}
             icon={Wand2}
             title="Build an app from an idea"
-            body="Describe it in plain English. Roots writes the contract and the website and puts it online."
+            body="Describe it, Roots builds it"
             cta="Open Roots"
             external
           />
           <Way
             to="/launchkit/editor"
             icon={Code2}
-            title="Write or paste a contract"
-            body="A Solidity editor that compiles in your browser and deploys in one step."
-            cta="Open the editor"
+            title="Write a contract"
+            body="Solidity editor in your browser"
+            cta="Editor"
             extra={
               <Link
                 to="/launchkit/ai"
                 className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-primary"
               >
-                <Sparkles className="h-3 w-3" /> or ask the AI to write one
+                <Sparkles className="h-3 w-3" /> or ask the AI
               </Link>
             }
           />
         </div>
       </section>
 
-      <div className="mt-12 flex flex-col items-start gap-2 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-muted-foreground">
-          Know your way around? The full console has the explorer, Routebook, the marketplace and
-          every tool.
-        </p>
+      <div className="mt-12 flex justify-end border-t border-border pt-6">
         <button
           onClick={() => {
             setMode("full");
@@ -161,7 +154,7 @@ function Start() {
           }}
           className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-3 py-1.5 font-mono text-[11px] text-foreground hover:border-primary hover:text-primary"
         >
-          Open the full console <ArrowRight className="h-3 w-3" />
+          Full console <ArrowRight className="h-3 w-3" />
         </button>
       </div>
     </div>
@@ -193,7 +186,9 @@ function Way({
         <Icon className="h-4 w-4" />
       </span>
       <span className="mt-3 font-mono text-sm font-semibold text-foreground">{title}</span>
-      <span className="mt-1 flex-1 text-xs leading-relaxed text-muted-foreground">{body}</span>
+      <span className="mt-1 line-clamp-1 flex-1 text-xs text-muted-foreground" title={body}>
+        {body}
+      </span>
       <span className="mt-3 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary">
         {cta}
         {external ? <ArrowUpRight className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}

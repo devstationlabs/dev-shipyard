@@ -168,13 +168,12 @@ function ProjectsPage() {
       <PageHeader
         breadcrumb={["DevStation", "LaunchKit", "Projects"]}
         title="My Projects"
-        subtitle="Every contract you've deployed through DevStation."
         action={
           <Link
             to="/launchkit/deploy"
             className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 font-mono text-xs font-medium text-primary-foreground hover:bg-primary-hover"
           >
-            <Rocket className="h-3.5 w-3.5" /> New Deployment
+            <Rocket className="h-3.5 w-3.5" /> Deploy
           </Link>
         }
       />
@@ -182,8 +181,7 @@ function ProjectsPage() {
       <div className="py-6 px-5 sm:px-8 lg:px-12">
         {onChain && (
           <div className="mb-3 flex items-center gap-1.5 font-mono text-[10px] text-success">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" /> Reading your deployments from
-            the onchain ProjectRegistry
+            <span className="h-1.5 w-1.5 rounded-full bg-success" /> On-chain registry
           </div>
         )}
         {isConnected && projects.length > 0 && (
@@ -196,10 +194,6 @@ function ProjectsPage() {
                 {reputationSummary(reputation)}
               </span>
             </div>
-            <p className="mt-1.5 font-mono text-[10px] text-meta">
-              Derived from the onchain ProjectRegistry, every deployment here cost gas, so nothing
-              in this summary can be self-awarded.
-            </p>
             <button
               onClick={copySubmission}
               className="mt-2.5 inline-flex items-center gap-1.5 rounded border border-primary px-2 py-1 font-mono text-[10px] text-primary hover:bg-primary/10"
@@ -211,21 +205,16 @@ function ProjectsPage() {
 
         {!isConnected ? (
           <div className="rounded border border-border bg-surface p-10 text-center">
-            <p className="font-mono text-xs text-meta">
-              Connect your wallet to see the contracts you have deployed.
-            </p>
-            <p className="mt-1 font-mono text-[10px] text-meta">
-              Projects are scoped to the connected wallet.
-            </p>
+            <p className="font-mono text-xs text-meta">Connect a wallet</p>
           </div>
         ) : projects.length === 0 ? (
           <div className="rounded border border-border bg-surface p-10 text-center">
-            <p className="font-mono text-xs text-meta">No deployments for this wallet yet.</p>
+            <p className="font-mono text-xs text-meta">No deployments yet</p>
             <Link
               to="/launchkit/marketplace"
               className="mt-3 inline-block font-mono text-xs text-primary hover:underline"
             >
-              Deploy your first contract →
+              Deploy one →
             </Link>
           </div>
         ) : (
@@ -473,10 +462,7 @@ function ProjectsPage() {
                 chainId={interact.chainId ?? chainId}
               />
             ) : (
-              <p className="font-mono text-xs text-meta">
-                No ABI stored for this contract: interaction is only available for contracts
-                deployed locally through DevStation.
-              </p>
+              <p className="font-mono text-xs text-meta">No ABI stored for this contract</p>
             )}
           </aside>
         </div>

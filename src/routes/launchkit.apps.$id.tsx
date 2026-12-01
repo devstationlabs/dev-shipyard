@@ -114,14 +114,14 @@ function AppDetail() {
       <div>
         <PageHeader breadcrumb={["DevStation", "LaunchKit", "Apps"]} title="App not found" />
         <div className="py-6 px-5 sm:px-8 lg:px-12">
-          <p className="font-mono text-xs text-muted-foreground">
-            That app is not in this browser.{" "}
+          <p
+            className="font-mono text-xs text-muted-foreground"
+            title="Apps are stored in the browser they were built in"
+          >
+            Not in this browser.{" "}
             <Link to="/launchkit/apps" className="text-primary hover:underline">
-              Back to My Apps
+              My Apps
             </Link>
-          </p>
-          <p className="mt-1 font-mono text-[10px] text-meta">
-            Apps are stored locally, so one built in another browser will not appear here.
           </p>
         </div>
       </div>
@@ -247,9 +247,7 @@ function AppDetail() {
               </Link>
             </Row>
           ) : (
-            <p className="py-1 font-mono text-[11px] text-meta">
-              Not recorded: this app predates authorship tracking.
-            </p>
+            <p className="py-1 font-mono text-[11px] text-meta">Not recorded</p>
           )}
           {project.attached ? (
             <Row label="Contract">
@@ -340,9 +338,7 @@ function AppDetail() {
             </>
           ) : (
             <>
-              <p className="py-1 font-mono text-[11px] text-meta">
-                Not published. Publishing puts the built app on its own subdomain.
-              </p>
+              <p className="py-1 font-mono text-[11px] text-meta">Not published</p>
               <button
                 onClick={() => setPublishOpen(true)}
                 disabled={!isConnected}
@@ -354,7 +350,7 @@ function AppDetail() {
                 className="mt-2 flex w-full items-center justify-center gap-1.5 rounded border border-border px-2 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50"
               >
                 <Globe className="h-3 w-3" />
-                {isConnected ? "Publish" : "Connect a wallet to publish"}
+                {isConnected ? "Publish" : "Connect wallet"}
               </button>
             </>
           )}
@@ -364,15 +360,9 @@ function AppDetail() {
           {gh === null ? (
             <p className="py-1 font-mono text-[11px] text-meta">Checking GitHub…</p>
           ) : !gh.configured ? (
-            <p className="py-1 font-mono text-[11px] text-meta">
-              GitHub sign-in is not configured on this deployment. Set GITHUB_CLIENT_ID and
-              GITHUB_CLIENT_SECRET to enable it.
-            </p>
+            <p className="py-1 font-mono text-[11px] text-meta">GitHub sign-in unavailable</p>
           ) : !gh.user ? (
             <>
-              <p className="py-1 font-mono text-[11px] text-meta">
-                Connect your GitHub account once, then push this app to a repository.
-              </p>
               <a
                 href={`/api/github?start=1&return=${encodeURIComponent(`/launchkit/apps/${id}`)}`}
                 className="mt-2 flex w-full items-center justify-center gap-1.5 rounded border border-border px-2 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary"

@@ -478,12 +478,7 @@ function ContractTab({ addr }: { addr: ExAddress }) {
       <div className="space-y-4">
         <Card title="Contract">
           <div className="space-y-3 px-4 py-5 font-mono text-xs">
-            <p className="text-meta">
-              This contract is not verified on the {family.label} explorer.
-            </p>
-            <p className="text-muted-foreground">
-              Verify the source to unlock Read/Write Contract, the ABI, and the compiler details.
-            </p>
+            <p className="text-meta">Not verified on the {family.label} explorer</p>
             <Link
               to="/explorer/$network/verify"
               params={{ network }}

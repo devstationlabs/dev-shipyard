@@ -349,10 +349,10 @@ export const TUTORIALS: Tutorial[] = [
   {
     id: "first-contract",
     title: "Your first contract",
-    summary: "Store a message on QIE, change it, and announce the change with an event.",
+    summary: "Store a message, update it, emit an event",
     level: "Beginner",
     minutes: 10,
-    outcome: "A contract live on QIE Testnet that anyone can read and update.",
+    outcome: "A live contract anyone can read and update",
     steps: [
       {
         id: "read",
@@ -454,10 +454,10 @@ export const TUTORIALS: Tutorial[] = [
   {
     id: "own-token",
     title: "Your own token",
-    summary: "Write a QIE-20 token from scratch: balances, transfers and allowances.",
+    summary: "A QIE-20 token from scratch",
     level: "Beginner",
     minutes: 15,
-    outcome: "A working QIE-20 token on QIE Testnet, in your wallet.",
+    outcome: "Your own QIE-20 token on testnet",
     steps: [
       {
         id: "balances",
@@ -563,10 +563,10 @@ export const TUTORIALS: Tutorial[] = [
   {
     id: "escrow",
     title: "An escrow",
-    summary: "Hold a buyer's payment until the deal is done, with an arbiter for disputes.",
+    summary: "Hold payment until the deal is done",
     level: "Intermediate",
     minutes: 15,
-    outcome: "An escrow on QIE Testnet that releases or refunds QIE.",
+    outcome: "An escrow that releases or refunds QIE",
     steps: [
       {
         id: "roles",
@@ -662,10 +662,10 @@ export const TUTORIALS: Tutorial[] = [
   {
     id: "order-payments",
     title: "Accept payments for orders",
-    summary: "Take QIE for orders, refuse double payments, and withdraw what you earned.",
+    summary: "Take QIE payments for orders",
     level: "Beginner",
     minutes: 10,
-    outcome: "A payment contract on QIE Testnet your app can charge through.",
+    outcome: "A payment contract your app can charge",
     steps: [
       {
         id: "pay",

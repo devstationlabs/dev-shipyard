@@ -56,7 +56,7 @@ function LabelRegistry() {
       <PageHeader
         breadcrumb={["DevStation", "Routebook", "Labels"]}
         title="Contract Label Registry"
-        subtitle="Human-readable names for contracts on QIE: read from the on-chain registry."
+        subtitle="Contract names on QIE"
         action={
           <button
             onClick={() => setModal(true)}
@@ -132,9 +132,9 @@ function LabelRegistry() {
                 <tr>
                   <td colSpan={6} className="px-3 py-8 text-center text-meta">
                     {!onChain
-                      ? "Label registry not configured for this deployment."
+                      ? "Label registry unavailable"
                       : labels.length === 0
-                        ? "No labels yet: be the first to submit one."
+                        ? "No labels yet"
                         : "No labels match this filter."}
                   </td>
                 </tr>

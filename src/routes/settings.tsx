@@ -48,24 +48,20 @@ function SettingsPage() {
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={["DevStation", "Settings"]}
-        title="Settings"
-        subtitle="Configure network, display, and registry preferences."
-      />
+      <PageHeader breadcrumb={["DevStation", "Settings"]} title="Settings" />
       <div className="grid gap-6 p-6 lg:grid-cols-2">
         <div className="lg:col-span-2">
-          <Section title="Wallet & Profile">
+          <Section title="Wallet">
             <FamilyWalletProfile />
             <UnlockWindow />
           </Section>
         </div>
 
-        <Section title="Network Configuration">
-          <Row label="Active Network">
+        <Section title="Network">
+          <Row label="Network">
             <NetworkSelector className="max-w-xs" />
           </Row>
-          <Row label="RPC Endpoint">
+          <Row label="RPC">
             <span className="break-all text-muted-foreground">{config.rpcUrl}</span>
           </Row>
           <Row label="Explorer">
@@ -77,24 +73,21 @@ function SettingsPage() {
               disabled={testing}
               className="rounded border border-primary px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/10 disabled:opacity-40"
             >
-              {testing ? "Testing…" : "Test Connection"}
+              {testing ? "Testing…" : "Test"}
             </button>
           </div>
         </Section>
 
-        <Section title="Contract Label Registry">
+        <Section title="Labels">
           <Toggle
-            label="Auto-register deployed contracts"
+            label="Name my deployed contracts"
+            title="Registers each contract you deploy in ContractLabelRegistry, so Routebook shows your project name"
             value={autoLabel}
             onChange={setAutoLabel}
           />
-          <p className="text-xs text-meta">
-            When on, contracts you deploy through DevStation are automatically registered in
-            ContractLabelRegistry so they appear with your project name in Routebook.
-          </p>
         </Section>
 
-        <Section title="Display Preferences">
+        <Section title="Display">
           <Row label="Address format">
             <div className="flex gap-2">
               {(["truncated", "full"] as const).map((v) => (
@@ -117,7 +110,7 @@ function SettingsPage() {
           </Row>
         </Section>
 
-        <Section title="Clear Data">
+        <Section title="Data">
           <button
             onClick={() => {
               storage.clearInspections();
@@ -125,7 +118,7 @@ function SettingsPage() {
             }}
             className="block w-full rounded border border-border px-3 py-2 text-left font-mono text-xs text-muted-foreground hover:border-danger hover:text-danger"
           >
-            Clear Inspection History
+            Clear inspections
           </button>
           <button
             onClick={() => {
@@ -134,7 +127,7 @@ function SettingsPage() {
             }}
             className="block w-full rounded border border-border px-3 py-2 text-left font-mono text-xs text-muted-foreground hover:border-danger hover:text-danger"
           >
-            Clear Project Cache
+            Clear project cache
           </button>
         </Section>
       </div>
@@ -177,13 +170,11 @@ function UnlockWindow() {
           ))}
         </select>
       </Row>
-      <p className="mt-1 font-mono text-[10px] text-meta">
-        By default the DevStation wallet stays unlocked and connected, through refreshes and browser
-        restarts, until you lock it or clear this site&apos;s browser data. Pick a time to have it
-        lock itself that long after your last action instead. The seed phrase is encrypted with a
-        key the browser will not hand back to any script, but an unlocked wallet can be used by
-        anyone at this browser. Only applies to the in-app wallet: QIE Wallet and MetaMask stay
-        connected until you disconnect them.
+      <p
+        className="mt-1 font-mono text-[10px] text-meta"
+        title="Until then, anyone at this browser can use the unlocked wallet. QIE Wallet and MetaMask keep their own lock."
+      >
+        Anyone at this browser can use it while unlocked
       </p>
     </div>
   );
@@ -217,15 +208,20 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function Toggle({
   label,
+  title,
   value,
   onChange,
 }: {
   label: string;
+  title?: string;
   value: boolean;
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between font-mono text-xs">
+    <label
+      className="flex cursor-pointer items-center justify-between font-mono text-xs"
+      title={title}
+    >
       <span className="text-foreground">{label}</span>
       <button
         type="button"

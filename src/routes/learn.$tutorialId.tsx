@@ -553,10 +553,6 @@ function Explainer({ code, onGoto }: { code: string; onGoto: (line: number) => v
   if (!busy && notes.length === 0 && !error) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <p className="text-[12px] text-muted-foreground">
-          The AI reads your code as it is now and explains it line by line. Click a line number to
-          jump to it.
-        </p>
         <button
           onClick={() => void run()}
           className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover"

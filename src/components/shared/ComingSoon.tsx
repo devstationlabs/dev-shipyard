@@ -20,7 +20,7 @@ export function ComingSoon({ path }: { path: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title={page.label} subtitle="Not ready yet." />
+      <PageHeader title={page.label} />
       <div className="flex flex-1 items-start justify-center p-6 sm:p-10">
         <div className="w-full max-w-md space-y-5 text-center">
           <div className="flex justify-center">

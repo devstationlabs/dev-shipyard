@@ -126,7 +126,7 @@ function StaleBanner() {
   return (
     <div className="mb-2 flex items-center gap-1.5 rounded border border-warning/30 bg-warning/10 px-2.5 py-1.5 font-mono text-[10px] text-warning">
       <AlertTriangle className="h-3 w-3 shrink-0" />
-      Showing last-known data: live updates are currently failing.
+      Last-known data: live updates failing
     </div>
   );
 }

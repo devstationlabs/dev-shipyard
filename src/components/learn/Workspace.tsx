@@ -86,19 +86,8 @@ export function WelcomeTerminal() {
     query: { enabled: mounted },
   });
   const lines: Array<[string, string]> = [
-    ["text-foreground", "Welcome to DevStation, the developer console for QIE."],
-    [
-      "text-muted-foreground",
-      "· Pick a tutorial on the left to learn by building, one checked step at a time.",
-    ],
-    [
-      "text-muted-foreground",
-      "· Or start from a template, a blank contract, or an idea in plain English.",
-    ],
-    [
-      "text-muted-foreground",
-      "· Everything starts on QIE Testnet: free, and nothing you do can cost real money.",
-    ],
+    ["text-foreground", "DevStation for QIE"],
+    ["text-muted-foreground", "· Pick a tutorial on the left"],
   ];
   return (
     <>

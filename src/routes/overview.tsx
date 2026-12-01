@@ -230,9 +230,6 @@ function Overview() {
               DevStation console
             </p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Overview</h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-              DevStation across every network, read live from chain, with your own work alongside.
-            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
@@ -308,8 +305,7 @@ function Overview() {
             }
           >
             <p className="text-xs text-muted-foreground">
-              Distinct wallets that recorded a deployment, on{" "}
-              {stats.chains.length || SUPPORTED_CHAINS.length} networks.
+              On {stats.chains.length || SUPPORTED_CHAINS.length} networks
             </p>
             <Link
               to="/leaderboard"
@@ -353,9 +349,9 @@ function Overview() {
             <p className="text-xs text-muted-foreground">
               {market.configured
                 ? totalSales > 0
-                  ? `${totalSales.toLocaleString()} sales and paid deploys · ${TEMPLATES.length} official templates`
-                  : `${TEMPLATES.length} official templates, ready to deploy`
-                : "Community listings are on QIE Mainnet. Switch network to see them."}
+                  ? `${totalSales.toLocaleString()} sales · ${TEMPLATES.length} templates`
+                  : `${TEMPLATES.length} official templates`
+                : "Listings are on QIE Mainnet"}
             </p>
             <Link
               to="/launchkit/marketplace"
@@ -382,7 +378,6 @@ function Overview() {
           <Panel
             className="lg:col-span-2"
             title="Latest deployments"
-            subtitle="Recorded through DevStation, on every network"
             action={
               <Link
                 to="/explorer/$network"
@@ -398,7 +393,7 @@ function Overview() {
             ) : feed.isLoading ? (
               <SkeletonRows count={6} />
             ) : feed.isError ? (
-              <Empty>The latest deployments could not be read right now.</Empty>
+              <Empty>Deployments unavailable right now</Empty>
             ) : latest.length === 0 ? (
               <Empty>No deployments recorded yet.</Empty>
             ) : (
@@ -464,10 +459,6 @@ function Overview() {
                   <Wallet className="h-5 w-5 text-meta" />
                 </span>
                 <p className="mt-3 text-sm font-medium text-foreground">Connect a wallet</p>
-                <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
-                  Your deployments, apps, earnings and QIE ID appear here, read from chain for the
-                  connected wallet.
-                </p>
               </div>
             ) : (
               <div className="p-4">
@@ -523,11 +514,11 @@ function Overview() {
             }
           >
             {!isConnected ? (
-              <Empty>Connect a wallet to see what you have deployed.</Empty>
+              <Empty>Connect a wallet</Empty>
             ) : rows === null ? (
               <SkeletonRows />
             ) : builder.isError && rows.length === 0 ? (
-              <Empty>Your deployments could not be read right now.</Empty>
+              <Empty>Deployments unavailable right now</Empty>
             ) : rows.length === 0 ? (
               <Empty>
                 No deployments yet.{" "}
@@ -645,9 +636,7 @@ function Overview() {
                 )}
               </div>
               {quickHash.trim() && !/^0x[0-9a-fA-F]{64}$/.test(quickHash.trim()) && (
-                <p className="mt-1.5 text-[10px] text-meta">
-                  A transaction hash is 0x followed by 64 hex characters.
-                </p>
+                <p className="mt-1.5 text-[10px] text-meta">Not a transaction hash</p>
               )}
               {inspections && inspections.length > 0 && (
                 <ul className="mt-3 space-y-1">
@@ -674,7 +663,6 @@ function Overview() {
           <Panel
             className="lg:col-span-2"
             title="Marketplace highlights"
-            subtitle="Most bought and deployed listings"
             action={
               <Link
                 to="/launchkit/marketplace"
@@ -686,12 +674,10 @@ function Overview() {
           >
             {!market.configured ? (
               <Empty>
-                Community listings live on QIE Mainnet. Switch network in the sidebar to see them,
-                or{" "}
+                Listings are on QIE Mainnet.{" "}
                 <Link to="/launchkit/marketplace" className="text-primary hover:underline">
-                  browse the official templates
+                  Templates
                 </Link>
-                .
               </Empty>
             ) : market.loading ? (
               <SkeletonRows count={3} />
@@ -699,9 +685,8 @@ function Overview() {
               <Empty>
                 Nothing listed yet.{" "}
                 <Link to="/launchkit/marketplace/sell" className="text-primary hover:underline">
-                  Be the first to sell
+                  Sell something
                 </Link>
-                .
               </Empty>
             ) : (
               <div className="grid gap-2 p-3 sm:grid-cols-2">
@@ -803,8 +788,7 @@ function Overview() {
         {stats.updatedAt > 0 && (
           <p className="flex items-center gap-1.5 font-mono text-[10px] text-meta">
             <ShieldCheck className="h-3 w-3" />
-            Read from each network&apos;s ProjectRegistry, explorer and the Marketplace contract ·
-            updated {formatDistanceToNow(stats.updatedAt, { addSuffix: true })}
+            Live from chain · updated {formatDistanceToNow(stats.updatedAt, { addSuffix: true })}
           </p>
         )}
       </div>
