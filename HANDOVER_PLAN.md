@@ -24,7 +24,7 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 3A First screen | Done (on the branch): start screen, guided sidebar, prefilled starters, DevStation contracts named on the review screen. |
 | 7 QIE templates | Done (on the branch): Pay a .qie name, .qie name lookup, QUSDC payments, pay in QIE / receive QUSDC via QIEDEX. Trust-score check waits on QIE API access. |
 | 8 Learn and test | Done (on the branch): four guided AI tutorials at /learn; function forms after every deploy (editor, templates, AI agent, tutorials); verification already automatic on all of them. QIE ID tutorials wait on Partner Portal keys; Roots deploys are in the other repository. |
-| 9 Terminal and sharing | Done (on the branch): test, deploy, verify, share and import in the editor terminal (also as "devstation <command>"); share links; GitHub import. |
+| 9 Terminal and sharing | Done (on the branch): test, deploy, verify, share and import in the editor terminal (also as "devstation <command>"); share links; GitHub import; `build "<app>"` builds, deploys and previews a whole app from a sentence. |
 | 4–6, 10–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
@@ -167,6 +167,11 @@ Target: 5–9 Dec · ~3 days
   wallet review screen and the explorer; share stores a content-addressed
   snapshot and the link opens a copy in its own folder; import takes public
   GitHub repositories, folders or files.
+- Added 1 Dec: `build "<app>"` in the terminal builds a whole app. The AI
+  writes the contract (compiler errors go back to it), it runs in the
+  in-browser EVM, deploys on testnet through the review screen, and the App
+  Builder generates and tailors the web app, which is saved to My Apps,
+  written into the editor and previewed; `preview` and `publish` follow.
 
 ## Phase 10: Plugin system (S12)
 

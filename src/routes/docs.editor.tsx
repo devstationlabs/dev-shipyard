@@ -67,6 +67,12 @@ function Editor() {
             "verify <address> [Contract] [args…]",
             "Verify a deployed contract's source on the explorer, with the constructor arguments it was deployed with.",
           ],
+          [
+            'build "<what the app does>"',
+            "Build a whole app from a sentence: the AI writes the contract, it is compiled and run in an in-browser EVM, you deploy it on QIE Testnet through the review screen, and a web app wired to it is generated, saved to My Apps and previewed.",
+          ],
+          ["preview", "Open the preview of the last app you built."],
+          ["publish", "Put the last app you built online and print its link."],
           ["share", "Make a link that opens this project, ready to compile and deploy."],
           [
             "import <url>",
@@ -80,6 +86,21 @@ function Editor() {
         <C>devstation deploy</C>. Arguments with spaces go in quotes:{" "}
         <C>deploy MyToken &quot;My Token&quot; MTK 1000</C>.
       </P>
+
+      <H2>Build an app from the terminal</H2>
+      <P>
+        <C>build &quot;a tip jar where fans send QIE and the owner withdraws&quot;</C> goes from the
+        sentence to a running app:
+      </P>
+      <Bullets
+        items={[
+          "The AI writes one self-contained contract with no constructor arguments. It is compiled here, and if the compiler finds problems they go back to the AI, up to two times.",
+          "The contract runs in an in-browser EVM: it must deploy, and its read functions must answer.",
+          "The deploy panel opens on QIE Testnet and your wallet's review screen asks you to approve. Nothing is sent without it; reject it and the build stops, with the contract kept in the editor.",
+          "A web app is generated for the deployed contract (the address and ABI are wired in by code), and the AI shapes it around what you asked for. If that step fails you still get the standard app, which works.",
+          "The app is saved to My Apps and written to apps/<name>/ in the editor, and the preview opens. Type publish to put it online, or open it in My Apps to keep changing it with the AI.",
+        ]}
+      />
 
       <H2>Share and import</H2>
       <Bullets

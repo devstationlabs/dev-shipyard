@@ -66,6 +66,12 @@ import {
 } from "@/components/editor/terminal-commands";
 import { parseCommandLine } from "@/lib/terminal/command-line";
 import { useVerifyContract } from "@/hooks/useVerifyContract";
+import { useProjects } from "@/lib/appgen/projects";
+import { usePublishApp } from "@/hooks/usePublishApp";
+import { PreviewFrame } from "@/components/appbuilder/PreviewFrame";
+import { useNetworkPref } from "@/lib/active-chain";
+import { qieTestnet } from "@/lib/chains";
+import type { CompileOutput as Compiled } from "@/lib/compiler";
 
 export const Route = createFileRoute("/launchkit/editor")({
   validateSearch: z.object({
@@ -83,7 +89,9 @@ function EditorRoute() {
 
 function EditorPage() {
   const ws = useWorkspace();
-  const { isConnected } = useAccount();
+  const { isConnected, address } = useAccount();
+  const setPreferred = useNetworkPref((st) => st.setPreferred);
+  const { publish: publishApp, publishing } = usePublishApp();
 
   // Consume a pending "Open in Editor" hand-off (e.g. from a template).
   const consumeIntake = useEditorIntake((s) => s.consume);
@@ -118,6 +126,12 @@ function EditorPage() {
   >();
   const [deployKey, setDeployKey] = useState(0);
   const [githubOpen, setGithubOpen] = useState(false);
+  // `build`: contracts the deploy panel should offer instead of the
+  // workspace's, and the build waiting for the deployed address.
+  const [deployOverride, setDeployOverride] = useState<Compiled["contracts"] | null>(null);
+  const deployWaiter = useRef<((address: `0x${string}` | null) => void) | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const lastBuilt = useRef<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -326,6 +340,52 @@ function EditorPage() {
     importEntries: ws.importEntries,
     openFile: ws.openFile,
     origin: typeof window === "undefined" ? "" : window.location.origin,
+    app: {
+      deploy: (built, name) =>
+        new Promise((resolve) => {
+          // Apps are built on testnet.
+          setPreferred(qieTestnet.id);
+          deployWaiter.current?.(null);
+          deployWaiter.current = resolve;
+          setDeployOverride(built);
+          setDeployInitial({ contract: name, autoStart: true });
+          setDeployKey((k) => k + 1);
+          setDeployPanelOpen(true);
+        }),
+      saveApp: ({ name, files, history, attached, prompt }) => {
+        const store = useProjects.getState();
+        store.hydrate();
+        const id = store.create(name, address ?? null);
+        store.update(id, {
+          files,
+          history,
+          attached,
+          source: { kind: "blank" },
+          turns: [
+            { role: "user", text: prompt },
+            {
+              role: "assistant",
+              text: `Built from the terminal: ${attached.name} at ${attached.address}, with its app.`,
+              changed: Object.keys(files),
+            },
+          ],
+        });
+        lastBuilt.current = id;
+        return id;
+      },
+      openPreview: (id) => {
+        lastBuilt.current = id;
+        setPreviewId(id);
+      },
+      lastBuilt: () => lastBuilt.current,
+      publish: async (id) => {
+        const project = useProjects.getState().projects.find((p) => p.id === id);
+        if (!project) return null;
+        const r = await publishApp(project);
+        if (r.ok && r.url) useProjects.getState().update(id, { liveUrl: r.url });
+        return r.ok ? (r.url ?? null) : null;
+      },
+    },
   });
   const termPrint = (text: string, status?: TerminalLine["status"]) => logT({ text, status });
 
@@ -860,19 +920,42 @@ function EditorPage() {
       </div>
 
       {/* Deploy slide-in panel */}
-      {deployPanelOpen && contracts && (
+      {deployPanelOpen && (deployOverride ?? contracts) && (
         <DeployPanel
           key={deployKey}
           initial={deployInitial}
-          contracts={contracts}
+          contracts={(deployOverride ?? contracts)!}
           chainId={connectedChainId}
           compilerVersion={version}
           standardJsonInput={lastResult?.standardJsonInput}
           onClose={() => {
             setDeployPanelOpen(false);
             setDeployInitial(undefined);
+            setDeployOverride(null);
+            // Closed before a deploy confirmed: a waiting build stops.
+            deployWaiter.current?.(null);
+            deployWaiter.current = null;
+          }}
+          onDeployed={(addr) => {
+            deployWaiter.current?.(addr);
+            deployWaiter.current = null;
           }}
           onLog={logT}
+        />
+      )}
+
+      {previewId && (
+        <AppPreviewModal
+          projectId={previewId}
+          publishing={publishing}
+          onPublish={async () => {
+            const url = await terminalContext(termPrint).app!.publish(previewId);
+            if (url) {
+              termPrint(`[Publish] ✓ Live at ${url}`, "success");
+              toast.success("Your app is live", { description: url });
+            }
+          }}
+          onClose={() => setPreviewId(null)}
         />
       )}
 
@@ -1245,6 +1328,81 @@ function GithubImportDialog({
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** The app a terminal `build` made, running, with Publish and My Apps. */
+function AppPreviewModal({
+  projectId,
+  publishing,
+  onPublish,
+  onClose,
+}: {
+  projectId: string;
+  publishing: boolean;
+  onPublish: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const project = useProjects((st) => st.projects.find((p) => p.id === projectId));
+  if (!project) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="app-preview-title"
+    >
+      <div
+        className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-border bg-surface"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+          <h2 id="app-preview-title" className="font-mono text-sm font-semibold text-foreground">
+            {project.name}
+          </h2>
+          {project.liveUrl && (
+            <a
+              href={project.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-[11px] text-primary hover:underline"
+            >
+              {project.liveUrl}
+            </a>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            <a
+              href={`/launchkit/apps/${project.id}`}
+              className="rounded border border-border px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
+            >
+              Open in My Apps
+            </a>
+            <button
+              onClick={() => void onPublish()}
+              disabled={publishing}
+              className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
+            >
+              {publishing && <Loader2 className="h-3 w-3 animate-spin" />}
+              {project.liveUrl ? "Publish again" : "Publish"}
+            </button>
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="rounded p-1 text-meta hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+        <PreviewFrame
+          files={project.files}
+          dir="app"
+          chainName="QIE Testnet"
+          className="flex min-h-0 flex-1 flex-col"
+        />
+      </div>
     </div>
   );
 }

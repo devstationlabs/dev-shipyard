@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useConnectorClient } from "wagmi";
 import { buildPreview, PREVIEW_ERROR_TAG, type PreviewError } from "@/lib/appgen/preview";
-import {
-  describeRequest,
-  previewRequestProblem,
-  SIGNING_METHODS,
-} from "@/lib/appgen/bridge-policy";
+import { previewRequestProblem } from "@/lib/appgen/bridge-policy";
 
 // Live preview of a generated app.
 //
@@ -111,16 +107,10 @@ export function PreviewFrame({ files, dir = "app", assets, chainName, onError, c
         reply({ error: refused });
         return;
       }
-      if (
-        SIGNING_METHODS.has(method) &&
-        !window.confirm(
-          `The app in the preview wants to ${describeRequest(method, params)}\n\n` +
-            "This is the generated app's code, not DevStation. Your wallet will show DevStation as the site asking. Continue?",
-        )
-      ) {
-        reply({ error: "The user declined this request in DevStation." });
-        return;
-      }
+      // No browser confirm box here: a transaction from the preview goes
+      // through DevStation's own review screen (the built-in wallet always
+      // shows it; MetaMask and QIE Wallet get DevStation's review before
+      // their own), and a message is shown by the wallet itself.
       const provider = connectorClient?.transport as
         | { request?: (args: { method: string; params?: unknown[] }) => Promise<unknown> }
         | undefined;

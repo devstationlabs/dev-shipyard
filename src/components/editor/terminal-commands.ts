@@ -8,6 +8,7 @@ import { DEPLOY_ONLY, smokeSuite } from "@/lib/terminal/smoke-suite";
 import { importFromGithub, parseGithubUrl } from "@/lib/github-import";
 import { importFolder, SHARE_ID, type ShareSnapshot } from "@/lib/share/snapshot";
 import type { VerifyParams } from "@/hooks/useVerifyContract";
+import { buildApp, type BuildDeps } from "./build-app";
 
 // The editor terminal's project commands: test, deploy, verify, share and
 // import. Each works on the workspace as it is, compiling first where it
@@ -26,9 +27,17 @@ export interface TerminalContext {
   importEntries: (entries: Array<{ path: string; content: string }>) => void;
   openFile: (path: string) => void;
   origin: string;
+  /** For `build`: deploy, save, preview (see build-app.ts). */
+  app?: Omit<BuildDeps, "print" | "writeWorkspace"> & {
+    lastBuilt: () => string | null;
+    publish: (projectId: string) => Promise<string | null>;
+  };
 }
 
 export const PROJECT_HELP: Array<[string, string]> = [
+  ['build "<what the app does>"', "Write, test and deploy a contract, then build its app"],
+  ["preview", "Open the last app you built"],
+  ["publish", "Put the last app you built online"],
   ["test [Contract] [args…]", "Deploy in an in-browser EVM and call every read function"],
   ["deploy [Contract] [args…]", "Deploy with your wallet (opens the review screen)"],
   ["verify <address> [Contract] [args…]", "Verify a deployed contract's source on the explorer"],
@@ -270,6 +279,42 @@ export async function runProjectCommand(
     case "verify":
       await verify(ctx, args);
       return true;
+    case "build":
+    case "app":
+    case "create": {
+      if (!ctx.app) return (ctx.print("Building apps is not available here.", "error"), true);
+      await buildApp(
+        {
+          ...ctx.app,
+          print: ctx.print,
+          writeWorkspace: ctx.importEntries,
+        },
+        args.join(" "),
+      );
+      return true;
+    }
+    case "preview": {
+      const id = ctx.app?.lastBuilt();
+      if (!id) ctx.print('Nothing built yet in this session. Try: build "a tip jar"', "warning");
+      else ctx.app!.openPreview(id);
+      return true;
+    }
+    case "publish": {
+      const id = ctx.app?.lastBuilt();
+      if (!id) {
+        ctx.print('Nothing to publish yet. Build an app first: build "a tip jar"', "warning");
+        return true;
+      }
+      ctx.print("[Publish] Putting the app online…", "pending");
+      const url = await ctx.app!.publish(id);
+      ctx.print(
+        url
+          ? `[Publish] ✓ Live at ${url}`
+          : "[Publish] ✗ Publishing failed (see the message above).",
+        url ? "success" : "error",
+      );
+      return true;
+    }
     case "share":
       await shareWorkspace(ctx);
       return true;
