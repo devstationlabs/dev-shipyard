@@ -465,11 +465,11 @@ function Standalone() {
       <p className="mt-2 text-muted-foreground">Deploy and verify on QIE from Remix.</p>
       <ol className="mt-4 list-decimal space-y-1 pl-4 text-muted-foreground">
         <li>Open app.remix.live</li>
-        <li>Plugin manager → Connect to a Local Plugin</li>
+        <li>Plugin manager → Connect to an external plugin</li>
         <li>
           URL: <span className="text-foreground">{full}</span>
         </li>
-        <li>Name: qie · Location: Side panel</li>
+        <li>Name: qie · Type: Iframe · Location: Side panel</li>
       </ol>
       <a
         href="https://app.remix.live"
