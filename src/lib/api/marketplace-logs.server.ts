@@ -30,6 +30,8 @@ export interface MarketEvent {
   /** Paid (purchases, deploys) or tipped, in the currency's smallest unit. */
   amount: bigint;
   txHash: string;
+  /** When it happened (ms), when the explorer says. */
+  at?: number;
 }
 
 const TOPIC: Record<MarketEventName, string> = {
@@ -65,7 +67,9 @@ export async function marketplaceEvents(
     const url = `${api}?module=logs&action=getLogs&address=${contract}&topic0=${TOPIC[name]}&fromBlock=${fromBlock}&toBlock=latest`;
     const resp = await fetchExplorer(url);
     const json = (await resp.json()) as {
-      result?: Array<{ topics?: string[]; data?: string; transactionHash?: string }> | string;
+      result?:
+        | Array<{ topics?: string[]; data?: string; transactionHash?: string; timeStamp?: string }>
+        | string;
     };
     // "No logs found" still comes back as an empty result array.
     if (!Array.isArray(json.result)) throw new Error("The explorer did not return logs.");
@@ -78,6 +82,7 @@ export async function marketplaceEvents(
         currency: Number(word(log.data!, 0)),
         amount: word(log.data!, 1),
         txHash: log.transactionHash ?? "",
+        at: log.timeStamp ? Number(BigInt(log.timeStamp)) * 1000 : undefined,
       }));
   } catch {
     value = null;

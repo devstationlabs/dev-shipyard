@@ -9,7 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as StatusRouteImport } from './routes/status'
 import { Route as StartRouteImport } from './routes/start'
+import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as OverviewRouteImport } from './routes/overview'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
@@ -58,7 +60,9 @@ import { Route as DocsAiRouteImport } from './routes/docs.ai'
 import { Route as DevAddressRouteImport } from './routes/dev.$address'
 import { Route as ApiWorkspaceRouteImport } from './routes/api.workspace'
 import { Route as ApiTestnetDripRouteImport } from './routes/api.testnet-drip'
+import { Route as ApiStatusRouteImport } from './routes/api.status'
 import { Route as ApiSponsorTopupRouteImport } from './routes/api.sponsor-topup'
+import { Route as ApiShowcaseRouteImport } from './routes/api.showcase'
 import { Route as ApiShareRouteImport } from './routes/api.share'
 import { Route as ApiRepoAgentRouteImport } from './routes/api.repo-agent'
 import { Route as ApiPublishRouteImport } from './routes/api.publish'
@@ -102,9 +106,19 @@ import { Route as ExplorerNetworkTokenHashRouteImport } from './routes/explorer.
 import { Route as ExplorerNetworkBlockHeightRouteImport } from './routes/explorer.$network.block.$height'
 import { Route as ExplorerNetworkAddressHashRouteImport } from './routes/explorer.$network.address.$hash'
 
+const StatusRoute = StatusRouteImport.update({
+  id: '/status',
+  path: '/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StartRoute = StartRouteImport.update({
   id: '/start',
   path: '/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShowcaseRoute = ShowcaseRouteImport.update({
+  id: '/showcase',
+  path: '/showcase',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -347,9 +361,19 @@ const ApiTestnetDripRoute = ApiTestnetDripRouteImport.update({
   path: '/api/testnet-drip',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStatusRoute = ApiStatusRouteImport.update({
+  id: '/api/status',
+  path: '/api/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSponsorTopupRoute = ApiSponsorTopupRouteImport.update({
   id: '/api/sponsor-topup',
   path: '/api/sponsor-topup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiShowcaseRoute = ApiShowcaseRouteImport.update({
+  id: '/api/showcase',
+  path: '/api/showcase',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiShareRoute = ApiShareRouteImport.update({
@@ -581,7 +605,9 @@ export interface FileRoutesByFullPath {
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
+  '/showcase': typeof ShowcaseRoute
   '/start': typeof StartRoute
+  '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/agent': typeof ApiAgentRoute
@@ -594,7 +620,9 @@ export interface FileRoutesByFullPath {
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
+  '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
+  '/api/status': typeof ApiStatusRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/api/workspace': typeof ApiWorkspaceRoute
   '/dev/$address': typeof DevAddressRoute
@@ -673,7 +701,9 @@ export interface FileRoutesByTo {
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
+  '/showcase': typeof ShowcaseRoute
   '/start': typeof StartRoute
+  '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/agent': typeof ApiAgentRoute
@@ -686,7 +716,9 @@ export interface FileRoutesByTo {
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
+  '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
+  '/api/status': typeof ApiStatusRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/api/workspace': typeof ApiWorkspaceRoute
   '/dev/$address': typeof DevAddressRoute
@@ -766,7 +798,9 @@ export interface FileRoutesById {
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
+  '/showcase': typeof ShowcaseRoute
   '/start': typeof StartRoute
+  '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/agent': typeof ApiAgentRoute
@@ -779,7 +813,9 @@ export interface FileRoutesById {
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
+  '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
+  '/api/status': typeof ApiStatusRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/api/workspace': typeof ApiWorkspaceRoute
   '/dev/$address': typeof DevAddressRoute
@@ -862,7 +898,9 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/overview'
     | '/settings'
+    | '/showcase'
     | '/start'
+    | '/status'
     | '/api/access'
     | '/api/account'
     | '/api/agent'
@@ -875,7 +913,9 @@ export interface FileRouteTypes {
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
+    | '/api/showcase'
     | '/api/sponsor-topup'
+    | '/api/status'
     | '/api/testnet-drip'
     | '/api/workspace'
     | '/dev/$address'
@@ -954,7 +994,9 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/overview'
     | '/settings'
+    | '/showcase'
     | '/start'
+    | '/status'
     | '/api/access'
     | '/api/account'
     | '/api/agent'
@@ -967,7 +1009,9 @@ export interface FileRouteTypes {
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
+    | '/api/showcase'
     | '/api/sponsor-topup'
+    | '/api/status'
     | '/api/testnet-drip'
     | '/api/workspace'
     | '/dev/$address'
@@ -1046,7 +1090,9 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/overview'
     | '/settings'
+    | '/showcase'
     | '/start'
+    | '/status'
     | '/api/access'
     | '/api/account'
     | '/api/agent'
@@ -1059,7 +1105,9 @@ export interface FileRouteTypes {
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
+    | '/api/showcase'
     | '/api/sponsor-topup'
+    | '/api/status'
     | '/api/testnet-drip'
     | '/api/workspace'
     | '/dev/$address'
@@ -1141,7 +1189,9 @@ export interface RootRouteChildren {
   LeaderboardRoute: typeof LeaderboardRoute
   OverviewRoute: typeof OverviewRoute
   SettingsRoute: typeof SettingsRoute
+  ShowcaseRoute: typeof ShowcaseRoute
   StartRoute: typeof StartRoute
+  StatusRoute: typeof StatusRoute
   ApiAccessRoute: typeof ApiAccessRoute
   ApiAccountRoute: typeof ApiAccountRoute
   ApiAgentRoute: typeof ApiAgentRoute
@@ -1154,7 +1204,9 @@ export interface RootRouteChildren {
   ApiPublishRoute: typeof ApiPublishRoute
   ApiRepoAgentRoute: typeof ApiRepoAgentRoute
   ApiShareRoute: typeof ApiShareRoute
+  ApiShowcaseRoute: typeof ApiShowcaseRoute
   ApiSponsorTopupRoute: typeof ApiSponsorTopupRoute
+  ApiStatusRoute: typeof ApiStatusRoute
   ApiTestnetDripRoute: typeof ApiTestnetDripRoute
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
   DevAddressRoute: typeof DevAddressRoute
@@ -1180,11 +1232,25 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/status': {
+      id: '/status'
+      path: '/status'
+      fullPath: '/status'
+      preLoaderRoute: typeof StatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/start': {
       id: '/start'
       path: '/start'
       fullPath: '/start'
       preLoaderRoute: typeof StartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/showcase': {
+      id: '/showcase'
+      path: '/showcase'
+      fullPath: '/showcase'
+      preLoaderRoute: typeof ShowcaseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -1523,11 +1589,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTestnetDripRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/status': {
+      id: '/api/status'
+      path: '/api/status'
+      fullPath: '/api/status'
+      preLoaderRoute: typeof ApiStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/sponsor-topup': {
       id: '/api/sponsor-topup'
       path: '/api/sponsor-topup'
       fullPath: '/api/sponsor-topup'
       preLoaderRoute: typeof ApiSponsorTopupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/showcase': {
+      id: '/api/showcase'
+      path: '/api/showcase'
+      fullPath: '/api/showcase'
+      preLoaderRoute: typeof ApiShowcaseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/share': {
@@ -1981,7 +2061,9 @@ const rootRouteChildren: RootRouteChildren = {
   LeaderboardRoute: LeaderboardRoute,
   OverviewRoute: OverviewRoute,
   SettingsRoute: SettingsRoute,
+  ShowcaseRoute: ShowcaseRoute,
   StartRoute: StartRoute,
+  StatusRoute: StatusRoute,
   ApiAccessRoute: ApiAccessRoute,
   ApiAccountRoute: ApiAccountRoute,
   ApiAgentRoute: ApiAgentRoute,
@@ -1994,7 +2076,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublishRoute: ApiPublishRoute,
   ApiRepoAgentRoute: ApiRepoAgentRoute,
   ApiShareRoute: ApiShareRoute,
+  ApiShowcaseRoute: ApiShowcaseRoute,
   ApiSponsorTopupRoute: ApiSponsorTopupRoute,
+  ApiStatusRoute: ApiStatusRoute,
   ApiTestnetDripRoute: ApiTestnetDripRoute,
   ApiWorkspaceRoute: ApiWorkspaceRoute,
   DevAddressRoute: DevAddressRoute,

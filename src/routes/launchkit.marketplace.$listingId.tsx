@@ -165,11 +165,16 @@ function StatRows({ id, tippable = false }: { id: string; tippable?: boolean }) 
   const show = (n: number | undefined, available: boolean | undefined) =>
     !data ? "…" : available ? (n ?? 0) : "–";
   const s = data?.listings[id];
+  // A count of zero is left out: only what has happened is shown.
+  const row = (label: string, n: number | undefined, available: boolean | undefined) =>
+    data && available && !n ? null : (
+      <MetaRow key={label} label={label} value={show(n, available)} />
+    );
   return (
     <>
-      {tippable && <MetaRow label="Tips" value={show(s?.tips, data?.tipsAvailable)} />}
-      <MetaRow label="Clones" value={show(s?.clones, data?.activityAvailable)} />
-      <MetaRow label="Downloads" value={show(s?.downloads, data?.activityAvailable)} />
+      {tippable && row("Tips", s?.tips, data?.tipsAvailable)}
+      {row("Clones", s?.clones, data?.activityAvailable)}
+      {row("Downloads", s?.downloads, data?.activityAvailable)}
     </>
   );
 }
@@ -916,7 +921,9 @@ function MarketListingView({
 
             <div className="mt-4 border-t border-border pt-3">
               <MetaRow label="Creator" value={<BuilderName address={listing.creator} />} />
-              {listing.price > 0n && <MetaRow label="Sold" value={listing.sales} />}
+              {listing.price > 0n && listing.sales > 0 && (
+                <MetaRow label="Sold" value={listing.sales} />
+              )}
               {perDeploy && <MetaRow label="Deploys" value={listing.deploys} />}
               <StatRows id={statId} tippable />
               {listing.price > 0n && (

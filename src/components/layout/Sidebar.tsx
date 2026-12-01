@@ -16,6 +16,8 @@ import {
   PanelLeftClose,
   Rocket,
   Puzzle,
+  Activity,
+  Star,
   Search,
   Settings,
   Sparkles,
@@ -41,6 +43,7 @@ const NAV = [
   { to: "/explorer", label: "Explorer", icon: Compass },
   { to: "/activity", label: "Dashboard", icon: LayoutDashboard },
   { to: "/leaderboard", label: "Leaderboard", icon: Trophy },
+  { to: "/showcase", label: "Showcase", icon: Star },
   {
     section: "LaunchKit",
     items: [
@@ -68,6 +71,7 @@ const NAV = [
     section: "General",
     items: [
       { to: "/settings", label: "Settings", icon: Settings },
+      { to: "/status", label: "Status", icon: Activity },
       { to: "/docs", label: "Docs", icon: BookOpen },
     ],
   },

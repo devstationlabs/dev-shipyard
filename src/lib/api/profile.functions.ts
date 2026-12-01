@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createPublicClient, fallback, http } from "viem";
-import { SUPPORTED_CHAINS, chainConfig, qieTestnet } from "@/lib/chains";
+import { SUPPORTED_CHAINS, chainConfig, qieMainnet, qieTestnet } from "@/lib/chains";
 import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import {
   marketplaceAddress,
@@ -13,6 +13,7 @@ import { templateRegistryAbi } from "@/lib/abis/templateRegistry";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
 import { deriveReputation, type DeploymentLike, type TemplateCredit } from "@/lib/reputation";
 import { Tally, rankBuilders, type Activity, type BoardEntry } from "@/lib/leaderboard";
+import { periodWindow, type Period } from "@/lib/hackathons";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
 
 // Developer profiles and the leaderboard, derived from on-chain facts only.
@@ -193,6 +194,9 @@ export const getDeployerProfile = createServerFn({ method: "GET" })
 const leaderboardInput = z.object({
   chainId: z.number().int().positive(),
   limit: z.number().int().min(1).max(100).default(25),
+  /** "all": this chain, every activity. Otherwise both QIE chains, within the
+   *  period, counting only what has a date (see buildPeriodBoard). */
+  period: z.enum(["all", "30d", "7d", "hackathon"]).default("all"),
 });
 
 // --- The builder leaderboard -------------------------------------------------
@@ -203,12 +207,22 @@ const leaderboardInput = z.object({
 // silently ranking on less. The formula lives in src/lib/leaderboard.ts.
 
 export type Leaderboard =
-  | { available: true; chainId: number; entries: BoardEntry[]; missing: Activity[] }
-  | { available: false; reason: "unreachable"; entries: BoardEntry[] };
+  | {
+      available: true;
+      chainId: number;
+      entries: BoardEntry[];
+      missing: Activity[];
+      /** Set for a period board: what it counts, and the window. */
+      period?: { since: number; until: number; counts: Activity[] };
+    }
+  | { available: false; reason: "unreachable" | "no_dates"; entries: BoardEntry[] };
 
 /** Successful recordDeployment calls per wallet. `{}` when there is no
  *  registry on the chain; null when the explorer did not answer. */
-async function contractCounts(chainId: number): Promise<Record<string, number> | null> {
+async function contractCounts(
+  chainId: number,
+  window?: { since: number; until: number },
+): Promise<Record<string, number> | null> {
   const registry = projectRegistryAddress(chainId);
   if (!isContractConfigured(registry)) return {};
   try {
@@ -216,7 +230,9 @@ async function contractCounts(chainId: number): Promise<Record<string, number> |
     const url = `${api}?module=account&action=txlist&address=${registry}&sort=asc`;
     const resp = await fetchExplorer(url);
     const json = (await resp.json()) as {
-      result?: Array<{ to?: string; from: string; input?: string; isError?: string }> | string;
+      result?:
+        | Array<{ to?: string; from: string; input?: string; isError?: string; timeStamp?: string }>
+        | string;
     };
     if (!Array.isArray(json.result)) return null;
     const counts: Record<string, number> = {};
@@ -227,6 +243,10 @@ async function contractCounts(chainId: number): Promise<Record<string, number> |
       if (t.to?.toLowerCase() !== registry.toLowerCase()) continue;
       if (!(t.input ?? "").startsWith(RECORD_DEPLOYMENT_SELECTOR)) continue;
       if (t.isError !== "0") continue;
+      if (window) {
+        const at = Number(t.timeStamp ?? 0) * 1000;
+        if (at < window.since || at >= window.until) continue;
+      }
       const from = t.from.toLowerCase();
       counts[from] = (counts[from] ?? 0) + 1;
     }
@@ -407,16 +427,86 @@ async function buildLeaderboard(data: { chainId: number; limit: number }): Promi
   };
 }
 
+/** Both QIE chains, within a window, counting what has a date: contracts
+ *  recorded, apps published, and sales, deploys and tips by others. Listings
+ *  and clones have no date to place them in a period, so they are left out,
+ *  and the page says so. */
+async function buildPeriodBoard(
+  window: { since: number; until: number },
+  limit: number,
+): Promise<Leaderboard> {
+  const [{ marketplaceEvents }, { readPublishedAppCounts }] = await Promise.all([
+    import("@/lib/api/marketplace-logs.server"),
+    import("@/lib/api/marketplace-activity.server"),
+  ]);
+  const chains = [qieTestnet.id, qieMainnet.id];
+  const inWindow = (at?: number) => at !== undefined && at >= window.since && at < window.until;
+  const [apps, ...perChain] = await Promise.all([
+    readPublishedAppCounts(window),
+    ...chains.map(async (chainId) => {
+      const [contracts, market, purchased, deployed, tipped] = await Promise.all([
+        contractCounts(chainId, window),
+        marketRows(chainId),
+        marketplaceEvents(chainId, "Purchased"),
+        marketplaceEvents(chainId, "DeployRecorded"),
+        marketplaceEvents(chainId, "Tipped"),
+      ]);
+      return { contracts, market, purchased, deployed, tipped };
+    }),
+  ]);
+  if (perChain.every((c) => c.contracts === null) && apps === null) {
+    return { available: false, reason: "unreachable", entries: [] };
+  }
+  const tally = new Tally();
+  const house = new Set<string>();
+  for (const [wallet, n] of Object.entries(apps ?? {})) tally.add(wallet, "apps", n);
+  for (const c of perChain) {
+    for (const [wallet, n] of Object.entries(c.contracts ?? {})) tally.add(wallet, "contracts", n);
+    const shown = new Set((c.market?.rows ?? []).filter((r) => !r.hidden).map((r) => r.id));
+    for (const w of c.market?.house ?? []) house.add(w);
+    const byOthers = (e: { id: number; actor: string; creator: string; at?: number }) =>
+      shown.has(e.id) && e.actor !== e.creator && inWindow(e.at);
+    for (const e of c.purchased ?? []) if (byOthers(e)) tally.add(e.creator, "sales");
+    for (const e of c.deployed ?? []) if (byOthers(e)) tally.add(e.creator, "deploys");
+    for (const e of c.tipped ?? []) if (byOthers(e)) tally.add(e.creator, "tips");
+  }
+  const counted = tally.counts();
+  for (const wallet of house) delete counted[wallet];
+  const missing: Activity[] = [];
+  if (perChain.some((c) => c.contracts === null)) missing.push("contracts");
+  if (apps === null) missing.push("apps");
+  return {
+    available: true,
+    chainId: 0,
+    entries: rankBuilders(counted, limit),
+    missing,
+    period: { ...window, counts: ["contracts", "apps", "sales", "deploys", "tips"] },
+  };
+}
+
 const BOARD_CACHE_MS = 60_000;
 const boards = new Map<string, { at: number; value: Leaderboard }>();
 
 /** The builder leaderboard for one chain, cached for a minute: it reads the
  *  explorer, two contracts and the runner, and the page does not need it fresher. */
-export async function readLeaderboard(data: { chainId: number; limit: number }) {
-  const key = `${data.chainId}:${data.limit}`;
+export async function readLeaderboard(data: {
+  chainId: number;
+  limit: number;
+  period?: Period;
+}): Promise<Leaderboard> {
+  const period = data.period ?? "all";
+  const key = `${data.chainId}:${data.limit}:${period}`;
   const hit = boards.get(key);
   if (hit && Date.now() - hit.at < BOARD_CACHE_MS) return hit.value;
-  const value = await buildLeaderboard(data);
+  let value: Leaderboard;
+  if (period === "all") {
+    value = await buildLeaderboard(data);
+  } else {
+    const window = periodWindow(period);
+    value = window
+      ? await buildPeriodBoard(window, data.limit)
+      : { available: false, reason: "no_dates", entries: [] };
+  }
   if (value.available) boards.set(key, { at: Date.now(), value });
   return value;
 }

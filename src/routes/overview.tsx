@@ -470,11 +470,14 @@ function Overview() {
                     className="min-w-0 text-base font-semibold text-foreground"
                   />
                 </div>
-                <div className="mt-4 grid grid-cols-3 gap-2">
-                  <MiniStat label="Contracts" value={rows === null ? null : rows.length} />
-                  <MiniStat label="Networks" value={rows === null ? null : networksUsed} />
-                  <MiniStat label="Verified" value={rows === null ? null : verifiedCount} />
-                </div>
+                {/* Nothing to count yet: the line below says so instead of 0 · 0 · 0. */}
+                {(rows === null || rows.length > 0) && (
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    <MiniStat label="Contracts" value={rows === null ? null : rows.length} />
+                    <MiniStat label="Networks" value={rows === null ? null : networksUsed} />
+                    <MiniStat label="Verified" value={rows === null ? null : verifiedCount} />
+                  </div>
+                )}
                 <p className="mt-3 font-mono text-[11px] text-meta">
                   {rows === null
                     ? "Reading your deployments…"
@@ -713,9 +716,11 @@ function Overview() {
                     </div>
                     <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-meta">
                       <BuilderName address={s.creator} link={false} className="min-w-0" />
-                      <span className="shrink-0">
-                        {(s.sales + s.deploys).toLocaleString()} sold
-                      </span>
+                      {s.sales + s.deploys > 0 && (
+                        <span className="shrink-0">
+                          {(s.sales + s.deploys).toLocaleString()} sold
+                        </span>
+                      )}
                     </div>
                   </Link>
                 ))}

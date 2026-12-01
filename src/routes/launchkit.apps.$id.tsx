@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useAccount } from "wagmi";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Check,
@@ -335,6 +336,7 @@ function AppDetail() {
                   Unpublish
                 </button>
               </div>
+              <ShowcaseToggle url={project.liveUrl} />
             </>
           ) : (
             <>
@@ -477,5 +479,52 @@ function AppDetail() {
         </Section>
       </div>
     </div>
+  );
+}
+
+/** Show a published app on the public showcase (/showcase): the owner's choice. */
+function ShowcaseToggle({ url }: { url: string }) {
+  const queryClient = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["showcase-mine"],
+    staleTime: 30_000,
+    queryFn: async () => {
+      const res = await fetch("/api/showcase?mine=1");
+      if (!res.ok) return null;
+      const body = (await res.json()) as { apps?: Array<{ url: string; showcase: boolean }> };
+      return body.apps ?? [];
+    },
+  });
+  const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();
+  const mine = data?.find((a) => norm(a.url) === norm(url));
+  const [busy, setBusy] = useState(false);
+  // Apps published before DevStation kept records, or elsewhere, cannot be shown.
+  if (data && !mine) return null;
+  const on = !!mine?.showcase;
+  return (
+    <label className="mt-2 flex cursor-pointer items-center gap-2 font-mono text-[11px] text-muted-foreground">
+      <input
+        type="checkbox"
+        className="accent-primary"
+        checked={on}
+        disabled={busy}
+        onChange={async (e) => {
+          setBusy(true);
+          const res = await fetchWithGrant("/api/showcase", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ url, show: e.target.checked }),
+          }).catch(() => null);
+          setBusy(false);
+          if (!res?.ok) {
+            const body = (await res?.json().catch(() => null)) as { message?: string } | null;
+            toast.error(body?.message ?? "Could not change the showcase.");
+          }
+          void queryClient.invalidateQueries({ queryKey: ["showcase-mine"] });
+          void queryClient.invalidateQueries({ queryKey: ["showcase-apps"] });
+        }}
+      />
+      Show in the showcase
+    </label>
   );
 }

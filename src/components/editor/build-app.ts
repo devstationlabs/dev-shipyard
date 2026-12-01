@@ -35,6 +35,7 @@ export const APP_CONTRACT_SYSTEM = [
   "- An event for every change. require() with short, human reasons.",
   "- Money is native QIE via payable functions and msg.value. Use checks-effects-interactions, and pay out with call, checking success. No oracles, no external contracts.",
   "- Keep it small, readable and safe. Compiles with solc 0.8.20 for the shanghai EVM.",
+  '- Never call the contract "audited": it is reviewed by AI, not independently audited.',
   "Reply with ONE sentence describing the contract, then the complete code in a single ```solidity block. Nothing else.",
 ].join("\n");
 

@@ -324,43 +324,60 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
         </div>
       ) : (
         <>
-          {/* ── Headline numbers ──────────────────────────────────── */}
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi
-              icon={Rocket}
-              label="Contracts"
-              value={model ? withCommas(model.contracts) : null}
-              sub={
-                model && model.checked > 0
-                  ? `${Math.round((model.verified / model.checked) * 100)}% source-verified`
-                  : model
-                    ? "Deployed through DevStation"
-                    : null
-              }
-              onClick={() => go("contracts")}
-            />
-            <Kpi
-              icon={Store}
-              label="Marketplace"
-              value={model ? earningsHeadline(model) : null}
-              sub={model ? marketplaceSub(model) : null}
-              onClick={() => go("marketplace")}
-            />
-            <Kpi
-              icon={Tags}
-              label="Contracts named"
-              value={model ? withCommas(model.labels.length) : null}
-              sub={model ? "In the onchain Label Registry" : null}
-              onClick={() => go("activity")}
-            />
-            <Kpi
-              icon={Wallet}
-              label="Transactions"
-              value={model ? (model.txCount !== null ? withCommas(model.txCount) : "-") : null}
-              sub={model ? "On QIE Mainnet" : null}
-              href={`${explorerBase}/address/${address}`}
-            />
-          </section>
+          {/* ── Headline numbers: only the ones with something in them ── */}
+          {model && !hasActivity(model) ? (
+            <section className="rounded-xl border border-dashed border-border p-6 text-center">
+              <p className="font-mono text-sm text-foreground">Nothing built yet</p>
+              <p className="mt-0.5 font-mono text-[11px] text-meta">
+                Deploy a contract and it shows up here.
+              </p>
+            </section>
+          ) : (
+            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {(!model || model.contracts > 0) && (
+                <Kpi
+                  icon={Rocket}
+                  label="Contracts"
+                  value={model ? withCommas(model.contracts) : null}
+                  sub={
+                    model && model.checked > 0
+                      ? `${Math.round((model.verified / model.checked) * 100)}% source-verified`
+                      : model
+                        ? "Deployed through DevStation"
+                        : null
+                  }
+                  onClick={() => go("contracts")}
+                />
+              )}
+              {(!model || model.listings.length > 0) && (
+                <Kpi
+                  icon={Store}
+                  label="Marketplace"
+                  value={model ? earningsHeadline(model) : null}
+                  sub={model ? marketplaceSub(model) : null}
+                  onClick={() => go("marketplace")}
+                />
+              )}
+              {(!model || model.labels.length > 0) && (
+                <Kpi
+                  icon={Tags}
+                  label="Contracts named"
+                  value={model ? withCommas(model.labels.length) : null}
+                  sub={model ? "In the onchain Label Registry" : null}
+                  onClick={() => go("activity")}
+                />
+              )}
+              {(!model || (model.txCount ?? 0) > 0) && (
+                <Kpi
+                  icon={Wallet}
+                  label="Transactions"
+                  value={model ? withCommas(model.txCount ?? 0) : null}
+                  sub={model ? "On QIE Mainnet" : null}
+                  href={`${explorerBase}/address/${address}`}
+                />
+              )}
+            </section>
+          )}
 
           {/* ── Tabs ──────────────────────────────────────────────── */}
           <div className="sticky top-0 z-10 -mx-5 border-b border-border bg-background/95 px-5 backdrop-blur sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
@@ -467,9 +484,11 @@ function OverviewTab({
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-5">
-        <Card title="Activity" icon={Flame} note="Click a day to see what happened">
-          <ActivityHeatmap timestamps={stamps} onSelect={onDay} />
-        </Card>
+        {stamps.length > 0 && (
+          <Card title="Activity" icon={Flame} note="Click a day to see what happened">
+            <ActivityHeatmap timestamps={stamps} onSelect={onDay} />
+          </Card>
+        )}
         <Card
           title="Recent activity"
           icon={Sparkles}
@@ -875,9 +894,11 @@ function ActivityTab({
 
   return (
     <div className="space-y-5">
-      <Card title="Heatmap" icon={Flame} note="Click a day to filter the timeline">
-        <ActivityHeatmap timestamps={stamps} selected={day} onSelect={setDay} />
-      </Card>
+      {stamps.length > 0 && (
+        <Card title="Heatmap" icon={Flame} note="Click a day to filter the timeline">
+          <ActivityHeatmap timestamps={stamps} selected={day} onSelect={setDay} />
+        </Card>
+      )}
       <Card title="Timeline" icon={Sparkles} note={`${rows.length} events`}>
         <Toolbar>
           <div className="flex flex-wrap gap-1">
@@ -1009,9 +1030,11 @@ function StandingChip({ model }: { model: Model }) {
         <span className="text-primary">{TIER_LABEL[s.tier]}</span>
         <span className="text-meta">{s.rank ? `#${s.rank.rank} of ${s.rank.of}` : "Unranked"}</span>
       </div>
-      <div className="mt-0.5 font-mono text-sm font-semibold text-foreground">
-        {s.points} <span className="text-[10px] font-normal text-meta">points</span>
-      </div>
+      {s.points > 0 && (
+        <div className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+          {s.points} <span className="text-[10px] font-normal text-meta">points</span>
+        </div>
+      )}
       <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2">
         <div className="h-full rounded-full bg-primary" style={{ width: `${s.progress * 100}%` }} />
       </div>
@@ -1025,7 +1048,9 @@ function StandingDetail({ model }: { model: Model }) {
     <div className="space-y-3">
       <div className="flex items-baseline justify-between">
         <span className="font-mono text-lg font-bold text-foreground">{TIER_LABEL[s.tier]}</span>
-        <span className="font-mono text-xs text-muted-foreground">{s.points} points</span>
+        {s.points > 0 && (
+          <span className="font-mono text-xs text-muted-foreground">{s.points} points</span>
+        )}
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
         <div className="h-full rounded-full bg-primary" style={{ width: `${s.progress * 100}%` }} />
@@ -1211,6 +1236,8 @@ function Stat({
 }
 
 function Count({ n, of }: { n: number; of?: number }) {
+  // A zero badge says nothing the empty tab does not.
+  if (n === 0) return null;
   return (
     <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-meta">
       {of !== undefined ? `${n}/${of}` : n}
@@ -1426,3 +1453,13 @@ function ShareProfile({ address }: { address: string }) {
 
 // Re-exported for pages that show a builder inline.
 export { BuilderName };
+
+/** Anything at all to show in the headline numbers. */
+function hasActivity(model: Model): boolean {
+  return (
+    model.contracts > 0 ||
+    model.listings.length > 0 ||
+    model.labels.length > 0 ||
+    (model.txCount ?? 0) > 0
+  );
+}

@@ -201,6 +201,8 @@ function Stat({
   value: number;
   label: string;
 }) {
+  // Nothing yet is shown as nothing, not as a 0.
+  if (!value) return null;
   return (
     <span className="inline-flex items-center gap-0.5" title={`${value} ${label}`}>
       <Icon className="h-3 w-3" /> {value}

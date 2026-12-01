@@ -71,9 +71,9 @@ function LabelRegistry() {
         {/* Stats */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat value={stats.total} label="Total Labels" />
-          <Stat value={stats.verified} label="Verified" />
-          <Stat value={stats.community} label="Community" />
-          <Stat value={stats.auto} label="Auto-labeled (DevStation)" />
+          {stats.verified > 0 && <Stat value={stats.verified} label="Verified" />}
+          {stats.community > 0 && <Stat value={stats.community} label="Community" />}
+          {stats.auto > 0 && <Stat value={stats.auto} label="Auto-labeled (DevStation)" />}
         </div>
 
         {/* Filters */}

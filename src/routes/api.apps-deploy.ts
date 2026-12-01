@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { refundQuota, takeQuota } from "@/lib/records/usage.server";
+import { recordPublished } from "@/lib/records/apps.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
 
 // Publishes a generated app to a public URL.
@@ -165,6 +167,18 @@ export const Route = createFileRoute("/api/apps-deploy")({
           );
         }
 
+        // DevStation's hosting: today's count, shared by every instance. Own
+        // tokens spend their own account, so they are not counted.
+        const who = { wallet, ip };
+        if (!ownToken) {
+          const quota = await takeQuota("publish", who);
+          if (!quota.ok) return fail("rate_limited", quota.message, 429);
+        }
+        const providerFail = async (message: string) => {
+          if (!ownToken) await refundQuota("publish", who);
+          return fail("provider_error", message, 502);
+        };
+
         try {
           // 1. Which files does Netlify still need?
           const digests: Record<string, string> = {};
@@ -184,10 +198,8 @@ export const Route = createFileRoute("/api/apps-deploy")({
             });
             if (!created.ok) {
               const detail = await created.text();
-              return fail(
-                "provider_error",
+              return providerFail(
                 `Could not create the site (${created.status}). ${detail.slice(0, 200)}`,
-                502,
               );
             }
             site = ((await created.json()) as { id: string }).id;
@@ -200,11 +212,7 @@ export const Route = createFileRoute("/api/apps-deploy")({
           });
           if (!deployResp.ok) {
             const detail = await deployResp.text();
-            return fail(
-              "provider_error",
-              `Deploy rejected (${deployResp.status}). ${detail.slice(0, 200)}`,
-              502,
-            );
+            return providerFail(`Deploy rejected (${deployResp.status}). ${detail.slice(0, 200)}`);
           }
           const deploy = (await deployResp.json()) as {
             id: string;
@@ -231,21 +239,25 @@ export const Route = createFileRoute("/api/apps-deploy")({
               },
             );
             if (!put.ok) {
-              return fail("provider_error", `Uploading ${entry.path} failed (${put.status}).`, 502);
+              return providerFail(`Uploading ${entry.path} failed (${put.status}).`);
             }
           }
 
-          return Response.json({
-            ok: true,
-            siteId: site,
-            deployId: deploy.id,
-            url: deploy.ssl_url ?? deploy.deploy_ssl_url ?? null,
-          });
+          const url = deploy.ssl_url ?? deploy.deploy_ssl_url ?? null;
+          // DevStation's own record of it: the leaderboard and the showcase.
+          if (granted && site) {
+            await recordPublished({
+              siteId: site,
+              url,
+              name: name ?? "App",
+              owner: granted,
+              hosted: ownToken ? "own" : "devstation",
+            });
+          }
+          return Response.json({ ok: true, siteId: site, deployId: deploy.id, url });
         } catch (e) {
-          return fail(
-            "provider_error",
+          return providerFail(
             e instanceof Error ? e.message : "The hosting provider was unreachable.",
-            502,
           );
         }
       },

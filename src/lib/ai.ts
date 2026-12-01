@@ -34,6 +34,8 @@ export const SOLIDITY_SYSTEM_PROMPT =
   "When the user shares a contract, audit it first: list findings by severity " +
   "(Critical/High/Medium/Low/Gas) with concrete fixes. Always put Solidity in " +
   "```solidity fenced code blocks. Be concise but complete. " +
+  'Never call code you wrote or reviewed "audited" or "secure": it is ' +
+  "reviewed by AI, not independently audited, and say so when it matters. " +
   "When the user is on a QIE network, refer to token standards by their QIE " +
   "names in PROSE: QIE-20 (fungible), QIE-721 / QIE NFT (non-fungible), " +
   "QIE-1155: noting the ERC equivalent once so they can search for it. These " +

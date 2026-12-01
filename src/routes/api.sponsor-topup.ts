@@ -8,6 +8,7 @@ import { getSponsorActivityLast24h } from "@/lib/sponsor/spend.server";
 import { paddedTopupCost, isSponsorEligibleChain } from "@/lib/sponsor/pricing";
 import { topupMessage, issuedAtProblem } from "@/lib/sponsor/request-auth";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { refundQuota, takeQuota } from "@/lib/records/usage.server";
 import { verifyMessage } from "viem";
 
 // Gas top-up for a deploy on QIE mainnet (see isSponsorEligibleChain). The
@@ -324,6 +325,11 @@ export const Route = createFileRoute("/api/sponsor-topup")({
             );
           }
 
+          // Today's count, shared by every instance (records/usage.server).
+          const who = { wallet: requesterKey, ip };
+          const quota = await takeQuota("sponsor", who);
+          if (!quota.ok) return fail("rate_limited", quota.message, 429);
+
           try {
             const hash = await walletClient.sendTransaction({
               account: walletClient.account!,
@@ -340,6 +346,7 @@ export const Route = createFileRoute("/api/sponsor-topup")({
               txHash: hash,
             });
           } catch (err) {
+            await refundQuota("sponsor", who);
             const message = err instanceof Error ? err.message : "Top-up transfer failed";
             return fail("topup_failed", message, 502);
           }

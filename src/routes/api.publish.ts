@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { refundQuota, takeQuota } from "@/lib/records/usage.server";
+import { recordPublished } from "@/lib/records/apps.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
 
 // Publishes a built app to <name>.devstation.online.
@@ -158,6 +160,10 @@ export const Route = createFileRoute("/api/publish")({
           return fail("rate_limited", "Too many publishes from this wallet.", 429);
         }
 
+        const who = { wallet: owner, ip };
+        const quota = await takeQuota("publish", who);
+        if (!quota.ok) return fail("rate_limited", quota.message, 429);
+
         const res = await toRunner(
           "/publish",
           {
@@ -172,8 +178,33 @@ export const Route = createFileRoute("/api/publish")({
           owner,
           ip,
         );
-        if (!res) return fail("unreachable", "Publishing is unavailable.", 502);
-        return new Response(await res.text(), {
+        if (!res) {
+          await refundQuota("publish", who);
+          return fail("unreachable", "Publishing is unavailable.", 502);
+        }
+        const text = await res.text();
+        if (res.ok) {
+          // DevStation's own record of it: the leaderboard and the showcase.
+          const body = (() => {
+            try {
+              return JSON.parse(text) as { ok?: boolean; url?: string };
+            } catch {
+              return null;
+            }
+          })();
+          if (body?.ok && body.url) {
+            await recordPublished({
+              siteId: `runner-${parsed.data.slug}`,
+              url: body.url,
+              name: parsed.data.slug,
+              owner,
+              hosted: "devstation",
+            });
+          }
+        } else {
+          await refundQuota("publish", who);
+        }
+        return new Response(text, {
           status: res.status,
           headers: { "content-type": "application/json" },
         });

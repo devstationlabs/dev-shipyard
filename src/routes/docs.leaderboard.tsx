@@ -58,6 +58,16 @@ function LeaderboardDocs() {
           "Builders with a .qie name are shown by it; click anyone to open their public profile.",
         ]}
       />
+      <H2>Periods and hackathons</H2>
+      <P>
+        All time ranks one network with every activity. The 30-day and 7-day boards (and a
+        hackathon&apos;s dates, once announced) cover QIE Testnet and Mainnet together and count
+        what has a date: contracts recorded, apps published, and sales, deploys and tips by others.
+        Listings and clones have no date to place them in a period, so they count only all time.
+        Builders and their live apps are also on the{" "}
+        <ConsoleLink to="/showcase">showcase</ConsoleLink>.
+      </P>
+
       <Callout>
         If a source cannot be reached (for example DevStation's own app records), the{" "}
         <ConsoleLink to="/leaderboard">leaderboard</ConsoleLink> says which activity is not counted

@@ -26,7 +26,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 8 Learn and test | Done (on the branch): four guided AI tutorials at /learn; function forms after every deploy (editor, templates, AI agent, tutorials); verification already automatic on all of them. QIE ID tutorials wait on Partner Portal keys; Roots deploys are in the other repository. |
 | 9 Terminal and sharing | Done (on the branch): test, deploy, verify, share and import in the editor terminal (also as "devstation <command>"); share links; GitHub import; `build "<app>"` builds, deploys and previews a whole app from a sentence. |
 | 10 Plugins | Done (on the branch): plugin manifest, sandboxed panels and SDK, official QIEDEX, QIELend, QIE ID and faucet plugins, install by URL, partner submissions, editor dock and terminal commands, review-screen names and AI context. |
-| 4–6, 11–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
+| 11 Trust and readiness | Done (on the branch): zero counters hidden, showcase, leaderboard periods, durable daily caps on the AI, drip, sponsorship and publishing, /status and /api/status for monitoring. Hackathon 4 dates to be set when QIE publishes them. |
+| 4–6, 12–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -204,6 +205,25 @@ Target: 5–9 Dec · ~3 days
 - A showcase of live apps **and of builders**; a hackathon leaderboard.
 - Ready to be listed as QIE's official hackathon IDE: capacity and abuse
   limits on the faucet drip, sponsored gas and the AI, plus monitoring.
+- Done 1 Dec:
+  - Zero counters hidden everywhere (dashboard tiles and tabs, overview,
+    listing stats, card icons, label stats); a new wallet sees "Nothing built
+    yet" instead of a wall of zeros. "Audited" appears on no AI code, and the
+    AI prompts now forbid calling its code audited.
+  - Published apps and marketplace clones/downloads are recorded by the
+    console itself (Netlify Blobs), so the leaderboard no longer shows
+    "Missing: Apps, Clones" when the runner is unreachable.
+  - Showcase (/showcase): live apps their owners chose to show (toggle on the
+    app page) and the top builders across both networks.
+  - Leaderboard periods: all time, 30 days, 7 days, and the hackathon once
+    its dates are set in src/lib/hackathons.ts (Hackathon 4's are not public
+    yet).
+  - Durable daily capacity for the AI, the drip, gas sponsorship and
+    publishing: global, per wallet and per IP, shared by every function
+    instance (compare-and-swap on Netlify Blobs). Caps can be changed with
+    USAGE_CAP_<SERVICE>_<GLOBAL|WALLET|IP> env vars.
+  - Monitoring: /status page and GET /api/status (?strict=1 answers 503 when
+    a service is down, low or used up, for an uptime monitor).
 
 ## Phase 15: Hackathons and bounties, the "get paid" loop (C4)
 

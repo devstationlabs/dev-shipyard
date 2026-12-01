@@ -3,6 +3,7 @@ import { verifyMessage } from "viem";
 import { z } from "zod";
 import { QIE_FAUCET_URL, qieTestnet } from "@/lib/chains";
 import { checkRateLimit, clientKeyFromRequest, refundRateLimit } from "@/lib/rateLimit.server";
+import { refundQuota, takeQuota } from "@/lib/records/usage.server";
 import { dripMessage } from "@/lib/sponsor/drip";
 import { faucetClients, faucetConfig } from "@/lib/sponsor/faucet.server";
 import { issuedAtProblem } from "@/lib/sponsor/request-auth";
@@ -133,7 +134,11 @@ export const Route = createFileRoute("/api/testnet-drip")({
         }
         // A failure on DevStation's side (network, explorer, send) gives the
         // allowance back: nobody should lose a day's test QIE to an outage.
-        const refund = () => taken.forEach((k) => refundRateLimit(k));
+        let quotaTaken = false;
+        const refund = () => {
+          taken.forEach((k) => refundRateLimit(k));
+          if (quotaTaken) void refundQuota("drip", { wallet: key, ip });
+        };
         if (!allowed) {
           refund();
           return fail(
@@ -142,6 +147,13 @@ export const Route = createFileRoute("/api/testnet-drip")({
             429,
           );
         }
+        // Today's count, shared by every instance (records/usage.server).
+        const quota = await takeQuota("drip", { wallet: key, ip });
+        if (!quota.ok) {
+          refund();
+          return fail("rate_limited", quota.message, 429);
+        }
+        quotaTaken = quota.enforced;
 
         const cfg = faucetConfig();
         const { publicClient, walletClient } = clients;

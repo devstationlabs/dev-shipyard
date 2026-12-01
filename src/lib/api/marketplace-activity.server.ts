@@ -1,7 +1,8 @@
 // Reading and recording what DevStation counts itself: clones and downloads of
-// marketplace listings, and how many apps each wallet has published. Both live
-// on the runner (services/runner/src/activity.ts and publish.ts), which this
-// server reaches with its bearer token. Never imported by the browser.
+// marketplace listings, and how many apps each wallet has published. The
+// runner keeps them when it is configured (services/runner/src/activity.ts and
+// publish.ts); the console keeps its own records too (lib/records), so the
+// numbers do not disappear when the runner does. Never imported by the browser.
 
 export interface ListingActivity {
   clone: number;
@@ -41,12 +42,29 @@ async function cachedGet<T>(path: string): Promise<T | null> {
 
 /** Clones and downloads per listing id (b-…, m-…, t-…), or null when the
  *  runner cannot be reached. */
-export function readListingActivity(): Promise<Record<string, ListingActivity> | null> {
-  return cachedGet<Record<string, ListingActivity>>("/marketplace/activity");
+export async function readListingActivity(): Promise<Record<string, ListingActivity> | null> {
+  // The runner's counts (when it is reachable) and the console's own (kept
+  // when it is not), added: each action is recorded in exactly one of them.
+  const { readActivity, mergeCounts } = await import("@/lib/records/activity.server");
+  const [runnerCounts, own] = await Promise.all([
+    cachedGet<Record<string, ListingActivity>>("/marketplace/activity"),
+    readActivity(),
+  ]);
+  return mergeCounts(runnerCounts, own);
 }
 
 /** Published apps per lowercased wallet, or null when the runner cannot be reached. */
-export function readPublishedAppCounts(): Promise<Record<string, number> | null> {
+export async function readPublishedAppCounts(window?: {
+  since?: number;
+  until?: number;
+}): Promise<Record<string, number> | null> {
+  // Every publish from this console is recorded by it (records/apps.server),
+  // including those hosted on the runner, so the runner's own count is only
+  // used when the console has no records at all.
+  const { publishedCounts } = await import("@/lib/records/apps.server");
+  const own = await publishedCounts(window);
+  if (own) return own;
+  if (window) return null;
   return cachedGet<Record<string, number>>("/published-counts");
 }
 
@@ -57,7 +75,13 @@ export async function recordListingActivity(input: {
   wallet: string | null;
 }): Promise<{ ok: boolean; counted: boolean }> {
   const cfg = runner();
-  if (!cfg) return { ok: false, counted: false };
+  if (!cfg) {
+    // No runner: the console keeps the count itself (records/activity.server).
+    const { recordActivity } = await import("@/lib/records/activity.server");
+    const counted = await recordActivity(input.listing, input.action, input.wallet ?? input.caller);
+    if (counted) cache.delete("/marketplace/activity");
+    return { ok: counted !== null, counted: counted === true };
+  }
   try {
     const res = await fetch(`${cfg.url}/marketplace/activity`, {
       method: "POST",

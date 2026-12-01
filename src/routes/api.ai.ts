@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { refundQuota, takeQuota } from "@/lib/records/usage.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
 
 // Server-side AI proxy, the only way the web app reaches a model.
@@ -225,15 +226,28 @@ export const Route = createFileRoute("/api/ai")({
         const system = typeof body?.system === "string" ? body.system : "";
         const messages = Array.isArray(body?.messages) ? body.messages : [];
 
+        // Today's capacity, the same on every instance (records/usage.server).
+        const who = { wallet: owner, ip };
+        const quota = await takeQuota("ai", who);
+        if (!quota.ok) {
+          return Response.json(
+            { ok: false, reason: `quota_${quota.reason}`, error: { message: quota.message } },
+            { status: 429 },
+          );
+        }
+
         let upstream: Response;
         try {
           upstream = await upstreamRequest(c, system, messages, request.signal);
         } catch (err) {
+          // Nothing was spent upstream: give the use back.
+          await refundQuota("ai", who);
           const message = err instanceof Error ? err.message : "Upstream request failed";
           return Response.json({ error: { message } }, { status: 502 });
         }
 
         if (!upstream.ok || !upstream.body) {
+          await refundQuota("ai", who);
           const text = await upstream.text().catch(() => "");
           return new Response(text || JSON.stringify({ error: { message: "Upstream error" } }), {
             status: upstream.status || 502,
