@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { parseEther } from "viem";
-import { QIE_FAUCET_API, claimFromQieFaucet, qieFaucetReady } from "./qie-faucet.server";
+import { QIE_FAUCET_API, claimFromQieFaucet, qieFaucetReady } from "./qie-faucet";
 
 const HASH = `0x${"ab".repeat(32)}`;
 function fake(status: number, body: unknown, seen?: Array<{ url: string; init?: RequestInit }>) {
