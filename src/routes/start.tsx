@@ -23,7 +23,7 @@ import { useNetworkPref } from "@/lib/active-chain";
 import { qieTestnet } from "@/lib/chains";
 import { useConsoleMode } from "@/lib/console-mode";
 import { STARTERS } from "@/lib/starters";
-import { CODING_AGENT_URL, docsHref } from "@/lib/site-hosts";
+import { CODING_AGENT_URL } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
 
 // The console's first screen: one question and a handful of ways in, rather
@@ -124,11 +124,11 @@ function Start() {
         </h2>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           <Way
-            href={docsHref("/docs/quickstart")}
+            to="/learn"
             icon={BookOpen}
-            title="Follow a guide"
-            body="Deploy your first contract step by step, with every screen explained. About 5 minutes."
-            cta="Open the guide"
+            title="Follow a tutorial"
+            body="Build a contract step by step: the AI explains each line, a quick question checks you got it. About 10 minutes."
+            cta="Open the tutorials"
           />
           <Way
             href={CODING_AGENT_URL}

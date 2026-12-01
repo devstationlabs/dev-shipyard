@@ -4,6 +4,7 @@ import {
   Bot,
   Coins,
   FolderKanban,
+  GraduationCap,
   BookOpen,
   Code2,
   Compass,
@@ -45,6 +46,7 @@ const NAV = [
       { to: "/launchkit/marketplace", label: "Marketplace", icon: Store },
       { to: "/launchkit/editor", label: "Contract Editor", icon: Code2 },
       { to: "/launchkit/ai", label: "Code with AI", icon: Sparkles },
+      { to: "/learn", label: "Tutorials", icon: GraduationCap },
       { to: "/launchkit/deploy", label: "Deploy", icon: Rocket },
       // Its own site: the link leaves the console.
       { to: CODING_AGENT_URL, label: "Coding Agent", icon: Bot },
@@ -73,6 +75,7 @@ const NAV = [
 // console (NAV above) is one click away and remembered (lib/console-mode.ts).
 const GUIDED = [
   { to: "/start", label: "Start", icon: Sparkles },
+  { to: "/learn", label: "Learn", icon: GraduationCap },
   { to: "/launchkit/deploy", label: "Build", icon: Rocket },
   { to: "/activity", label: "My projects", icon: FolderKanban },
   { to: "/launchkit/marketplace/sell", label: "Earn", icon: Coins },

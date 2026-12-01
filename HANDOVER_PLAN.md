@@ -23,7 +23,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 3 Instant wallet | Done, on main. Automatic test QIE needs the faucet wallet funded and its key set on Netlify. |
 | 3A First screen | Done (on the branch): start screen, guided sidebar, prefilled starters, DevStation contracts named on the review screen. |
 | 7 QIE templates | Done (on the branch): Pay a .qie name, .qie name lookup, QUSDC payments, pay in QIE / receive QUSDC via QIEDEX. Trust-score check waits on QIE API access. |
-| 4–6, 8–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
+| 8 Learn and test | Done (on the branch): four guided AI tutorials at /learn; function forms after every deploy (editor, templates, AI agent, tutorials); verification already automatic on all of them. QIE ID tutorials wait on Partner Portal keys; Roots deploys are in the other repository. |
+| 4–6, 9–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -141,6 +142,11 @@ Target: 5–9 Dec · ~3 days
   only completes when the code compiles or the deploy succeeds. First set:
   first contract, own token, escrow, Sign in with QIE ID, accepting a payment
   with QIE ID. Moved up: next after Phase 3A.
+- Done 1 Dec: /learn with four tutorials (first contract, own token, escrow,
+  order payments), 4 steps each, checked against the compiled ABI, a question
+  per step, AI line-by-line explanations (tested against the live model) and a
+  deploy step on QIE Testnet. The two QIE ID tutorials follow once QIE's
+  sign-in sandbox (Partner Portal keys) is available.
 - Auto test panel after **every** deploy (template, editor, AI agent, app
   builder): every function as a form, readable results, decoded transactions.
 - Verification runs **automatically after every deploy**, on both networks

@@ -42,6 +42,8 @@ interface Props {
   standardJsonInput?: string;
   onClose: () => void;
   onLog: (line: TerminalLine) => void;
+  /** Called once the deployment is confirmed (a tutorial step listens). */
+  onDeployed?: (address: `0x${string}`, contractName: string) => void;
 }
 
 export function DeployPanel({
@@ -51,6 +53,7 @@ export function DeployPanel({
   standardJsonInput,
   onClose,
   onLog,
+  onDeployed,
 }: Props) {
   const names = Object.keys(contracts);
   const [selected, setSelected] = useState(names[0] ?? "");
@@ -234,11 +237,16 @@ export function DeployPanel({
   // Once the deployment receipt arrives, record it (on-chain registry when
   // configured, always localStorage) and surface the address.
   const recordedRef = useRef(false);
+  // Latest callback, read when the receipt lands, so the effect below does not
+  // re-run (and re-record) when a parent passes a new function.
+  const onDeployedRef = useRef(onDeployed);
+  onDeployedRef.current = onDeployed;
   useEffect(() => {
     if (!receipt || !txHash || recordedRef.current) return;
     recordedRef.current = true;
     const addr = receipt.contractAddress as `0x${string}`;
     setDeployed({ addr });
+    onDeployedRef.current?.(addr, selected);
     const ts = new Date().toLocaleTimeString();
     onLog({ text: `[${ts}] [Deploy] ✓ Confirmed: address: ${addr}`, status: "success" });
     const cfg = chainConfig(chainId);

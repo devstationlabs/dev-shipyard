@@ -28,6 +28,7 @@ import { useEditorIntake } from "@/lib/editor-intake";
 import { useTerminology } from "@/lib/terminology";
 import { contractNameOf } from "@/lib/solidity-name";
 import { cn } from "@/lib/utils";
+import { ContractInteractor } from "@/components/editor/ContractInteractor";
 
 // Autonomous build surface for the Code with AI page: the AI generates,
 // compiles, auto-fixes, and (with the user's wallet) deploys a contract,
@@ -436,6 +437,9 @@ function StepCard({ step, explorerSlug }: { step: ToolStep; explorerSlug: string
           </Link>
         </div>
       )}
+      {step.kind === "deploy" && step.address && step.abi && step.chainId && (
+        <TryIt address={step.address} abi={step.abi} chainId={step.chainId} />
+      )}
       {step.txHash && !step.address && (
         <div className="mt-1.5 text-[10px]">
           <CopyInline label="Tx" value={step.txHash} />
@@ -463,5 +467,33 @@ function CopyInline({ label, value }: { label: string; value: string }) {
       </span>
       {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
     </button>
+  );
+}
+
+/** A deployed contract's functions as forms, under its deploy step. */
+function TryIt({
+  address,
+  abi,
+  chainId,
+}: {
+  address: `0x${string}`;
+  abi: unknown[];
+  chainId: number;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-2">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-1 rounded border border-primary/50 px-2 py-0.5 font-mono text-[10px] text-primary hover:bg-primary/10"
+      >
+        {open ? "Hide functions" : "Try its functions"}
+      </button>
+      {open && (
+        <div className="mt-2 rounded border border-border bg-background p-2">
+          <ContractInteractor contractAddress={address} abi={abi} chainId={chainId} />
+        </div>
+      )}
+    </div>
   );
 }

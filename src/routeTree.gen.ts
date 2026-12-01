@@ -19,10 +19,12 @@ import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as RoutebookIndexRouteImport } from './routes/routebook.index'
+import { Route as LearnIndexRouteImport } from './routes/learn.index'
 import { Route as ExplorerIndexRouteImport } from './routes/explorer.index'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as RoutebookLabelsRouteImport } from './routes/routebook.labels'
 import { Route as RoutebookTxHashRouteImport } from './routes/routebook.$txHash'
+import { Route as LearnTutorialIdRouteImport } from './routes/learn.$tutorialId'
 import { Route as LaunchkitProjectsRouteImport } from './routes/launchkit.projects'
 import { Route as LaunchkitMarketplaceRouteImport } from './routes/launchkit.marketplace'
 import { Route as LaunchkitEditorRouteImport } from './routes/launchkit.editor'
@@ -146,6 +148,11 @@ const RoutebookIndexRoute = RoutebookIndexRouteImport.update({
   path: '/routebook/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LearnIndexRoute = LearnIndexRouteImport.update({
+  id: '/learn/',
+  path: '/learn/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExplorerIndexRoute = ExplorerIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -164,6 +171,11 @@ const RoutebookLabelsRoute = RoutebookLabelsRouteImport.update({
 const RoutebookTxHashRoute = RoutebookTxHashRouteImport.update({
   id: '/routebook/$txHash',
   path: '/routebook/$txHash',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LearnTutorialIdRoute = LearnTutorialIdRouteImport.update({
+  id: '/learn/$tutorialId',
+  path: '/learn/$tutorialId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LaunchkitProjectsRoute = LaunchkitProjectsRouteImport.update({
@@ -588,10 +600,12 @@ export interface FileRoutesByFullPath {
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceRouteWithChildren
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
+  '/learn/': typeof LearnIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
@@ -672,10 +686,12 @@ export interface FileRoutesByTo {
   '/launchkit/deploy': typeof LaunchkitDeployRoute
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs': typeof DocsIndexRoute
   '/explorer': typeof ExplorerIndexRoute
+  '/learn': typeof LearnIndexRoute
   '/routebook': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
@@ -761,10 +777,12 @@ export interface FileRoutesById {
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceRouteWithChildren
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
+  '/learn/': typeof LearnIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
@@ -851,10 +869,12 @@ export interface FileRouteTypes {
     | '/launchkit/editor'
     | '/launchkit/marketplace'
     | '/launchkit/projects'
+    | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
     | '/docs/'
     | '/explorer/'
+    | '/learn/'
     | '/routebook/'
     | '/api/github/callback'
     | '/api/github/push'
@@ -935,10 +955,12 @@ export interface FileRouteTypes {
     | '/launchkit/deploy'
     | '/launchkit/editor'
     | '/launchkit/projects'
+    | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
     | '/docs'
     | '/explorer'
+    | '/learn'
     | '/routebook'
     | '/api/github/callback'
     | '/api/github/push'
@@ -1023,10 +1045,12 @@ export interface FileRouteTypes {
     | '/launchkit/editor'
     | '/launchkit/marketplace'
     | '/launchkit/projects'
+    | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
     | '/docs/'
     | '/explorer/'
+    | '/learn/'
     | '/routebook/'
     | '/api/github/callback'
     | '/api/github/push'
@@ -1091,8 +1115,10 @@ export interface RootRouteChildren {
   LaunchkitEditorRoute: typeof LaunchkitEditorRoute
   LaunchkitMarketplaceRoute: typeof LaunchkitMarketplaceRouteWithChildren
   LaunchkitProjectsRoute: typeof LaunchkitProjectsRoute
+  LearnTutorialIdRoute: typeof LearnTutorialIdRoute
   RoutebookTxHashRoute: typeof RoutebookTxHashRoute
   RoutebookLabelsRoute: typeof RoutebookLabelsRoute
+  LearnIndexRoute: typeof LearnIndexRoute
   RoutebookIndexRoute: typeof RoutebookIndexRoute
   LaunchkitAppsIdRoute: typeof LaunchkitAppsIdRoute
   LaunchkitTemplatesIdRoute: typeof LaunchkitTemplatesIdRoute
@@ -1173,6 +1199,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RoutebookIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/learn/': {
+      id: '/learn/'
+      path: '/learn'
+      fullPath: '/learn/'
+      preLoaderRoute: typeof LearnIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/explorer/': {
       id: '/explorer/'
       path: '/'
@@ -1199,6 +1232,13 @@ declare module '@tanstack/react-router' {
       path: '/routebook/$txHash'
       fullPath: '/routebook/$txHash'
       preLoaderRoute: typeof RoutebookTxHashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/learn/$tutorialId': {
+      id: '/learn/$tutorialId'
+      path: '/learn/$tutorialId'
+      fullPath: '/learn/$tutorialId'
+      preLoaderRoute: typeof LearnTutorialIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/launchkit/projects': {
@@ -1882,8 +1922,10 @@ const rootRouteChildren: RootRouteChildren = {
   LaunchkitEditorRoute: LaunchkitEditorRoute,
   LaunchkitMarketplaceRoute: LaunchkitMarketplaceRouteWithChildren,
   LaunchkitProjectsRoute: LaunchkitProjectsRoute,
+  LearnTutorialIdRoute: LearnTutorialIdRoute,
   RoutebookTxHashRoute: RoutebookTxHashRoute,
   RoutebookLabelsRoute: RoutebookLabelsRoute,
+  LearnIndexRoute: LearnIndexRoute,
   RoutebookIndexRoute: RoutebookIndexRoute,
   LaunchkitAppsIdRoute: LaunchkitAppsIdRoute,
   LaunchkitTemplatesIdRoute: LaunchkitTemplatesIdRoute,

@@ -87,6 +87,10 @@ export interface ToolStep {
   detail?: string;
   address?: `0x${string}`;
   txHash?: `0x${string}`;
+  /** A deploy step's contract ABI and chain, so its functions can be tried
+   *  right there in the chat. */
+  abi?: unknown[];
+  chainId?: number;
 }
 
 export type TimelineItem =
@@ -395,6 +399,8 @@ export function useCodeAgent() {
         detail: `block ${receipt.blockNumber}`,
         address: addr,
         txHash: hash,
+        abi: artifact.abi,
+        chainId: chain.id,
       });
       convoRef.current.push({
         role: "user",

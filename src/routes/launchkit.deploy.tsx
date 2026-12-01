@@ -44,6 +44,7 @@ import { paddedTopupCost, isSponsorEligibleChain } from "@/lib/sponsor/pricing";
 import { useUserTemplates } from "@/lib/user-templates";
 import { NetworkMismatchModal } from "@/components/web3/NetworkMismatchModal";
 import { VerifyCard } from "@/components/deploy/VerifyCard";
+import { ContractInteractor } from "@/components/editor/ContractInteractor";
 import { compile } from "@/lib/compiler";
 import { paidListingFor } from "@/lib/marketplace/paid";
 import { encodeConstructorArgs } from "@/lib/verify/constructorArgs";
@@ -129,6 +130,8 @@ function DeployWizard() {
   // Captured at deploy time so the success screen can auto-verify via the robust
   // standard-input path (exact solc input + qualified name + encoded args).
   const [verifyMeta, setVerifyMeta] = useState<null | {
+    /** The compiled ABI: every function, for the "Try it" forms. */
+    abi: unknown[];
     standardJsonInput: string;
     qualifiedName: string;
     constructorArgs?: `0x${string}`;
@@ -322,6 +325,7 @@ function DeployWizard() {
       // Stash everything source verification needs (exact solc input the worker
       // compiled, fully-qualified contract name, ABI-encoded constructor args).
       setVerifyMeta({
+        abi: contract.abi as unknown[],
         standardJsonInput: result.standardJsonInput,
         qualifiedName: contract.qualifiedName,
         constructorArgs: encodeConstructorArgs(contract.abi as unknown[], encodedArgs),
@@ -893,6 +897,20 @@ function DeployWizard() {
             qualifiedContractName={verifyMeta?.qualifiedName}
             constructorArgs={verifyMeta?.constructorArgs}
           />
+
+          {/* Try it straight away: every function as a form. */}
+          {verifyMeta?.abi && verifyMeta.abi.length > 0 && (
+            <div className="rounded border border-border bg-surface p-3">
+              <h3 className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Try your contract
+              </h3>
+              <ContractInteractor
+                contractAddress={deployResult.address as `0x${string}`}
+                abi={verifyMeta.abi}
+                chainId={chain.id}
+              />
+            </div>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-3">
             {/* ENV */}
