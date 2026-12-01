@@ -20,7 +20,9 @@ export const Route = createFileRoute("/launchkit/remix")({
   ),
 });
 
-const REMIX_URL = "https://app.remix.live/";
+// `nomobileredirect`: without it Remix sends phones and tablets to a
+// "not supported on mobile" page on another site, which will not load here.
+const REMIX_URL = "https://app.remix.live/?nomobileredirect";
 const HIDE_KEY = "devstation-remix-qie-setup-done";
 
 function RemixIde() {
