@@ -1,31 +1,42 @@
 // .qie names, resolved on the server and cached.
 //
-// A wallet's name is not readable from the QIE ID contract: it lives in the
-// calldata of the registration that minted the token (see identity.ts). Done
-// from the browser that meant a dozen explorer calls per wallet, each relayed
-// through this server, about 20 seconds before a dashboard showed a name.
-// Here the same lookups run server-side, in parallel, straight to the
-// explorer and RPC, and the answer is kept:
+// The name shown for a wallet comes from QIE's own contracts, the way QIE
+// documents it (see official.ts): the owner's default name, else its free
+// name, shown only once it resolves forward to the same wallet. That is a
+// handful of RPC calls, so it runs here, in parallel, and the answer is kept:
 //
 //   - in memory, for this instance;
 //   - in Netlify Blobs when on Netlify, so a cold instance does not start
 //     from nothing and every visitor shares one lookup per wallet.
 //
-// A name found is kept for a day: a .qie name changing hands is rare, and the
-// contract check that proves ownership is what costs the time. "No name" is
-// kept for 30 minutes, so a wallet that just registered one shows it soon.
+// A name found is kept for 15 minutes and "no name" for 10, so a name the
+// owner changes or newly registers shows up soon. A lookup that failed is
+// never cached.
+//
+// The full identity (every name a wallet holds, wallet age) still comes from
+// the QIE ID token and the explorer: see client.ts.
 
 import { createPublicClient } from "viem";
 import { chainConfig, qieMainnet, rpcTransport } from "@/lib/chains";
 import { qieIdAddress, isContractConfigured } from "@/lib/contracts";
 import { explorerApiUrl, fetchExplorer } from "@/lib/api/explorer-fetch";
-import { loadIdentity, resolvePrimaryName, type IdentitySources } from "./client";
+import { isContractRevert } from "@/lib/marketplace/listing-files";
+import { loadIdentity, type IdentitySources } from "./client";
+import {
+  QIE_DEFAULT_NAME,
+  QIE_RECORD_STORES,
+  QIE_WALLET_REGISTRY,
+  officialPrimaryName,
+  recordStoreAbi,
+  reverseAbi,
+  type OfficialSources,
+} from "./official";
 import { QIE_ID_CHAIN_ID, qieIdAbi, type QieIdentity, type ResolvedName } from "./identity";
 
 const ZERO = "0x0000000000000000000000000000000000000000";
 const ADDRESS = /^0x[a-fA-F0-9]{40}$/;
-const FOUND_TTL_MS = 24 * 60 * 60 * 1000;
-const NONE_TTL_MS = 30 * 60 * 1000;
+const FOUND_TTL_MS = 15 * 60 * 1000;
+const NONE_TTL_MS = 10 * 60 * 1000;
 const IDENTITY_TTL_MS = 10 * 60 * 1000;
 const MEMORY_MAX = 5_000;
 
@@ -155,13 +166,69 @@ export function serverSources(address: string): IdentitySources {
   };
 }
 
+/** QIE's documented resolution, over the mainnet RPCs. A revert is an
+ *  answer (no name, or an expired free ID); anything else is an outage and
+ *  is thrown, so it is not cached as "no name". */
+export function officialSources(): OfficialSources {
+  const read = async <T>(fn: () => Promise<T>, onRevert: T): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (isContractRevert(err)) return onRevert;
+      throw err;
+    }
+  };
+  const reverse = (functionName: "resolve" | "userDomain", owner: string) =>
+    read(
+      () =>
+        client().readContract({
+          address: functionName === "resolve" ? QIE_DEFAULT_NAME : QIE_WALLET_REGISTRY,
+          abi: reverseAbi,
+          functionName,
+          args: [owner as `0x${string}`],
+        }) as Promise<string>,
+      "",
+    );
+  return {
+    defaultName: (owner) => reverse("resolve", owner),
+    freeName: (owner) => reverse("userDomain", owner),
+    forward: async (name) => {
+      for (const store of QIE_RECORD_STORES) {
+        const qie = await read(
+          () =>
+            client().readContract({
+              address: store.address,
+              abi: recordStoreAbi,
+              functionName: "resolveCurrency",
+              args: [name, "qie"],
+            }) as Promise<string>,
+          ZERO,
+        );
+        if (qie && qie.toLowerCase() !== ZERO) return { address: qie, paid: store.paid };
+        const evm = await read(
+          () =>
+            client().readContract({
+              address: store.address,
+              abi: recordStoreAbi,
+              functionName: "resolveMetadata",
+              args: [name, "evm"],
+            }) as Promise<string>,
+          "",
+        );
+        if (ADDRESS.test(evm) && evm.toLowerCase() !== ZERO) {
+          return { address: evm, paid: store.paid };
+        }
+      }
+      return null;
+    },
+  };
+}
+
 // --- cache --------------------------------------------------------------
 
 interface Cached<T> {
   /** When the value was resolved. */
   at: number;
-  /** When a found name's ownership was last confirmed. */
-  checkedAt?: number;
   value: T;
 }
 
@@ -219,7 +286,7 @@ async function readCache<T>(key: string): Promise<Cached<T> | undefined> {
 }
 
 async function writeCache<T>(key: string, value: T, at = Date.now()): Promise<void> {
-  const entry: Cached<T> = { at, checkedAt: Date.now(), value };
+  const entry: Cached<T> = { at, value };
   remember(key, entry);
   const store = await shelf();
   // Awaited, so a serverless function does not freeze before the write leaves.
@@ -228,8 +295,7 @@ async function writeCache<T>(key: string, value: T, at = Date.now()): Promise<vo
 
 // --- failures -------------------------------------------------------------
 
-/** The same sources, noting whether any call failed. resolvePrimaryName and
- *  loadIdentity treat a failed call as "nothing there" so a page still gets
+/** The same sources, noting whether any call failed. loadIdentity treats a failed call as "nothing there" so a page still gets
  *  an answer, but that answer may be missing a name, so it is not cached:
  *  a timeout must not become "no name" for every visitor for half an hour. */
 function tracked(sources: IdentitySources): { sources: IdentitySources; failed: () => boolean } {
@@ -255,59 +321,39 @@ function tracked(sources: IdentitySources): { sources: IdentitySources; failed: 
 // --- names ----------------------------------------------------------------
 
 let sourcesFor: (address: string) => IdentitySources = serverSources;
+let official: () => OfficialSources = officialSources;
 
-/** For tests: swap the chain and explorer for fakes. */
+/** For tests: swap the chain and explorer behind identity() for fakes. */
 export function setNameSources(fn: ((address: string) => IdentitySources) | null) {
   sourcesFor = fn ?? serverSources;
 }
 
-/** How old a cached name may be before its ownership is checked again. */
-const RECHECK_MS = 10 * 60 * 1000;
+/** For tests: swap QIE's contracts behind primaryName() for fakes. */
+export function setOfficialSources(fn: (() => OfficialSources) | null) {
+  official = fn ?? officialSources;
+}
 
 /** null: no name. undefined: could not tell (a lookup failed). */
 type Answer = ResolvedName | null | undefined;
 
-async function stillOwned(address: string, name: ResolvedName): Promise<boolean | undefined> {
-  const contract = qieIdAddress(QIE_ID_CHAIN_ID);
-  try {
-    const owner = (await client().readContract({
-      address: contract,
-      abi: qieIdAbi,
-      functionName: "ownerOf",
-      args: [BigInt(name.tokenId)],
-    })) as string;
-    return owner.toLowerCase() === address;
-  } catch {
-    return undefined;
-  }
-}
-
 async function resolve(address: string): Promise<Answer> {
-  const key = `name:${address}`;
+  // "qie-name:" rather than the old "name:" key: answers from the earlier
+  // NFT-and-explorer method are not reused.
+  const key = `qie-name:${address}`;
   const hit = await readCache<ResolvedName | null>(key);
   if (hit) {
     const age = Date.now() - hit.at;
-    if (hit.value === null && age < NONE_TTL_MS) return null;
-    if (hit.value && age < FOUND_TTL_MS) {
-      if (Date.now() - (hit.checkedAt ?? hit.at) < RECHECK_MS) return hit.value;
-      // Not confirmed for a few minutes: one contract read confirms the
-      // wallet still holds that name, so a name that was sold stops showing
-      // within minutes. The original resolve time is kept, so a full lookup
-      // still runs once FOUND_TTL_MS is up (a newly registered name is then
-      // picked up even while the old one is still held).
-      const owned = await stillOwned(address, hit.value);
-      if (owned) {
-        await writeCache(key, hit.value, hit.at);
-        return hit.value;
-      }
-      if (owned === undefined) return hit.value; // RPC hiccup: keep the last answer
-    }
+    if (hit.value === null ? age < NONE_TTL_MS : age < FOUND_TTL_MS) return hit.value;
   }
-  const t = tracked(sourcesFor(address));
-  const name = await resolvePrimaryName(t.sources, address);
-  if (t.failed()) return name ?? undefined;
-  await writeCache(key, name);
-  return name;
+  try {
+    const name = await officialPrimaryName(official(), address);
+    await writeCache(key, name);
+    return name;
+  } catch {
+    // The chain could not be asked: the last known answer, if any, beats
+    // none, and nothing new is cached.
+    return hit ? hit.value : undefined;
+  }
 }
 
 /** Lookups in flight, so concurrent requests for one wallet share one. */
@@ -335,8 +381,7 @@ export async function primaryNames(
 ): Promise<Record<string, ResolvedName | null>> {
   const unique = [...new Set(addresses.filter((a) => ADDRESS.test(a)).map((a) => a.toLowerCase()))];
   const out: Record<string, ResolvedName | null> = {};
-  // A few wallets at a time: each lookup is itself several parallel explorer
-  // calls, and a long list must not open hundreds at once.
+  // A few wallets at a time: each lookup is itself several RPC calls, and a long list must not open hundreds at once.
   const WIDTH = 8;
   for (let i = 0; i < unique.length; i += WIDTH) {
     const batch = unique.slice(i, i + WIDTH);

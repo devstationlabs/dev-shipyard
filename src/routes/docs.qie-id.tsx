@@ -34,7 +34,8 @@ function QieIdDocs() {
               <P>
                 Go to{" "}
                 <ExternalLink href="https://domains.qie.digital/">domains.qie.digital</ExternalLink>
-                , connect the wallet you build with, and register a name on QIE Mainnet.
+                , connect the wallet you build with, register a name on QIE Mainnet and set it as
+                your default.
               </P>
             ),
           },
@@ -52,18 +53,39 @@ function QieIdDocs() {
 
       <H2>How DevStation reads it</H2>
       <P>
-        QIE ID is an ERC-721 collection on QIE Mainnet: each name is a token. The contract proves
-        which tokens a wallet holds, and the registration that minted each token carries its name.
-        DevStation reads both.
+        DevStation resolves names the way QIE documents it, straight from the QIE ID contracts on
+        QIE Mainnet, with no API key:
       </P>
+      <Steps
+        steps={[
+          {
+            title: "Your default name",
+            body: (
+              <P>
+                The name you chose as your default in QIE Wallet or on id.qie.digital, free or paid.
+              </P>
+            ),
+          },
+          {
+            title: "Otherwise, your free name",
+            body: <P>The free QIE ID the wallet holds, shown with a FREE tag.</P>,
+          },
+          {
+            title: "Checked both ways",
+            body: (
+              <P>
+                A name is shown only after it resolves back to the same wallet through QIE&apos;s
+                record stores. A name that points somewhere else, or has expired, is never shown.
+              </P>
+            ),
+          },
+        ]}
+      />
       <Bullets
         items={[
-          "A name is shown only if the QIE ID contract says the wallet owns its token now.",
-          "A name you sell or transfer away disappears from your profile.",
-          "A name you receive by transfer shows, just like one you registered.",
-          "The free, randomly generated name QIE gives some new wallets is not shown or counted: only a name somebody registered is an identity.",
-          "Names are always read from QIE Mainnet, whichever network is selected in the console.",
-          "A wallet with many names shows the correct total, with up to 24 of them listed.",
+          "Change your default name and DevStation follows within about 15 minutes.",
+          "Names are always read from QIE Mainnet, whichever network is selected: QIE ID is not deployed on testnet.",
+          "Your profile lists every name the wallet holds, with the total.",
         ]}
       />
 
@@ -94,7 +116,10 @@ function QieIdDocs() {
         head={["Contract", "Address (QIE Mainnet)"]}
         rows={[
           ["QIE ID (ERC-721)", "0x9aab56e7727af53A3131985BFB16d845319b7bdc"],
-          ["Registrar", "0x1d69d75ad7b77b91c3760f84fac52e651710f62e"],
+          ["Default name: resolve(address)", "0x76ec8ed377cC0d36D1B48027ac7892Ec6799171E"],
+          ["Wallet registry: userDomain(address)", "0x1D69d75AD7b77b91C3760F84faC52E651710f62e"],
+          ["Record store, free IDs (proxy)", "0x8777d01d509D0eA71FB38F88F79867da558d5018"],
+          ["Record store, paid IDs (proxy)", "0xCFBcBCA93c607590b211c81C7DBcdbd7eD6CC6ED"],
         ]}
       />
 

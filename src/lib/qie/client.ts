@@ -160,35 +160,6 @@ export async function resolveOwnedNames(
   return { names, freeTokens: names.filter((n) => n.free).length };
 }
 
-/** Tokens labelled per round when only the first usable name is wanted. */
-const PRIMARY_BATCH = 4;
-
-/**
- * The one name to show for a wallet wherever it appears: its first chosen
- * name, or failing that its first free one, and only ever a name minted to
- * this wallet (see canPresent). Contracts get none. Labels tokens a few at a
- * time and stops at the first chosen name, so a wallet with sixty names costs
- * a few explorer calls rather than sixty.
- */
-export async function resolvePrimaryName(
-  sources: IdentitySources,
-  owner = "",
-): Promise<ResolvedName | null> {
-  const count = await sources.nameCount().catch(() => 0);
-  if (count <= 0) return null;
-  if (sources.isContract && (await sources.isContract().catch(() => true))) return null;
-  const owned = await sources.tokenIds(Math.min(count, MAX_NAMES_INDEXED)).catch(() => []);
-  let fallback: ResolvedName | null = null;
-  for (let i = 0; i < owned.length; i += PRIMARY_BATCH) {
-    const batch = owned.slice(i, i + PRIMARY_BATCH);
-    const names = ordered(batch, await labelTokens(batch, sources, owner)).filter(canPresent);
-    const chosen = names.find((n) => !n.free);
-    if (chosen) return chosen;
-    fallback ??= names[0] ?? null;
-  }
-  return fallback;
-}
-
 /** Everything DevStation can say about a wallet, from real sources only. */
 export async function loadIdentity(
   address: string,
