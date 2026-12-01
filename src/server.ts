@@ -4,6 +4,11 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { crossSiteProblem } from "./lib/csrf.server";
 import { withFrameHeaders } from "./lib/security/frame-headers";
+import { isRemixHostRequest, remixIdeConfig } from "./lib/remix-ide/config";
+import { serveRemixHost } from "./lib/remix-ide/host.server";
+
+// Read once: the Remix host is fixed for the life of a deployment.
+const remixIde = remixIdeConfig();
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -41,6 +46,11 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    // DevStation's Remix address serves the Remix IDE and nothing else: no
+    // console page, API or wallet ever runs on that origin.
+    if (isRemixHostRequest(request, remixIde)) {
+      return serveRemixHost(request, remixIde!);
+    }
     // Before any route runs: a state-changing request sent by another
     // origin's page (including a published app on a sibling subdomain) is
     // refused here, once, rather than in each route. See csrf.server.ts.

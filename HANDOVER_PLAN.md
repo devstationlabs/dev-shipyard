@@ -28,7 +28,7 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 10 Plugins | Done (on the branch): plugin manifest, sandboxed panels and SDK, official QIEDEX, QIELend, QIE ID and faucet plugins, install by URL, partner submissions, editor dock and terminal commands, review-screen names and AI context. |
 | 11 Trust and readiness | Done (on the branch): zero counters hidden, showcase, leaderboard periods, durable daily caps on the AI, drip, sponsorship and publishing, /status and /api/status for monitoring. Hackathon 4 dates to be set when QIE publishes them. |
 | 12 QIE domain | Code done (on the branch): every domain from configuration. Staging at devstation.qie.digital on hold; steps in DEPLOYMENT.md. |
-| 13 Remix plugin | Done (on the branch): QIE for Remix at /remix-plugin, tested in app.remix.live; directory listing PR and Remix's review still to do. Also fixed: pages now carry the anti-framing headers. |
+| 13 Remix plugin | Done (on the branch): Remix IDE inside DevStation with the DevStation wallet as its wallet (tested end to end on QIE Testnet), and the QIE panel for Remix's own site at /remix-plugin. Directory listing PR and Remix's review still to do. |
 | 4–6, 14–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
@@ -283,13 +283,23 @@ Devpost, so "deployed" leads straight to "submitted":
   /remix/profile.json. Still to do outside the code: a pull request to
   ethereum/remix-plugins-directory (under QIE's account, if QIE wants it
   listed there) and Remix's review.
-- Remix inside DevStation (1 Dec): LaunchKit → Remix IDE (/launchkit/remix)
-  embeds the real Remix IDE in the console, so nobody leaves DevStation; the
-  QIE panel runs inside it (added once through Remix's plugin manager until
-  QIE is listed in Remix's directory, after which it can load by itself).
-- Found and fixed on the way: Netlify's header rules only reached static
-  files, so pages went out without frame-ancestors / X-Frame-Options (the
-  clickjacking protection). server.ts now sets them on every page.
+- Remix inside DevStation, with the DevStation wallet (1 Dec): LaunchKit →
+  Remix IDE (/launchkit/remix) is the full Remix IDE inside the console, and
+  Remix's own Deploy & run uses the DevStation wallet ("Browser Extension →
+  DevStation Wallet"). DevStation serves Remix from a second address of its own
+  (production: devstation-labs-app.netlify.app; set REMIX_IDE_ORIGIN and
+  REMIX_IDE_PARENTS elsewhere) so Remix never shares an origin with the
+  wallet's key; a script DevStation adds to Remix's page announces the wallet
+  (EIP-6963) and relays every request to the console, which answers with the
+  connected wallet: signing only after approval on DevStation's screen, QIE
+  Testnet and Mainnet only, gas estimates padded for QIE, EVM target shanghai
+  (QIE has no MCOPY), an unfundable send stopped before approval. Transactions
+  show in an activity list and deployments are saved to Projects. Tested end
+  to end on a production build with two real origins: deploy approved in
+  DevStation, mined on QIE Testnet (block 10,091,340), print() called from
+  Remix returned "Hello World!". Also fixed in the DevStation wallet: JSON-RPC
+  transactions (type 0x2, hex values, as Remix and ethers send them) were
+  passed to viem unconverted and refused.
 
 ## Phase 14: Recording and handover (S16, H)
 

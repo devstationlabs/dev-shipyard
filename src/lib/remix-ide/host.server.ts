@@ -1,0 +1,143 @@
+// The Remix host: DevStation's second address, which serves the Remix IDE.
+//
+// Every request on that host lands here (server.ts), never in the console's
+// routes:
+//   /            Remix's own page, with DevStation's wallet script first in
+//                <head> and frame-ancestors limited to the console
+//   anything else  Remix's file at the same path, fetched from Remix's
+//                deployment and passed through
+//
+// Passing files through (rather than copying Remix into this repository) keeps
+// Remix current and the repository small. Remix's file names carry a content
+// hash, so those are cached at the edge for a day and fetched once, not per
+// visitor; its page is cached for a few minutes, so a Remix release reaches
+// DevStation shortly after it reaches remix.live.
+
+import { bridgeScript } from "./bridge-script";
+import { REMIX_UPSTREAM, type RemixIdeConfig } from "./config";
+
+const PAGE_TTL_MS = 5 * 60 * 1000;
+let pageCache: { at: number; html: string } | null = null;
+
+/** Remix's page with DevStation's wallet script added. Exported for tests. */
+export function patchRemixPage(html: string, parents: string[]): string {
+  const script = `<script>${bridgeScript(parents)}</script>`;
+  const head = /<head[^>]*>/i.exec(html);
+  if (!head) throw new Error("Remix's page has no <head>");
+  const at = head.index + head[0].length;
+  return html.slice(0, at) + script + html.slice(at);
+}
+
+/** Response headers that must not be passed on from Remix's host. */
+const DROP = new Set([
+  "content-encoding", // the body arrives decoded
+  "content-length",
+  "transfer-encoding",
+  "connection",
+  "keep-alive",
+  "set-cookie",
+  "strict-transport-security",
+  "alt-svc",
+  "via",
+  "x-github-request-id",
+  "x-served-by",
+  "x-cache",
+  "x-cache-hits",
+  "x-timer",
+  "x-fastly-request-id",
+  "x-proxy-cache",
+  "content-security-policy",
+  "x-frame-options",
+]);
+
+const HASHED = /[.-][0-9a-f]{12,}\.(js|css|wasm|woff2?|ttf|map)$|\.[0-9a-f]{16}\.js$/i;
+
+function frameAncestors(config: RemixIdeConfig): string {
+  return `frame-ancestors 'self' ${config.parents.join(" ")}`;
+}
+
+async function remixPage(config: RemixIdeConfig, fetcher: typeof fetch): Promise<string> {
+  const now = Date.now();
+  if (pageCache && now - pageCache.at < PAGE_TTL_MS) return pageCache.html;
+  const res = await fetcher(`${REMIX_UPSTREAM}/`, {
+    headers: { accept: "text/html" },
+    redirect: "follow",
+  });
+  if (!res.ok) throw new Error(`Remix answered ${res.status}`);
+  const html = patchRemixPage(await res.text(), config.parents);
+  pageCache = { at: now, html };
+  return html;
+}
+
+/** For tests: forget the cached page. */
+export function resetRemixPageCache() {
+  pageCache = null;
+}
+
+export async function serveRemixHost(
+  request: Request,
+  config: RemixIdeConfig,
+  fetcher: typeof fetch = fetch,
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+  }
+  const url = new URL(request.url);
+
+  if (url.pathname === "/" || url.pathname === "/index.html") {
+    try {
+      const html = await remixPage(config, fetcher);
+      return new Response(request.method === "HEAD" ? null : html, {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "content-security-policy": frameAncestors(config),
+          "cache-control": "no-store",
+          "referrer-policy": "strict-origin-when-cross-origin",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    } catch (error) {
+      console.error("Remix host:", error);
+      return new Response(
+        '<!doctype html><meta charset=utf-8><title>Remix IDE</title><body style="font:14px system-ui;padding:2rem;background:#0d1117;color:#c9d1d9">Remix IDE could not be loaded just now. Reload to try again.</body>',
+        {
+          status: 502,
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+        },
+      );
+    }
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetcher(`${REMIX_UPSTREAM}${url.pathname}${url.search}`, {
+      method: request.method,
+      headers: { accept: request.headers.get("accept") ?? "*/*" },
+      redirect: "follow",
+    });
+  } catch {
+    return new Response("Remix IDE file unavailable", { status: 502 });
+  }
+
+  const headers = new Headers();
+  upstream.headers.forEach((value, key) => {
+    if (!DROP.has(key.toLowerCase())) headers.set(key, value);
+  });
+  if (upstream.ok) {
+    const ttl = HASHED.test(url.pathname) ? 86400 : 600;
+    headers.set("cache-control", `public, max-age=${ttl}`);
+    // Edge caches (Netlify, Vercel) keep it, so Remix is fetched once per file.
+    headers.set("cdn-cache-control", `public, max-age=${ttl}, stale-while-revalidate=86400`);
+  } else {
+    headers.set("cache-control", "no-store");
+  }
+  if ((headers.get("content-type") ?? "").includes("text/html")) {
+    // Remix frames its own plugin pages; nothing else may.
+    headers.set("content-security-policy", frameAncestors(config));
+  }
+  return new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: upstream.status,
+    headers,
+  });
+}

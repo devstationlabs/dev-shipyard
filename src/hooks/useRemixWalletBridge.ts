@@ -1,0 +1,159 @@
+// Connects the Remix IDE (in an iframe on DevStation's Remix origin) to the
+// DevStation wallet. Remix's wallet requests arrive by postMessage from the
+// wallet script inside it (lib/remix-ide/bridge-script.ts) and are answered by
+// lib/remix-ide/rpc.ts with the wallet connected in DevStation.
+//
+// Messages are taken only from that iframe's window at the Remix origin, and
+// answers go only to that origin.
+
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useAccount, useSwitchChain } from "wagmi";
+import { createPublicClient, numberToHex, type Hex } from "viem";
+import { chainById, useNetworkPref } from "@/lib/active-chain";
+import { rpcTransport } from "@/lib/chains";
+import { BRIDGE_EVENT, BRIDGE_REQUEST, BRIDGE_RESULT } from "@/lib/remix-ide/bridge-script";
+import { toast } from "sonner";
+import { SIGNING, handleRemixRpc, toRpcError, type ConnectedWallet } from "@/lib/remix-ide/rpc";
+import { trackRemixTx } from "@/lib/remix-ide/activity";
+
+interface Eip1193 {
+  request(args: { method: string; params?: unknown }): Promise<unknown>;
+}
+
+const clients = new Map<number, ReturnType<typeof createPublicClient>>();
+function publicClient(chainId: number) {
+  let client = clients.get(chainId);
+  if (!client) {
+    const chain = chainById(chainId);
+    if (!chain) throw Object.assign(new Error(`Unknown chain ${chainId}`), { code: 4901 });
+    client = createPublicClient({ chain, transport: rpcTransport(chain) });
+    clients.set(chainId, client);
+  }
+  return client;
+}
+
+export function useRemixWalletBridge(
+  frame: RefObject<HTMLIFrameElement | null>,
+  remixOrigin: string | null,
+) {
+  const { address, chainId, connector, isConnected } = useAccount();
+  const { switchChainAsync } = useSwitchChain();
+  const preferredChainId = useNetworkPref((s) => s.preferredChainId);
+  const setPreferred = useNetworkPref((s) => s.setPreferred);
+
+  // Requests are answered asynchronously; they must see the wallet as it is
+  // when they run, not as it was when the listener was attached.
+  const live = useRef({ address, chainId, connector, isConnected, preferredChainId });
+  live.current = { address, chainId, connector, isConnected, preferredChainId };
+
+  const [connectOpen, setConnectOpen] = useState(false);
+  const connectWaiters = useRef<Array<(ok: boolean) => void>>([]);
+  const [requests, setRequests] = useState(0);
+
+  const settleConnect = useCallback((ok: boolean) => {
+    const waiters = connectWaiters.current.splice(0);
+    for (const w of waiters) w(ok);
+  }, []);
+
+  // A wallet appearing answers everyone waiting to connect.
+  useEffect(() => {
+    if (isConnected && address) {
+      setConnectOpen(false);
+      settleConnect(true);
+    }
+  }, [isConnected, address, settleConnect]);
+
+  const closeConnect = useCallback(() => {
+    setConnectOpen(false);
+    // The connect screen closes as a wallet is created; give wagmi a moment
+    // to report it before deciding the person declined.
+    setTimeout(() => settleConnect(!!live.current.isConnected), 800);
+  }, [settleConnect]);
+
+  const post = useCallback(
+    (message: unknown) => {
+      const win = frame.current?.contentWindow;
+      if (win && remixOrigin) win.postMessage(message, remixOrigin);
+    },
+    [frame, remixOrigin],
+  );
+
+  useEffect(() => {
+    if (!remixOrigin) return;
+    const onMessage = async (event: MessageEvent) => {
+      if (event.origin !== remixOrigin) return;
+      if (!frame.current || event.source !== frame.current.contentWindow) return;
+      const m = event.data as { type?: unknown; id?: unknown; method?: unknown; params?: unknown };
+      if (
+        !m ||
+        m.type !== BRIDGE_REQUEST ||
+        typeof m.id !== "number" ||
+        typeof m.method !== "string"
+      ) {
+        return;
+      }
+      const { id, method, params } = m as { id: number; method: string; params: unknown };
+      setRequests((n) => n + 1);
+      try {
+        const result = await handleRemixRpc(method, params, {
+          wallet: (): ConnectedWallet | null => {
+            const s = live.current;
+            if (!s.isConnected || !s.address || !s.connector || !s.chainId) return null;
+            const conn = s.connector;
+            return {
+              address: s.address,
+              chainId: s.chainId,
+              request: async (m2, p2) => {
+                const provider = (await conn.getProvider()) as Eip1193;
+                return provider.request({ method: m2, params: p2 });
+              },
+            };
+          },
+          connect: () =>
+            new Promise<boolean>((resolve) => {
+              if (live.current.isConnected) return resolve(true);
+              connectWaiters.current.push(resolve);
+              setConnectOpen(true);
+            }),
+          selectedChainId: () => live.current.preferredChainId,
+          switchChain: async (target) => {
+            setPreferred(target);
+            if (live.current.isConnected) await switchChainAsync({ chainId: target });
+          },
+          read: (target, m2, p2) =>
+            publicClient(target).request({ method: m2, params: p2 } as never) as Promise<unknown>,
+          sent: ({ hash, chainId: c, tx }) => {
+            void trackRemixTx(hash as Hex, c, tx);
+          },
+        });
+        post({ type: BRIDGE_RESULT, id, result: result === undefined ? null : result });
+      } catch (error) {
+        const rpcError = toRpcError(error);
+        post({ type: BRIDGE_RESULT, id, error: rpcError });
+        // Remix shows its errors in a terminal that is often collapsed: say
+        // why a deploy or call did not go out here too. A rejection needs no
+        // explanation.
+        if (SIGNING.has(method) && rpcError.code !== 4001) {
+          toast.error("Remix's transaction was not sent", { description: rpcError.message });
+        }
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [remixOrigin, frame, post, setPreferred, switchChainAsync]);
+
+  // Tell Remix when the wallet or its network changes in DevStation.
+  const reportedChain = isConnected && chainId ? chainId : preferredChainId;
+  useEffect(() => {
+    post({
+      type: BRIDGE_EVENT,
+      name: "accountsChanged",
+      data: isConnected && address ? [address] : [],
+    });
+  }, [post, isConnected, address]);
+  useEffect(() => {
+    post({ type: BRIDGE_EVENT, name: "chainChanged", data: numberToHex(reportedChain) });
+  }, [post, reportedChain]);
+
+  return { connectOpen, closeConnect, openConnect: () => setConnectOpen(true), requests };
+}

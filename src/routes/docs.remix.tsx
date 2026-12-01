@@ -4,7 +4,7 @@ import { DocPage, H2, P, Bullets, Callout, C, Table } from "@/components/docs/pr
 import { CONSOLE_ORIGIN } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/docs/remix")({
-  head: () => ({ meta: [{ title: "QIE for Remix · DevStation Docs" }] }),
+  head: () => ({ meta: [{ title: "Remix IDE in DevStation · DevStation Docs" }] }),
   component: RemixDocs,
 });
 
@@ -12,50 +12,51 @@ function RemixDocs() {
   const url = `${CONSOLE_ORIGIN}/remix-plugin`;
   return (
     <DocPage
-      title="QIE for Remix"
+      title="Remix IDE in DevStation"
       icon={Plug}
-      intro="Remix IDE runs inside DevStation (LaunchKit → Remix IDE), with a QIE panel that deploys what you compile to QIE Testnet or Mainnet and verifies its source on QIE's explorer."
+      intro="The full Remix IDE opens inside DevStation (LaunchKit → Remix IDE), with the DevStation wallet as its wallet: Remix's own Deploy & run deploys and calls on QIE Testnet or Mainnet, and every transaction is approved on DevStation's approval screen."
     >
-      <H2>Add the QIE panel (once)</H2>
+      <H2>Deploy from Remix with the DevStation wallet</H2>
       <Bullets
         items={[
-          "Open Remix IDE in DevStation (LaunchKit → Remix IDE) and go to Remix's Plugin manager.",
-          "Choose Connect to an external plugin.",
-          `Plugin name: qie. Display name: QIE. URL: ${url}`,
-          "Type: Iframe. Location: Side panel. Then OK.",
+          "Open LaunchKit → Remix IDE. Pick Testnet or Mainnet and connect a wallet in the bar above Remix (or let Remix ask: DevStation's connect screen opens).",
+          "Write and compile in Remix as usual. Remix starts compiling for EVM version shanghai, which QIE runs.",
+          "In Deploy & run, set Environment to Browser Extension, then DevStation Wallet. Remix shows your DevStation address and its QIE balance.",
+          "Press Deploy, or call a function that writes. DevStation's approval screen opens over Remix with what will happen; approve or reject there.",
+          "Reads (view and pure functions) answer straight away, with no approval.",
+          "What Remix sent appears in the activity list (the pulse button), with links to DevStation's explorer. Deployed contracts are added to your Projects.",
         ]}
       />
 
-      <H2>Use it</H2>
-      <Bullets
-        items={[
-          "Compile in Remix as usual. The plugin lists every contract with bytecode, the one you compiled first.",
-          "Pick Testnet or Mainnet and connect a wallet: MetaMask, QIE Wallet, or DevStation's instant test wallet with free test QIE.",
-          "Fill in the constructor arguments and press Deploy. Every transaction shows on a review screen first.",
-          "The source is verified on QIE's explorer automatically, from the exact compiler settings Remix used.",
-          "Links open the contract in DevStation's explorer and on QIE's. Progress is written to Remix's terminal.",
-        ]}
-      />
-
-      <H2>What it uses</H2>
+      <H2>What DevStation does for QIE</H2>
       <Table
-        head={["From Remix", "Why"]}
+        head={["In Remix", "DevStation"]}
         rows={[
+          ["Networks", "QIE Testnet (1983) and QIE Mainnet (1990) only, shown by their names"],
+          ["Switching network", "Switches DevStation too, so both agree"],
           [
-            "solidity: getCompilationResult, compilationFinished",
-            "The compiled contracts and their sources",
+            "Gas limit",
+            "Pads QIE's estimate, which is too low for storage writes; only gas used is paid",
           ],
-          ["theme: currentTheme, themeChanged", "Matching Remix's light or dark theme"],
-          ["terminal: log", "Writing deploy and verification progress"],
+          ["No test QIE", "Stops the send before approval and says how to get some"],
+          [
+            "EVM version",
+            "shanghai: QIE has no MCOPY, so newer targets deploy but fail when called",
+          ],
         ]}
       />
+
       <Callout>
-        The plugin page can only be framed by Remix&apos;s own sites, and only answers messages from
-        them. Nothing it does reaches your Remix files beyond reading what was compiled.
+        Remix runs on DevStation&apos;s own Remix address, a different origin from the console, so
+        none of Remix&apos;s code can reach the wallet. It only asks; the console answers, and
+        nothing is signed without your approval on DevStation&apos;s screen.
       </Callout>
+
+      <H2>Using Remix elsewhere</H2>
       <P>
-        The plugin&apos;s profile for Remix&apos;s plugin directory is at{" "}
-        <C>{`${CONSOLE_ORIGIN}/remix/profile.json`}</C>.
+        On Remix&apos;s own site, add the QIE panel instead: Plugin manager → Connect to an external
+        plugin, name <C>qie</C>, URL <C>{url}</C>, Iframe, Side panel. It deploys what Remix
+        compiled to QIE and verifies the source on QIE&apos;s explorer.
       </P>
     </DocPage>
   );

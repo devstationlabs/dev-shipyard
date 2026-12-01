@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { stringToHex } from "viem";
-import { confirmSigningRequest, describeSigningRequest } from "./connector";
+import { confirmSigningRequest, describeSigningRequest, toViemTransaction } from "./connector";
 import { qieMainnet } from "../chains";
 
 const TO = "0x1111111111111111111111111111111111111111";
@@ -118,5 +118,42 @@ describe("what the burner shows before signing", () => {
       qieMainnet.id,
     )!;
     expect(text).toContain("Max network fee");
+  });
+});
+
+describe("toViemTransaction", () => {
+  it("reads a JSON-RPC EIP-1559 request (as Remix and ethers send it)", () => {
+    expect(
+      toViemTransaction({
+        from: "0x258D9c4c3D15c6404fD9181129e0fB5E0302EC4e",
+        data: "0x6080",
+        gas: "0x1e92b",
+        type: "0x2",
+        value: "0x0",
+        maxFeePerGas: "0x3b9aca00",
+        maxPriorityFeePerGas: "0x1",
+      }),
+    ).toEqual({
+      data: "0x6080",
+      gas: 125227n,
+      type: "eip1559",
+      value: 0n,
+      maxFeePerGas: 1000000000n,
+      maxPriorityFeePerGas: 1n,
+    });
+  });
+
+  it("reads a legacy request", () => {
+    expect(
+      toViemTransaction({
+        to: "0x1111111111111111111111111111111111111111",
+        gasPrice: "0x10",
+        nonce: "0x3",
+      }),
+    ).toEqual({ to: "0x1111111111111111111111111111111111111111", gasPrice: 16n, nonce: 3 });
+  });
+
+  it("infers EIP-1559 from its fee fields when no type is given", () => {
+    expect(toViemTransaction({ maxFeePerGas: "0x2" }).type).toBe("eip1559");
   });
 });

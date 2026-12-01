@@ -219,6 +219,58 @@ export async function signTestnetFundsRequest(issuedAt: number): Promise<{
   };
 }
 
+type RpcTx = Record<string, unknown>;
+const big = (v: unknown): bigint | undefined =>
+  v === undefined || v === null || v === "" ? undefined : BigInt(v as string | number | bigint);
+
+/**
+ * An eth_sendTransaction request as JSON-RPC sends it (hex quantities,
+ * `type: "0x2"`) in the form viem's sendTransaction takes (bigints,
+ * `type: "eip1559"`). Passing it through unchanged made viem read an EIP-1559
+ * request as a legacy one and refuse it, which broke every caller that speaks
+ * plain JSON-RPC: Remix, ethers, any dapp. `from` is dropped: the account
+ * signing is the wallet's own.
+ */
+export function toViemTransaction(tx: RpcTx) {
+  const typeOf: Record<string, "legacy" | "eip2930" | "eip1559"> = {
+    "0x0": "legacy",
+    "0x00": "legacy",
+    legacy: "legacy",
+    "0x1": "eip2930",
+    "0x01": "eip2930",
+    eip2930: "eip2930",
+    "0x2": "eip1559",
+    "0x02": "eip1559",
+    eip1559: "eip1559",
+  };
+  const maxFeePerGas = big(tx.maxFeePerGas);
+  const maxPriorityFeePerGas = big(tx.maxPriorityFeePerGas);
+  const gasPrice = big(tx.gasPrice);
+  const type =
+    typeof tx.type === "string" && typeOf[tx.type]
+      ? typeOf[tx.type]
+      : maxFeePerGas !== undefined || maxPriorityFeePerGas !== undefined
+        ? "eip1559"
+        : undefined;
+  const out: Record<string, unknown> = {
+    to: typeof tx.to === "string" && tx.to ? tx.to : undefined,
+    data: (tx.data ?? tx.input) as Hex | undefined,
+    value: big(tx.value),
+    gas: big(tx.gas ?? tx.gasLimit),
+    nonce: tx.nonce === undefined || tx.nonce === null ? undefined : Number(tx.nonce),
+    accessList: tx.accessList,
+    type,
+  };
+  if (type === "eip1559") {
+    out.maxFeePerGas = maxFeePerGas;
+    out.maxPriorityFeePerGas = maxPriorityFeePerGas;
+  } else {
+    out.gasPrice = gasPrice;
+  }
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
 /** EIP-1193 "user rejected": code 4001 is what viem/wagmi map to
  *  UserRejectedRequestError, so callers treat it like a declined popup. */
 function userRejected(): Error {
@@ -260,7 +312,7 @@ function makeProvider() {
           transport: rpcTransport(chainById(activeChainId)),
         });
         const tx = (params as [Record<string, unknown>])[0];
-        return wallet.sendTransaction(tx as never);
+        return wallet.sendTransaction(toViemTransaction(tx) as never);
       }
       case "personal_sign": {
         if (!activeAccount) throw new Error("Wallet locked");
