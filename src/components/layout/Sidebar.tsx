@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   Rocket,
   Puzzle,
+  Braces,
   Activity,
   Star,
   Search,
@@ -49,6 +50,7 @@ const NAV = [
     items: [
       { to: "/launchkit/marketplace", label: "Marketplace", icon: Store },
       { to: "/launchkit/editor", label: "Contract Editor", icon: Code2 },
+      { to: "/launchkit/remix", label: "Remix IDE", icon: Braces },
       { to: "/launchkit/ai", label: "Code with AI", icon: Sparkles },
       { to: "/learn", label: "Tutorials", icon: GraduationCap },
       { to: "/launchkit/deploy", label: "Deploy", icon: Rocket },
@@ -83,6 +85,7 @@ const GUIDED = [
   { to: "/learn", label: "Learn", icon: GraduationCap },
   { to: "/start", label: "Start", icon: Sparkles },
   { to: "/launchkit/deploy", label: "Build", icon: Rocket },
+  { to: "/launchkit/remix", label: "Remix IDE", icon: Braces },
   { to: "/activity", label: "My projects", icon: FolderKanban },
   { to: "/launchkit/marketplace/sell", label: "Earn", icon: Coins },
   { to: "/docs", label: "Docs", icon: BookOpen },

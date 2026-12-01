@@ -464,7 +464,7 @@ function Standalone() {
       <h1 className="mt-6 text-base font-semibold">QIE for Remix</h1>
       <p className="mt-2 text-muted-foreground">Deploy and verify on QIE from Remix.</p>
       <ol className="mt-4 list-decimal space-y-1 pl-4 text-muted-foreground">
-        <li>Open app.remix.live</li>
+        <li>Open Remix IDE in DevStation</li>
         <li>Plugin manager → Connect to an external plugin</li>
         <li>
           URL: <span className="text-foreground">{full}</span>
@@ -472,10 +472,10 @@ function Standalone() {
         <li>Name: qie · Type: Iframe · Location: Side panel</li>
       </ol>
       <a
-        href="https://app.remix.live"
+        href="/launchkit/remix"
         className="mt-6 inline-block rounded bg-primary px-3 py-2 font-semibold text-primary-foreground"
       >
-        Open Remix
+        Open Remix in DevStation
       </a>
     </div>
   );

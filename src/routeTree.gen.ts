@@ -28,6 +28,7 @@ import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as RoutebookLabelsRouteImport } from './routes/routebook.labels'
 import { Route as RoutebookTxHashRouteImport } from './routes/routebook.$txHash'
 import { Route as LearnTutorialIdRouteImport } from './routes/learn.$tutorialId'
+import { Route as LaunchkitRemixRouteImport } from './routes/launchkit.remix'
 import { Route as LaunchkitProjectsRouteImport } from './routes/launchkit.projects'
 import { Route as LaunchkitPluginsRouteImport } from './routes/launchkit.plugins'
 import { Route as LaunchkitMarketplaceRouteImport } from './routes/launchkit.marketplace'
@@ -201,6 +202,11 @@ const RoutebookTxHashRoute = RoutebookTxHashRouteImport.update({
 const LearnTutorialIdRoute = LearnTutorialIdRouteImport.update({
   id: '/learn/$tutorialId',
   path: '/learn/$tutorialId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LaunchkitRemixRoute = LaunchkitRemixRouteImport.update({
+  id: '/launchkit/remix',
+  path: '/launchkit/remix',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LaunchkitProjectsRoute = LaunchkitProjectsRouteImport.update({
@@ -670,6 +676,7 @@ export interface FileRoutesByFullPath {
   '/launchkit/marketplace': typeof LaunchkitMarketplaceRouteWithChildren
   '/launchkit/plugins': typeof LaunchkitPluginsRoute
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/launchkit/remix': typeof LaunchkitRemixRoute
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
@@ -766,6 +773,7 @@ export interface FileRoutesByTo {
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/plugins': typeof LaunchkitPluginsRoute
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/launchkit/remix': typeof LaunchkitRemixRoute
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
@@ -867,6 +875,7 @@ export interface FileRoutesById {
   '/launchkit/marketplace': typeof LaunchkitMarketplaceRouteWithChildren
   '/launchkit/plugins': typeof LaunchkitPluginsRoute
   '/launchkit/projects': typeof LaunchkitProjectsRoute
+  '/launchkit/remix': typeof LaunchkitRemixRoute
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
@@ -969,6 +978,7 @@ export interface FileRouteTypes {
     | '/launchkit/marketplace'
     | '/launchkit/plugins'
     | '/launchkit/projects'
+    | '/launchkit/remix'
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
@@ -1065,6 +1075,7 @@ export interface FileRouteTypes {
     | '/launchkit/editor'
     | '/launchkit/plugins'
     | '/launchkit/projects'
+    | '/launchkit/remix'
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
@@ -1165,6 +1176,7 @@ export interface FileRouteTypes {
     | '/launchkit/marketplace'
     | '/launchkit/plugins'
     | '/launchkit/projects'
+    | '/launchkit/remix'
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
@@ -1243,6 +1255,7 @@ export interface RootRouteChildren {
   LaunchkitMarketplaceRoute: typeof LaunchkitMarketplaceRouteWithChildren
   LaunchkitPluginsRoute: typeof LaunchkitPluginsRoute
   LaunchkitProjectsRoute: typeof LaunchkitProjectsRoute
+  LaunchkitRemixRoute: typeof LaunchkitRemixRoute
   LearnTutorialIdRoute: typeof LearnTutorialIdRoute
   RoutebookTxHashRoute: typeof RoutebookTxHashRoute
   RoutebookLabelsRoute: typeof RoutebookLabelsRoute
@@ -1388,6 +1401,13 @@ declare module '@tanstack/react-router' {
       path: '/learn/$tutorialId'
       fullPath: '/learn/$tutorialId'
       preLoaderRoute: typeof LearnTutorialIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/launchkit/remix': {
+      id: '/launchkit/remix'
+      path: '/launchkit/remix'
+      fullPath: '/launchkit/remix'
+      preLoaderRoute: typeof LaunchkitRemixRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/launchkit/projects': {
@@ -2132,6 +2152,7 @@ const rootRouteChildren: RootRouteChildren = {
   LaunchkitMarketplaceRoute: LaunchkitMarketplaceRouteWithChildren,
   LaunchkitPluginsRoute: LaunchkitPluginsRoute,
   LaunchkitProjectsRoute: LaunchkitProjectsRoute,
+  LaunchkitRemixRoute: LaunchkitRemixRoute,
   LearnTutorialIdRoute: LearnTutorialIdRoute,
   RoutebookTxHashRoute: RoutebookTxHashRoute,
   RoutebookLabelsRoute: RoutebookLabelsRoute,

@@ -283,6 +283,10 @@ Devpost, so "deployed" leads straight to "submitted":
   /remix/profile.json. Still to do outside the code: a pull request to
   ethereum/remix-plugins-directory (under QIE's account, if QIE wants it
   listed there) and Remix's review.
+- Remix inside DevStation (1 Dec): LaunchKit → Remix IDE (/launchkit/remix)
+  embeds the real Remix IDE in the console, so nobody leaves DevStation; the
+  QIE panel runs inside it (added once through Remix's plugin manager until
+  QIE is listed in Remix's directory, after which it can load by itself).
 - Found and fixed on the way: Netlify's header rules only reached static
   files, so pages went out without frame-ancestors / X-Frame-Options (the
   clickjacking protection). server.ts now sets them on every page.

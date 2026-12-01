@@ -9,7 +9,7 @@ describe("frame headers", () => {
     });
     const remix = frameHeaders(REMIX_PLUGIN_PATH);
     expect(remix["content-security-policy"]).toBe(
-      "frame-ancestors https://app.remix.live https://remix.ethereum.org https://remix-alpha.ethereum.org https://remix-beta.ethereum.org https://remix.live",
+      "frame-ancestors 'self' https://app.remix.live https://remix.ethereum.org https://remix-alpha.ethereum.org https://remix-beta.ethereum.org https://remix.live",
     );
     expect(remix["x-frame-options"]).toBeUndefined();
     // A look-alike path is not the plugin.

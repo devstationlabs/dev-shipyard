@@ -14,12 +14,12 @@ function RemixDocs() {
     <DocPage
       title="QIE for Remix"
       icon={Plug}
-      intro="A Remix plugin that deploys what you compile in Remix to QIE Testnet or Mainnet and verifies its source on QIE's explorer."
+      intro="Remix IDE runs inside DevStation (LaunchKit → Remix IDE), with a QIE panel that deploys what you compile to QIE Testnet or Mainnet and verifies its source on QIE's explorer."
     >
-      <H2>Add it to Remix</H2>
+      <H2>Add the QIE panel (once)</H2>
       <Bullets
         items={[
-          "Open Remix at app.remix.live and go to the Plugin manager.",
+          "Open Remix IDE in DevStation (LaunchKit → Remix IDE) and go to Remix's Plugin manager.",
           "Choose Connect to an external plugin.",
           `Plugin name: qie. Display name: QIE. URL: ${url}`,
           "Type: Iframe. Location: Side panel. Then OK.",
