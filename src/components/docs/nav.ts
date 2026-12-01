@@ -80,8 +80,13 @@ export const DOC_NAV: DocGroup[] = [
       },
       {
         to: "/docs/remix",
-        label: "QIE for Remix",
-        description: "Deploy and verify on QIE from Remix.",
+        label: "Remix IDE",
+        description: "Remix inside DevStation, signing with the DevStation wallet.",
+      },
+      {
+        to: "/docs/hackathons",
+        label: "Hackathons and bounties",
+        description: "Join, submit what you deployed, judge on chain, award and pay.",
       },
       {
         to: "/docs/plugins",

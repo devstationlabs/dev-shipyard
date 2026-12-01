@@ -419,6 +419,13 @@ function ProjectsPage() {
               >
                 Open on DevStation Explorer <ExternalLink className="h-3 w-3" />
               </Link>
+              <Link
+                to="/hackathons"
+                search={{ chainId: selected.chainId ?? chainId, contract: selected.address }}
+                className="flex items-center justify-center gap-2 rounded border border-border px-3 py-2 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
+              >
+                Submit to a hackathon
+              </Link>
               <button
                 onClick={() => {
                   remove(selected.id);

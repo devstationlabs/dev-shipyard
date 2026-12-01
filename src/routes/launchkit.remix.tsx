@@ -454,6 +454,13 @@ function ActivityRow({ tx }: { tx: RemixTx }) {
             <Link to="/launchkit/projects" className="text-primary hover:underline">
               In Projects
             </Link>
+            <Link
+              to="/hackathons"
+              search={{ chainId: tx.chainId, contract: tx.contractAddress }}
+              className="text-primary hover:underline"
+            >
+              Submit to a hackathon
+            </Link>
           </>
         )}
       </div>

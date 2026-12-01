@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bot,
   Coins,
+  Flag,
   FolderKanban,
   GraduationCap,
   BookOpen,
@@ -45,6 +46,7 @@ const NAV = [
   { to: "/activity", label: "Dashboard", icon: LayoutDashboard },
   { to: "/leaderboard", label: "Leaderboard", icon: Trophy },
   { to: "/showcase", label: "Showcase", icon: Star },
+  { to: "/hackathons", label: "Hackathons", icon: Flag },
   {
     section: "LaunchKit",
     items: [
@@ -88,6 +90,7 @@ const GUIDED = [
   { to: "/launchkit/remix", label: "Remix IDE", icon: Braces },
   { to: "/activity", label: "My projects", icon: FolderKanban },
   { to: "/launchkit/marketplace/sell", label: "Earn", icon: Coins },
+  { to: "/hackathons", label: "Hackathons", icon: Flag },
   { to: "/docs", label: "Docs", icon: BookOpen },
 ];
 

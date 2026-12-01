@@ -28,6 +28,7 @@ import { Route as ApiAiRouteImport } from './routes/api.ai'
 import { Route as ApiAppsDeployRouteImport } from './routes/api.apps-deploy'
 import { Route as ApiBuildRouteImport } from './routes/api.build'
 import { Route as ApiGithubRouteImport } from './routes/api.github'
+import { Route as ApiHackathonsRouteImport } from './routes/api.hackathons'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
 import { Route as ApiPluginsRouteImport } from './routes/api.plugins'
 import { Route as ApiPublishRouteImport } from './routes/api.publish'
@@ -48,6 +49,7 @@ import { Route as DocsDashboardRouteImport } from './routes/docs.dashboard'
 import { Route as DocsEditorRouteImport } from './routes/docs.editor'
 import { Route as DocsExplorerRouteImport } from './routes/docs.explorer'
 import { Route as DocsFaqRouteImport } from './routes/docs.faq'
+import { Route as DocsHackathonsRouteImport } from './routes/docs.hackathons'
 import { Route as DocsLabelsRouteImport } from './routes/docs.labels'
 import { Route as DocsLaunchkitRouteImport } from './routes/docs.launchkit'
 import { Route as DocsLeaderboardRouteImport } from './routes/docs.leaderboard'
@@ -64,6 +66,8 @@ import { Route as DocsVerificationRouteImport } from './routes/docs.verification
 import { Route as DocsWalletsRouteImport } from './routes/docs.wallets'
 import { Route as ExplorerIndexRouteImport } from './routes/explorer.index'
 import { Route as ExplorerNetworkRouteImport } from './routes/explorer.$network'
+import { Route as HackathonsIndexRouteImport } from './routes/hackathons.index'
+import { Route as HackathonsNewRouteImport } from './routes/hackathons.new'
 import { Route as LaunchkitAiRouteImport } from './routes/launchkit.ai'
 import { Route as LaunchkitAppBuilderRouteImport } from './routes/launchkit.app-builder'
 import { Route as LaunchkitCodingAgentRouteImport } from './routes/launchkit.coding-agent'
@@ -94,6 +98,9 @@ import { Route as ExplorerNetworkStatsRouteImport } from './routes/explorer.$net
 import { Route as ExplorerNetworkTokensRouteImport } from './routes/explorer.$network.tokens'
 import { Route as ExplorerNetworkTxnsRouteImport } from './routes/explorer.$network.txns'
 import { Route as ExplorerNetworkVerifyRouteImport } from './routes/explorer.$network.verify'
+import { Route as HackathonsIdIndexRouteImport } from './routes/hackathons.$id.index'
+import { Route as HackathonsIdJudgeRouteImport } from './routes/hackathons.$id.judge'
+import { Route as HackathonsIdSubmitRouteImport } from './routes/hackathons.$id.submit'
 import { Route as LaunchkitAppsIndexRouteImport } from './routes/launchkit.apps.index'
 import { Route as LaunchkitAppsIdRouteImport } from './routes/launchkit.apps.$id'
 import { Route as LaunchkitMarketplaceIndexRouteImport } from './routes/launchkit.marketplace.index'
@@ -204,6 +211,11 @@ const ApiGithubRoute = ApiGithubRouteImport.update({
   path: '/api/github',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHackathonsRoute = ApiHackathonsRouteImport.update({
+  id: '/api/hackathons',
+  path: '/api/hackathons',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiListingsRoute = ApiListingsRouteImport.update({
   id: '/api/listings',
   path: '/api/listings',
@@ -304,6 +316,11 @@ const DocsFaqRoute = DocsFaqRouteImport.update({
   path: '/faq',
   getParentRoute: () => DocsRoute,
 } as any)
+const DocsHackathonsRoute = DocsHackathonsRouteImport.update({
+  id: '/hackathons',
+  path: '/hackathons',
+  getParentRoute: () => DocsRoute,
+} as any)
 const DocsLabelsRoute = DocsLabelsRouteImport.update({
   id: '/labels',
   path: '/labels',
@@ -383,6 +400,16 @@ const ExplorerNetworkRoute = ExplorerNetworkRouteImport.update({
   id: '/$network',
   path: '/$network',
   getParentRoute: () => ExplorerRoute,
+} as any)
+const HackathonsIndexRoute = HackathonsIndexRouteImport.update({
+  id: '/hackathons/',
+  path: '/hackathons/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HackathonsNewRoute = HackathonsNewRouteImport.update({
+  id: '/hackathons/new',
+  path: '/hackathons/new',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const LaunchkitAiRoute = LaunchkitAiRouteImport.update({
   id: '/launchkit/ai',
@@ -534,6 +561,21 @@ const ExplorerNetworkVerifyRoute = ExplorerNetworkVerifyRouteImport.update({
   path: '/verify',
   getParentRoute: () => ExplorerNetworkRoute,
 } as any)
+const HackathonsIdIndexRoute = HackathonsIdIndexRouteImport.update({
+  id: '/hackathons/$id/',
+  path: '/hackathons/$id/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HackathonsIdJudgeRoute = HackathonsIdJudgeRouteImport.update({
+  id: '/hackathons/$id/judge',
+  path: '/hackathons/$id/judge',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HackathonsIdSubmitRoute = HackathonsIdSubmitRouteImport.update({
+  id: '/hackathons/$id/submit',
+  path: '/hackathons/$id/submit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LaunchkitAppsIndexRoute = LaunchkitAppsIndexRouteImport.update({
   id: '/launchkit/apps/',
   path: '/launchkit/apps/',
@@ -634,6 +676,7 @@ export interface FileRoutesByFullPath {
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
   '/api/publish': typeof ApiPublishRoute
@@ -653,6 +696,7 @@ export interface FileRoutesByFullPath {
   '/docs/editor': typeof DocsEditorRoute
   '/docs/explorer': typeof DocsExplorerRoute
   '/docs/faq': typeof DocsFaqRoute
+  '/docs/hackathons': typeof DocsHackathonsRoute
   '/docs/labels': typeof DocsLabelsRoute
   '/docs/launchkit': typeof DocsLaunchkitRoute
   '/docs/leaderboard': typeof DocsLeaderboardRoute
@@ -668,6 +712,7 @@ export interface FileRoutesByFullPath {
   '/docs/verification': typeof DocsVerificationRoute
   '/docs/wallets': typeof DocsWalletsRoute
   '/explorer/$network': typeof ExplorerNetworkRouteWithChildren
+  '/hackathons/new': typeof HackathonsNewRoute
   '/launchkit/ai': typeof LaunchkitAiRoute
   '/launchkit/app-builder': typeof LaunchkitAppBuilderRoute
   '/launchkit/coding-agent': typeof LaunchkitCodingAgentRoute
@@ -682,6 +727,7 @@ export interface FileRoutesByFullPath {
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
+  '/hackathons/': typeof HackathonsIndexRoute
   '/learn/': typeof LearnIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -698,6 +744,8 @@ export interface FileRoutesByFullPath {
   '/explorer/$network/tokens': typeof ExplorerNetworkTokensRoute
   '/explorer/$network/txns': typeof ExplorerNetworkTxnsRoute
   '/explorer/$network/verify': typeof ExplorerNetworkVerifyRoute
+  '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
+  '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
   '/launchkit/marketplace/creator': typeof LaunchkitMarketplaceCreatorRoute
@@ -707,6 +755,7 @@ export interface FileRoutesByFullPath {
   '/launchkit/templates/submit': typeof LaunchkitTemplatesSubmitRoute
   '/docs/cli/': typeof DocsCliIndexRoute
   '/explorer/$network/': typeof ExplorerNetworkIndexRoute
+  '/hackathons/$id/': typeof HackathonsIdIndexRoute
   '/launchkit/apps/': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace/': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates/': typeof LaunchkitTemplatesIndexRoute
@@ -733,6 +782,7 @@ export interface FileRoutesByTo {
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
   '/api/publish': typeof ApiPublishRoute
@@ -752,6 +802,7 @@ export interface FileRoutesByTo {
   '/docs/editor': typeof DocsEditorRoute
   '/docs/explorer': typeof DocsExplorerRoute
   '/docs/faq': typeof DocsFaqRoute
+  '/docs/hackathons': typeof DocsHackathonsRoute
   '/docs/labels': typeof DocsLabelsRoute
   '/docs/launchkit': typeof DocsLaunchkitRoute
   '/docs/leaderboard': typeof DocsLeaderboardRoute
@@ -766,6 +817,7 @@ export interface FileRoutesByTo {
   '/docs/selling': typeof DocsSellingRoute
   '/docs/verification': typeof DocsVerificationRoute
   '/docs/wallets': typeof DocsWalletsRoute
+  '/hackathons/new': typeof HackathonsNewRoute
   '/launchkit/ai': typeof LaunchkitAiRoute
   '/launchkit/app-builder': typeof LaunchkitAppBuilderRoute
   '/launchkit/coding-agent': typeof LaunchkitCodingAgentRoute
@@ -779,6 +831,7 @@ export interface FileRoutesByTo {
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs': typeof DocsIndexRoute
   '/explorer': typeof ExplorerIndexRoute
+  '/hackathons': typeof HackathonsIndexRoute
   '/learn': typeof LearnIndexRoute
   '/routebook': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -795,6 +848,8 @@ export interface FileRoutesByTo {
   '/explorer/$network/tokens': typeof ExplorerNetworkTokensRoute
   '/explorer/$network/txns': typeof ExplorerNetworkTxnsRoute
   '/explorer/$network/verify': typeof ExplorerNetworkVerifyRoute
+  '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
+  '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
   '/launchkit/marketplace/creator': typeof LaunchkitMarketplaceCreatorRoute
@@ -804,6 +859,7 @@ export interface FileRoutesByTo {
   '/launchkit/templates/submit': typeof LaunchkitTemplatesSubmitRoute
   '/docs/cli': typeof DocsCliIndexRoute
   '/explorer/$network': typeof ExplorerNetworkIndexRoute
+  '/hackathons/$id': typeof HackathonsIdIndexRoute
   '/launchkit/apps': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates': typeof LaunchkitTemplatesIndexRoute
@@ -833,6 +889,7 @@ export interface FileRoutesById {
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
   '/api/publish': typeof ApiPublishRoute
@@ -852,6 +909,7 @@ export interface FileRoutesById {
   '/docs/editor': typeof DocsEditorRoute
   '/docs/explorer': typeof DocsExplorerRoute
   '/docs/faq': typeof DocsFaqRoute
+  '/docs/hackathons': typeof DocsHackathonsRoute
   '/docs/labels': typeof DocsLabelsRoute
   '/docs/launchkit': typeof DocsLaunchkitRoute
   '/docs/leaderboard': typeof DocsLeaderboardRoute
@@ -867,6 +925,7 @@ export interface FileRoutesById {
   '/docs/verification': typeof DocsVerificationRoute
   '/docs/wallets': typeof DocsWalletsRoute
   '/explorer/$network': typeof ExplorerNetworkRouteWithChildren
+  '/hackathons/new': typeof HackathonsNewRoute
   '/launchkit/ai': typeof LaunchkitAiRoute
   '/launchkit/app-builder': typeof LaunchkitAppBuilderRoute
   '/launchkit/coding-agent': typeof LaunchkitCodingAgentRoute
@@ -881,6 +940,7 @@ export interface FileRoutesById {
   '/routebook/labels': typeof RoutebookLabelsRoute
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
+  '/hackathons/': typeof HackathonsIndexRoute
   '/learn/': typeof LearnIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -897,6 +957,8 @@ export interface FileRoutesById {
   '/explorer/$network/tokens': typeof ExplorerNetworkTokensRoute
   '/explorer/$network/txns': typeof ExplorerNetworkTxnsRoute
   '/explorer/$network/verify': typeof ExplorerNetworkVerifyRoute
+  '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
+  '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
   '/launchkit/marketplace/creator': typeof LaunchkitMarketplaceCreatorRoute
@@ -906,6 +968,7 @@ export interface FileRoutesById {
   '/launchkit/templates/submit': typeof LaunchkitTemplatesSubmitRoute
   '/docs/cli/': typeof DocsCliIndexRoute
   '/explorer/$network/': typeof ExplorerNetworkIndexRoute
+  '/hackathons/$id/': typeof HackathonsIdIndexRoute
   '/launchkit/apps/': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace/': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates/': typeof LaunchkitTemplatesIndexRoute
@@ -936,6 +999,7 @@ export interface FileRouteTypes {
     | '/api/apps-deploy'
     | '/api/build'
     | '/api/github'
+    | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
     | '/api/publish'
@@ -955,6 +1019,7 @@ export interface FileRouteTypes {
     | '/docs/editor'
     | '/docs/explorer'
     | '/docs/faq'
+    | '/docs/hackathons'
     | '/docs/labels'
     | '/docs/launchkit'
     | '/docs/leaderboard'
@@ -970,6 +1035,7 @@ export interface FileRouteTypes {
     | '/docs/verification'
     | '/docs/wallets'
     | '/explorer/$network'
+    | '/hackathons/new'
     | '/launchkit/ai'
     | '/launchkit/app-builder'
     | '/launchkit/coding-agent'
@@ -984,6 +1050,7 @@ export interface FileRouteTypes {
     | '/routebook/labels'
     | '/docs/'
     | '/explorer/'
+    | '/hackathons/'
     | '/learn/'
     | '/routebook/'
     | '/api/github/callback'
@@ -1000,6 +1067,8 @@ export interface FileRouteTypes {
     | '/explorer/$network/tokens'
     | '/explorer/$network/txns'
     | '/explorer/$network/verify'
+    | '/hackathons/$id/judge'
+    | '/hackathons/$id/submit'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
     | '/launchkit/marketplace/creator'
@@ -1009,6 +1078,7 @@ export interface FileRouteTypes {
     | '/launchkit/templates/submit'
     | '/docs/cli/'
     | '/explorer/$network/'
+    | '/hackathons/$id/'
     | '/launchkit/apps/'
     | '/launchkit/marketplace/'
     | '/launchkit/templates/'
@@ -1035,6 +1105,7 @@ export interface FileRouteTypes {
     | '/api/apps-deploy'
     | '/api/build'
     | '/api/github'
+    | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
     | '/api/publish'
@@ -1054,6 +1125,7 @@ export interface FileRouteTypes {
     | '/docs/editor'
     | '/docs/explorer'
     | '/docs/faq'
+    | '/docs/hackathons'
     | '/docs/labels'
     | '/docs/launchkit'
     | '/docs/leaderboard'
@@ -1068,6 +1140,7 @@ export interface FileRouteTypes {
     | '/docs/selling'
     | '/docs/verification'
     | '/docs/wallets'
+    | '/hackathons/new'
     | '/launchkit/ai'
     | '/launchkit/app-builder'
     | '/launchkit/coding-agent'
@@ -1081,6 +1154,7 @@ export interface FileRouteTypes {
     | '/routebook/labels'
     | '/docs'
     | '/explorer'
+    | '/hackathons'
     | '/learn'
     | '/routebook'
     | '/api/github/callback'
@@ -1097,6 +1171,8 @@ export interface FileRouteTypes {
     | '/explorer/$network/tokens'
     | '/explorer/$network/txns'
     | '/explorer/$network/verify'
+    | '/hackathons/$id/judge'
+    | '/hackathons/$id/submit'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
     | '/launchkit/marketplace/creator'
@@ -1106,6 +1182,7 @@ export interface FileRouteTypes {
     | '/launchkit/templates/submit'
     | '/docs/cli'
     | '/explorer/$network'
+    | '/hackathons/$id'
     | '/launchkit/apps'
     | '/launchkit/marketplace'
     | '/launchkit/templates'
@@ -1134,6 +1211,7 @@ export interface FileRouteTypes {
     | '/api/apps-deploy'
     | '/api/build'
     | '/api/github'
+    | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
     | '/api/publish'
@@ -1153,6 +1231,7 @@ export interface FileRouteTypes {
     | '/docs/editor'
     | '/docs/explorer'
     | '/docs/faq'
+    | '/docs/hackathons'
     | '/docs/labels'
     | '/docs/launchkit'
     | '/docs/leaderboard'
@@ -1168,6 +1247,7 @@ export interface FileRouteTypes {
     | '/docs/verification'
     | '/docs/wallets'
     | '/explorer/$network'
+    | '/hackathons/new'
     | '/launchkit/ai'
     | '/launchkit/app-builder'
     | '/launchkit/coding-agent'
@@ -1182,6 +1262,7 @@ export interface FileRouteTypes {
     | '/routebook/labels'
     | '/docs/'
     | '/explorer/'
+    | '/hackathons/'
     | '/learn/'
     | '/routebook/'
     | '/api/github/callback'
@@ -1198,6 +1279,8 @@ export interface FileRouteTypes {
     | '/explorer/$network/tokens'
     | '/explorer/$network/txns'
     | '/explorer/$network/verify'
+    | '/hackathons/$id/judge'
+    | '/hackathons/$id/submit'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
     | '/launchkit/marketplace/creator'
@@ -1207,6 +1290,7 @@ export interface FileRouteTypes {
     | '/launchkit/templates/submit'
     | '/docs/cli/'
     | '/explorer/$network/'
+    | '/hackathons/$id/'
     | '/launchkit/apps/'
     | '/launchkit/marketplace/'
     | '/launchkit/templates/'
@@ -1236,6 +1320,7 @@ export interface RootRouteChildren {
   ApiAppsDeployRoute: typeof ApiAppsDeployRoute
   ApiBuildRoute: typeof ApiBuildRoute
   ApiGithubRoute: typeof ApiGithubRouteWithChildren
+  ApiHackathonsRoute: typeof ApiHackathonsRoute
   ApiListingsRoute: typeof ApiListingsRoute
   ApiPluginsRoute: typeof ApiPluginsRoute
   ApiPublishRoute: typeof ApiPublishRoute
@@ -1247,6 +1332,7 @@ export interface RootRouteChildren {
   ApiTestnetDripRoute: typeof ApiTestnetDripRoute
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
   DevAddressRoute: typeof DevAddressRoute
+  HackathonsNewRoute: typeof HackathonsNewRoute
   LaunchkitAiRoute: typeof LaunchkitAiRoute
   LaunchkitAppBuilderRoute: typeof LaunchkitAppBuilderRoute
   LaunchkitCodingAgentRoute: typeof LaunchkitCodingAgentRoute
@@ -1259,11 +1345,15 @@ export interface RootRouteChildren {
   LearnTutorialIdRoute: typeof LearnTutorialIdRoute
   RoutebookTxHashRoute: typeof RoutebookTxHashRoute
   RoutebookLabelsRoute: typeof RoutebookLabelsRoute
+  HackathonsIndexRoute: typeof HackathonsIndexRoute
   LearnIndexRoute: typeof LearnIndexRoute
   RoutebookIndexRoute: typeof RoutebookIndexRoute
+  HackathonsIdJudgeRoute: typeof HackathonsIdJudgeRoute
+  HackathonsIdSubmitRoute: typeof HackathonsIdSubmitRoute
   LaunchkitAppsIdRoute: typeof LaunchkitAppsIdRoute
   LaunchkitTemplatesIdRoute: typeof LaunchkitTemplatesIdRoute
   LaunchkitTemplatesSubmitRoute: typeof LaunchkitTemplatesSubmitRoute
+  HackathonsIdIndexRoute: typeof HackathonsIdIndexRoute
   LaunchkitAppsIndexRoute: typeof LaunchkitAppsIndexRoute
   LaunchkitTemplatesIndexRoute: typeof LaunchkitTemplatesIndexRoute
 }
@@ -1401,6 +1491,13 @@ declare module '@tanstack/react-router' {
       path: '/api/github'
       fullPath: '/api/github'
       preLoaderRoute: typeof ApiGithubRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/hackathons': {
+      id: '/api/hackathons'
+      path: '/api/hackathons'
+      fullPath: '/api/hackathons'
+      preLoaderRoute: typeof ApiHackathonsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/listings': {
@@ -1543,6 +1640,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsFaqRouteImport
       parentRoute: typeof DocsRoute
     }
+    '/docs/hackathons': {
+      id: '/docs/hackathons'
+      path: '/hackathons'
+      fullPath: '/docs/hackathons'
+      preLoaderRoute: typeof DocsHackathonsRouteImport
+      parentRoute: typeof DocsRoute
+    }
     '/docs/labels': {
       id: '/docs/labels'
       path: '/labels'
@@ -1654,6 +1758,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/explorer/$network'
       preLoaderRoute: typeof ExplorerNetworkRouteImport
       parentRoute: typeof ExplorerRoute
+    }
+    '/hackathons/': {
+      id: '/hackathons/'
+      path: '/hackathons'
+      fullPath: '/hackathons/'
+      preLoaderRoute: typeof HackathonsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hackathons/new': {
+      id: '/hackathons/new'
+      path: '/hackathons/new'
+      fullPath: '/hackathons/new'
+      preLoaderRoute: typeof HackathonsNewRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/launchkit/ai': {
       id: '/launchkit/ai'
@@ -1865,6 +1983,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExplorerNetworkVerifyRouteImport
       parentRoute: typeof ExplorerNetworkRoute
     }
+    '/hackathons/$id/': {
+      id: '/hackathons/$id/'
+      path: '/hackathons/$id'
+      fullPath: '/hackathons/$id/'
+      preLoaderRoute: typeof HackathonsIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hackathons/$id/judge': {
+      id: '/hackathons/$id/judge'
+      path: '/hackathons/$id/judge'
+      fullPath: '/hackathons/$id/judge'
+      preLoaderRoute: typeof HackathonsIdJudgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hackathons/$id/submit': {
+      id: '/hackathons/$id/submit'
+      path: '/hackathons/$id/submit'
+      fullPath: '/hackathons/$id/submit'
+      preLoaderRoute: typeof HackathonsIdSubmitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/launchkit/apps/': {
       id: '/launchkit/apps/'
       path: '/launchkit/apps'
@@ -1975,6 +2114,7 @@ interface DocsRouteChildren {
   DocsEditorRoute: typeof DocsEditorRoute
   DocsExplorerRoute: typeof DocsExplorerRoute
   DocsFaqRoute: typeof DocsFaqRoute
+  DocsHackathonsRoute: typeof DocsHackathonsRoute
   DocsLabelsRoute: typeof DocsLabelsRoute
   DocsLaunchkitRoute: typeof DocsLaunchkitRoute
   DocsLeaderboardRoute: typeof DocsLeaderboardRoute
@@ -2009,6 +2149,7 @@ const DocsRouteChildren: DocsRouteChildren = {
   DocsEditorRoute: DocsEditorRoute,
   DocsExplorerRoute: DocsExplorerRoute,
   DocsFaqRoute: DocsFaqRoute,
+  DocsHackathonsRoute: DocsHackathonsRoute,
   DocsLabelsRoute: DocsLabelsRoute,
   DocsLaunchkitRoute: DocsLaunchkitRoute,
   DocsLeaderboardRoute: DocsLeaderboardRoute,
@@ -2133,6 +2274,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAppsDeployRoute: ApiAppsDeployRoute,
   ApiBuildRoute: ApiBuildRoute,
   ApiGithubRoute: ApiGithubRouteWithChildren,
+  ApiHackathonsRoute: ApiHackathonsRoute,
   ApiListingsRoute: ApiListingsRoute,
   ApiPluginsRoute: ApiPluginsRoute,
   ApiPublishRoute: ApiPublishRoute,
@@ -2144,6 +2286,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTestnetDripRoute: ApiTestnetDripRoute,
   ApiWorkspaceRoute: ApiWorkspaceRoute,
   DevAddressRoute: DevAddressRoute,
+  HackathonsNewRoute: HackathonsNewRoute,
   LaunchkitAiRoute: LaunchkitAiRoute,
   LaunchkitAppBuilderRoute: LaunchkitAppBuilderRoute,
   LaunchkitCodingAgentRoute: LaunchkitCodingAgentRoute,
@@ -2156,11 +2299,15 @@ const rootRouteChildren: RootRouteChildren = {
   LearnTutorialIdRoute: LearnTutorialIdRoute,
   RoutebookTxHashRoute: RoutebookTxHashRoute,
   RoutebookLabelsRoute: RoutebookLabelsRoute,
+  HackathonsIndexRoute: HackathonsIndexRoute,
   LearnIndexRoute: LearnIndexRoute,
   RoutebookIndexRoute: RoutebookIndexRoute,
+  HackathonsIdJudgeRoute: HackathonsIdJudgeRoute,
+  HackathonsIdSubmitRoute: HackathonsIdSubmitRoute,
   LaunchkitAppsIdRoute: LaunchkitAppsIdRoute,
   LaunchkitTemplatesIdRoute: LaunchkitTemplatesIdRoute,
   LaunchkitTemplatesSubmitRoute: LaunchkitTemplatesSubmitRoute,
+  HackathonsIdIndexRoute: HackathonsIdIndexRoute,
   LaunchkitAppsIndexRoute: LaunchkitAppsIndexRoute,
   LaunchkitTemplatesIndexRoute: LaunchkitTemplatesIndexRoute,
 }

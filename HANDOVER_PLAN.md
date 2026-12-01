@@ -29,7 +29,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 11 Trust and readiness | Done (on the branch): zero counters hidden, showcase, leaderboard periods, durable daily caps on the AI, drip, sponsorship and publishing, /status and /api/status for monitoring. Hackathon 4 dates to be set when QIE publishes them. |
 | 12 QIE domain | Code done (on the branch): every domain from configuration. Staging at devstation.qie.digital on hold; steps in DEPLOYMENT.md. |
 | 13 Remix plugin | Done (on the branch): Remix IDE inside DevStation with the DevStation wallet as its wallet (tested end to end on QIE Testnet), and the QIE panel for Remix's own site at /remix-plugin. Directory listing PR and Remix's review still to do. |
-| 4–6, 14–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
+| 15 Hackathons and bounties | Done (on the branch): events, joining, submitting from any deploy, on-chain checks for judges, scoring, winners, QUSDC/QIE payouts checked on chain. Organiser wallets go in HACKATHON_ORGANISERS. Hackathon 4 itself is created by QIE once it has dates and prizes. |
+| 4–6, 14 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys; 14 is the handover. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -246,6 +247,32 @@ Devpost, so "deployed" leads straight to "submitted":
 - **Payouts**: winners recorded on the page; QUSDC payouts on QIE where the
   organiser pays on chain (USDT prizes are paid by QIE outside DevStation).
 - Organisers (QIE, VortX) create events without code.
+
+Built (1 Dec):
+- /hackathons lists hackathons and bounties (open first); each event has a
+  page with dates, networks, prizes, tracks, rules or acceptance criteria,
+  winners and, once submissions close, every entry.
+- Organisers (wallets on HACKATHON_ORGANISERS) create events at
+  /hackathons/new: draft or published, Testnet and/or Mainnet, tracks,
+  prizes in QUSDC, QIE or USDT, more organisers, judges.
+- Builders join and submit with one signature (no gas): contract, description,
+  live app, code, video, team. "Submit to a hackathon" on the Contract
+  Editor's deploy result, Remix IDE's activity list and Projects carries the
+  contract over. One entry per wallet, editable until the deadline.
+- Judging (/hackathons/<id>/judge) shows each entry's checks from QIE's RPC
+  and explorer (contract on chain, source verified, deployed by the team,
+  transactions), 0–10 scores with notes, ranked by average.
+- Organisers pick winners (private until published, published only after the
+  deadline) and pay QIE or QUSDC from their wallet through DevStation's
+  approval screen, or paste a payment made elsewhere; a payout is recorded
+  only after the server checks it on chain (succeeded, from the organiser,
+  at least the prize, to the winner). USDT prizes are shown as paid by QIE.
+- Who sees what: drafts only organisers; entries judges now and everyone
+  after the deadline; scores only judges; the joined list only organisers.
+  The acting wallet is always the signed-in one, never one in the request.
+- Tested: 18 unit/API tests; a browser run with two wallets on a production
+  build (create, join, submit from a deploy link, judge, publish, pay 0.01
+  test QIE on QIE Testnet, public view on a phone): every step passed.
 
 ## Phase 12: Run on a QIE domain (H4)
 

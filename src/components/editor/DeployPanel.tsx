@@ -478,6 +478,13 @@ export function DeployPanel({
                 >
                   Explorer <ExternalLink className="h-3 w-3" />
                 </Link>
+                <Link
+                  to="/hackathons"
+                  search={{ chainId, contract: deployed.addr }}
+                  className="flex items-center gap-1 font-mono text-[10px] text-primary hover:underline"
+                >
+                  Submit to a hackathon
+                </Link>
               </div>
             </div>
           )}

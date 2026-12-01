@@ -398,6 +398,29 @@ running function: trigger a redeploy afterwards, or the old value stays live.
 
 ---
 
+## Remix IDE and hackathons
+
+**Remix IDE** (LaunchKit → Remix IDE) is served from a second address of the
+same deployment so it never shares an origin with the wallet. On the
+production site that address is `devstation-labs-app.netlify.app` (built in);
+elsewhere set:
+
+| Variable | Example | Meaning |
+| --- | --- | --- |
+| `REMIX_IDE_ORIGIN` | `https://ide.example.com` | Where Remix is served (a host of this deployment that serves nothing else) |
+| `REMIX_IDE_PARENTS` | `https://console.example.com` | Console origins allowed to embed it (comma-separated) |
+
+**Hackathons and bounties** (/hackathons) keep their events in the console's
+records store (Netlify Blobs). Creating events is limited to organiser
+wallets:
+
+| Variable | Example | Meaning |
+| --- | --- | --- |
+| `HACKATHON_ORGANISERS` | `0xabc…,0xdef…` | Wallets that may create events (comma-separated). Each event then names its own organisers and judges. |
+
+With the variable unset nobody can create events; existing events keep
+working.
+
 ## Running on another domain
 
 Nothing in the code names a domain: every link, check and address comes from
