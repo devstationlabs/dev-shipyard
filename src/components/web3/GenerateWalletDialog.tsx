@@ -104,8 +104,7 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
         {mode === "menu" && (
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground">
-              Generate a self-custody dev wallet, encrypted with a password and stored only in this
-              browser. Ideal for testnet.
+              Encrypted with a password, stored only in this browser.
             </p>
             <button
               onClick={() => setMode("create")}
@@ -317,10 +316,7 @@ function ReplaceWarning({
 
 function MainnetWarning() {
   return (
-    <p className="text-[10px] text-meta">
-      Browser-stored keys are convenient for testnet but riskier than a hardware wallet. Avoid
-      keeping large mainnet balances here.
-    </p>
+    <p className="text-[10px] text-meta">For testnet. Don't keep large mainnet balances here.</p>
   );
 }
 

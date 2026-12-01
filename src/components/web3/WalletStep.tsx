@@ -71,10 +71,7 @@ export function WalletStep({ className }: { className?: string }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-mono text-xs font-semibold text-foreground">First, a wallet</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            It holds what you deploy. One click makes one in this browser; free test QIE for gas is
-            one more click.
-          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">One click, in this browser.</p>
           <div className="mt-3 max-w-md">
             <InstantWallet onDone={() => {}} />
           </div>

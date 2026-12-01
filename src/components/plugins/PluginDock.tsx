@@ -143,9 +143,8 @@ export function PluginDock({
       </div>
       {withPanel.length === 0 && (
         <p className="p-4 font-mono text-xs text-muted-foreground">
-          No plugins are on.{" "}
           <Link to="/launchkit/plugins" className="text-primary">
-            Manage plugins
+            Turn on a plugin
           </Link>
         </p>
       )}
@@ -166,7 +165,7 @@ export function PluginDock({
       </div>
       {active && !plugins.some((p) => p.manifest.id === active && p.official) && (
         <p className="border-t border-border px-2 py-1 font-mono text-[10px] text-warning">
-          Unreviewed plugin: it runs sandboxed, and anything it sends shows on the review screen.
+          Unreviewed plugin · sandboxed
         </p>
       )}
     </aside>

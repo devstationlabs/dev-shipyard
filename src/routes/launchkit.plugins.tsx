@@ -54,7 +54,7 @@ function PluginsPage() {
       <PageHeader
         breadcrumb={["LaunchKit", "Plugins"]}
         title="Plugins"
-        subtitle="QIE's tools inside DevStation: swap on QIEDEX, lend on QIELend, resolve .qie names, get test QIE. Each one adds a panel beside the editor, terminal commands, contract code and context for the AI."
+        subtitle="QIE tools inside DevStation"
       />
 
       <h2 className="mb-2 mt-6 font-mono text-xs uppercase tracking-wider text-meta">Official</h2>
@@ -68,9 +68,7 @@ function PluginsPage() {
         Added by you
       </h2>
       {added.length === 0 ? (
-        <p className="font-mono text-xs text-muted-foreground">
-          None yet. Partners publish plugins as a manifest URL; add one below.
-        </p>
+        <p className="font-mono text-xs text-meta">None yet.</p>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {added.map((p) => (
@@ -82,14 +80,16 @@ function PluginsPage() {
       {LISTED_PLUGINS.some((l) => !plugins.some((p) => p.manifest.id === l.id)) && (
         <>
           <h2 className="mb-2 mt-8 font-mono text-xs uppercase tracking-wider text-meta">
-            From partners, reviewed by DevStation
+            Partner plugins
           </h2>
           <div className="grid gap-3 md:grid-cols-2">
             {LISTED_PLUGINS.filter((l) => !plugins.some((p) => p.manifest.id === l.id)).map((l) => (
               <div key={l.id} className="rounded border border-border bg-surface p-4">
                 <p className="font-mono text-sm text-foreground">{l.name}</p>
                 <p className="font-mono text-[11px] text-meta">{l.publisher}</p>
-                <p className="mt-2 text-sm text-muted-foreground">{l.description}</p>
+                <p className="mt-1 truncate text-xs text-muted-foreground" title={l.description}>
+                  {l.description}
+                </p>
                 <Link
                   to="/launchkit/plugins"
                   search={{ install: l.manifestUrl }}
@@ -108,17 +108,13 @@ function PluginsPage() {
         onDone={() => void navigate({ to: "/launchkit/plugins", search: {}, replace: true })}
       />
 
-      <div className="mt-8 rounded border border-border bg-surface p-4 font-mono text-xs text-muted-foreground">
-        <p className="text-foreground">Build a plugin</p>
-        <p className="mt-1">
-          A plugin is a JSON manifest and, optionally, a web page that runs sandboxed in DevStation
-          and uses a small SDK to read QIE, send transactions through the review screen, add files
-          and terminal commands. No change to DevStation is needed.{" "}
-          <Link to="/docs/plugins" className="text-primary">
-            Read the guide
+      <div className="mt-8 rounded border border-border bg-surface p-4 font-mono text-xs">
+        <div className="flex items-center justify-between">
+          <p className="text-foreground">Build a plugin</p>
+          <Link to="/docs/plugins" className="text-primary hover:underline">
+            Guide →
           </Link>
-          .
-        </p>
+        </div>
         <SubmitPlugin />
       </div>
 
@@ -181,7 +177,15 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
               </span>
             )}
           </div>
-          <p className="font-mono text-[11px] text-meta">
+          <p
+            className="font-mono text-[11px] text-meta"
+            title={[
+              "Reads QIE contracts and balances",
+              ...manifest.permissions
+                .filter((perm) => entry.granted.includes(perm))
+                .map((perm) => PERMISSIONS[perm]),
+            ].join("\n")}
+          >
             {manifest.publisher} · {manifest.networks.map((n) => NETWORK[n]).join(", ")}
           </p>
         </div>
@@ -195,55 +199,33 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
           On
         </label>
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">{manifest.description}</p>
+      <p className="mt-2 truncate text-sm text-muted-foreground" title={manifest.description}>
+        {manifest.description}
+      </p>
 
-      {manifest.commands && manifest.commands.length > 0 && (
-        <div className="mt-3">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-meta">
-            Terminal commands
-          </p>
-          <ul className="mt-1 space-y-0.5 font-mono text-[11px]">
-            {manifest.commands.map((c) => (
-              <li key={c.name}>
-                <span className="text-foreground">{c.usage}</span>{" "}
-                <span className="text-meta">{c.about}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {manifest.snippets && manifest.snippets.length > 0 && (
-        <div className="mt-3">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-meta">Contract code</p>
-          <ul className="mt-1 space-y-1">
-            {manifest.snippets.map((s) => (
-              <li key={s.path} className="flex items-center gap-2 font-mono text-[11px]">
-                <button
-                  onClick={() => addSnippet(s.path, s.code)}
-                  className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-muted-foreground hover:border-primary hover:text-primary"
-                  title={s.about}
-                >
-                  <FilePlus className="h-3 w-3" /> {s.path}
-                </button>
-                <span className="truncate text-meta">{s.name}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="mt-3">
-        <p className="font-mono text-[10px] uppercase tracking-wider text-meta">May</p>
-        <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-muted-foreground">
-          <li>Read QIE contracts and balances</li>
-          {manifest.permissions.map((perm) => (
-            <li key={perm} className={entry.granted.includes(perm) ? "" : "text-meta line-through"}>
-              {PERMISSIONS[perm]}
-            </li>
+      {((manifest.commands?.length ?? 0) > 0 || (manifest.snippets?.length ?? 0) > 0) && (
+        <div className="mt-3 flex flex-wrap gap-1.5 font-mono text-[11px]">
+          {manifest.commands?.map((c) => (
+            <span
+              key={c.name}
+              title={c.about}
+              className="rounded bg-surface-2 px-1.5 py-0.5 text-muted-foreground"
+            >
+              {manifest.id} {c.name}
+            </span>
           ))}
-        </ul>
-      </div>
+          {manifest.snippets?.map((s) => (
+            <button
+              key={s.path}
+              onClick={() => addSnippet(s.path, s.code)}
+              title={`Add ${s.name} to the editor`}
+              className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-muted-foreground hover:border-primary hover:text-primary"
+            >
+              <FilePlus className="h-3 w-3" /> {s.path}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
         {manifest.panel && (
@@ -259,7 +241,7 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
           to="/launchkit/editor"
           className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
         >
-          <Puzzle className="h-3 w-3" /> Use in the editor
+          <Puzzle className="h-3 w-3" /> Editor
         </Link>
         {manifest.homepage && (
           <a
@@ -315,7 +297,7 @@ function PanelModal({ entry, onClose }: { entry: PluginEntry; onClose: () => voi
         </div>
         {!entry.official && (
           <p className="border-t border-border px-3 py-1.5 font-mono text-[10px] text-warning">
-            Unreviewed plugin: it runs sandboxed, and anything it sends shows on the review screen.
+            Unreviewed plugin · sandboxed
           </p>
         )}
       </div>
@@ -362,10 +344,7 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
 
   return (
     <div className="mt-8 rounded border border-border bg-surface p-4">
-      <p className="font-mono text-xs text-foreground">Add a plugin by URL</p>
-      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-        The URL of a plugin's manifest (devstation-plugin.json), from its publisher.
-      </p>
+      <p className="font-mono text-xs text-foreground">Add by URL</p>
       <form
         className="mt-2 flex gap-2"
         onSubmit={(e) => {
@@ -401,21 +380,26 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
               <p className="font-mono text-[11px] text-meta">by {pending.manifest.publisher}</p>
             </div>
           </div>
-          <p className="mt-2 text-sm text-muted-foreground">{pending.manifest.description}</p>
-          <p className="mt-2 font-mono text-[11px] text-warning">
-            DevStation has not reviewed this plugin. It runs in a sandbox: it cannot see your files,
-            keys or other pages, and every transaction it asks for shows on the review screen for
-            you to approve or reject. Its panel is{" "}
-            {pending.manifest.panel
-              ? "url" in pending.manifest.panel
-                ? `loaded from ${new URL(pending.manifest.panel.url).host}`
-                : "included in the manifest"
-              : "not included"}
-            .
+          <p
+            className="mt-2 truncate text-sm text-muted-foreground"
+            title={pending.manifest.description}
+          >
+            {pending.manifest.description}
+          </p>
+          <p
+            className="mt-2 font-mono text-[11px] text-warning"
+            title="It runs sandboxed: no access to your files, keys or pages. Every transaction it asks for needs your approval."
+          >
+            Unreviewed · sandboxed
+            {pending.manifest.panel && "url" in pending.manifest.panel
+              ? ` · panel from ${new URL(pending.manifest.panel.url).host}`
+              : ""}
           </p>
           {pending.manifest.permissions.length > 0 && (
             <div className="mt-2 space-y-1">
-              <p className="font-mono text-[10px] uppercase tracking-wider text-meta">It asks to</p>
+              <p className="font-mono text-[10px] uppercase tracking-wider text-meta">
+                Permissions
+              </p>
               {pending.manifest.permissions.map((perm) => (
                 <label
                   key={perm}
@@ -466,11 +450,7 @@ function SubmitPlugin() {
   const [done, setDone] = useState(false);
 
   if (done) {
-    return (
-      <p className="mt-3 text-success">
-        Thanks: DevStation will review it and reach you at the contact you gave.
-      </p>
-    );
+    return <p className="mt-3 text-success">Submitted. We'll be in touch.</p>;
   }
   return (
     <form
@@ -489,7 +469,7 @@ function SubmitPlugin() {
         else toast.error(body?.message ?? "Could not send it. Try again shortly.");
       }}
     >
-      <p className="text-foreground">Built one? Submit it to be listed here</p>
+      <p className="text-meta">Submit for listing</p>
       <div className="flex flex-col gap-2 md:flex-row">
         <input
           value={manifestUrl}

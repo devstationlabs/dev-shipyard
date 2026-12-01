@@ -645,7 +645,7 @@ function EditorPage() {
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: "calc(100vh - 0px)" }}>
       {/* === TOOLBAR === */}
-      <div className="flex h-[44px] shrink-0 items-center gap-3 border-b border-border bg-[#0d1117] px-3">
+      <div className="flex h-[44px] shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap border-b border-border bg-[#0d1117] px-3 [&>*]:shrink-0">
         {/* Compiler version */}
         <select
           value={version}
@@ -688,7 +688,7 @@ function EditorPage() {
           disabled={!contracts || !isConnected}
           className="flex items-center gap-1 rounded bg-primary px-2.5 py-1 font-mono text-[11px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
         >
-          <Rocket className="h-3 w-3" /> Compile & Deploy
+          <Rocket className="h-3 w-3" /> Deploy
         </button>
 
         {/* AI error actions: appear when the active compile failed */}
@@ -725,12 +725,14 @@ function EditorPage() {
         <div className="flex-1" />
 
         {/* Active file */}
-        <span className="font-mono text-[11px] text-muted-foreground">{ws.activePath}</span>
+        <span className="hidden !shrink truncate font-mono text-[11px] text-meta 2xl:inline">
+          {ws.activePath}
+        </span>
 
         <div className="flex-1" />
 
         {/* Network */}
-        <NetworkSelector className="w-44" />
+        <NetworkSelector className="w-40" />
 
         {/* AI toggle */}
         <button
@@ -761,7 +763,7 @@ function EditorPage() {
         </button>
 
         {/* Wallet status */}
-        <WalletPanel />
+        <WalletPanel compact />
       </div>
 
       {/* === PANELS === */}
@@ -1134,7 +1136,7 @@ function InspectorPanel({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#0a0e13] font-mono text-[11px] text-meta">
         <ShieldCheck className="h-5 w-5 text-success" />
-        No static-analysis findings. Compile a contract to run the inspector.
+        No findings yet.
       </div>
     );
   }

@@ -429,9 +429,7 @@ export function DeployPanel({
           ) : (
             onSponsorChain && (
               <p className="font-mono text-[10px] text-meta">
-                {sponsorChecking
-                  ? "Checking gas sponsorship…"
-                  : "Gas-free deploy isn't available right now: you'll pay gas from your own wallet."}
+                {sponsorChecking ? "Checking gas sponsorship…" : "You pay gas for this deploy."}
               </p>
             )
           )}

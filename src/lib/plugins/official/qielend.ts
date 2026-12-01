@@ -83,10 +83,8 @@ contract QieLendRates {
 const PANEL = panelHtml({
   title: "QIELend",
   body: String.raw`
-<h1>QIELend</h1>
-<p class="muted">QIE's lending market, on QIE Mainnet. Supply to earn, borrow against what you supply. Every action goes through DevStation's review screen.</p>
-<div class="scroll"><table id="markets"><thead><tr><th>Market</th><th class="num">Supply</th><th class="num">Borrow</th><th class="num">Total</th><th class="num">Yours</th><th class="num">Owed</th></tr></thead><tbody><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div>
-<p class="muted">Yearly rates (APR). Total is what everyone has supplied.</p>
+<h1>QIELend <span class="tag">Mainnet</span></h1>
+<div class="scroll"><table id="markets"><thead><tr><th>Market</th><th class="num" title="Yearly supply rate">Supply</th><th class="num" title="Yearly borrow rate">Borrow</th><th class="num">Total</th><th class="num">Yours</th><th class="num">Owed</th></tr></thead><tbody><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div>
 <p id="account" class="muted" style="margin-top:6px"></p>
 <div class="card">
   <div class="row"><div class="grow"><label class="muted">Market</label><select id="market"></select></div>
@@ -98,12 +96,10 @@ const PANEL = panelHtml({
   </div>
   <div id="status" class="status"></div>
 </div>
-<p class="muted">Borrowing needs collateral: supply to a market and turn on "Use as collateral" for it first. If what you borrow grows past what your collateral allows, it can be liquidated.</p>
-<h2>In your contracts</h2>
-<div class="row"><button id="addIface">Add IQieLend.sol</button></div>
+<p class="warn">Borrowing needs collateral and can be liquidated.</p>
+<h2>Contract code</h2>
+<div class="row"><button id="addIface">IQieLend.sol</button></div>
 <div id="fileStatus" class="status"></div>
-<h2>Terminal</h2>
-<p class="muted">qielend markets · qielend account [address]</p>
 `,
   script: String.raw`
 var MAINNET = 1990, BLOCKS_PER_YEAR = 8760000n;
@@ -179,7 +175,7 @@ async function refresh() {
         ctx.account ? DevStation.format(r.mine, r.decimals, 4) : "–", ctx.account ? DevStation.format(r.owed, r.decimals, 4) : "–"]
         .forEach(function (t, i) { var td = tr.insertCell(); td.textContent = t; if (i) td.className = "num"; });
     });
-    $("account").textContent = ctx.account ? (await account(ctx.account)) + " ● = used as collateral." : "Connect a wallet to see your positions.";
+    $("account").textContent = ctx.account ? (await account(ctx.account)) + " ● collateral" : "No wallet connected";
   } catch (e) { $("account").textContent = "Could not read QIELend: " + errText(e); }
 }
 

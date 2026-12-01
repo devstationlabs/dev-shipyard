@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 import { Copy, Check, Wallet, LogOut, Fuel } from "lucide-react";
 import { useAccount, useBalance, useDisconnect } from "wagmi";
 import { truncateAddress } from "@/lib/wallet";
@@ -14,7 +15,8 @@ const LOW_GAS_THRESHOLD = 0.01;
 
 // Sidebar wallet section: connect via QIE Wallet / MetaMask / generated wallet,
 // then show live native balance, QUSDC reference balance, and a get-gas link.
-export function WalletPanel() {
+/** compact: the address chip only, for toolbars (the sidebar has the rest). */
+export function WalletPanel({ compact = false }: { compact?: boolean } = {}) {
   const { address, isConnected } = useAccount();
   const { chainId } = useActiveChain();
   const { disconnect } = useDisconnect();
@@ -46,9 +48,12 @@ export function WalletPanel() {
       <>
         <button
           onClick={() => setShowConnect(true)}
-          className="flex w-full items-center justify-center gap-1.5 rounded bg-primary px-3 py-1.5 font-mono text-xs font-medium text-primary-foreground hover:bg-primary-hover"
+          className={cn(
+            "flex items-center justify-center gap-1.5 whitespace-nowrap rounded bg-primary px-3 py-1.5 font-mono text-xs font-medium text-primary-foreground hover:bg-primary-hover",
+            compact ? "shrink-0" : "w-full",
+          )}
         >
-          <Wallet className="h-3.5 w-3.5" /> Connect Wallet
+          <Wallet className="h-3.5 w-3.5" /> {compact ? "Connect" : "Connect Wallet"}
         </button>
         {showConnect && <ConnectModal onClose={() => setShowConnect(false)} />}
       </>
@@ -58,22 +63,30 @@ export function WalletPanel() {
   const lowGas = balance ? Number(balance.formatted) < LOW_GAS_THRESHOLD : false;
   const gas = gasLink(chainId);
 
+  const chip = (
+    <button
+      onClick={copyAddr}
+      className={cn(
+        "group flex items-center gap-2 rounded border border-border bg-background px-2 py-1.5 text-left transition hover:border-primary/50",
+        compact ? "max-w-[180px] shrink-0" : "w-full",
+      )}
+    >
+      <span className="h-2 w-2 shrink-0 rounded-full bg-success" />
+      <span className="min-w-0 truncate font-mono text-xs text-foreground" title={address}>
+        {qieName ? qieName.full : truncateAddress(address)}
+      </span>
+      {copied ? (
+        <Check className="ml-auto h-3 w-3 shrink-0 text-success" />
+      ) : (
+        <Copy className="ml-auto h-3 w-3 shrink-0 text-meta group-hover:text-muted-foreground" />
+      )}
+    </button>
+  );
+  if (compact) return chip;
+
   return (
     <>
-      <button
-        onClick={copyAddr}
-        className="group flex w-full items-center gap-2 rounded border border-border bg-background px-2 py-1.5 text-left transition hover:border-primary/50"
-      >
-        <span className="h-2 w-2 rounded-full bg-success" />
-        <span className="min-w-0 truncate font-mono text-xs text-foreground" title={address}>
-          {qieName ? qieName.full : truncateAddress(address)}
-        </span>
-        {copied ? (
-          <Check className="ml-auto h-3 w-3 text-success" />
-        ) : (
-          <Copy className="ml-auto h-3 w-3 text-meta group-hover:text-muted-foreground" />
-        )}
-      </button>
+      {chip}
 
       <div className="mt-2 space-y-1 font-mono text-[10px]">
         <div className="flex items-center justify-between">

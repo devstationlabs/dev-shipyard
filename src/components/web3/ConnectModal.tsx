@@ -79,7 +79,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                 DevStation Wallet with a password
               </span>
               <span className="block font-mono text-[10px] text-meta">
-                Create, import or unlock a password-protected wallet.
+                Password-protected, in this browser.
               </span>
             </span>
           </button>

@@ -47,21 +47,16 @@ library QieId {
 const PANEL = panelHtml({
   title: "QIE ID",
   body: String.raw`
-<h1>QIE ID</h1>
-<p class="muted">.qie names on QIE Mainnet, resolved the way QIE documents it.</p>
+<h1>QIE ID <span class="tag">Mainnet</span></h1>
 <div class="card">
-  <label class="muted">A .qie name or an address</label>
   <div class="row"><input id="q" class="grow" placeholder="alice.qie or 0x…"><button id="go" class="primary">Look up</button></div>
   <div id="out" class="status"></div>
   <div class="row" id="copyRow" style="display:none;margin-top:4px"><button id="copy">Copy</button></div>
 </div>
 <p id="mine" class="muted"></p>
-<h2>In your contracts</h2>
-<p class="muted">A library to pay or check a .qie name from Solidity: <code>QieId.resolve("alice.qie")</code>.</p>
-<div class="row"><button id="addLib">Add QieId.sol</button></div>
+<h2>Contract code</h2>
+<div class="row"><button id="addLib" title="QieId.resolve(&quot;alice.qie&quot;) in Solidity">QieId.sol</button></div>
 <div id="fileStatus" class="status"></div>
-<h2>Terminal</h2>
-<p class="muted">qieid resolve alice.qie · qieid name 0x…</p>
 `,
   script: String.raw`
 var MAINNET = 1990;
@@ -143,7 +138,7 @@ $("addLib").addEventListener("click", function () {
 async function onContext(c) {
   if (!c.account) { $("mine").textContent = ""; return; }
   var n = await quiet(nameOf(c.account), null);
-  $("mine").textContent = n ? "Your wallet is " + n + "." : "Your wallet has no .qie name yet: id.qie.digital gives one free.";
+  $("mine").textContent = n ? "Your wallet is " + n + "." : "No .qie name yet";
 }
 
 // ── terminal ──

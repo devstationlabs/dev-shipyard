@@ -274,11 +274,7 @@ function BurnerControls() {
   // A paused instant wallet: its password was never shown, so the reveal box
   // would be a dead end. It is continued from the button above instead.
   if (burner.quick && !burner.unlocked && !securedSeed) {
-    return (
-      <p className="text-[11px] text-muted-foreground">
-        An instant wallet, disconnected. Choose Continue with instant wallet to use it again.
-      </p>
-    );
+    return <p className="text-[11px] text-muted-foreground">Instant wallet, disconnected.</p>;
   }
 
   if ((burner.quick && burner.unlocked) || securedSeed) {

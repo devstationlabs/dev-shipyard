@@ -464,8 +464,8 @@ function MessageFacts({ text, readable }: { text: string; readable: boolean }) {
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         {signIn
-          ? "A sign-in request. Signing proves you own this wallet; it costs nothing and moves no funds."
-          : "Signing costs no gas and sends nothing, but only sign messages you understand."}
+          ? "Sign-in: proves you own this wallet. Free; moves no funds."
+          : "Free, sends nothing. Only sign what you understand."}
       </p>
       <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-background/60 p-3 font-mono text-[11px] text-foreground">
         {readable ? text : `Unreadable data (hex):\n${text}`}

@@ -8,16 +8,12 @@ import { panelHtml } from "./shell";
 const PANEL = panelHtml({
   title: "Testnet faucet",
   body: String.raw`
-<h1>Testnet faucet</h1>
-<p class="muted">Test QIE pays for transactions on QIE Testnet. It has no value.</p>
+<h1>Testnet faucet <span class="tag">Testnet</span></h1>
 <div class="card">
   <p id="bal" class="muted">…</p>
-  <div class="row" style="margin-top:6px"><button id="drip" class="primary">Get 1 test QIE</button><button id="official">QIE's faucet page</button></div>
+  <div class="row" style="margin-top:6px"><button id="drip" class="primary">Get 1 test QIE</button><button id="official">QIE faucet ↗</button></div>
   <div id="status" class="status"></div>
 </div>
-<p class="muted">DevStation sends 1 test QIE to a wallet holding less than 0.5. For more, use QIE's faucet page.</p>
-<h2>Terminal</h2>
-<p class="muted">faucet balance · faucet drip</p>
 `,
   script: String.raw`
 var TESTNET = 1983;
@@ -26,9 +22,9 @@ async function balance(who) {
   return DevStation.format(b, 18, 4);
 }
 async function refresh() {
-  if (!ctx.account) { $("bal").textContent = "Connect a wallet to get test QIE."; $("drip").disabled = true; return; }
+  if (!ctx.account) { $("bal").textContent = "No wallet connected"; $("drip").disabled = true; return; }
   $("drip").disabled = false;
-  try { $("bal").textContent = "Your wallet has " + (await balance(ctx.account)) + " test QIE."; } catch (e) { $("bal").textContent = errText(e); }
+  try { $("bal").textContent = (await balance(ctx.account)) + " test QIE"; } catch (e) { $("bal").textContent = errText(e); }
 }
 async function drip() {
   var r = await DevStation.drip();

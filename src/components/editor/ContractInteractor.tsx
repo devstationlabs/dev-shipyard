@@ -147,9 +147,7 @@ export function ContractInteractor({ contractAddress, abi, chainId, only = "all"
           )}
           {events.length > 0 && (
             <div className="space-y-1.5 pt-1">
-              <p className="font-mono text-[9px] text-meta">
-                Use Routebook to inspect events emitted in past transactions for this contract.
-              </p>
+              <p className="font-mono text-[9px] text-meta">Past events: Routebook.</p>
               <Link
                 to="/routebook"
                 className="inline-flex items-center gap-1 font-mono text-[10px] text-primary hover:underline"
@@ -414,9 +412,7 @@ function WriteFunctionRow({
         {isSuccess && (
           <div className="text-success">
             ✓ Confirmed in block {receipt ? Number(receipt.blockNumber) : ""}
-            <p className="mt-0.5 text-meta">
-              State may have changed. Re-query read functions to see updated values.
-            </p>
+            <p className="mt-0.5 text-meta">Re-read to see new values.</p>
           </div>
         )}
         {err && <span className="break-all text-danger">✗ {err}</span>}

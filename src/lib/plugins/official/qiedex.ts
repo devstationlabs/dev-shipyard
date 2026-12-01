@@ -88,8 +88,7 @@ contract QieToTokenSwapper {
 const PANEL = panelHtml({
   title: "QIEDEX",
   body: String.raw`
-<h1>QIEDEX swap</h1>
-<p class="muted">QIE's exchange, on QIE Mainnet. Quotes are live; a swap goes through DevStation's review screen.</p>
+<h1>QIEDEX swap <span class="tag">Mainnet</span></h1>
 <div class="card">
   <div class="row"><div class="grow"><label class="muted">From</label><select id="from"></select></div>
     <div class="grow"><label class="muted">To</label><select id="to"></select></div></div>
@@ -101,12 +100,9 @@ const PANEL = panelHtml({
   <div class="row" style="margin-top:6px"><button id="swap" class="primary">Swap</button><button id="refresh">Refresh quote</button></div>
   <div id="status" class="status"></div>
 </div>
-<h2>In your contracts</h2>
-<p class="muted">The router interface and an example contract that swaps QIE for a token.</p>
-<div class="row"><button id="addIface">Add IQiedexRouter.sol</button><button id="addExample">Add swapper example</button></div>
+<h2>Contract code</h2>
+<div class="row"><button id="addIface">IQiedexRouter.sol</button><button id="addExample">Swapper example</button></div>
 <div id="fileStatus" class="status"></div>
-<h2>Terminal</h2>
-<p class="muted">qiedex price · qiedex quote 5 QIE QUSDC · qiedex pairs</p>
 `,
   script: String.raw`
 var MAINNET = 1990;
@@ -175,11 +171,11 @@ async function refresh() {
   showBalance();
 }
 async function showBalance() {
-  if (!ctx.account) { $("bal").textContent = "Connect a wallet to swap."; return; }
+  if (!ctx.account) { $("bal").textContent = "No wallet connected"; return; }
   try {
     var a = await token(key("from"));
     var b = a.address ? await read(a.address, ERC20, "balanceOf", [ctx.account]) : await DevStation.balance({ chainId: MAINNET });
-    $("bal").textContent = "You have " + DevStation.format(b, a.decimals, 4) + " " + a.symbol + " on QIE Mainnet.";
+    $("bal").textContent = "Balance: " + DevStation.format(b, a.decimals, 4) + " " + a.symbol;
   } catch (e) { $("bal").textContent = ""; }
 }
 ["from", "to"].forEach(function (id) { $(id).addEventListener("change", refresh); });
