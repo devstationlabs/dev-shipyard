@@ -12,7 +12,7 @@ export const getRouter = () => {
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,
     // docs.devstation.online/cli is the /docs/cli route, and
-    // console.devstation.online/ is the overview. See lib/site-hosts.ts.
+    // console.devstation.online/ is the tutorials workspace. See lib/site-hosts.ts.
     rewrite: {
       input: ({ url }) => {
         const next = toInternalPath(hostKind(url.host), url.pathname);

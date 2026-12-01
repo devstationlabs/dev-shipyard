@@ -49,20 +49,25 @@ export function hostKind(host: string, root = ROOT_DOMAIN): HostKind | null {
   return null;
 }
 
+/** What console.devstation.online/ opens on: the tutorials workspace, so a
+ *  newcomer lands somewhere they can start learning straight away. The
+ *  overview stays at /overview. */
+export const CONSOLE_HOME = "/learn";
+
 /** Router input: the address a visitor typed, to the route that serves it. */
 export function toInternalPath(kind: HostKind | null, pathname: string): string {
   if (kind === "docs") {
     if (isPassthrough(pathname) || isDocsPath(pathname)) return pathname;
     return pathname === "/" ? "/docs" : `/docs${pathname}`;
   }
-  if (kind === "console" && pathname === "/") return "/overview";
+  if (kind === "console" && pathname === "/") return CONSOLE_HOME;
   return pathname;
 }
 
 /** Router output: a route, to the address shown for it on this hostname. */
 export function toPublicPath(kind: HostKind | null, pathname: string): string {
   if (kind === "docs" && isDocsPath(pathname)) return pathname.slice("/docs".length) || "/";
-  if (kind === "console" && pathname === "/overview") return "/";
+  if (kind === "console" && pathname === CONSOLE_HOME) return "/";
   return pathname;
 }
 
@@ -80,9 +85,9 @@ export function docsHref(path = "/docs", root = ROOT_DOMAIN): string {
 }
 
 /** A console route as a link that works from any hostname. */
-export function consoleHref(path = "/overview", root = ROOT_DOMAIN): string {
+export function consoleHref(path = CONSOLE_HOME, root = ROOT_DOMAIN): string {
   if (!root) return path;
-  return on("console", path === "/overview" ? "/" : path, root);
+  return on("console", path === CONSOLE_HOME ? "/" : path, root);
 }
 
 /** The landing page. */

@@ -28,6 +28,7 @@ import { useNetworkPref } from "@/lib/active-chain";
 import { qieTestnet } from "@/lib/chains";
 import { cn } from "@/lib/utils";
 import { LogoLoader } from "@/components/shared/LogoLoader";
+import { WorkspaceTab } from "@/components/learn/Workspace";
 
 // One tutorial: the lesson on the left, the editor on the right. A step is
 // done when its check passes (read from the compiled contract, or the deploy
@@ -281,7 +282,12 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
 
       {/* ── Editor ── */}
       <section className="flex min-h-[70vh] min-w-0 flex-1 flex-col lg:h-full">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2">
+        {/* Tabs, as in an IDE: Home (the workspace) and the lesson's file. */}
+        <div className="flex items-end gap-px overflow-x-auto border-b border-border bg-surface px-2 pt-1.5">
+          <WorkspaceTab kind="home" label="Home" to="/learn" />
+          <WorkspaceTab kind="file" label={FILE} active />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-2">
           <span className="font-mono text-[11px] text-meta">{FILE}</span>
           <span className="font-mono text-[10px] text-meta">
             {compiling ? (

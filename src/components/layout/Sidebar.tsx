@@ -74,8 +74,8 @@ const NAV = [
 // The guided sidebar: four places, for someone who has just arrived. The full
 // console (NAV above) is one click away and remembered (lib/console-mode.ts).
 const GUIDED = [
-  { to: "/start", label: "Start", icon: Sparkles },
   { to: "/learn", label: "Learn", icon: GraduationCap },
+  { to: "/start", label: "Start", icon: Sparkles },
   { to: "/launchkit/deploy", label: "Build", icon: Rocket },
   { to: "/activity", label: "My projects", icon: FolderKanban },
   { to: "/launchkit/marketplace/sell", label: "Earn", icon: Coins },
@@ -174,11 +174,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         {hydrated && mode === "full" && (
           <ModeSwitch
             label="Guided view"
-            hint="The start screen and a shorter menu"
+            hint="Tutorials first, and a shorter menu"
             onClick={() => {
               setMode("guided");
               onNavigate?.();
-              void navigate({ to: "/start" });
+              void navigate({ to: "/learn" });
             }}
           />
         )}

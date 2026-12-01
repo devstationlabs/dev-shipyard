@@ -45,9 +45,11 @@ describe("docs.devstation.online", () => {
 });
 
 describe("console.devstation.online", () => {
-  it("opens on the overview", () => {
-    expect(toInternalPath("console", "/")).toBe("/overview");
-    expect(toPublicPath("console", "/overview")).toBe("/");
+  it("opens on the tutorials workspace; the overview keeps its own address", () => {
+    expect(toInternalPath("console", "/")).toBe("/learn");
+    expect(toPublicPath("console", "/learn")).toBe("/");
+    expect(toInternalPath("console", "/overview")).toBe("/overview");
+    expect(toPublicPath("console", "/overview")).toBe("/overview");
     expect(toInternalPath("console", "/launchkit/marketplace")).toBe("/launchkit/marketplace");
   });
 });
@@ -57,12 +59,16 @@ describe("links between the three", () => {
     expect(docsHref("/docs/cli", ROOT)).toBe("https://docs.devstation.online/cli");
     expect(docsHref("/docs", ROOT)).toBe("https://docs.devstation.online");
     expect(consoleHref("/activity", ROOT)).toBe("https://console.devstation.online/activity");
-    expect(consoleHref("/overview", ROOT)).toBe("https://console.devstation.online");
+    expect(consoleHref("/learn", ROOT)).toBe("https://console.devstation.online");
+    expect(consoleHref("/overview", ROOT)).toBe("https://console.devstation.online/overview");
     expect(siteHref("/", ROOT)).toBe("https://devstation.online");
   });
 
   it("sends wrong-host requests where they belong, keeping the query", () => {
     expect(crossHostTarget("devstation.online", "/overview", "", ROOT)).toBe(
+      "https://console.devstation.online/overview",
+    );
+    expect(crossHostTarget("devstation.online", "/learn", "", ROOT)).toBe(
       "https://console.devstation.online",
     );
     expect(
