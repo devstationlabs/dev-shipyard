@@ -7,7 +7,7 @@ import { join } from "node:path";
 // the module is loaded and the real /srv is never touched.
 const dir = mkdtempSync(join(tmpdir(), "publish-"));
 process.env.PUBLISH_DIR = dir;
-const { firstFreeSlug, publishSite, serveFile, slugStatus, suggestSlugs } =
+const { canServe, firstFreeSlug, publishSite, serveFile, slugStatus, suggestSlugs } =
   await import("./publish");
 
 const ALICE = "0x1111111111111111111111111111111111111111";
@@ -101,5 +101,19 @@ describe("serving a published site", () => {
     expect(() => serveFile("pay-link.devstation.online", "/%E0")).not.toThrow();
     expect(serveFile("pay-link.devstation.online", "/%E0")).toBeNull();
     expect(serveFile("pay-link.devstation.online", "/")?.body.toString()).toContain("hi");
+  });
+});
+
+describe("the apps domain", () => {
+  it("answers only for the configured domain", () => {
+    const before = process.env.APPS_DOMAIN;
+    process.env.APPS_DOMAIN = "devstation.qie.digital";
+    try {
+      expect(canServe("pay-link.devstation.online")).toBe(false);
+      expect(canServe("evil.example.com")).toBe(false);
+    } finally {
+      if (before === undefined) delete process.env.APPS_DOMAIN;
+      else process.env.APPS_DOMAIN = before;
+    }
   });
 });

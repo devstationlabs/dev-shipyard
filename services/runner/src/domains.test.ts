@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { appsDomain, consoleOrigin, publicSiteUrl } from "./domains";
-import { canServe } from "./publish";
 
-const saved = { ...process.env };
+// Only the variables this file sets are put back: replacing process.env as a
+// whole would also drop what other test files set up (PUBLISH_DIR, …).
+const KEYS = ["APPS_DOMAIN", "PUBLIC_DOMAIN", "CONSOLE_ORIGIN"] as const;
+const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 afterEach(() => {
-  process.env = { ...saved };
+  for (const k of KEYS) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
 });
 
 describe("runner domains", () => {
@@ -14,12 +19,11 @@ describe("runner domains", () => {
     expect(consoleOrigin({})).toBe("https://console.devstation.online");
   });
 
-  it("serves published apps under the configured domain only", () => {
+  // canServe() itself is tested in publish.test.ts: importing publish.ts here
+  // would fix its PUBLISH_DIR before that file sets a temporary one.
+  it("reads the apps domain from the environment", () => {
     process.env.APPS_DOMAIN = "apps.devstation.qie.digital";
     expect(appsDomain()).toBe("apps.devstation.qie.digital");
-    expect(canServe("tip-jar.devstation.online")).toBe(false);
-    // A real site still has to exist on disk to be served; the domain check comes first.
-    expect(canServe("evil.example.com")).toBe(false);
   });
 
   it("falls back to the public domain, cleaned", () => {
