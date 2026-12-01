@@ -1,6 +1,7 @@
 import { createPublicClient, createWalletClient, parseEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { qieTestnet, rpcTransport } from "@/lib/chains";
+import { parsePrivateKey } from "./faucet-key";
 
 // DevStation's testnet faucet wallet: funds new wallets with a little test QIE
 // so someone can deploy the moment they arrive, with no faucet page and no
@@ -16,8 +17,6 @@ import { qieTestnet, rpcTransport } from "@/lib/chains";
 //   TESTNET_FAUCET_PRIVATE_KEY      0x… key of the funded testnet wallet
 //   TESTNET_DRIP_QIE                per wallet, default 1
 //   TESTNET_DRIP_DAILY_BUDGET_QIE   rolling 24h ceiling, default 200
-
-const PK_RE = /^0x[0-9a-fA-F]{64}$/;
 
 export interface FaucetConfig {
   privateKey: `0x${string}` | null;
@@ -35,9 +34,8 @@ function qie(env: string | undefined, fallbackValue: string): bigint {
 }
 
 export function faucetConfig(): FaucetConfig {
-  const pk = process.env.TESTNET_FAUCET_PRIVATE_KEY;
   return {
-    privateKey: pk && PK_RE.test(pk) ? (pk as `0x${string}`) : null,
+    privateKey: parsePrivateKey(process.env.TESTNET_FAUCET_PRIVATE_KEY),
     dripWei: qie(process.env.TESTNET_DRIP_QIE, "1"),
     dailyBudgetWei: qie(process.env.TESTNET_DRIP_DAILY_BUDGET_QIE, "200"),
   };

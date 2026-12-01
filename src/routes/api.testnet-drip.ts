@@ -22,7 +22,9 @@ import { getSponsorActivityLast24h } from "@/lib/sponsor/spend.server";
 //     history, so it holds across instances and restarts;
 //   - a rolling 24h budget, stopping at 90%.
 //
-// GET  → { configured, amountQie }
+// GET  → { configured, amountQie, faucetPage, faucetAddress, balanceQie }
+//        faucetAddress and its balance are public on chain anyway; shown so
+//        whoever tops the faucet up knows where to send test QIE.
 // POST { address, signature, issuedAt }
 //   → { ok: true, funded: boolean, amountWei, txHash }
 //   → { ok: false, reason, message }
@@ -63,12 +65,21 @@ const FAUCET_PAGE = QIE_FAUCET_URL;
 export const Route = createFileRoute("/api/testnet-drip")({
   server: {
     handlers: {
-      GET: () => {
+      GET: async () => {
         const cfg = faucetConfig();
+        const clients = faucetClients();
+        const balance = clients
+          ? await Promise.race([
+              clients.publicClient.getBalance({ address: clients.address }),
+              new Promise<null>((r) => setTimeout(() => r(null), 5_000)),
+            ]).catch(() => null)
+          : null;
         return Response.json({
           configured: cfg.privateKey !== null,
           amountQie: Number(cfg.dripWei) / 1e18,
           faucetPage: FAUCET_PAGE,
+          faucetAddress: clients?.address ?? null,
+          balanceQie: balance === null ? null : Number(balance) / 1e18,
         });
       },
 

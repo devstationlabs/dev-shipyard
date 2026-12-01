@@ -90,11 +90,17 @@ afterEach(() => {
 });
 
 describe("testnet drip", () => {
-  it("says whether it is set up, and how much it gives", async () => {
+  it("says whether it is set up, how much it gives, and where to top it up", async () => {
+    balances.set(FAUCET.toLowerCase(), parseEther("12.5"));
     const body = (await (
       await GET({ request: new Request("https://x/api/testnet-drip") })
     ).json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ configured: true, amountQie: 1 });
+    expect(body).toMatchObject({
+      configured: true,
+      amountQie: 1,
+      faucetAddress: FAUCET,
+      balanceQie: 12.5,
+    });
   });
 
   it("sends test QIE to a new wallet that signed for it", async () => {
