@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { parseEther } from "viem";
 import { QIE_FAUCET_API, claimFromQieFaucet, qieFaucetReady } from "./qie-faucet";
 
-const HASH = `0x${"ab".repeat(32)}`;
+const HASH = `0x${"ab".repeat(32)}` as `0x${string}`;
 function fake(status: number, body: unknown, seen?: Array<{ url: string; init?: RequestInit }>) {
   return (async (url: string, init?: RequestInit) => {
     seen?.push({ url, init });
