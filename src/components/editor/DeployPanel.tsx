@@ -44,6 +44,10 @@ interface Props {
   onLog: (line: TerminalLine) => void;
   /** Called once the deployment is confirmed (a tutorial step listens). */
   onDeployed?: (address: `0x${string}`, contractName: string) => void;
+  /** Opened from the terminal's `deploy`: which contract, its constructor
+   *  arguments in order, and whether to start the deploy straight away (it
+   *  still goes through the wallet's review screen). */
+  initial?: { contract?: string; args?: string[]; autoStart?: boolean };
 }
 
 export function DeployPanel({
@@ -54,9 +58,12 @@ export function DeployPanel({
   onClose,
   onLog,
   onDeployed,
+  initial,
 }: Props) {
   const names = Object.keys(contracts);
-  const [selected, setSelected] = useState(names[0] ?? "");
+  const [selected, setSelected] = useState(
+    initial?.contract && contracts[initial.contract] ? initial.contract : (names[0] ?? ""),
+  );
   const contract = contracts[selected];
   const { address, isConnected, chainId: walletChainId } = useAccount();
   const { switchChainAsync } = useSwitchChain();
@@ -74,7 +81,18 @@ export function DeployPanel({
   const [txHash, setTxHash] = useState<`0x${string}` | null>(null);
   const [deploying, setDeploying] = useState(false);
   const [deployed, setDeployed] = useState<{ addr: `0x${string}` } | null>(null);
-  const [args, setArgs] = useState<Record<string, string>>({});
+  const [args, setArgs] = useState<Record<string, string>>(() => {
+    // Positional arguments from the terminal, by the constructor's names.
+    const abi = contracts[initial?.contract ?? ""]?.abi ?? contracts[names[0] ?? ""]?.abi ?? [];
+    const ctor = (abi as Array<{ type?: string; inputs?: Array<{ name: string }> }>).find(
+      (x) => x.type === "constructor",
+    );
+    const out: Record<string, string> = {};
+    (ctor?.inputs ?? []).forEach((input, i) => {
+      if (initial?.args?.[i] !== undefined) out[input.name] = initial.args[i];
+    });
+    return out;
+  });
   // ABI-encoded constructor args, captured at deploy time for source verification.
   const [encodedCtorArgs, setEncodedCtorArgs] = useState<`0x${string}` | undefined>(undefined);
   const [mismatchOpen, setMismatchOpen] = useState(false);
@@ -144,6 +162,15 @@ export function DeployPanel({
   useEffect(() => {
     if (needsTopup !== true) setUseSponsor(false);
   }, [needsTopup]);
+
+  // `deploy` from the terminal starts once the panel is ready, exactly once.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!initial?.autoStart || autoStarted.current || !contract || !address) return;
+    autoStarted.current = true;
+    void handleDeploy();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial?.autoStart, contract, address]);
 
   const handleDeploy = async () => {
     if (!contract || !address) return;

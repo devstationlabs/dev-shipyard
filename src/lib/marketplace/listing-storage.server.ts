@@ -29,11 +29,11 @@ function serverless(): boolean {
   return !!(e.AWS_LAMBDA_FUNCTION_NAME || e.LAMBDA_TASK_ROOT || e.NETLIFY || e.VERCEL);
 }
 
-async function blobStore(): Promise<ListingStore> {
+async function blobStore(name = BLOB_STORE): Promise<ListingStore> {
   const { getStore } = await import("@netlify/blobs");
   // Strong consistency: a buyer who pays a second after the creator uploads
   // must see the files, not an edge cache's "not uploaded yet".
-  const store = getStore({ name: BLOB_STORE, consistency: "strong" });
+  const store = getStore({ name, consistency: "strong" });
   return {
     async read(key) {
       const value = await store.get(key, { type: "text" });
@@ -85,20 +85,32 @@ export function diskStore(root: string): ListingStore {
   };
 }
 
-/** The store for this server, or null when none can keep files safely. */
-export async function listingStore(): Promise<ListingStore | null> {
-  const dir = process.env.LISTINGS_DIR;
+/** A key-value store for this server: Netlify Blobs store `blobName` on
+ *  Netlify, else the folder in env `dirEnv`, else .data/<subdir> on a
+ *  long-lived server; null on a serverless host without Blobs, whose disk
+ *  does not survive. */
+export async function namedStore(
+  blobName: string,
+  dirEnv: string,
+  subdir: string,
+): Promise<ListingStore | null> {
+  const dir = process.env[dirEnv];
   if (blobsAvailable() || process.env.NETLIFY || process.env.SITE_ID) {
     try {
-      return await blobStore();
+      return await blobStore(blobName);
     } catch (err) {
       // getStore() throws when the Blobs context is missing. Said once in the
       // function log, where whoever runs the site will look.
-      console.error("[devstation] Netlify Blobs unavailable for listing files:", err);
+      console.error(`[devstation] Netlify Blobs unavailable for ${blobName}:`, err);
       if (!dir) return null;
     }
   }
   if (dir) return diskStore(dir);
   if (serverless()) return null;
-  return diskStore(join(process.cwd(), ".data", "listings"));
+  return diskStore(join(process.cwd(), ".data", subdir));
+}
+
+/** The store for this server, or null when none can keep files safely. */
+export function listingStore(): Promise<ListingStore | null> {
+  return namedStore(BLOB_STORE, "LISTINGS_DIR", "listings");
 }

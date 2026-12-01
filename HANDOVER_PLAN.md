@@ -24,7 +24,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 3A First screen | Done (on the branch): start screen, guided sidebar, prefilled starters, DevStation contracts named on the review screen. |
 | 7 QIE templates | Done (on the branch): Pay a .qie name, .qie name lookup, QUSDC payments, pay in QIE / receive QUSDC via QIEDEX. Trust-score check waits on QIE API access. |
 | 8 Learn and test | Done (on the branch): four guided AI tutorials at /learn; function forms after every deploy (editor, templates, AI agent, tutorials); verification already automatic on all of them. QIE ID tutorials wait on Partner Portal keys; Roots deploys are in the other repository. |
-| 4–6, 9–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
+| 9 Terminal and sharing | Done (on the branch): test, deploy, verify, share and import in the editor terminal (also as "devstation <command>"); share links; GitHub import. |
+| 4–6, 10–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -160,6 +161,12 @@ Target: 5–9 Dec · ~3 days
   command names.
 - Share and fork links: **one link opens a project ready to run**; import
   from GitHub.
+- Done 1 Dec: the CLI itself has no test/deploy/verify commands (it is the
+  coding agent), so the terminal adds them and accepts a "devstation" prefix.
+  test runs the contract in an in-browser EVM; deploy and verify use the
+  wallet review screen and the explorer; share stores a content-addressed
+  snapshot and the link opens a copy in its own folder; import takes public
+  GitHub repositories, folders or files.
 
 ## Phase 10: Plugin system (S12)
 

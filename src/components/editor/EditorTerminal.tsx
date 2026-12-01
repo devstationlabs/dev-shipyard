@@ -144,7 +144,7 @@ export function EditorTerminal({ lines, onClear, onCollapse, onCommand }: Props)
             onKeyDown={onKeyDown}
             spellCheck={false}
             autoComplete="off"
-            placeholder="compile · deploy · solc <ver> · ls · cat <file> · clear · help"
+            placeholder="compile · test · deploy · verify <address> · share · import <url> · help"
             className="flex-1 bg-transparent font-mono text-[11px] text-foreground placeholder:text-meta/60 focus:outline-none"
           />
         </div>

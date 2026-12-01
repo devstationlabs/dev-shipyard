@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Copy, Check, Wallet, LogOut, Fuel } from "lucide-react";
 import { useAccount, useBalance, useDisconnect } from "wagmi";
 import { truncateAddress } from "@/lib/wallet";
@@ -28,6 +28,11 @@ export function WalletPanel() {
   const qieName = useQieName(address);
   const [copied, setCopied] = useState(false);
   const [showConnect, setShowConnect] = useState(false);
+  // The wallet reconnects in the browser, sometimes before the page has
+  // hydrated: render the server's "Connect" state until mounted, so the two
+  // agree, then the real one.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   const copyAddr = () => {
     if (!address) return;
@@ -36,7 +41,7 @@ export function WalletPanel() {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  if (!isConnected || !address) {
+  if (!mounted || !isConnected || !address) {
     return (
       <>
         <button

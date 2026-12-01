@@ -57,6 +57,7 @@ import { Route as DevAddressRouteImport } from './routes/dev.$address'
 import { Route as ApiWorkspaceRouteImport } from './routes/api.workspace'
 import { Route as ApiTestnetDripRouteImport } from './routes/api.testnet-drip'
 import { Route as ApiSponsorTopupRouteImport } from './routes/api.sponsor-topup'
+import { Route as ApiShareRouteImport } from './routes/api.share'
 import { Route as ApiRepoAgentRouteImport } from './routes/api.repo-agent'
 import { Route as ApiPublishRouteImport } from './routes/api.publish'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
@@ -338,6 +339,11 @@ const ApiSponsorTopupRoute = ApiSponsorTopupRouteImport.update({
   path: '/api/sponsor-topup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiShareRoute = ApiShareRouteImport.update({
+  id: '/api/share',
+  path: '/api/share',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRepoAgentRoute = ApiRepoAgentRouteImport.update({
   id: '/api/repo-agent',
   path: '/api/repo-agent',
@@ -568,6 +574,7 @@ export interface FileRoutesByFullPath {
   '/api/listings': typeof ApiListingsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
+  '/api/share': typeof ApiShareRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/api/workspace': typeof ApiWorkspaceRoute
@@ -656,6 +663,7 @@ export interface FileRoutesByTo {
   '/api/listings': typeof ApiListingsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
+  '/api/share': typeof ApiShareRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/api/workspace': typeof ApiWorkspaceRoute
@@ -745,6 +753,7 @@ export interface FileRoutesById {
   '/api/listings': typeof ApiListingsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
+  '/api/share': typeof ApiShareRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/api/workspace': typeof ApiWorkspaceRoute
@@ -837,6 +846,7 @@ export interface FileRouteTypes {
     | '/api/listings'
     | '/api/publish'
     | '/api/repo-agent'
+    | '/api/share'
     | '/api/sponsor-topup'
     | '/api/testnet-drip'
     | '/api/workspace'
@@ -925,6 +935,7 @@ export interface FileRouteTypes {
     | '/api/listings'
     | '/api/publish'
     | '/api/repo-agent'
+    | '/api/share'
     | '/api/sponsor-topup'
     | '/api/testnet-drip'
     | '/api/workspace'
@@ -1013,6 +1024,7 @@ export interface FileRouteTypes {
     | '/api/listings'
     | '/api/publish'
     | '/api/repo-agent'
+    | '/api/share'
     | '/api/sponsor-topup'
     | '/api/testnet-drip'
     | '/api/workspace'
@@ -1104,6 +1116,7 @@ export interface RootRouteChildren {
   ApiListingsRoute: typeof ApiListingsRoute
   ApiPublishRoute: typeof ApiPublishRoute
   ApiRepoAgentRoute: typeof ApiRepoAgentRoute
+  ApiShareRoute: typeof ApiShareRoute
   ApiSponsorTopupRoute: typeof ApiSponsorTopupRoute
   ApiTestnetDripRoute: typeof ApiTestnetDripRoute
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
@@ -1463,6 +1476,13 @@ declare module '@tanstack/react-router' {
       path: '/api/sponsor-topup'
       fullPath: '/api/sponsor-topup'
       preLoaderRoute: typeof ApiSponsorTopupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/share': {
+      id: '/api/share'
+      path: '/api/share'
+      fullPath: '/api/share'
+      preLoaderRoute: typeof ApiShareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/repo-agent': {
@@ -1911,6 +1931,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiListingsRoute: ApiListingsRoute,
   ApiPublishRoute: ApiPublishRoute,
   ApiRepoAgentRoute: ApiRepoAgentRoute,
+  ApiShareRoute: ApiShareRoute,
   ApiSponsorTopupRoute: ApiSponsorTopupRoute,
   ApiTestnetDripRoute: ApiTestnetDripRoute,
   ApiWorkspaceRoute: ApiWorkspaceRoute,

@@ -55,7 +55,38 @@ function Editor() {
           ["ls", "List the files in the editor."],
           ["cat <file>", "Print a file."],
           ["clear", "Clear the terminal."],
+          [
+            "test [Contract] [args…]",
+            "Deploy the contract in an in-browser EVM and call every read function that takes no input. Constructor arguments are optional: an address defaults to the test account, a number to 1.",
+          ],
+          [
+            "deploy [Contract] [args…]",
+            "Deploy with your wallet: the deploy panel opens with the arguments filled in and the review screen appears.",
+          ],
+          [
+            "verify <address> [Contract] [args…]",
+            "Verify a deployed contract's source on the explorer, with the constructor arguments it was deployed with.",
+          ],
+          ["share", "Make a link that opens this project, ready to compile and deploy."],
+          [
+            "import <url>",
+            "Bring in Solidity files from a public GitHub repository, folder or file, or open a share link.",
+          ],
           ["help", "List the commands."],
+        ]}
+      />
+      <P>
+        Every command also works with the CLI&apos;s name in front, for example{" "}
+        <C>devstation deploy</C>. Arguments with spaces go in quotes:{" "}
+        <C>deploy MyToken &quot;My Token&quot; MTK 1000</C>.
+      </P>
+
+      <H2>Share and import</H2>
+      <Bullets
+        items={[
+          "Share (in the toolbar, or the share command) saves a snapshot of your files and copies a link. Anyone who opens it gets their own copy, in a shared/ folder next to their files: nothing of theirs is overwritten.",
+          "The link is made from the files themselves, so sharing the same project twice gives the same link.",
+          "Import from GitHub (the GitHub button above the file list) takes a repository, folder or .sol file from a public repository. Solidity sources come in under github/<repo>/; tests, scripts and vendored libraries are left out, because their imports cannot be resolved in the browser.",
         ]}
       />
 

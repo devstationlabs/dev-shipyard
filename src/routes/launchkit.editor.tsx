@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -22,6 +22,9 @@ import {
   FolderInput,
   Pencil,
   Trash2,
+  Share2,
+  Github,
+  Loader2,
 } from "lucide-react";
 import { useAccount } from "wagmi";
 import { toast } from "sonner";
@@ -31,6 +34,7 @@ import { ClientOnly } from "@/components/shared/ClientOnly";
 import { EditorTerminal } from "@/components/editor/EditorTerminal";
 import { DeployPanel } from "@/components/editor/DeployPanel";
 import { useWorkspace } from "@/hooks/useWorkspace";
+import { useWorkspaceStore } from "@/lib/workspace-store";
 import {
   compile,
   type CompileOutput,
@@ -52,9 +56,23 @@ import {
 import { cn } from "@/lib/utils";
 import type { TerminalLine } from "@/components/shared/TerminalOutput";
 import { LogoLoader } from "@/components/shared/LogoLoader";
+import {
+  importGithub,
+  openShared,
+  PROJECT_HELP,
+  runProjectCommand,
+  shareWorkspace,
+  type TerminalContext,
+} from "@/components/editor/terminal-commands";
+import { parseCommandLine } from "@/lib/terminal/command-line";
+import { useVerifyContract } from "@/hooks/useVerifyContract";
 
 export const Route = createFileRoute("/launchkit/editor")({
-  validateSearch: z.object({ template: z.string().optional() }),
+  validateSearch: z.object({
+    template: z.string().optional(),
+    /** A shared project's id: opened as a copy in its own folder. */
+    share: z.string().optional(),
+  }),
   head: () => ({ meta: [{ title: "Contract Editor: DevStation" }] }),
   component: EditorRoute,
 });
@@ -93,6 +111,14 @@ function EditorPage() {
     },
   ]);
   const [deployPanelOpen, setDeployPanelOpen] = useState(false);
+  // Set by the terminal's `deploy`: contract, arguments, start straight away.
+  // The key remounts an already open panel so it takes them.
+  const [deployInitial, setDeployInitial] = useState<
+    { contract?: string; args?: string[]; autoStart?: boolean } | undefined
+  >();
+  const [deployKey, setDeployKey] = useState(0);
+  const [githubOpen, setGithubOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiWidth, setAiWidth] = useState(340);
@@ -117,9 +143,9 @@ function EditorPage() {
   }
 
   const runCompile = useCallback(
-    async (source?: string) => {
+    async (source?: string): Promise<CompileOutput | undefined> => {
       const src = source ?? activeSol;
-      if (!src.trim()) return;
+      if (!src.trim()) return undefined;
       setCompiling(true);
       const ts = new Date().toLocaleTimeString();
       logT({
@@ -196,11 +222,13 @@ function EditorPage() {
             }
           }
         }
+        return result;
       } catch (err) {
         logT({
           text: `[${ts}] [Error] ${err instanceof Error ? err.message : "Compilation failed"}`,
           status: "error",
         });
+        return undefined;
       } finally {
         setCompiling(false);
       }
@@ -263,6 +291,73 @@ function EditorPage() {
 
   const clearTerminal = () => setLines([]);
 
+  // ── Project commands (test, deploy, verify, share, import) ──
+  const verifier = useVerifyContract();
+  const verifyingFromTerminal = useRef(false);
+  useEffect(() => {
+    if (!verifyingFromTerminal.current || !verifier.message) return;
+    const status =
+      verifier.state === "verified" ? "success" : verifier.state === "failed" ? "error" : "pending";
+    logT({ text: `[Verify] ${verifier.message}`, status });
+    if (verifier.state === "verified" || verifier.state === "failed") {
+      verifyingFromTerminal.current = false;
+    }
+  }, [verifier.message, verifier.state]);
+
+  const terminalContext = (
+    print: (text: string, status?: TerminalLine["status"]) => void,
+  ): TerminalContext => ({
+    print,
+    compile: () => runCompile(),
+    activePath: ws.activePath,
+    files: ws.files,
+    solcVersion: version,
+    chainId: connectedChainId,
+    isConnected,
+    openDeploy: (initial) => {
+      setDeployInitial(initial);
+      setDeployKey((k) => k + 1);
+      setDeployPanelOpen(true);
+    },
+    verify: (p) => {
+      verifyingFromTerminal.current = true;
+      return verifier.verify(p);
+    },
+    importEntries: ws.importEntries,
+    openFile: ws.openFile,
+    origin: typeof window === "undefined" ? "" : window.location.origin,
+  });
+  const termPrint = (text: string, status?: TerminalLine["status"]) => logT({ text, status });
+
+  // A share link (?share=<id>) opens that project as a copy, in its own
+  // folder, then drops the id from the address so a reload does not re-run it.
+  const { share } = Route.useSearch();
+  const navigate = useNavigate();
+  const shareOpened = useRef<string | null>(null);
+  const wsHydrated = useWorkspaceStore((st) => st.hydrated);
+  useEffect(() => {
+    if (!share || shareOpened.current === share || !wsHydrated) return;
+    shareOpened.current = share;
+    void openShared(terminalContext(termPrint), share).then((main) => {
+      if (main) toast.success("Shared project opened as your own copy.");
+      void navigate({ to: "/launchkit/editor", search: {}, replace: true });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [share, wsHydrated]);
+
+  const onShare = async () => {
+    setSharing(true);
+    const link = await shareWorkspace(terminalContext(termPrint));
+    setSharing(false);
+    if (!link) return toast.error("The project could not be shared: see the terminal.");
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Share link copied", { description: link });
+    } catch {
+      toast.success("Share link ready", { description: link });
+    }
+  };
+
   // A small interactive command set for the terminal (Remix-like). It drives the
   // same actions as the toolbar: compile, change solc version, inspect the
   // workspace, without leaving the keyboard. Deploys still go through the Deploy
@@ -271,11 +366,11 @@ function EditorPage() {
     (raw: string) => {
       const ts = new Date().toLocaleTimeString();
       logT({ text: `[${ts}] > ${raw}` });
-      const [name, ...rest] = raw.trim().split(/\s+/);
-      const arg = rest.join(" ");
+      const { name, args } = parseCommandLine(raw);
+      const arg = args.join(" ");
       const print = (text: string, status?: TerminalLine["status"]) => logT({ text, status });
 
-      switch (name.toLowerCase()) {
+      switch (name) {
         case "help":
           print("Commands:");
           print("  compile             Compile the active contract");
@@ -286,8 +381,9 @@ function EditorPage() {
           print("  cat <path>          Print a file's contents");
           print("  open <path>         Open a file in the editor");
           print("  active              Show the active file");
-          print("  deploy              How to deploy");
           print("  clear               Clear the terminal");
+          for (const [usage, what] of PROJECT_HELP) print(`  ${usage.padEnd(38)}${what}`);
+          print('  Every command also works as "devstation <command>".');
           break;
         case "clear":
           clearTerminal();
@@ -335,16 +431,15 @@ function EditorPage() {
           print(`Opened ${arg}`, "success");
           break;
         }
-        case "deploy":
-          print(
-            "Use the Deploy panel (right) to sign a deployment with your wallet. The terminal can't sign transactions.",
-            "warning",
-          );
+        case "":
           break;
         default:
-          print(`Unknown command: ${name}. Type "help".`, "error");
+          void runProjectCommand(terminalContext(print), name, args).then((handled) => {
+            if (!handled) print(`Unknown command: ${name}. Type "help".`, "error");
+          });
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [runCompile, version, ws],
   );
 
@@ -521,6 +616,17 @@ function EditorPage() {
           </>
         )}
 
+        {/* Share: a link that opens this project, ready to run */}
+        <button
+          onClick={() => void onShare()}
+          disabled={sharing}
+          className="flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-40"
+          title="Make a link that opens this project as a copy, ready to compile and deploy"
+        >
+          {sharing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Share2 className="h-3 w-3" />}
+          Share
+        </button>
+
         <div className="flex-1" />
 
         {/* Active file */}
@@ -586,6 +692,13 @@ function EditorPage() {
                   className="rounded p-1 text-meta hover:text-foreground"
                 >
                   <FolderInput className="h-3 w-3" />
+                </button>
+                <button
+                  onClick={() => setGithubOpen(true)}
+                  title="Import from GitHub"
+                  className="rounded p-1 text-meta hover:text-foreground"
+                >
+                  <Github className="h-3 w-3" />
                 </button>
                 <button
                   onClick={() => setSidebarCollapsed(true)}
@@ -749,12 +862,33 @@ function EditorPage() {
       {/* Deploy slide-in panel */}
       {deployPanelOpen && contracts && (
         <DeployPanel
+          key={deployKey}
+          initial={deployInitial}
           contracts={contracts}
           chainId={connectedChainId}
           compilerVersion={version}
           standardJsonInput={lastResult?.standardJsonInput}
-          onClose={() => setDeployPanelOpen(false)}
+          onClose={() => {
+            setDeployPanelOpen(false);
+            setDeployInitial(undefined);
+          }}
           onLog={logT}
+        />
+      )}
+
+      {githubOpen && (
+        <GithubImportDialog
+          onClose={() => setGithubOpen(false)}
+          onImport={async (url) => {
+            const ok = await importGithub(terminalContext(termPrint), url);
+            if (ok) {
+              toast.success("Imported from GitHub");
+              setGithubOpen(false);
+            } else {
+              toast.error("Import failed: see the terminal.");
+            }
+            return ok;
+          }}
         />
       )}
 
@@ -1044,6 +1178,73 @@ function FileTree({
             onNewFolder={onNewFolder}
           />
         ))}
+    </div>
+  );
+}
+
+/** Paste a GitHub URL; the Solidity sources come in under github/<repo>/. */
+function GithubImportDialog({
+  onClose,
+  onImport,
+}: {
+  onClose: () => void;
+  onImport: (url: string) => Promise<boolean>;
+}) {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="gh-import-title"
+    >
+      <form
+        className="w-full max-w-md rounded-lg border border-border bg-surface p-4"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!url.trim()) return;
+          setBusy(true);
+          await onImport(url.trim());
+          setBusy(false);
+        }}
+      >
+        <h2
+          id="gh-import-title"
+          className="flex items-center gap-2 font-mono text-sm font-semibold text-foreground"
+        >
+          <Github className="h-4 w-4" /> Import from GitHub
+        </h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          A public repository, folder or .sol file. Solidity sources come in under
+          github/&lt;repo&gt;/; tests, scripts and vendored libraries are left out.
+        </p>
+        <input
+          autoFocus
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://github.com/owner/repo/tree/main/src"
+          className="mt-3 w-full rounded border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:border-primary focus:outline-none"
+        />
+        <div className="mt-3 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded border border-border px-3 py-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={busy || !url.trim()}
+            className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
+          >
+            {busy && <Loader2 className="h-3 w-3 animate-spin" />} Import
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
