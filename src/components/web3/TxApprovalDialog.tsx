@@ -25,6 +25,8 @@ import {
   type PendingApproval,
 } from "@/lib/burner/approval";
 import { cn } from "@/lib/utils";
+import { TestnetDripButton } from "./TestnetDripButton";
+import { qieTestnet } from "@/lib/chains";
 import { devStationContract, explainDevStationCall } from "@/lib/devstation-contracts";
 
 // DevStation Wallet's approval screen.
@@ -95,12 +97,12 @@ function ApprovalCard({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-background/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-3 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="tx-approval-title"
     >
-      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-xl border border-border bg-surface shadow-2xl sm:rounded-xl">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-surface shadow-2xl">
         {/* Who is asking: DevStation's own wallet, on which network. */}
         <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
           <LogoMark className="h-6 w-6" />
@@ -381,7 +383,12 @@ function TransactionFacts({
         </Warning>
       )}
       {short && (
-        <Warning>Not enough {network.symbol} in this wallet for the amount plus gas.</Warning>
+        <Warning>
+          Not enough {network.symbol} in this wallet for the amount plus gas.
+          {network.testnet && network.chainId === qieTestnet.id && (
+            <TestnetDripButton className="mt-2 flex" />
+          )}
+        </Warning>
       )}
       {explained && (
         <p className="rounded border border-info/30 bg-info/5 px-3 py-2 text-[12px] leading-relaxed text-foreground">

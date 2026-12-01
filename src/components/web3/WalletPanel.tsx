@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Copy, Check, Wallet, LogOut, Fuel } from "lucide-react";
 import { useAccount, useBalance, useDisconnect } from "wagmi";
 import { truncateAddress } from "@/lib/wallet";
-import { gasLink } from "@/lib/chains";
+import { gasLink, qieTestnet } from "@/lib/chains";
+import { TestnetDripButton } from "./TestnetDripButton";
 import { useActiveChain } from "@/hooks/useActiveChain";
 import { useQusdcBalance } from "@/hooks/useQusdc";
 import { ConnectModal } from "./ConnectModal";
@@ -84,15 +85,20 @@ export function WalletPanel() {
         )}
       </div>
 
-      {lowGas && (
-        <a
-          href={gas.url}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-2 flex items-center justify-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-mono text-[10px] text-warning hover:bg-warning/20"
-        >
-          <Fuel className="h-3 w-3" /> {gas.label}
-        </a>
+      {/* Testnet: free gas from DevStation, on request. Mainnet: where to get QIE. */}
+      {chainId === qieTestnet.id ? (
+        <TestnetDripButton compact className="mt-2 w-full" />
+      ) : (
+        lowGas && (
+          <a
+            href={gas.url}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 flex items-center justify-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-mono text-[10px] text-warning hover:bg-warning/20"
+          >
+            <Fuel className="h-3 w-3" /> {gas.label}
+          </a>
+        )
       )}
 
       <div className="mt-2 flex items-center justify-end">

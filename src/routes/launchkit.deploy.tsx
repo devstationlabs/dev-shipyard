@@ -674,14 +674,16 @@ function DeployWizard() {
             </div>
           </div>
         </div>
-        <div className="flex items-center justify-between border-t border-border bg-surface px-6 py-4">
+        {/* Phones: the gas note on its own line, Back and Deploy below it, so the
+            button keeps its one-line label instead of wrapping into a column. */}
+        <div className="flex flex-wrap-reverse items-center justify-between gap-3 border-t border-border bg-surface px-4 py-4 sm:flex-nowrap sm:px-6">
           <button
             onClick={() => setStage("select")}
             className="flex items-center gap-1 rounded border border-border px-3 py-2 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
           >
             <ArrowLeft className="h-3 w-3" /> Back
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto sm:flex-nowrap">
             {sponsorEligible ? (
               needsTopup === false ? (
                 <span className="flex items-center gap-1.5 font-mono text-[11px] text-meta opacity-60">
@@ -721,7 +723,7 @@ function DeployWizard() {
               onClick={startDeploy}
               disabled={!isConnected}
               title={isConnected ? undefined : "Connect a wallet to deploy"}
-              className="flex items-center gap-2 rounded bg-primary px-5 py-2 font-mono text-xs font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded bg-primary px-5 py-2 font-mono text-xs font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
             >
               <Rocket className="h-3.5 w-3.5" />
               {isConnected ? "Deploy Contract" : "Connect Wallet to Deploy"}

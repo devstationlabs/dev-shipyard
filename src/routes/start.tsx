@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { InstantWallet } from "@/components/web3/InstantWallet";
+import { TestnetDripButton } from "@/components/web3/TestnetDripButton";
 import { ConnectModal } from "@/components/web3/ConnectModal";
 import { WalletText } from "@/components/builder/BuilderName";
 import { useNetworkPref } from "@/lib/active-chain";
@@ -212,16 +213,7 @@ function WalletStep() {
             )}
           </p>
         </div>
-        {qie === 0 && (
-          <a
-            href="https://www.qie.digital/faucet"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-mono text-[11px] text-primary hover:underline"
-          >
-            Get test QIE <ArrowUpRight className="h-3 w-3" />
-          </a>
-        )}
+        <TestnetDripButton />
       </div>
     );
   }

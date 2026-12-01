@@ -1,19 +1,18 @@
 import { useState } from "react";
 import { useConnect } from "wagmi";
-import { formatEther } from "viem";
 import { Loader2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { useBurner } from "@/lib/burner/store";
-import { requestTestnetFunds } from "@/lib/burner/drip-client";
 import { useNetworkPref } from "@/lib/active-chain";
 import { qieTestnet } from "@/lib/chains";
 import { cn } from "@/lib/utils";
 
-// "Start instantly": a wallet in this browser, on QIE Testnet, funded with
-// free test QIE, in one click. No sign-up, no extension, no password or seed
-// phrase to deal with first; the wallet menu offers to secure it later.
+// "Start instantly": a wallet in this browser, on QIE Testnet, in one click.
+// No sign-up, no extension, no password or seed phrase to deal with first; the
+// wallet menu offers to secure it later. Free test QIE for gas is a separate
+// click ("Get 1 test QIE"), so it only goes to wallets that will use it.
 
-type Step = "idle" | "creating" | "funding";
+type Step = "idle" | "creating";
 
 export function InstantWallet({ onDone }: { onDone: () => void }) {
   const burner = useBurner();
@@ -49,43 +48,21 @@ export function InstantWallet({ onDone }: { onDone: () => void }) {
       setStep("idle");
       return;
     }
-    // Connecting closes the wallet picker, so the rest is reported as
-    // notifications that outlive it.
+    // Connecting closes the wallet picker, so the result is reported as a
+    // notification that outlives it.
     connectBurner();
-    setStep("funding");
+    setStep("idle");
     onDone();
-    if (resumable) {
-      toast.success("Welcome back: your instant wallet is connected on QIE Testnet.");
-      return;
-    }
-    const id = toast.loading("Wallet created. Adding free test QIE…");
-    const drip = await requestTestnetFunds();
-    if (drip.status === "funded") {
-      toast.success(
-        `Ready: ${formatEther(BigInt(drip.amountWei))} test QIE is in your wallet on QIE Testnet.`,
-        {
-          id,
-          description:
-            "Secure it with a password from Settings before using it for anything of value.",
-        },
-      );
-    } else if (drip.status === "already-funded") {
-      toast.success("Ready: your wallet already has test QIE.", { id });
-    } else {
-      toast.info("Your wallet is ready on QIE Testnet.", {
-        id,
-        duration: 15_000,
-        description: /faucet/i.test(drip.message)
-          ? drip.message
-          : `${drip.message} Get test QIE from the QIE faucet.`,
-        action: drip.faucetPage
-          ? {
-              label: "Open faucet",
-              onClick: () => window.open(drip.faucetPage, "_blank", "noopener"),
-            }
-          : undefined,
-      });
-    }
+    toast.success(
+      resumable
+        ? "Welcome back: your instant wallet is connected on QIE Testnet."
+        : "Your wallet is ready on QIE Testnet.",
+      {
+        description:
+          "Need gas? Press “Get 1 test QIE” in the wallet panel: it is free. Secure the wallet with a password from Settings before using it for anything of value.",
+        duration: 10_000,
+      },
+    );
   };
 
   const busy = step !== "idle";
@@ -106,16 +83,14 @@ export function InstantWallet({ onDone }: { onDone: () => void }) {
           <span className="block font-mono text-xs font-semibold text-foreground">
             {step === "creating"
               ? "Creating your wallet…"
-              : step === "funding"
-                ? "Adding free test QIE…"
-                : resumable
-                  ? "Continue with your instant wallet"
-                  : "Start instantly"}
+              : resumable
+                ? "Continue with your instant wallet"
+                : "Start instantly"}
           </span>
           <span className="block text-[11px] text-muted-foreground">
             {resumable
               ? "The wallet you started in this browser, back on QIE Testnet."
-              : "No sign-up. A wallet in this browser, funded with test QIE, in one click."}
+              : "No sign-up. A wallet in this browser, on QIE Testnet, in one click."}
           </span>
         </span>
       </button>

@@ -8,8 +8,8 @@ import { faucetClients, faucetConfig } from "@/lib/sponsor/faucet.server";
 import { issuedAtProblem } from "@/lib/sponsor/request-auth";
 import { getSponsorActivityLast24h } from "@/lib/sponsor/spend.server";
 
-// Free test QIE for a new wallet, so someone can deploy on QIE Testnet the
-// moment they arrive: no faucet page, no extension, no sign-up.
+// Free test QIE when someone presses "Get 1 test QIE", so they can deploy on
+// QIE Testnet straight away: no faucet page, no extension, no sign-up.
 //
 // QIE's own faucet has no public API, so this sends from DevStation's own
 // testnet wallet (lib/sponsor/faucet.server.ts). Test QIE has no market value,

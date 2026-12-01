@@ -20,10 +20,17 @@ function Wallets() {
           <>
             <strong className="text-foreground">An instant wallet</strong>: choose{" "}
             <strong className="text-foreground">Start instantly</strong> in the wallet panel and a
-            wallet is created in this browser on QIE Testnet, with free test QIE added
-            automatically. No sign-up, no extension, no password or recovery phrase to deal with
-            first. It lives only in this browser, so secure it from Settings (set a password and
-            save its 12-word recovery phrase) before you use it for anything of value.
+            wallet is created in this browser on QIE Testnet. No sign-up, no extension, no password
+            or recovery phrase to deal with first. It lives only in this browser, so secure it from
+            Settings (set a password and save its 12-word recovery phrase) before you use it for
+            anything of value.
+          </>,
+          <>
+            <strong className="text-foreground">Free test QIE</strong>: on QIE Testnet, any
+            connected wallet holding less than half a test QIE gets a{" "}
+            <strong className="text-foreground">Get 1 test QIE</strong> button in the wallet panel,
+            on the start screen and on the approval screen when gas runs short. One per wallet per
+            day; the request is a signature, not a transaction, so it costs nothing.
           </>,
           <>
             <strong className="text-foreground">A browser wallet</strong>, such as QIE Wallet,

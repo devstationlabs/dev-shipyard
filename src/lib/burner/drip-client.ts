@@ -1,8 +1,13 @@
 import { QIE_FAUCET_URL } from "@/lib/chains";
 import { signTestnetFundsRequest } from "./connector";
 
-// Asking DevStation for free test QIE for the built-in wallet: see
-// routes/api.testnet-drip.ts.
+// Asking DevStation for 1 free test QIE: see routes/api.testnet-drip.ts.
+//
+// Only when someone asks (the "Get 1 test QIE" button), never on its own: a
+// drip to every new wallet spent test QIE on wallets that were never used.
+// The request is signed by the wallet being funded. The DevStation wallet
+// signs it itself; an external wallet (QIE Wallet, MetaMask) is passed in as
+// `sign` and shows its own signature prompt.
 
 export type DripResult =
   | { status: "funded"; amountWei: string; txHash: string }
@@ -11,14 +16,26 @@ export type DripResult =
 
 const FAUCET_PAGE = QIE_FAUCET_URL;
 
-export async function requestTestnetFunds(): Promise<DripResult> {
+/** Signs the drip request for a moment in time, as the wallet to fund. */
+export type DripSigner = (issuedAt: number) => Promise<{ address: string; signature: string }>;
+
+export async function requestTestnetFunds(
+  sign: DripSigner = signTestnetFundsRequest,
+): Promise<DripResult> {
   const issuedAt = Date.now();
   let address: string;
   let signature: string;
   try {
-    ({ address, signature } = await signTestnetFundsRequest(issuedAt));
-  } catch {
-    return { status: "unavailable", message: "The wallet is locked.", faucetPage: FAUCET_PAGE };
+    ({ address, signature } = await sign(issuedAt));
+  } catch (e) {
+    const declined =
+      (e as { code?: number; name?: string })?.code === 4001 ||
+      (e as { name?: string })?.name === "UserRejectedRequestError";
+    return {
+      status: "unavailable",
+      message: declined ? "The signature was declined." : "The wallet could not sign the request.",
+      faucetPage: FAUCET_PAGE,
+    };
   }
   try {
     const res = await fetch("/api/testnet-drip", {

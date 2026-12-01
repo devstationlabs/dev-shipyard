@@ -27,9 +27,9 @@ function ConsoleDocs() {
       <H2>Start screen and the two views</H2>
       <P>
         A first visit opens the <ConsoleLink to="/start">start screen</ConsoleLink>: one question,
-        &quot;What do you want to do?&quot;, a one-click wallet with free test QIE, three starters
-        (a token, an NFT collection, a membership pass) that open the deploy form already filled in,
-        a guide, Roots for building an app from an idea, and the contract editor.
+        &quot;What do you want to do?&quot;, a one-click wallet, free test QIE on request, three
+        starters (a token, an NFT collection, a membership pass) that open the deploy form already
+        filled in, a guide, Roots for building an app from an idea, and the contract editor.
       </P>
       <Table
         head={["View", "Sidebar", "Opens on"]}
