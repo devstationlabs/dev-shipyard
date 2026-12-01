@@ -9,6 +9,8 @@
 // Generated apps run with NO build step: ES modules plus an import map, so the
 // same files serve the in-app preview, the downloaded zip and a live deploy.
 
+import { PUBLIC_SITE_URL } from "@/lib/site-hosts";
+
 export const WALLET_JS = `// Wallet access for the generated app.
 //
 // The same file works in two places, which is the whole point:
@@ -623,7 +625,7 @@ function App() {
       </section>
 
       <footer class="footer">
-        Built with <a href="https://devstation.online" target="_blank" rel="noreferrer">DevStation</a>
+        Built with <a href="${PUBLIC_SITE_URL}" target="_blank" rel="noreferrer">DevStation</a>
       </footer>
     </div>
   \`;

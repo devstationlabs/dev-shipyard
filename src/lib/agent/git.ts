@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { runShell, type ShellResult } from "./shell";
 import { gitArgProblem, type GitOp } from "./git-ops";
+import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
 
 // Re-exported so callers that already import them from here keep working.
 export { READ_ONLY_OPS, type GitOp } from "./git-ops";
@@ -215,7 +216,7 @@ export async function checkpoint(root: string, description: string): Promise<Che
   // config, so checkpointing never mutates the user's git settings.
   const commit = await runShell(
     gitCommand(
-      `-c user.name='DevStation agent' -c user.email='agent@devstation.online' commit --no-verify -m ${quote(subject)}`,
+      `-c user.name='DevStation agent' -c user.email='agent@${PUBLIC_DOMAIN}' commit --no-verify -m ${quote(subject)}`,
     ),
     { cwd: root, timeoutMs: 60_000 },
   );

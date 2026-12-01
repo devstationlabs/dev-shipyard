@@ -7,6 +7,7 @@ import {
   type ProviderToolCall,
   type StopReason,
 } from "./types";
+import { PUBLIC_SITE_URL } from "@/lib/site-hosts";
 
 // OpenRouter, kept because it is what the runner already has a working key for.
 //
@@ -183,9 +184,7 @@ export class OpenRouterProvider implements ModelProvider {
           "content-type": "application/json",
           // A local server needs no key, and some reject an empty bearer.
           ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
-          ...(openRouter
-            ? { "HTTP-Referer": "https://devstation.online", "X-Title": "DevStation" }
-            : {}),
+          ...(openRouter ? { "HTTP-Referer": PUBLIC_SITE_URL, "X-Title": "DevStation" } : {}),
         },
         body: JSON.stringify({
           model: this.model,

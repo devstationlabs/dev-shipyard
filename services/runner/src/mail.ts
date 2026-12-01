@@ -5,6 +5,8 @@
 // and no mail server to run. Without a key, this says so rather than
 // pretending a code was sent.
 
+import { publicSiteUrl } from "./domains";
+
 export interface MailResult {
   ok: boolean;
   reason?: "not_configured" | "failed";
@@ -35,7 +37,7 @@ export async function sendMail(
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({
-        from: env.MAIL_FROM ?? "DevStation <noreply@devstation.online>",
+        from: env.MAIL_FROM ?? `DevStation <noreply@${new URL(publicSiteUrl(env)).host}>`,
         to: [message.to],
         subject: message.subject,
         // Both parts: the HTML for people, the text for clients that refuse it
@@ -78,8 +80,8 @@ const BRAND = {
   mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
 };
 
-const LOGO = "https://devstation.online/icon-192.png";
-const SITE = "https://devstation.online";
+const SITE = publicSiteUrl();
+const LOGO = `${SITE}/icon-192.png`;
 
 export function codeMessage(code: string): { subject: string; text: string; html: string } {
   const subject = `${code} is your DevStation code`;
@@ -138,7 +140,7 @@ export function codeMessage(code: string): { subject: string; text: string; html
           Did not ask for this? Ignore this email. Nothing is linked and nobody was told your address.
         </div>
         <div style="font-family:${BRAND.mono};font-size:11px;padding-top:12px;">
-          <a href="${SITE}" style="color:${BRAND.amber};text-decoration:none;">devstation.online</a>
+          <a href="${SITE}" style="color:${BRAND.amber};text-decoration:none;">${new URL(SITE).host}</a>
         </div>
       </td></tr>
     </table>

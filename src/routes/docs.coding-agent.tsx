@@ -14,6 +14,7 @@ import {
   ConsoleLink,
   DocLink,
 } from "@/components/docs/primitives";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/docs/coding-agent")({
   head: () => ({ meta: [{ title: "Coding Agent · DevStation Docs" }] }),
@@ -112,7 +113,7 @@ function CodingAgentDocs() {
           [
             "Publish",
             <>
-              A wallet. Puts the built page live at <C>&lt;name&gt;.devstation.online</C>.
+              A wallet. Puts the built page live at <C>&lt;name&gt;.{APPS_DOMAIN}</C>.
             </>,
           ],
           ["Push", "GitHub. Creates a new repository with the files."],

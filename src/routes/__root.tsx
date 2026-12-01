@@ -19,6 +19,7 @@ import { SplashScreen } from "@/components/pwa/SplashScreen";
 import { useTheme } from "@/lib/theme";
 import { crossHostTarget } from "@/lib/site-hosts";
 import { currentHost } from "@/lib/current-host";
+import { PUBLIC_SITE_URL } from "@/lib/site-hosts";
 
 function NotFoundComponent() {
   return (
@@ -93,11 +94,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       {
         property: "og:image",
-        content: "https://devstation.online/og-image.png",
+        content: `${PUBLIC_SITE_URL}/og-image.png`,
       },
       {
         name: "twitter:image",
-        content: "https://devstation.online/og-image.png",
+        content: `${PUBLIC_SITE_URL}/og-image.png`,
       },
     ],
     links: [

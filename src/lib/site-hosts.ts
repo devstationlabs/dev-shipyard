@@ -27,6 +27,59 @@ export const ROOT_DOMAIN = String(import.meta.env.VITE_ROOT_DOMAIN ?? "")
   .trim()
   .toLowerCase();
 
+// --- Domains -----------------------------------------------------------------
+//
+// Everything that names a domain reads it from here, so DevStation can run on
+// a QIE domain (or a staging host) by configuration alone:
+//
+//   VITE_ROOT_DOMAIN    landing at <root>, console.<root>, docs.<root>
+//                       (unset: one host, every page at its plain path)
+//   VITE_PUBLIC_DOMAIN  the single host when there is no root domain, e.g.
+//                       devstation.qie.digital; used for absolute links
+//   VITE_APPS_DOMAIN    where published apps live: <name>.<apps domain>
+//
+// With none of them set, links point at devstation.online, the production
+// deployment, rather than at nothing.
+
+const env = (v: unknown) =>
+  String(v ?? "")
+    .trim()
+    .toLowerCase();
+const PRODUCTION_DOMAIN = "devstation.online";
+
+/** The domain DevStation is reached at, for absolute links: the share image,
+ *  the install script, the credit in generated apps. */
+export const PUBLIC_DOMAIN =
+  ROOT_DOMAIN || env(import.meta.env.VITE_PUBLIC_DOMAIN) || PRODUCTION_DOMAIN;
+
+/** https://<public domain>, no trailing slash. */
+export const PUBLIC_SITE_URL = `https://${PUBLIC_DOMAIN}`;
+
+/** Where the console is served: console.<root>, or the single public host. */
+export const CONSOLE_ORIGIN = ROOT_DOMAIN ? `https://console.${ROOT_DOMAIN}` : PUBLIC_SITE_URL;
+
+/** Published apps live at <name>.<APPS_DOMAIN>. */
+export const APPS_DOMAIN =
+  env(import.meta.env.VITE_APPS_DOMAIN) || ROOT_DOMAIN || PRODUCTION_DOMAIN;
+
+/** The address of a published app. */
+export function appUrl(slug: string, domain = APPS_DOMAIN): string {
+  return `https://${slug}.${domain}`;
+}
+
+/** The app name in a published app's address, or null when it is not one. */
+export function appSlugFromUrl(url: string, domain = APPS_DOMAIN): string | null {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    const suffix = `.${domain}`;
+    if (!host.endsWith(suffix)) return null;
+    const slug = host.slice(0, -suffix.length);
+    return /^[a-z0-9-]+$/.test(slug) ? slug : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Paths that are never pages: API routes, server functions and files. They
  *  resolve the same way on every hostname. */
 export function isPassthrough(pathname: string): boolean {

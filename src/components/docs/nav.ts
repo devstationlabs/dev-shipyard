@@ -1,3 +1,4 @@
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 // Single source of truth for the docs navigation: the sidebar, the search
 // palette, the breadcrumb above each page, and the prev/next links under it.
 
@@ -95,7 +96,7 @@ export const DOC_NAV: DocGroup[] = [
       {
         to: "/docs/apps",
         label: "Apps & Publishing",
-        description: "Your apps, publishing to <name>.devstation.online, pushing to GitHub.",
+        description: `Your apps, publishing to <name>.${APPS_DOMAIN}, pushing to GitHub.`,
       },
     ],
   },

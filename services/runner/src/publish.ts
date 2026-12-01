@@ -9,6 +9,7 @@
 // anyone who pointed a DNS record at this box could make us request a
 // certificate on their behalf. See canServe(), which is what Caddy asks.
 
+import { appsDomain } from "./domains";
 import {
   cpSync,
   existsSync,
@@ -113,7 +114,7 @@ function dirFor(slug: string): string {
  *  requesting a certificate, so it must be cheap and must never throw. */
 export function canServe(host: string): boolean {
   const name = host.toLowerCase().split(":")[0];
-  const suffix = ".devstation.online";
+  const suffix = `.${appsDomain()}`;
   if (!name.endsWith(suffix)) return false;
   const label = name.slice(0, -suffix.length);
   if (!label || label.includes(".")) return false;
@@ -302,7 +303,7 @@ export function publishSite(input: {
     cpSync(staging, target, { recursive: true });
     rmSync(staging, { recursive: true, force: true });
     rmSync(retired, { recursive: true, force: true });
-    return { ok: true, slug, url: `https://${slug}.devstation.online`, renamedFrom };
+    return { ok: true, slug, url: `https://${slug}.${appsDomain()}`, renamedFrom };
   } catch (e) {
     rmSync(staging, { recursive: true, force: true });
     return { ok: false, message: e instanceof Error ? e.message : "The publish failed." };
@@ -379,10 +380,8 @@ export interface ServedFile {
  *  inside the site directory, and the manifest is never served. */
 export function serveFile(host: string, urlPath: string): ServedFile | null {
   if (!canServe(host)) return null;
-  const slug = host
-    .toLowerCase()
-    .split(":")[0]
-    .replace(/\.devstation\.online$/, "");
+  const name = host.toLowerCase().split(":")[0];
+  const slug = name.slice(0, -`.${appsDomain()}`.length);
   const root = resolve(dirFor(slug));
 
   let decoded: string;

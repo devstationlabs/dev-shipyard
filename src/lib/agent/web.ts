@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { PUBLIC_SITE_URL } from "@/lib/site-hosts";
 
 // Reading the web, carefully.
 //
@@ -217,7 +218,7 @@ export async function fetchPage(
         signal: controller.signal,
         headers: {
           accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.8",
-          "user-agent": "DevStation-Agent/0.1 (+https://devstation.online)",
+          "user-agent": `DevStation-Agent/0.1 (+${PUBLIC_SITE_URL})`,
         },
       });
     } catch (error) {

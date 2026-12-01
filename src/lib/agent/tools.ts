@@ -4,6 +4,7 @@ import { asUntrusted, redact } from "./secrets";
 import { operationForCommand } from "./command-class";
 import { cloneDirName, cloneTargetProblem, cloneUrlProblem, READ_ONLY_OPS } from "./git-ops";
 import type { ProtectedAction } from "./authorization";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 // The tool boundary.
 //
@@ -482,7 +483,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
   publish_app: {
     name: "publish_app",
     usage: 'publish_app {"slug"}',
-    description: "Publish the built app to <name>.devstation.online.",
+    description: `Publish the built app to <name>.${APPS_DOMAIN}.`,
     operation: "deploy.publish",
     schema: z.object({
       slug: z

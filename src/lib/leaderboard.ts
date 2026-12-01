@@ -1,4 +1,5 @@
 import type { Tier } from "@/lib/reputation";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 // The builder leaderboard's formula.
 //
@@ -42,7 +43,7 @@ export const ACTIVITIES: readonly ActivityInfo[] = [
     key: "apps",
     label: "Apps",
     weight: 12,
-    counts: "An app published to its own devstation.online address",
+    counts: `An app published to its own ${APPS_DOMAIN} address`,
     source: "devstation",
   },
   {

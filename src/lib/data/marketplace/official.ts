@@ -1,4 +1,5 @@
 import type { ListingKind } from "@/lib/marketplace/listing";
+import { appUrl } from "@/lib/site-hosts";
 
 // Official marketplace listings that are not contract templates: apps, agent
 // skills and UI kits that ship with DevStation, free for everyone.
@@ -102,7 +103,7 @@ export const OFFICIAL_LISTINGS: readonly OfficialListing[] = [
       {
         title: "Share real links",
         body: "Inside the preview the page has no public address, so the link is the part after it. Once published, Copy link gives a full link that works anywhere.",
-        code: "https://your-app.devstation.online/?to=0x…&amount=25&token=QUSDC&memo=Invoice%201042",
+        code: `${appUrl("your-app")}/?to=0x…&amount=25&token=QUSDC&memo=Invoice%201042`,
       },
     ]),
   },

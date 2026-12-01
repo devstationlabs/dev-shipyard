@@ -18,6 +18,7 @@ so far.
 - [Keys and on-chain roles](#keys-and-on-chain-roles)
 - [Sponsored deploys (QIE mainnet)](#sponsored-deploys-qie-mainnet)
 - [AI proxy setup](#ai-proxy-setup)
+- [Running on another domain](#running-on-another-domain)
 
 ---
 
@@ -394,3 +395,43 @@ IP and globally. Set a spending limit on the Fortytwo key itself as well.
 function, which reads `process.env` from the environment captured at deploy
 time. Editing a variable in the Netlify dashboard does **not** affect the
 running function: trigger a redeploy afterwards, or the old value stays live.
+
+---
+
+## Running on another domain
+
+Nothing in the code names a domain: every link, check and address comes from
+configuration (`src/lib/site-hosts.ts`, and `services/runner/src/domains.ts`
+for the runner). To run DevStation on a QIE domain, set these and redeploy.
+
+| Variable | Where | What |
+| --- | --- | --- |
+| `VITE_ROOT_DOMAIN` | console build | Three hosts: landing at `<root>`, `console.<root>`, `docs.<root>`. Leave empty for one host. |
+| `VITE_PUBLIC_DOMAIN` | console build | With one host: the host itself, e.g. `devstation.qie.digital`. |
+| `VITE_APPS_DOMAIN` | console build | Published apps at `<name>.<domain>`. Defaults to the root domain. |
+| `PUBLIC_ORIGINS` | console runtime | The site's own origin(s), e.g. `https://devstation.qie.digital`: the only hosts the request-security check and wallet sign-in accept. |
+| `APPS_DOMAIN`, `PUBLIC_DOMAIN`, `CONSOLE_ORIGIN` | runner | The same, for the runner that hosts published apps. |
+
+Also outside the code:
+
+- **DNS**: the domain (and `console.`/`docs.` with a root domain) as CNAMEs to
+  the Netlify site; for published apps on the runner, a wildcard
+  `*.<apps domain>` to the runner.
+- **GitHub sign-in**: the OAuth app's callback must be
+  `https://<console host>/api/github/callback` (one OAuth app per host).
+- **Netlify**: add the domain under Domain management; Netlify issues the
+  certificate once DNS points at it.
+
+### Staging at devstation.qie.digital
+
+One host, testnet-first, for VortX to try before handover:
+
+1. A separate Netlify project from this repository (branch `main`), so its
+   keys and data stay apart from production.
+2. Environment: `VITE_PUBLIC_DOMAIN=devstation.qie.digital`,
+   `PUBLIC_ORIGINS=https://devstation.qie.digital`, `SESSION_SECRET` (its
+   own), `FORTYTWO_API_KEY` (the AI), `TESTNET_FAUCET_PRIVATE_KEY` (test QIE).
+   Leave out the mainnet sponsor key so staging cannot spend real QIE.
+3. QIE adds `devstation.qie.digital CNAME <staging project>.netlify.app`, and
+   the domain is added to the project.
+4. Check `/status` on the staging host: every service set up shows green.

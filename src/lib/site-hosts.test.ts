@@ -93,3 +93,22 @@ describe("links between the three", () => {
     expect(crossHostTarget("localhost:5173", "/overview", "", ROOT)).toBeNull();
   });
 });
+
+describe("published app addresses", () => {
+  it("builds and reads them for any apps domain", async () => {
+    const { appUrl, appSlugFromUrl } = await import("./site-hosts");
+    expect(appUrl("tip-jar", "devstation.qie.digital")).toBe(
+      "https://tip-jar.devstation.qie.digital",
+    );
+    expect(
+      appSlugFromUrl("https://tip-jar.devstation.qie.digital/", "devstation.qie.digital"),
+    ).toBe("tip-jar");
+    expect(
+      appSlugFromUrl("https://tip-jar.devstation.online", "devstation.qie.digital"),
+    ).toBeNull();
+    expect(
+      appSlugFromUrl("https://a.b.devstation.qie.digital", "devstation.qie.digital"),
+    ).toBeNull();
+    expect(appSlugFromUrl("not a url")).toBeNull();
+  });
+});

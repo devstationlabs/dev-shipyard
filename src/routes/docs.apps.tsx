@@ -13,6 +13,7 @@ import {
   ConsoleLink,
   DocLink,
 } from "@/components/docs/primitives";
+import { APPS_DOMAIN, appUrl } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/docs/apps")({
   head: () => ({ meta: [{ title: "Apps & Publishing · DevStation Docs" }] }),
@@ -24,7 +25,7 @@ function AppsDocs() {
     <DocPage
       title="Apps & Publishing"
       icon={AppWindow}
-      intro="Every app you build with the Coding Agent is kept, named and reopenable. Publish one and it is live on the web at its own devstation.online address."
+      intro={`Every app you build with the Coding Agent is kept, named and reopenable. Publish one and it is live on the web at its own ${APPS_DOMAIN} address.`}
     >
       <H2>Your apps</H2>
       <P>
@@ -54,7 +55,7 @@ function AppsDocs() {
             body: (
               <P>
                 The name becomes the address: <C>my-tip-jar</C> is published at{" "}
-                <C>https://my-tip-jar.devstation.online</C>.
+                <C>{appUrl("my-tip-jar")}</C>.
               </P>
             ),
           },

@@ -14,6 +14,7 @@
 // magnitude less than a real build. The runner is the only part of DevStation
 // that can hold a job open for minutes.
 
+import { publicSiteUrl } from "./domains";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -322,7 +323,7 @@ async function providerChat(opts: {
     headers: {
       "content-type": "application/json",
       authorization: `Bearer ${key}`,
-      "HTTP-Referer": "https://devstation.online",
+      "HTTP-Referer": publicSiteUrl(),
       "X-Title": "DevStation",
     },
     body: JSON.stringify({

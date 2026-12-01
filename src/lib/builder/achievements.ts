@@ -1,4 +1,5 @@
 import { tierFor, TIER_LABEL, type Tier } from "@/lib/reputation";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 // Achievements and progress, earned only from things that happened on chain or
 // in the builder's own work. Every one names the fact it is measured by, and a
@@ -72,7 +73,7 @@ export function achievementsFor(f: BuilderFacts): Achievement[] {
       "live",
       "ship",
       "Live on the web",
-      "Publish an app to devstation.online.",
+      `Publish an app to ${APPS_DOMAIN}.`,
       f.appsPublished,
       1,
     ),

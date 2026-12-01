@@ -21,7 +21,7 @@ import {
   C,
   DocLink,
 } from "@/components/docs/primitives";
-import { ROOT_DOMAIN } from "@/lib/site-hosts";
+import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/docs/")({
   head: () => ({ meta: [{ title: "Introduction · DevStation Docs" }] }),
@@ -29,7 +29,7 @@ export const Route = createFileRoute("/docs/")({
 });
 
 function Introduction() {
-  const root = ROOT_DOMAIN || "devstation.online";
+  const root = PUBLIC_DOMAIN;
   return (
     <DocPage
       title="DevStation documentation"

@@ -4,6 +4,7 @@ import { looksBinary, Workspace } from "./workspace";
 import { runShell } from "./shell";
 import { gitCommand } from "./git";
 import type { RunResult } from "./orchestrator";
+import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
 
 // Running the agent against a repository somebody already has.
 //
@@ -73,7 +74,7 @@ export async function initLocalRepo(root: string, ref: string): Promise<boolean>
   const result = await runShell(
     `${gitCommand("init -q")} && ${gitCommand("add -A")} && ` +
       gitCommand(
-        "-c user.name='DevStation agent' -c user.email='agent@devstation.online' " +
+        `-c user.name='DevStation agent' -c user.email='agent@${PUBLIC_DOMAIN}' ` +
           `commit -q --no-verify -m ${singleQuote(message)} --allow-empty`,
       ),
     { cwd: root, timeoutMs: 120_000 },

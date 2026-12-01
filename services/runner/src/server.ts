@@ -4,6 +4,7 @@
 // See README.md for the threat model; the short version is that everything
 // here assumes the code it is given is hostile.
 
+import { consoleOrigin } from "./domains";
 import { createServer } from "node:http";
 import { sandboxEnabled, sandboxWarning } from "./repo-agent";
 import { readinessProblem, sandboxReadiness } from "../../../src/lib/agent/sandbox-exec";
@@ -294,7 +295,7 @@ async function handle(
       // keeps the door open for framing it there later. Everyone else is
       // refused, which is what stops a published app being clickjacked under a
       // page that dresses it up as something else.
-      "content-security-policy": "frame-ancestors 'self' https://console.devstation.online",
+      "content-security-policy": `frame-ancestors 'self' ${consoleOrigin()}`,
       "cache-control": "public, max-age=60",
     });
     return void res.end(req.method === "HEAD" ? undefined : file.body);

@@ -24,6 +24,7 @@ import {
 } from "@/lib/contracts";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
 import { readDeployerProfile, readLeaderboard, templateCredit } from "@/lib/api/profile.functions";
+import { appUrl } from "@/lib/site-hosts";
 
 // Everything DevStation can say about one builder, on every network it runs on.
 //
@@ -595,7 +596,7 @@ async function readSites(address: string): Promise<BuilderOverview["sites"]> {
       bytes: number;
     }>;
   };
-  return (body.sites ?? []).map((s) => ({ ...s, url: `https://${s.slug}.devstation.online` }));
+  return (body.sites ?? []).map((s) => ({ ...s, url: appUrl(s.slug) }));
 }
 
 /** The networks worth reading: any with a DevStation contract on it. */

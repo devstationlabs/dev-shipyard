@@ -49,6 +49,7 @@ import { ActivityHeatmap } from "./ActivityHeatmap";
 import { BuilderName, Identicon, WalletText } from "./BuilderName";
 import { AccountPanel } from "./AccountPanel";
 import { summarize, type Deployment, type Listing, type Model } from "./dashboard-model";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 // A builder's dashboard and public profile, in one component.
 //
@@ -148,7 +149,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
       events.push({
         kind: "app",
         at: site.updatedAt,
-        title: `Published ${site.slug}.devstation.online`,
+        title: `Published ${site.slug}.${APPS_DOMAIN}`,
         href: site.url,
         external: true,
         key: `site:${site.slug}`,

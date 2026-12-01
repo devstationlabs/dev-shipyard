@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { checkManifest, type Permission, type PluginManifest } from "./manifest";
 import { OFFICIAL_PLUGINS } from "./official";
 import { pluginAiContext } from "./known";
+import { PUBLIC_DOMAIN, ROOT_DOMAIN } from "@/lib/site-hosts";
 
 const STORAGE_KEY = "devstation-plugins-v1";
 
@@ -153,7 +154,8 @@ export async function fetchManifest(
     // The panel is framed; a manifest pointing it at DevStation itself would
     // frame DevStation inside DevStation.
     const panelHost = new URL(checked.manifest.panel.url).hostname;
-    if (/(^|\.)devstation\.online$/.test(panelHost)) {
+    const own = [PUBLIC_DOMAIN, ROOT_DOMAIN].filter(Boolean);
+    if (own.some((d) => panelHost === d || panelHost.endsWith(`.${d}`))) {
       return { ok: false, reason: "A plugin's panel cannot be a DevStation page." };
     }
   }

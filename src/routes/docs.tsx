@@ -5,6 +5,7 @@ import { DOC_NAV, DOC_ORDER, normaliseDocPath, type DocLink } from "@/components
 import { LogoMark } from "@/components/shared/Logo";
 import { useTheme } from "@/lib/theme";
 import { consoleHref, siteHref } from "@/lib/site-hosts";
+import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
 
 // The documentation site. In production it is docs.devstation.online, with its
 // own header, navigation and search, and no console chrome around it.
@@ -383,7 +384,7 @@ function DocsFooter() {
       </span>
       <nav className="flex flex-wrap gap-x-4 gap-y-1 sm:ml-auto">
         <a href={siteHref()} className="hover:text-foreground">
-          devstation.online
+          {PUBLIC_DOMAIN}
         </a>
         <a href={consoleHref()} className="hover:text-foreground">
           Console

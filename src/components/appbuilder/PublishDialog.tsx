@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ExternalLink, Globe, Loader2, Rocket, X } from "lucide-react";
 import { usePublishApp } from "@/hooks/usePublishApp";
 import type { AppProject } from "@/lib/appgen/projects";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 // Choosing the address an app goes live at.
 //
@@ -11,7 +12,7 @@ import type { AppProject } from "@/lib/appgen/projects";
 // toast with nowhere to go. Now the address is shown before anything is
 // uploaded, checked as it is typed, and free alternatives are one click away.
 
-const SUFFIX = ".devstation.online";
+const SUFFIX = `.${APPS_DOMAIN}`;
 
 type SlugState = "free" | "yours" | "taken" | "unusable";
 

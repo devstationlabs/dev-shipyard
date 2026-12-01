@@ -1,5 +1,6 @@
 import { useParams } from "@tanstack/react-router";
 import { qieTestnet, qieMainnet, DEFAULT_CHAIN } from "@/lib/chains";
+import { PUBLIC_SITE_URL } from "@/lib/site-hosts";
 
 // The explorer puts the network in the URL (/explorer/testnet, /explorer/mainnet)
 // so a link unambiguously refers to one QIE network. These helpers map between
@@ -61,7 +62,7 @@ export const EXPLORER_NETWORK_OPTIONS: Array<{ slug: NetworkSlug; label: string 
 // Public, shareable base URL for DevStation's own explorer on a given network,
 // e.g. https://devstation.online/explorer/mainnet. Used in generated artifacts
 // (.env, hackathon submission) so every explorer reference is DevStation's own.
-export const DEVSTATION_SITE = "https://devstation.online";
+export const DEVSTATION_SITE = PUBLIC_SITE_URL;
 export function devstationExplorerBase(slug: NetworkSlug): string {
   return `${DEVSTATION_SITE}/explorer/${slug}`;
 }

@@ -11,6 +11,7 @@ import {
   Code,
   ConsoleLink,
 } from "@/components/docs/primitives";
+import { CONSOLE_ORIGIN } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/docs/plugins")({
   head: () => ({ meta: [{ title: "Plugins · DevStation Docs" }] }),
@@ -42,7 +43,7 @@ const MANIFEST = `{
   "panel": { "url": "https://mytool.example/devstation/panel.html" }
 }`;
 
-const PANEL = `<script src="https://console.devstation.online/plugins/sdk.js"></script>
+const PANEL = `<script src="${CONSOLE_ORIGIN}/plugins/sdk.js"></script>
 <button id="go">Deposit 1 QIE</button>
 <script>
   const VAULT = "0x…";
@@ -130,9 +131,8 @@ function Plugins() {
       <P>
         On the Plugins page, paste the URL of the plugin&apos;s manifest. You see who publishes it
         and what it asks to do before anything is added. Partners can link straight to that screen:{" "}
-        <C>https://console.devstation.online/launchkit/plugins?install=&lt;manifest URL&gt;</C>. To
-        try it, add the example plugin:{" "}
-        <C>https://console.devstation.online/plugins/example/devstation-plugin.json</C>.
+        <C>{CONSOLE_ORIGIN}/launchkit/plugins?install=&lt;manifest URL&gt;</C>. To try it, add the
+        example plugin: <C>{CONSOLE_ORIGIN}/plugins/example/devstation-plugin.json</C>.
       </P>
 
       <H2>Build a plugin</H2>

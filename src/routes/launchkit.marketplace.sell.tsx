@@ -30,6 +30,7 @@ import {
   type ListingKind,
   type PricingModel,
 } from "@/lib/marketplace/listing";
+import { appUrl } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/launchkit/marketplace/sell")({
   head: () => ({ meta: [{ title: "Sell: DevStation Marketplace" }] }),
@@ -518,7 +519,7 @@ function SellPage() {
                     value={demoUrl}
                     onChange={(e) => setDemoUrl(e.target.value)}
                     className={field}
-                    placeholder="https://your-app.devstation.online"
+                    placeholder={appUrl("your-app")}
                   />
                 </div>
               )}

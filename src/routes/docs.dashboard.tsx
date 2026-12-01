@@ -12,6 +12,7 @@ import {
   ConsoleLink,
   DocLink,
 } from "@/components/docs/primitives";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/docs/dashboard")({
   head: () => ({ meta: [{ title: "Builder Dashboard · DevStation Docs" }] }),
@@ -59,7 +60,7 @@ function DashboardDocs() {
           ["Earned", "Marketplace sales, per-deploy fees and tips paid to this wallet."],
           ["Sales", "Purchases and paid deploys of this wallet's listings."],
           ["Listings", "Listings this wallet published on the Marketplace."],
-          ["Apps live", "Apps this wallet has published to a devstation.online address."],
+          ["Apps live", `Apps this wallet has published to a ${APPS_DOMAIN} address.`],
           ["Labels", "Contract labels this wallet contributed to the Label Registry."],
           ["Transactions", "The wallet's transaction count on QIE Mainnet."],
         ]}
@@ -108,7 +109,7 @@ function DashboardDocs() {
           ["Multichain", "Deploy on 2 or more networks."],
           ["Range", "Deploy from 5 different templates."],
           ["App builder", "Build an app with the Coding Agent."],
-          ["Live on the web", "Publish an app to devstation.online."],
+          ["Live on the web", `Publish an app to ${APPS_DOMAIN}.`],
           ["Verified", "Get a contract's source verified."],
           ["Open book", "Get 10 contracts verified."],
           ["On a roll", "Stay active 7 days in a row."],
