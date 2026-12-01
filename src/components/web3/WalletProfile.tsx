@@ -205,8 +205,8 @@ function SecureInstantWallet({
   return (
     <div className="space-y-2 rounded border border-info/40 bg-info/5 p-2.5">
       <p className="text-[11px] leading-relaxed text-foreground">
-        <span className="font-semibold">This is an instant wallet.</span> It lives only in this
-        browser and has no password. Secure it before you put anything of value in it.
+        <span className="font-semibold">Instant wallet, no password.</span> Secure it before adding
+        value.
       </p>
       <input
         type="password"

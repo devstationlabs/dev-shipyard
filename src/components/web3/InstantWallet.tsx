@@ -90,7 +90,7 @@ export function InstantWallet({ onDone }: { onDone: () => void }) {
           <span className="block text-[11px] text-muted-foreground">
             {resumable
               ? "The wallet you started in this browser, back on QIE Testnet."
-              : "No sign-up. A wallet in this browser, on QIE Testnet, in one click."}
+              : "No sign-up, one click"}
           </span>
         </span>
       </button>

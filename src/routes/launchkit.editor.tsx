@@ -118,7 +118,7 @@ function EditorPage() {
   const [lines, setLines] = useState<TerminalLine[]>(() => [
     { text: "[DevStation] Editor ready.", status: "success" },
     {
-      text: `[DevStation] Open a .sol file to edit. Auto-compile runs 800ms after you stop typing.`,
+      text: `[DevStation] Type help for commands.`,
       status: "pending",
     },
   ]);

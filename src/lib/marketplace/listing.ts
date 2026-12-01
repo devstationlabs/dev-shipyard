@@ -21,28 +21,28 @@ export const KINDS: ReadonlyArray<{
     code: 0,
     label: "Contracts",
     singular: "Contract template",
-    blurb: "Solidity you configure and deploy.",
+    blurb: "Configure and deploy",
   },
   {
     kind: "app",
     code: 1,
     label: "Apps",
     singular: "App",
-    blurb: "A whole dApp, cloned into your App Builder.",
+    blurb: "Whole dApps",
   },
   {
     kind: "skill",
     code: 2,
     label: "Skills",
     singular: "Agent skill",
-    blurb: "Instructions for the Coding Agent and the CLI.",
+    blurb: "For the Coding Agent",
   },
   {
     kind: "ui-kit",
     code: 3,
     label: "UI Kits",
     singular: "UI kit",
-    blurb: "Frontend components ready to drop in.",
+    blurb: "Frontend components",
   },
 ];
 
