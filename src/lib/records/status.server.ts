@@ -32,6 +32,8 @@ export interface StatusReport {
 export interface StatusInput {
   aiConfigured: boolean;
   faucet: { configured: boolean; balanceWei: bigint | null; dripWei: bigint };
+  /** QIE's own faucet, which the drip falls back to; null when not asked. */
+  qieFaucetReady?: boolean | null;
   sponsor: { configured: boolean; balanceWei: bigint | null };
   hostingConfigured: boolean;
   usage: Record<Service, ServiceUsage> | null;
@@ -69,6 +71,19 @@ export function assessStatus(input: StatusInput, now = Date.now()): StatusReport
         }
       : { health: "off", note: "Not configured" },
     drip: (() => {
+      // DevStation's faucet wallet cannot pay, but QIE's faucet can: test QIE
+      // is still available, through QIE.
+      const ownCannotPay =
+        !input.faucet.configured ||
+        (input.faucet.balanceWei !== null && input.faucet.balanceWei < input.faucet.dripWei);
+      if (ownCannotPay && input.qieFaucetReady) {
+        return {
+          health: drip.health ?? ("ok" as Health),
+          note: "Sending via QIE's faucet",
+          used: drip.used,
+          cap: drip.cap,
+        };
+      }
       if (!input.faucet.configured) return { health: "off" as Health, note: "Not configured" };
       const bal = input.faucet.balanceWei;
       if (bal === null)
@@ -186,17 +201,19 @@ export async function readStatus(): Promise<StatusReport> {
     ]);
   const faucet = faucetClients();
   const sponsor = sponsorClients(qieMainnet.id);
-  const [testnet, mainnet, faucetBal, sponsorBal, usage] = await Promise.all([
+  const [testnet, mainnet, faucetBal, sponsorBal, usage, qieFaucetReady] = await Promise.all([
     block(qieTestnet),
     block(qieMainnet),
     balanceOf(faucet?.publicClient, faucet?.address),
     balanceOf(sponsor?.publicClient, sponsor?.address),
     usageToday().catch(() => null),
+    import("@/lib/sponsor/qie-faucet.server").then((m) => m.qieFaucetReady()),
   ]);
   const env = process.env;
   return assessStatus({
     aiConfigured: !!(env.FORTYTWO_API_KEY ?? "").trim(),
     faucet: { configured: !!faucet, balanceWei: faucetBal, dripWei: faucetConfig().dripWei },
+    qieFaucetReady,
     sponsor: { configured: isSponsorConfigured(qieMainnet.id), balanceWei: sponsorBal },
     hostingConfigured: !!(env.NETLIFY_AUTH_TOKEN || (env.RUNNER_URL && env.RUNNER_TOKEN)),
     usage,

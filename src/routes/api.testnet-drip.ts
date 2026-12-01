@@ -2,19 +2,21 @@ import { createFileRoute } from "@tanstack/react-router";
 import { verifyMessage } from "viem";
 import { z } from "zod";
 import { QIE_FAUCET_URL, qieTestnet } from "@/lib/chains";
+import { claimFromQieFaucet } from "@/lib/sponsor/qie-faucet.server";
 import { checkRateLimit, clientKeyFromRequest, refundRateLimit } from "@/lib/rateLimit.server";
 import { refundQuota, takeQuota } from "@/lib/records/usage.server";
 import { dripMessage } from "@/lib/sponsor/drip";
-import { faucetClients, faucetConfig } from "@/lib/sponsor/faucet.server";
+import { faucetClients, faucetConfig, testnetReader } from "@/lib/sponsor/faucet.server";
 import { issuedAtProblem } from "@/lib/sponsor/request-auth";
 import { getSponsorActivityLast24h } from "@/lib/sponsor/spend.server";
 
 // Free test QIE when someone presses "Get 1 test QIE", so they can deploy on
 // QIE Testnet straight away: no faucet page, no extension, no sign-up.
 //
-// QIE's own faucet has no public API, so this sends from DevStation's own
-// testnet wallet (lib/sponsor/faucet.server.ts). Test QIE has no market value,
-// but a free drip is still farmed if it is unguarded, so it is bounded the
+// It sends from DevStation's own testnet wallet (lib/sponsor/faucet.server.ts)
+// and, when that wallet is not set up, too low or over today's budget, asks
+// QIE's own faucet instead (lib/sponsor/qie-faucet.server.ts). Test QIE has
+// no market value, // but a free drip is still farmed if it is unguarded, so it is bounded the
 // same way the mainnet gas sponsor is, in this order:
 //   - a signature from the wallet being funded (proves control);
 //   - in-memory per-wallet, per-IP and global limits (friction, per instance);
@@ -37,6 +39,9 @@ const bodySchema = z.object({
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** What DevStation's faucet keeps back for the send's own gas (QIE's gas is a
+ *  few wei; this is generous). */
+const FAUCET_GAS_RESERVE = 10n ** 16n; // 0.01 QIE
 const PER_WALLET = 2;
 const PER_IP = 5;
 const GLOBAL_PER_HOUR = 120;
@@ -109,13 +114,6 @@ export const Route = createFileRoute("/api/testnet-drip")({
         if (!valid) return fail("unauthorized", "Could not verify this wallet's signature.", 401);
 
         const clients = faucetClients();
-        if (!clients) {
-          return fail(
-            "not_configured",
-            `Automatic test QIE is not set up on this deployment. Get some from ${FAUCET_PAGE}.`,
-            501,
-          );
-        }
 
         const ip = clientKeyFromRequest(request);
         const limits: Array<[string, number, number]> = [
@@ -156,7 +154,31 @@ export const Route = createFileRoute("/api/testnet-drip")({
         quotaTaken = quota.enforced;
 
         const cfg = faucetConfig();
-        const { publicClient, walletClient } = clients;
+        const publicClient = testnetReader();
+
+        // QIE's own faucet, when DevStation's wallet cannot pay. The checks
+        // above (signature, limits, quota) have already been passed.
+        const viaQie = async (): Promise<Response> => {
+          const claim = await claimFromQieFaucet(address);
+          if (!claim.ok) {
+            refund();
+            return fail(
+              claim.limited ? "rate_limited" : "unavailable",
+              `${claim.message} You can also try ${FAUCET_PAGE}.`,
+              claim.limited ? 429 : 502,
+            );
+          }
+          await publicClient
+            .waitForTransactionReceipt({ hash: claim.hash, timeout: 15_000 })
+            .catch(() => null);
+          return Response.json({
+            ok: true,
+            funded: true,
+            amountWei: claim.amountWei.toString(),
+            txHash: claim.hash,
+            source: "qie",
+          });
+        };
 
         let balance: bigint;
         try {
@@ -170,10 +192,16 @@ export const Route = createFileRoute("/api/testnet-drip")({
           return Response.json({ ok: true, funded: false, amountWei: "0", txHash: null });
         }
 
+        if (!clients) return viaQie();
+        const { walletClient } = clients;
+        // DevStation's wallet must cover the drip and its gas.
+        const own = await publicClient.getBalance({ address: clients.address }).catch(() => null);
+        if (own !== null && own < cfg.dripWei + FAUCET_GAS_RESERVE) return viaQie();
+
         // Only the decision and the send are serialised (so two requests
         // cannot both pass the budget or both use one nonce); waiting for the
         // block happens after, so one slow block does not queue everyone.
-        const outcome = await serialised(async (): Promise<Response | `0x${string}`> => {
+        const outcome = await serialised(async (): Promise<Response | `0x${string}` | "qie"> => {
           let spentWei: bigint;
           let recipients: Set<string>;
           try {
@@ -198,13 +226,8 @@ export const Route = createFileRoute("/api/testnet-drip")({
               429,
             );
           }
-          if (spentWei + cfg.dripWei > (cfg.dailyBudgetWei * 9n) / 10n) {
-            return fail(
-              "budget_exhausted",
-              `Today's free test QIE is used up. Get some from ${FAUCET_PAGE}.`,
-              429,
-            );
-          }
+          // Over DevStation's budget for today: QIE's faucet instead.
+          if (spentWei + cfg.dripWei > (cfg.dailyBudgetWei * 9n) / 10n) return "qie";
           try {
             const hash = await walletClient.sendTransaction({
               account: walletClient.account!,
@@ -215,11 +238,13 @@ export const Route = createFileRoute("/api/testnet-drip")({
             recentSends.push({ at: Date.now(), to: key, wei: cfg.dripWei });
             return hash;
           } catch {
-            refund();
-            return fail("send_failed", "Sending test QIE failed. Try again shortly.", 502);
+            // DevStation's send failed (empty wallet, nonce, RPC): QIE's
+            // faucet instead.
+            return "qie";
           }
         });
         if (outcome instanceof Response) return outcome;
+        if (outcome === "qie") return viaQie();
         // Briefly, so the wallet usually shows its balance when the page says
         // it is ready; a slow block is still reported as sent.
         await publicClient

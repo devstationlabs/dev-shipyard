@@ -62,3 +62,12 @@ export function faucetClients() {
   };
   return cached;
 }
+
+/** A QIE Testnet reader, with or without a faucet key: the drip checks the
+ *  recipient's balance and waits for receipts even when QIE's faucet sends. */
+export function testnetReader() {
+  return (
+    faucetClients()?.publicClient ??
+    createPublicClient({ chain: qieTestnet, transport: rpcTransport(qieTestnet) })
+  );
+}

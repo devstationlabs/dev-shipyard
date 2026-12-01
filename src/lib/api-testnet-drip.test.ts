@@ -16,7 +16,12 @@ let history: { spentWei: bigint; recipients: Set<string> } = {
 let explorerDown = false;
 const sent: Array<{ to: string; value: bigint }> = [];
 
+const reader = {
+  getBalance: async ({ address }: { address: string }) => balances.get(address.toLowerCase()) ?? 0n,
+  waitForTransactionReceipt: async () => ({ status: "success" }),
+};
 mock.module("@/lib/sponsor/faucet.server", () => ({
+  testnetReader: () => reader,
   faucetConfig: () => ({
     privateKey: configured ? `0x${"1".repeat(64)}` : null,
     dripWei: parseEther("1"),
@@ -40,6 +45,22 @@ mock.module("@/lib/sponsor/faucet.server", () => ({
           },
         }
       : null,
+}));
+// QIE's own faucet, which the drip falls back to. Never the real one here.
+let qieClaim:
+  | { ok: true; hash: string; amountWei: bigint }
+  | { ok: false; message: string; limited: boolean } = {
+  ok: true,
+  hash: `0x${"9".repeat(64)}`,
+  amountWei: parseEther("2"),
+};
+const qieAsked: string[] = [];
+mock.module("@/lib/sponsor/qie-faucet.server", () => ({
+  claimFromQieFaucet: async (address: string) => {
+    qieAsked.push(address);
+    return qieClaim;
+  },
+  qieFaucetReady: async () => true,
 }));
 mock.module("@/lib/sponsor/spend.server", () => ({
   getSponsorActivityLast24h: async () => {
@@ -81,13 +102,19 @@ async function ask(
   return { res, body: (await res.json()) as Record<string, unknown>, account };
 }
 
+const FUNDED_FAUCET = () => new Map([[FAUCET.toLowerCase(), parseEther("100")]]);
+
 afterEach(() => {
   configured = true;
-  balances = new Map();
+  balances = FUNDED_FAUCET();
+  qieClaim = { ok: true, hash: `0x${"9".repeat(64)}`, amountWei: parseEther("2") };
+  qieAsked.length = 0;
   history = { spentWei: 0n, recipients: new Set() };
   explorerDown = false;
   sent.length = 0;
 });
+
+balances = FUNDED_FAUCET();
 
 describe("testnet drip", () => {
   it("says whether it is set up, how much it gives, and where to top it up", async () => {
@@ -133,11 +160,44 @@ describe("testnet drip", () => {
     expect(body.reason).toBe("rate_limited");
   });
 
-  it("stops at 90% of the daily budget", async () => {
+  it("past 90% of the daily budget, sends from QIE's faucet instead", async () => {
     history = { spentWei: parseEther("8.5"), recipients: new Set() };
+    const { res, body, account } = await ask();
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ ok: true, funded: true, source: "qie" });
+    expect(sent).toHaveLength(0);
+    expect(qieAsked).toEqual([account.address]);
+  });
+
+  it("with DevStation's faucet wallet too low to pay, sends from QIE's faucet", async () => {
+    balances = new Map([[FAUCET.toLowerCase(), parseEther("1")]]); // the drip, but not its gas
+    const { body } = await ask();
+    expect(body).toMatchObject({
+      ok: true,
+      funded: true,
+      source: "qie",
+      amountWei: parseEther("2").toString(),
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("says why, and where else to go, when QIE's faucet refuses too", async () => {
+    configured = false;
+    qieClaim = {
+      ok: false,
+      message: "QIE's faucet: one claim per wallet every 24 hours",
+      limited: true,
+    };
     const { res, body } = await ask();
     expect(res.status).toBe(429);
-    expect(body.reason).toBe("budget_exhausted");
+    expect(String(body.message)).toContain("24 hours");
+    expect(String(body.message)).toContain("qie.digital/faucet");
+  });
+
+  it("QIE's faucet is asked only after the signature and limits", async () => {
+    configured = false;
+    await ask({ tamper: true });
+    expect(qieAsked).toHaveLength(0);
   });
 
   it("an outage on DevStation's side does not use up the wallet's daily allowance", async () => {
@@ -153,10 +213,10 @@ describe("testnet drip", () => {
     expect(body.funded).toBe(true);
   });
 
-  it("says so, with the QIE faucet, when no faucet wallet is configured", async () => {
+  it("with no faucet wallet configured, sends from QIE's faucet", async () => {
     configured = false;
     const { res, body } = await ask();
-    expect(res.status).toBe(501);
-    expect(String(body.message)).toContain("qie.digital/faucet");
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ ok: true, funded: true, source: "qie" });
   });
 });
