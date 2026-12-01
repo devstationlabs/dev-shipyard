@@ -3,10 +3,12 @@ import vm from "node:vm";
 import { PRODUCTION_REMIX_ORIGIN, isRemixHostRequest, remixIdeConfig } from "./config";
 import {
   BRIDGE_EVENT,
+  BRIDGE_READY,
   BRIDGE_REQUEST,
   BRIDGE_RESULT,
   DEVSTATION_WALLET_UUID,
   bridgeScript,
+  qieVerifierSettings,
 } from "./bridge-script";
 import { patchRemixPage, resetRemixPageCache, serveRemixHost } from "./host.server";
 import { handleRemixRpc, toRpcError, type RemixRpcDeps } from "./rpc";
@@ -75,13 +77,23 @@ describe("remixIdeConfig", () => {
 // --- the script inside Remix ------------------------------------------------
 
 type Listener = (e: unknown) => void;
-function fakeRemixWindow(opts: { ancestor?: string; referrer?: string; framed?: boolean }) {
+function fakeRemixWindow(opts: {
+  ancestor?: string;
+  referrer?: string;
+  framed?: boolean;
+  storage?: Record<string, string>;
+}) {
   const listeners: Record<string, Listener[]> = {};
   const posted: Array<{ msg: unknown; target: string }> = [];
   const parentWin = {
     postMessage: (msg: unknown, target: string) => posted.push({ msg, target }),
   };
+  const store = new Map<string, string>(Object.entries(opts.storage ?? {}));
   const win: Record<string, unknown> = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+    },
     location: { ancestorOrigins: opts.ancestor ? [opts.ancestor] : undefined },
     addEventListener: (t: string, fn: Listener) => (listeners[t] ||= []).push(fn),
     dispatchEvent: (e: { type: string }) => {
@@ -98,6 +110,8 @@ function fakeRemixWindow(opts: { ancestor?: string; referrer?: string; framed?: 
     Promise,
     Object,
     Error,
+    setTimeout,
+    clearTimeout,
     CustomEvent: class {
       constructor(
         public type: string,
@@ -118,7 +132,12 @@ function fakeRemixWindow(opts: { ancestor?: string; referrer?: string; framed?: 
   const deliver = (data: unknown, origin: string, source: unknown = parentWin) => {
     for (const fn of listeners.message || []) fn({ data, origin, source });
   };
-  return { context, win, posted, announced, deliver, parentWin, listeners };
+  return { context, win, posted, announced, deliver, parentWin, listeners, store };
+}
+
+/** What the script asked the console (not its ready notices). */
+function requestsOf(w: { posted: Array<{ msg: unknown; target: string }> }) {
+  return w.posted.filter((p) => (p.msg as { type?: string }).type === BRIDGE_REQUEST);
 }
 
 describe("bridgeScript", () => {
@@ -140,9 +159,10 @@ describe("bridgeScript", () => {
 
     const provider = w.announced[0].provider;
     const answer = provider.request({ method: "eth_chainId" });
-    expect(w.posted).toHaveLength(1);
-    expect(w.posted[0].target).toBe(CONSOLE);
-    const msg = w.posted[0].msg as { type: string; id: number; method: string };
+    const sent = requestsOf(w);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].target).toBe(CONSOLE);
+    const msg = sent[0].msg as { type: string; id: number; method: string };
     expect(msg.type).toBe(BRIDGE_REQUEST);
     expect(msg.method).toBe("eth_chainId");
 
@@ -157,7 +177,7 @@ describe("bridgeScript", () => {
     const w = fakeRemixWindow({ ancestor: CONSOLE });
     vm.runInContext(bridgeScript([CONSOLE]), w.context);
     const p = w.announced[0].provider.request({ method: "eth_sendTransaction", params: [{}] });
-    const { id } = w.posted[0].msg as { id: number };
+    const { id } = requestsOf(w)[0].msg as { id: number };
     w.deliver({ type: BRIDGE_RESULT, id, error: { code: 4001, message: "Rejected" } }, CONSOLE);
     await expect(p).rejects.toMatchObject({ code: 4001, message: "Rejected" });
   });
@@ -507,5 +527,55 @@ describe("gas limit for QIE", () => {
   it("returns the padded estimate to Remix", async () => {
     const d = deps({ connected: false, read: async () => "0x5dc0" });
     expect(await handleRemixRpc("eth_estimateGas", [{}], d)).toBe("0x4f1a0");
+  });
+});
+
+describe("bridge handshake and failures", () => {
+  it("tells the console it is ready, and again when asked", () => {
+    const w = fakeRemixWindow({ ancestor: CONSOLE });
+    vm.runInContext(bridgeScript([CONSOLE]), w.context);
+    const ready = () => w.posted.filter((p) => (p.msg as { type: string }).type === BRIDGE_READY);
+    expect(ready()).toHaveLength(1);
+    expect(ready()[0].target).toBe(CONSOLE);
+    w.deliver({ type: BRIDGE_EVENT, name: "hello" }, CONSOLE);
+    expect(ready()).toHaveLength(2);
+    w.deliver({ type: BRIDGE_EVENT, name: "hello" }, "https://evil.example");
+    expect(ready()).toHaveLength(2);
+  });
+
+  it("fails a request the console never answers, as disconnected", async () => {
+    const w = fakeRemixWindow({ ancestor: CONSOLE });
+    const fast = bridgeScript([CONSOLE]).replace(/"readMs":\d+/, '"readMs":20');
+    vm.runInContext(fast, w.context);
+    await expect(
+      w.announced[0].provider.request({ method: "eth_blockNumber" }),
+    ).rejects.toMatchObject({
+      code: 4900,
+    });
+  });
+
+  it("points Remix's verifier at QIE's explorers, without overriding the person's settings", () => {
+    const w = fakeRemixWindow({
+      ancestor: CONSOLE,
+      storage: {
+        "contract-verification:settings": JSON.stringify({
+          chains: { "1990": { verifiers: { Blockscout: { apiUrl: "https://mine.example" } } } },
+        }),
+      },
+    });
+    vm.runInContext(bridgeScript([CONSOLE]), w.context);
+    const saved = JSON.parse(w.store.get("contract-verification:settings")!);
+    expect(saved.chains["1983"].verifiers.Blockscout.apiUrl).toBe("https://testnet.qie.digital");
+    expect(saved.chains["1983"].verifiers.Sourcify.apiUrl).toBe("");
+    expect(saved.chains["1990"].verifiers.Blockscout.apiUrl).toBe("https://mine.example");
+  });
+
+  it("presets QIE explorers for both networks", () => {
+    const v = qieVerifierSettings() as Record<
+      string,
+      { verifiers: { Blockscout: { apiUrl: string } } }
+    >;
+    expect(v["1983"].verifiers.Blockscout.apiUrl).toBe("https://testnet.qie.digital");
+    expect(v["1990"].verifiers.Blockscout.apiUrl).toBe("https://mainnet.qie.digital");
   });
 });

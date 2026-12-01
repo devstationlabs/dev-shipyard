@@ -1,7 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { useAccount } from "wagmi";
-import { Activity, ExternalLink, Info, Wallet, X } from "lucide-react";
+import { useAccount, useBalance, useDisconnect } from "wagmi";
+import { formatEther } from "viem";
+import {
+  Activity,
+  ExternalLink,
+  Info,
+  Loader2,
+  LogOut,
+  RotateCw,
+  ShieldCheck,
+  Wallet,
+  X,
+} from "lucide-react";
 import { ClientOnly } from "@/components/shared/ClientOnly";
 import { ConnectModal } from "@/components/web3/ConnectModal";
 import { useActiveChain } from "@/hooks/useActiveChain";
@@ -10,6 +21,7 @@ import { useRemixWalletBridge } from "@/hooks/useRemixWalletBridge";
 import { getRemixIdeOrigin } from "@/lib/remix-ide/config.functions";
 import { useRemixActivity, type RemixTx } from "@/lib/remix-ide/activity";
 import { slugForChainId } from "@/lib/explorer/network";
+import { chainConfig } from "@/lib/chains";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
 
 // Remix IDE, inside DevStation.
@@ -28,6 +40,10 @@ import { truncateAddress, truncateHash } from "@/lib/wallet";
 const PUBLIC_REMIX = "https://app.remix.live/";
 const QIE_EVM_VERSION = "shanghai";
 const HINT_KEY = "devstation-remix-wallet-hint-done";
+/** Remix is large (about 10 MB of code on a first visit). */
+const LOAD_TIMEOUT_MS = 60_000;
+/** Once the page has loaded, the wallet script answers at once. */
+const BRIDGE_TIMEOUT_MS = 15_000;
 
 export const Route = createFileRoute("/launchkit/remix")({
   head: () => ({ meta: [{ title: "Remix IDE: DevStation" }] }),
@@ -44,9 +60,17 @@ function RemixPage() {
   );
 }
 
+type FrameState = "loading" | "loaded" | "timed-out";
+
 function RemixIde({ origin }: { origin: string | null }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const { connectOpen, closeConnect, openConnect } = useRemixWalletBridge(frame, origin);
+  const { connectOpen, closeConnect, openConnect, bridgeReady, hello } = useRemixWalletBridge(
+    frame,
+    origin,
+  );
+  const [frameKey, setFrameKey] = useState(0);
+  const [frameState, setFrameState] = useState<FrameState>("loading");
+  const [bridgeLate, setBridgeLate] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const items = useRemixActivity((s) => s.items);
@@ -62,13 +86,38 @@ function RemixIde({ origin }: { origin: string | null }) {
     }
   }, [hydrate]);
 
-  // A new transaction opens the list, so the person sees it land.
-  const latest = items[0]?.hash;
-  const seen = useRef(latest);
+  // Loading, and what happens when it does not finish.
   useEffect(() => {
+    if (frameState !== "loading") return;
+    const t = setTimeout(() => setFrameState("timed-out"), LOAD_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [frameState, frameKey]);
+  useEffect(() => {
+    setBridgeLate(false);
+    if (!origin || frameState !== "loaded" || bridgeReady) return;
+    const t = setTimeout(() => setBridgeLate(true), BRIDGE_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [origin, frameState, bridgeReady]);
+
+  const reload = () => {
+    setFrameState("loading");
+    setFrameKey((k) => k + 1);
+  };
+
+  // A transaction sent from now on opens the list, so the person sees it
+  // land; the saved list coming back on a reload does not.
+  const hydrated = useRemixActivity((s) => s.hydrated);
+  const latest = items[0]?.hash;
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hydrated) return;
+    if (seen.current === null) {
+      seen.current = latest ?? "";
+      return;
+    }
     if (latest && latest !== seen.current) setShowActivity(true);
-    seen.current = latest;
-  }, [latest]);
+    seen.current = latest ?? "";
+  }, [hydrated, latest]);
 
   const dismissHint = () => {
     setShowHint(false);
@@ -90,18 +139,48 @@ function RemixIde({ origin }: { origin: string | null }) {
     ? `${origin}/#evmVersion=${QIE_EVM_VERSION}`
     : `${PUBLIC_REMIX}?nomobileredirect`;
 
+  const problem =
+    frameState === "timed-out"
+      ? "Remix IDE did not load. Check your connection and reload."
+      : bridgeLate
+        ? "Remix loaded, but its DevStation Wallet is not connected. Reload Remix to reconnect it."
+        : null;
+
+  const bridge: BridgeState = !origin
+    ? "off"
+    : bridgeReady
+      ? "ready"
+      : frameState === "loaded"
+        ? "waiting"
+        : "loading";
+
   return (
     // The console's content area, edge to edge: Remix brings its own chrome.
     // Full height under the mobile top bar (49px); the whole screen on desktop.
     <div className="flex h-[calc(100dvh-49px)] flex-col md:h-dvh">
       <Toolbar
         walletReady={!!origin}
+        bridge={bridge}
         onConnect={openConnect}
         activityCount={items.length}
         pending={pending}
         onActivity={() => setShowActivity((v) => !v)}
       />
-      {origin && showHint && (
+      {problem && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-warning"
+        >
+          <span className="min-w-0 flex-1">{problem}</span>
+          <button
+            onClick={reload}
+            className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-foreground hover:border-primary"
+          >
+            <RotateCw className="h-3 w-3" /> Reload Remix
+          </button>
+        </div>
+      )}
+      {origin && showHint && !problem && (
         <div className="flex items-start gap-2 border-b border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
           <Info className="mt-0.5 h-3 w-3 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
@@ -121,19 +200,31 @@ function RemixIde({ origin }: { origin: string | null }) {
       )}
       {!origin && (
         <div className="border-b border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-warning">
-          This deployment has no Remix address, so Remix can't use the DevStation wallet here.
+          This deployment has no Remix address, so Remix can&apos;t use the DevStation wallet here.
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
         <iframe
+          key={frameKey}
           ref={frame}
           src={src}
           title="Remix IDE"
+          onLoad={() => {
+            setFrameState("loaded");
+            hello();
+          }}
           // Remix needs its own storage and workers, so no sandbox: it runs on
           // its own origin and cannot reach DevStation's pages or storage.
           allow="clipboard-read; clipboard-write"
           className="min-h-0 w-full flex-1 border-0 bg-background"
         />
+        {frameState === "loading" && (
+          <div className="absolute inset-0 flex items-center justify-center bg-background">
+            <span className="inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" /> Loading Remix IDE…
+            </span>
+          </div>
+        )}
         {showActivity && <ActivityPanel items={items} onClose={() => setShowActivity(false)} />}
       </div>
       {connectOpen && <ConnectModal onClose={closeConnect} />}
@@ -141,32 +232,56 @@ function RemixIde({ origin }: { origin: string | null }) {
   );
 }
 
+type BridgeState = "off" | "loading" | "waiting" | "ready";
+
 function Toolbar({
   walletReady,
+  bridge,
   onConnect,
   activityCount,
   pending,
   onActivity,
 }: {
   walletReady: boolean;
+  bridge: BridgeState;
   onConnect: () => void;
   activityCount: number;
   pending: number;
   onActivity: () => void;
 }) {
-  const { address, isConnected } = useAccount();
+  const { address, isConnected, chainId: walletChainId } = useAccount();
+  const { disconnect } = useDisconnect();
   const { chainId, supported, select } = useActiveChain();
   const name = useQieName(address);
+  // The balance on the chain the wallet will sign on.
+  const balanceChain = isConnected && walletChainId ? walletChainId : chainId;
+  const { data: balance } = useBalance({
+    address,
+    chainId: balanceChain,
+    query: { enabled: !!address, refetchInterval: 15_000 },
+  });
+  const qie = balance ? Number(formatEther(balance.value)).toFixed(4) : null;
+  const mainnet = !supported.find((c) => c.id === chainId)?.testnet;
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-1.5 font-mono text-[11px]">
       <span className="font-semibold text-foreground">Remix IDE</span>
       {walletReady && (
-        <span className="hidden rounded border border-primary/40 px-1.5 py-0.5 text-[10px] text-primary sm:inline">
-          DevStation Wallet
+        <span
+          className={`hidden items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] sm:inline-flex ${
+            bridge === "ready" ? "border-primary/40 text-primary" : "border-border text-meta"
+          }`}
+          title={
+            bridge === "ready"
+              ? "DevStation Wallet is available in Remix"
+              : "Waiting for Remix to load"
+          }
+        >
+          <ShieldCheck className="h-3 w-3" />
+          {bridge === "ready" ? "DevStation Wallet" : "Connecting…"}
         </span>
       )}
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <div
           className="flex overflow-hidden rounded border border-border"
           role="group"
@@ -176,9 +291,16 @@ function Toolbar({
             <button
               key={c.id}
               onClick={() => select(c.id)}
+              title={
+                c.testnet
+                  ? "QIE Testnet (1983): test QIE, no value"
+                  : "QIE Mainnet (1990): real QIE"
+              }
               className={`px-2 py-0.5 ${
                 c.id === chainId
-                  ? "bg-primary text-primary-foreground"
+                  ? c.testnet
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-warning text-background"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -187,12 +309,20 @@ function Toolbar({
           ))}
         </div>
         {isConnected && address ? (
-          <span
-            className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-foreground"
-            title={address}
-          >
+          <span className="inline-flex items-center gap-1.5 rounded border border-border px-1.5 py-0.5 text-foreground">
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
-            {name?.full ?? truncateAddress(address)}
+            <span title={address}>{name?.full ?? truncateAddress(address)}</span>
+            {qie !== null && (
+              <span className={mainnet ? "text-warning" : "text-muted-foreground"}>{qie} QIE</span>
+            )}
+            <button
+              onClick={() => disconnect()}
+              className="text-meta hover:text-foreground"
+              aria-label="Disconnect wallet"
+              title="Disconnect wallet"
+            >
+              <LogOut className="h-3 w-3" />
+            </button>
           </span>
         ) : (
           <button
@@ -202,6 +332,13 @@ function Toolbar({
             <Wallet className="h-3 w-3" /> Connect wallet
           </button>
         )}
+        <Link
+          to="/settings"
+          className="hidden text-muted-foreground hover:text-foreground sm:inline"
+          title="DevStation wallet settings"
+        >
+          Wallet
+        </Link>
         <button
           onClick={onActivity}
           className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-muted-foreground hover:text-foreground"
@@ -225,7 +362,10 @@ const KIND: Record<RemixTx["kind"], string> = {
 
 function ActivityPanel({ items, onClose }: { items: RemixTx[]; onClose: () => void }) {
   return (
-    <aside className="absolute inset-y-0 right-0 z-10 flex w-full max-w-sm flex-col border-l border-border bg-background font-mono text-[11px] shadow-xl">
+    <aside
+      aria-label="Transactions from Remix"
+      className="absolute inset-y-0 right-0 z-10 flex w-full max-w-sm flex-col border-l border-border bg-background font-mono text-[11px] shadow-xl"
+    >
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <span className="font-semibold text-foreground">From Remix</span>
         <button onClick={onClose} className="text-meta hover:text-foreground" aria-label="Close">
@@ -251,11 +391,12 @@ function ActivityPanel({ items, onClose }: { items: RemixTx[]; onClose: () => vo
 
 function ActivityRow({ tx }: { tx: RemixTx }) {
   const net = slugForChainId(tx.chainId);
+  const qieExplorer = chainConfig(tx.chainId).explorerUrl.replace(/\/$/, "");
   const status =
     tx.status === "success"
       ? { label: "Confirmed", cls: "text-success" }
       : tx.status === "failed"
-        ? { label: "Failed", cls: "text-danger" }
+        ? { label: "Reverted", cls: "text-danger" }
         : { label: "Pending", cls: "text-warning" };
   return (
     <li className="space-y-1 px-3 py-2" data-tx={tx.hash}>
@@ -267,30 +408,53 @@ function ActivityRow({ tx }: { tx: RemixTx }) {
         <span className={status.cls}>{status.label}</span>
       </div>
       <div className="text-muted-foreground">
-        {net === "mainnet" ? "QIE Mainnet" : "QIE Testnet"} ·{" "}
-        {new Date(tx.sentAt).toLocaleTimeString()}
+        <span className={net === "mainnet" ? "text-warning" : ""}>
+          {net === "mainnet" ? "QIE Mainnet" : "QIE Testnet"}
+        </span>{" "}
+        · {new Date(tx.sentAt).toLocaleTimeString()}
+        {tx.blockNumber ? ` · block ${Number(tx.blockNumber).toLocaleString()}` : ""}
+        {tx.gasUsed ? ` · ${Number(tx.gasUsed).toLocaleString()} gas` : ""}
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         <Link
           to="/explorer/$network/tx/$hash"
           params={{ network: net, hash: tx.hash }}
+          className="text-primary hover:underline"
+        >
+          {truncateHash(tx.hash)}
+        </Link>
+        <a
+          href={`${qieExplorer}/tx/${tx.hash}`}
+          target="_blank"
+          rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-primary hover:underline"
         >
-          {truncateHash(tx.hash)} <ExternalLink className="h-3 w-3" />
-        </Link>
+          QIE Explorer <ExternalLink className="h-3 w-3" />
+        </a>
         {tx.contractAddress && (
           <Link
             to="/explorer/$network/address/$hash"
             params={{ network: net, hash: tx.contractAddress }}
-            className="inline-flex items-center gap-1 text-primary hover:underline"
+            className="text-primary hover:underline"
           >
             Contract {truncateAddress(tx.contractAddress)}
           </Link>
         )}
-        {tx.kind === "deploy" && tx.status === "success" && (
-          <Link to="/launchkit/projects" className="text-primary hover:underline">
-            In Projects
-          </Link>
+        {tx.kind === "deploy" && tx.status === "success" && tx.contractAddress && (
+          <>
+            <Link
+              to="/explorer/$network/verify"
+              params={{ network: net }}
+              search={{ address: tx.contractAddress }}
+              className="text-primary hover:underline"
+              title="Remix verifies on QIE's explorer after deploying; if it could not, verify here"
+            >
+              Verify
+            </Link>
+            <Link to="/launchkit/projects" className="text-primary hover:underline">
+              In Projects
+            </Link>
+          </>
         )}
       </div>
     </li>

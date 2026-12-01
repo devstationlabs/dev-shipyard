@@ -300,6 +300,17 @@ Devpost, so "deployed" leads straight to "submitted":
   Remix returned "Hello World!". Also fixed in the DevStation wallet: JSON-RPC
   transactions (type 0x2, hex values, as Remix and ethers send them) were
   passed to viem unconverted and refused.
+  Completed against the integration spec (1 Dec, later): loading and failure
+  states with a reload, a ready handshake between Remix and the console (a
+  dropped bridge is reported, and an unanswered request fails as
+  "disconnected" instead of hanging), balance / disconnect / wallet link in
+  the toolbar, Mainnet shown in warning colour, block and gas in the
+  activity list with QIE explorer links, Remix's own verifier preset to
+  QIE's Blockscout explorers, and probable function names on the approval
+  screen for calls DevStation has no ABI for. Full browser test against a
+  production build with two origins: 34 of 34 checks (deploy, reject with
+  nothing broadcast, write and read from Remix, network switch both ways,
+  reload, disconnect, no key in any cross-frame message).
 
 ## Phase 14: Recording and handover (S16, H)
 

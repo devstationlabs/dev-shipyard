@@ -27,6 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { TestnetDripButton } from "./TestnetDripButton";
 import { qieTestnet } from "@/lib/chains";
+import { selectorNames } from "@/lib/burner/selector-names";
 import { devStationContract, explainDevStationCall } from "@/lib/devstation-contracts";
 import { explainPluginCall, officialPluginContract } from "@/lib/plugins/known";
 
@@ -364,13 +365,24 @@ function TransactionFacts({
         explainPluginCall(details.to, network.chainId, details.call.name))
       : null;
 
+  // A call DevStation has no ABI for (a contract compiled in Remix, say): a
+  // probable name from a public signature list, checked against the selector.
+  const guess = useQuery({
+    queryKey: ["selector-name", details.selector],
+    enabled: details.kind === "call" && !details.call && !!details.selector,
+    staleTime: Infinity,
+    queryFn: () => selectorNames(details.selector ?? ""),
+  });
+  const probable = guess.data?.[0];
+
   const action = useMemo(() => {
     if (details.kind === "deploy")
       return `New contract, ${details.dataBytes.toLocaleString()} bytes`;
     if (details.kind === "transfer") return `Send ${fmt(value, network.symbol)}`;
     if (details.call) return `${details.call.name}()`;
+    if (probable) return `${probable} (probably; ${details.selector})`;
     return `Unknown function ${details.selector ?? ""}`;
-  }, [details, network.symbol, value]);
+  }, [details, network.symbol, value, probable]);
 
   return (
     <div className="space-y-3">

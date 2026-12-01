@@ -22,6 +22,9 @@ export interface RemixTx {
   selector?: string;
   status: RemixTxStatus;
   contractAddress?: string;
+  /** From the receipt, as decimal strings (bigints do not survive JSON). */
+  gasUsed?: string;
+  blockNumber?: string;
   sentAt: number;
 }
 
@@ -136,9 +139,14 @@ export async function trackRemixTx(
     useRemixActivity.getState().update(hash, {
       status: ok ? "success" : "failed",
       contractAddress,
+      gasUsed: receipt.gasUsed.toString(),
+      blockNumber: receipt.blockNumber.toString(),
     });
     if (ok && entry.kind === "deploy" && contractAddress) {
-      const record = projectFromRemix(entry, contractAddress);
+      const record = {
+        ...projectFromRemix(entry, contractAddress),
+        blockNumber: Number(receipt.blockNumber),
+      };
       const existing = storage.loadProjects().filter((p) => p.id !== record.id);
       storage.saveProjects([record, ...existing]);
     }

@@ -24,6 +24,44 @@ import { SUPPORTED_CHAINS } from "@/lib/chains";
 export const BRIDGE_REQUEST = "devstation-remix-rpc";
 export const BRIDGE_RESULT = "devstation-remix-result";
 export const BRIDGE_EVENT = "devstation-remix-event";
+/** Sent by the script once installed, and again when the console says hello:
+ *  the console knows Remix loaded and the wallet is reachable. */
+export const BRIDGE_READY = "devstation-remix-ready";
+
+/** How long a request waits for the console before failing as disconnected.
+ *  Signing waits for a person to read the approval screen. */
+export const READ_TIMEOUT_MS = 60_000;
+export const SIGN_TIMEOUT_MS = 15 * 60_000;
+const SIGNING_METHODS = [
+  "eth_sendTransaction",
+  "personal_sign",
+  "eth_signTypedData_v4",
+  "eth_signTypedData_v3",
+  "eth_requestAccounts",
+  "wallet_requestPermissions",
+  "wallet_switchEthereumChain",
+  "wallet_addEthereumChain",
+];
+
+/** Remix's own verifier (its Contract Verification plugin, which runs on the
+ *  same origin) verifies right after a deploy on every verifier with an API
+ *  URL for the chain. QIE runs Blockscout, so QIE's explorers are filled in
+ *  for 1983 and 1990; Sourcify does not support QIE, so it is switched off
+ *  there instead of failing on every deploy. Only chains the person has not
+ *  configured themselves are set. */
+export function qieVerifierSettings(): Record<string, unknown> {
+  return Object.fromEntries(
+    SUPPORTED_CHAINS.map((c) => [
+      String(c.id),
+      {
+        verifiers: {
+          Blockscout: { apiUrl: (c.blockExplorers?.default.url ?? "").replace(/\/$/, "") },
+          Sourcify: { apiUrl: "" },
+        },
+      },
+    ]),
+  );
+}
 
 /** Stable across loads, so Remix recognises the same wallet each time. */
 export const DEVSTATION_WALLET_UUID = "6f1c3a57-9d0e-4b5e-a7a8-6e2f0d5c3b91";
@@ -67,6 +105,11 @@ export function bridgeScript(parents: string[]): string {
     request: BRIDGE_REQUEST,
     result: BRIDGE_RESULT,
     event: BRIDGE_EVENT,
+    ready: BRIDGE_READY,
+    readMs: READ_TIMEOUT_MS,
+    signMs: SIGN_TIMEOUT_MS,
+    signing: SIGNING_METHODS,
+    verify: qieVerifierSettings(),
     chains: qieChainEntries(),
     info: {
       uuid: DEVSTATION_WALLET_UUID,
@@ -80,6 +123,7 @@ export function bridgeScript(parents: string[]): string {
   return `(function(){"use strict";
 var C=${config};
 try{window.localStorage.setItem("remix.nomobileredirect","true");}catch(e){}
+try{var VK="contract-verification:settings";var vs=JSON.parse(window.localStorage.getItem(VK)||"null")||{chains:{}};if(!vs.chains||typeof vs.chains!=="object")vs.chains={};var changed=false;for(var cid in C.verify){if(!vs.chains[cid]){vs.chains[cid]=C.verify[cid];changed=true;}}if(changed)window.localStorage.setItem(VK,JSON.stringify(vs));}catch(e){}
 var QIE_IDS=C.chains.map(function(c){return c.chainId;});
 function withQie(list){if(!Array.isArray(list))return list;return list.filter(function(c){return !c||QIE_IDS.indexOf(c.chainId)<0;}).concat(C.chains);}
 var CHAIN_LIST=new RegExp("^https://chainid[.]network/chains(_mini)?[.]json");
@@ -110,6 +154,7 @@ var p=pending[m.id];delete pending[m.id];
 if(m.error){var err=new Error(String(m.error.message||"Request failed"));err.code=m.error.code;if(m.error.data!==undefined)err.data=m.error.data;p.reject(err);}
 else p.resolve(m.result);
 }else if(m.type===C.event&&typeof m.name==="string"){
+if(m.name==="hello"){ready();return;}
 if(m.name==="accountsChanged"||m.name==="chainChanged"||m.name==="connect"||m.name==="disconnect")emit(m.name,m.data);
 }
 });
@@ -118,7 +163,10 @@ isDevStation:true,
 request:function(args){
 if(!args||typeof args.method!=="string")return Promise.reject(Object.assign(new Error("Invalid request"),{code:-32600}));
 return new Promise(function(resolve,reject){
-var id=++seq;pending[id]={resolve:resolve,reject:reject};
+var id=++seq;
+var ms=C.signing.indexOf(args.method)>=0?C.signMs:C.readMs;
+var timer=setTimeout(function(){if(pending[id]){delete pending[id];reject(Object.assign(new Error("DevStation did not answer. Reload the Remix IDE page in DevStation."),{code:4900}));}},ms);
+pending[id]={resolve:function(v){clearTimeout(timer);resolve(v);},reject:function(e){clearTimeout(timer);reject(e);}};
 var params=args.params;
 try{params=params===undefined?undefined:JSON.parse(JSON.stringify(params));}catch(e){delete pending[id];reject(Object.assign(new Error("Parameters cannot be sent"),{code:-32602}));return;}
 window.parent.postMessage({type:C.request,id:id,method:args.method,params:params},parent);
@@ -132,5 +180,7 @@ var detail=Object.freeze({info:Object.freeze(C.info),provider:provider});
 function announce(){window.dispatchEvent(new CustomEvent("eip6963:announceProvider",{detail:detail}));}
 window.addEventListener("eip6963:requestProvider",announce);
 announce();
+function ready(){try{window.parent.postMessage({type:C.ready},parent);}catch(e){}}
+ready();
 })();`;
 }

@@ -24,7 +24,8 @@ function RemixDocs() {
           "In Deploy & run, set Environment to Browser Extension, then DevStation Wallet. Remix shows your DevStation address and its QIE balance.",
           "Press Deploy, or call a function that writes. DevStation's approval screen opens over Remix with what will happen; approve or reject there.",
           "Reads (view and pure functions) answer straight away, with no approval.",
-          "What Remix sent appears in the activity list (the pulse button), with links to DevStation's explorer. Deployed contracts are added to your Projects.",
+          "What Remix sent appears in the activity list (the pulse button): status, block, gas used, and links to DevStation's explorer and QIE's. Deployed contracts are added to your Projects.",
+          "After a deploy, Remix verifies the source on QIE's explorer by itself (its Contract Verification plugin, set up for QIE). If QIE's explorer has not indexed the contract yet, retry in that plugin, or use Verify in the activity list.",
         ]}
       />
 
@@ -39,6 +40,11 @@ function RemixDocs() {
             "Pads QIE's estimate, which is too low for storage writes; only gas used is paid",
           ],
           ["No test QIE", "Stops the send before approval and says how to get some"],
+          [
+            "Calls to your contracts",
+            "The approval screen names the function when it can (checked against its selector)",
+          ],
+          ["Verification", "Remix's verifier is pointed at QIE's Blockscout explorers"],
           [
             "EVM version",
             "shanghai: QIE has no MCOPY, so newer targets deploy but fail when called",

@@ -11,7 +11,12 @@ import { useAccount, useSwitchChain } from "wagmi";
 import { createPublicClient, numberToHex, type Hex } from "viem";
 import { chainById, useNetworkPref } from "@/lib/active-chain";
 import { rpcTransport } from "@/lib/chains";
-import { BRIDGE_EVENT, BRIDGE_REQUEST, BRIDGE_RESULT } from "@/lib/remix-ide/bridge-script";
+import {
+  BRIDGE_EVENT,
+  BRIDGE_READY,
+  BRIDGE_REQUEST,
+  BRIDGE_RESULT,
+} from "@/lib/remix-ide/bridge-script";
 import { toast } from "sonner";
 import { SIGNING, handleRemixRpc, toRpcError, type ConnectedWallet } from "@/lib/remix-ide/rpc";
 import { trackRemixTx } from "@/lib/remix-ide/activity";
@@ -49,6 +54,8 @@ export function useRemixWalletBridge(
   const [connectOpen, setConnectOpen] = useState(false);
   const connectWaiters = useRef<Array<(ok: boolean) => void>>([]);
   const [requests, setRequests] = useState(0);
+  /** The wallet script inside Remix said it is installed and talking. */
+  const [bridgeReady, setBridgeReady] = useState(false);
 
   const settleConnect = useCallback((ok: boolean) => {
     const waiters = connectWaiters.current.splice(0);
@@ -84,6 +91,10 @@ export function useRemixWalletBridge(
       if (event.origin !== remixOrigin) return;
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       const m = event.data as { type?: unknown; id?: unknown; method?: unknown; params?: unknown };
+      if (m && m.type === BRIDGE_READY) {
+        setBridgeReady(true);
+        return;
+      }
       if (
         !m ||
         m.type !== BRIDGE_REQUEST ||
@@ -155,5 +166,19 @@ export function useRemixWalletBridge(
     post({ type: BRIDGE_EVENT, name: "chainChanged", data: numberToHex(reportedChain) });
   }, [post, reportedChain]);
 
-  return { connectOpen, closeConnect, openConnect: () => setConnectOpen(true), requests };
+  /** Asks the script inside Remix to confirm it is there (after a reload of
+   *  the frame, say). */
+  const hello = useCallback(() => {
+    setBridgeReady(false);
+    post({ type: BRIDGE_EVENT, name: "hello" });
+  }, [post]);
+
+  return {
+    connectOpen,
+    closeConnect,
+    openConnect: () => setConnectOpen(true),
+    requests,
+    bridgeReady,
+    hello,
+  };
 }
