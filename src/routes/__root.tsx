@@ -93,13 +93,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       {
         property: "og:image",
-        content:
-          "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/ecdf74d6-e099-4fd5-81aa-f3d3e6c333fe",
+        content: "https://devstation.online/og-image.png",
       },
       {
         name: "twitter:image",
-        content:
-          "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/ecdf74d6-e099-4fd5-81aa-f3d3e6c333fe",
+        content: "https://devstation.online/og-image.png",
       },
     ],
     links: [
@@ -138,7 +136,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    // suppressHydrationWarning: the inline script below switches the class to
+    // the saved theme before React hydrates, on purpose.
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         {/* Apply the persisted theme before paint to avoid a flash of dark. */}
         <script

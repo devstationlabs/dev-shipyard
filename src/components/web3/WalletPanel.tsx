@@ -85,26 +85,26 @@ export function WalletPanel() {
         )}
       </div>
 
-      {/* Testnet: free gas from DevStation, on request. Mainnet: where to get QIE. */}
-      {chainId === qieTestnet.id ? (
-        <TestnetDripButton compact className="mt-2 w-full" />
-      ) : (
-        lowGas && (
-          <a
-            href={gas.url}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-2 flex items-center justify-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-mono text-[10px] text-warning hover:bg-warning/20"
-          >
-            <Fuel className="h-3 w-3" /> {gas.label}
-          </a>
-        )
-      )}
-
-      <div className="mt-2 flex items-center justify-end">
+      {/* One row: free test QIE (testnet) or where to get QIE (mainnet, when
+          low) on the left, Disconnect on the right. */}
+      <div className="mt-2 flex items-center gap-2">
+        {chainId === qieTestnet.id ? (
+          <TestnetDripButton compact />
+        ) : (
+          lowGas && (
+            <a
+              href={gas.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-mono text-[10px] text-warning hover:bg-warning/20"
+            >
+              <Fuel className="h-3 w-3" /> {gas.label}
+            </a>
+          )
+        )}
         <button
           onClick={() => disconnect()}
-          className="flex items-center gap-1 font-mono text-[10px] text-meta hover:text-danger"
+          className="ml-auto flex items-center gap-1 font-mono text-[10px] text-meta hover:text-danger"
         >
           <LogOut className="h-3 w-3" /> Disconnect
         </button>

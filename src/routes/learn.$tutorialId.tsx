@@ -27,6 +27,7 @@ import type { Tutorial, TutorialStep } from "@/lib/tutorials/types";
 import { useNetworkPref } from "@/lib/active-chain";
 import { qieTestnet } from "@/lib/chains";
 import { cn } from "@/lib/utils";
+import { LogoLoader } from "@/components/shared/LogoLoader";
 
 // One tutorial: the lesson on the left, the editor on the right. A step is
 // done when its check passes (read from the compiled contract, or the deploy
@@ -54,11 +55,7 @@ function TutorialPage() {
   const hydrate = useTutorialProgress((s) => s.hydrate);
   useEffect(() => hydrate(), [hydrate]);
   if (!hydrated) {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center font-mono text-xs text-muted-foreground">
-        Loading tutorial…
-      </div>
-    );
+    return <LogoLoader label="Loading tutorial…" className="min-h-[60vh]" />;
   }
   return <Player key={tutorial.id} tutorial={tutorial} />;
 }

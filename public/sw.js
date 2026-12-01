@@ -8,7 +8,7 @@
 //  - Everything else (RPC, explorer API, /api/*): straight to the network,
 //    never cached, so live chain data is always fresh.
 
-const VERSION = "devstation-v1";
+const VERSION = "devstation-v2"; // v2: new logo; clears cached icons
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const OFFLINE_URL = "/";

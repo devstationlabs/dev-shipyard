@@ -29,8 +29,11 @@ interface ThemeState {
   hydrate: () => void;
 }
 
+// The first render is "dark" on the server and in the browser alike, so the
+// two agree; hydrate() (called on mount) then reads the saved choice. The
+// page itself is already painted in it by the inline script in __root.tsx.
 export const useTheme = create<ThemeState>((set, get) => ({
-  theme: load(),
+  theme: "dark",
   setTheme: (t) => {
     if (typeof localStorage !== "undefined") {
       try {

@@ -1,60 +1,92 @@
+import { useId } from "react";
+import { MARK_FACES, MARK_H, MARK_TILE, MARK_W, pointsAttr } from "@/lib/brand/mark";
 import { siteHref } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
 
-// DevStation brand mark: a terminal prompt chevron + caret inside a rounded
-// square, in the amber primary with a teal underscore. Pure SVG so it
-// scales crisply and inherits theme colors.
+// The DevStation mark (see lib/brand/mark.ts): an impossible hexagon folded
+// into a "D".
+//   brand  white mark on its black tile: the default, readable on light and
+//          dark themes alike
+//   bare   the white mark alone, for dark surfaces that are its own backdrop
+//   ink    one colour (currentColor), for the mark set on the amber tab
 export function LogoMark({
   className,
   tone = "brand",
 }: {
   className?: string;
-  /** "ink": a single dark colour, for the mark set on an amber block. */
-  tone?: "brand" | "ink";
+  tone?: "brand" | "bare" | "ink";
 }) {
-  if (tone === "ink") {
+  // Gradient ids per instance: a hidden copy (the closed mobile menu) must
+  // not be the one every other copy's gradients point to.
+  const uid = useId().replace(/:/g, "");
+  const faces = MARK_FACES.map((f, i) => (
+    <polygon
+      key={f.id}
+      points={pointsAttr(f.points)}
+      fill={tone === "ink" ? "currentColor" : `url(#${uid}g${i})`}
+      fillOpacity={tone === "ink" ? f.ink : undefined}
+    />
+  ));
+  const defs =
+    tone === "ink" ? null : (
+      <defs>
+        {MARK_FACES.map((f, i) => (
+          <linearGradient
+            key={f.id}
+            id={`${uid}g${i}`}
+            x1={f.dir[0]}
+            y1={f.dir[1]}
+            x2={f.dir[2]}
+            y2={f.dir[3]}
+          >
+            <stop offset="0" stopColor={f.from} />
+            <stop offset="1" stopColor={f.to} />
+          </linearGradient>
+        ))}
+      </defs>
+    );
+
+  if (tone !== "brand") {
     return (
       <svg
-        viewBox="0 0 32 32"
-        className={cn("h-7 w-7", className)}
+        viewBox={`0 0 ${MARK_W} ${MARK_H}`}
+        className={cn("h-7 w-7", tone === "ink" && "text-[#14110f]", className)}
         role="img"
         aria-label="DevStation"
-        fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <rect x="1.5" y="1.5" width="29" height="29" rx="6" stroke="#14110f" strokeWidth="1.8" />
-        <path
-          d="M9 11.5L13.5 16L9 20.5"
-          stroke="#14110f"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path d="M16.5 21.5H23" stroke="#14110f" strokeWidth="2.4" strokeLinecap="round" />
+        {defs}
+        {faces}
       </svg>
     );
   }
+  // The tile: the mark at 72% of the square, centred, as in the artwork.
+  const S = 1000;
+  const scale = (S * 0.72) / MARK_H;
+  const tx = (S - MARK_W * scale) / 2;
+  const ty = (S - MARK_H * scale) / 2;
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox={`0 0 ${S} ${S}`}
       className={cn("h-7 w-7", className)}
       role="img"
       aria-label="DevStation"
-      fill="none"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <rect x="1.5" y="1.5" width="29" height="29" rx="6" fill="#e67e22" fillOpacity="0.12" />
-      <rect x="1.5" y="1.5" width="29" height="29" rx="6" stroke="#e67e22" strokeWidth="1.5" />
-      {/* prompt chevron > */}
-      <path
-        d="M9 11.5L13.5 16L9 20.5"
-        stroke="#e67e22"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+      {defs}
+      <rect width={S} height={S} rx={S * 0.22} fill={MARK_TILE} />
+      <rect
+        x="6"
+        y="6"
+        width={S - 12}
+        height={S - 12}
+        rx={S * 0.22 - 6}
+        fill="none"
+        stroke="#ffffff"
+        strokeOpacity="0.14"
+        strokeWidth="12"
       />
-      {/* blinking caret underscore in teal */}
-      <path d="M16.5 21.5H23" stroke="#1294a9" strokeWidth="2.2" strokeLinecap="round" />
+      <g transform={`translate(${tx} ${ty}) scale(${scale})`}>{faces}</g>
     </svg>
   );
 }

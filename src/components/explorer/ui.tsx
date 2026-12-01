@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useQieName } from "@/hooks/useQieIdentity";
 import { shortHash, shortAddr } from "@/lib/explorer/format";
 import { useExplorerNetwork } from "@/lib/explorer/network";
+import { LogoAnimation } from "@/components/shared/LogoLoader";
 
 /* ── Links to explorer detail pages (network-scoped to the URL) ── */
 
@@ -248,8 +249,8 @@ export function Empty({ children }: { children: React.ReactNode }) {
 
 export function Spinner({ label = "Loading" }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 px-4 py-10 font-mono text-xs text-meta">
-      <span className="h-3 w-3 animate-spin rounded-full border-2 border-border border-t-primary" />
+    <div className="flex items-center justify-center gap-2.5 px-4 py-10 font-mono text-xs text-meta">
+      <LogoAnimation size="sm" />
       {label}…
     </div>
   );

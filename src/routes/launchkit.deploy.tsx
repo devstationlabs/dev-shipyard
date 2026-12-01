@@ -51,6 +51,7 @@ import { encodeConstructorArgs } from "@/lib/verify/constructorArgs";
 import { txErrorMessage } from "@/lib/web3/tx-error";
 import { starterArgs } from "@/lib/starters";
 import { parseTemplateArgs } from "@/lib/template-args";
+import { LogoLoader } from "@/components/shared/LogoLoader";
 
 const search = z.object({
   template: z.string().optional(),
@@ -459,11 +460,7 @@ function DeployWizard() {
   // straight on the configure step, which shows both; render it once mounted
   // so the server and the browser agree.
   if (!mounted && stage !== "select") {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center font-mono text-xs text-muted-foreground">
-        Loading template…
-      </div>
-    );
+    return <LogoLoader label="Loading template…" className="min-h-[60vh]" />;
   }
 
   /* ─────── STAGE: SELECT ─────── */

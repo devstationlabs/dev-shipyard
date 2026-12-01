@@ -51,6 +51,7 @@ import {
 } from "@/lib/staticAnalysis";
 import { cn } from "@/lib/utils";
 import type { TerminalLine } from "@/components/shared/TerminalOutput";
+import { LogoLoader } from "@/components/shared/LogoLoader";
 
 export const Route = createFileRoute("/launchkit/editor")({
   validateSearch: z.object({ template: z.string().optional() }),
@@ -645,13 +646,7 @@ function EditorPage() {
           )}
           <div className="flex-1 overflow-hidden">
             {ws.activePath ? (
-              <ClientOnly
-                fallback={
-                  <div className="flex h-full items-center justify-center font-mono text-xs text-meta">
-                    Loading editor…
-                  </div>
-                }
-              >
+              <ClientOnly fallback={<LogoLoader label="Loading editor…" className="h-full" />}>
                 {/* Every file is editable, not just Solidity: the workspace
                     also holds generated app files (html/js/css). The editor
                     picks its language from the extension; only compilation is

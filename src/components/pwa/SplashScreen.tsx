@@ -1,26 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import animationData from "@/assets/devstation-loader.json";
-import { LogoMark } from "@/components/shared/Logo";
+import { useEffect, useState } from "react";
+import { LogoAnimation } from "@/components/shared/LogoLoader";
 import { cn } from "@/lib/utils";
-
-// Lazy-load the Lottie player so it never runs during SSR and doesn't bloat the
-// initial bundle. Until it loads, the static logo mark is shown as a fallback.
-//
-// lottie-react ships CJS-only (no "exports" map in its package.json), and
-// under some SSR module loaders (observed with Bun's dev SSR) the dynamic
-// import double-wraps the default export: `mod.default` is the whole module
-// object again, with the real component at `mod.default.default`: instead of
-// the component itself. Unwrap defensively so `lazy()` always gets a function.
-const Lottie = lazy(() =>
-  import("lottie-react").then((mod) => {
-    const candidate = (mod as unknown as { default?: unknown }).default;
-    const component =
-      typeof candidate === "function"
-        ? candidate
-        : ((candidate as { default?: unknown } | undefined)?.default ?? candidate);
-    return { default: component as typeof import("lottie-react").default };
-  }),
-);
 
 // Module-level flag: the splash plays once per full page load (cold start / PWA
 // launch), not on client-side navigations. A fresh server request / refresh
@@ -86,18 +66,8 @@ export function SplashScreen() {
       )}
       style={{ transitionDuration: `${FADE_MS}ms` }}
     >
-      <div className="h-40 w-40">
-        <Suspense
-          fallback={
-            <div className="flex h-full w-full items-center justify-center">
-              <LogoMark className="h-20 w-20 animate-pulse" />
-            </div>
-          }
-        >
-          <Lottie animationData={animationData} loop autoplay />
-        </Suspense>
-      </div>
-      <div className="mt-4 font-mono text-base font-bold tracking-tight text-foreground">
+      <LogoAnimation size="lg" />
+      <div className="mt-5 font-mono text-base font-bold tracking-tight text-foreground">
         Dev<span className="text-primary">Station</span>
       </div>
       <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-meta">
