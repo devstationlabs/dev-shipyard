@@ -1,6 +1,6 @@
-# DevStation: Delivery Plan in 15 Phases
+# DevStation: Delivery Plan
 
-Updated 30 November 2026. Covers everything VortX has asked for so far:
+Updated 1 December 2026. Covers everything VortX has asked for so far:
 
 - **S1–S16**: the agreed scope (Schedule A, as restated in VortX's scope message).
 - **R1–R4**: the four requests after the walkthrough (marketplace publish, .qie
@@ -9,6 +9,19 @@ Updated 30 November 2026. Covers everything VortX has asked for so far:
   in under 5 minutes").
 - **U**: VortX's upgrade list (their Phase 1, targeted at ~3–4 weeks, and Phase 2).
 - **H**: the handover at completion.
+- **C1–C4**: VortX's comparison with Solana Playground (1 Dec): a calm first
+  screen, guided AI tutorials, the instant wallet and approval screens live,
+  and a "get paid" funnel into hackathons and bounties.
+
+## Status (1 December)
+
+| Phase | State |
+| --- | --- |
+| 0 Marketplace publish | Done, on main. Six paid listings need their files re-published (owner's key). |
+| 1 .qie names | Done, on main. Since 1 Dec uses QIE's official default-name contracts (on the branch). |
+| 2 Approval screen | Done, on main: DevStation screen for the built-in wallet, review step before MetaMask and QIE Wallet. |
+| 3 Instant wallet | Done, on main. Automatic test QIE needs the faucet wallet funded and its key set on Netlify. |
+| 3A–15 | Not started. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -64,6 +77,18 @@ Target: 5–9 Dec · ~3 days
 - QIE Wallet stays the route for mainnet; MetaMask still supported (S13 is
   already live, retested here).
 
+## Phase 3A: A calm first screen (C1)
+
+~2 days · next
+
+- First visit opens one screen, "What do you want to do?": **try a starter**
+  (a token, an NFT, a payment app, each one click to deploy on testnet),
+  **follow a tutorial** (Phase 8), **build an app from an idea** (Roots),
+  **open or import a contract**.
+- A beginner sidebar with four items (Start, Build, My projects, Earn); the
+  full developer console stays one click away and is remembered per browser.
+- The instant wallet is offered on this screen, not hidden in the wallet menu.
+
 ## Phase 4: Idea to live app, nothing technical to think about (S2, P2) · *Roots*
 
 ~4 days
@@ -81,9 +106,9 @@ Target: 5–9 Dec · ~3 days
 - Generated apps come with Sign in with QIE ID and QIE payments already wired,
   so **their own users** can sign up and pay from day one.
 - Sign in with QIE ID in DevStation itself.
-- **QIE ID on testnet**: today names are read from Mainnet only; add testnet
-  names once VortX provides them.
-- Switch to VortX's stable RPC (a settings change; the code already supports it).
+- QIE ID stays mainnet-only: QIE confirmed it is not deployed on testnet,
+  so names are resolved on mainnet whatever network is selected (done).
+- RPCs: QIE's official order is in place, with failover (done 1 Dec).
 
 ## Phase 6: Mainnet switch and per-app dashboard (S4, S5, P4, P5) · *Roots*
 
@@ -94,7 +119,7 @@ Target: 5–9 Dec · ~3 days
 
 ## Phase 7: QIE-only, one-click templates (S6, P6, U)
 
-~3 days · QIEDEX needs router addresses from QIE
+~3 days · QIEDEX addresses received from QIE (mainnet only; no testnet deployment)
 
 - .qie name payments, **.qie name lookups**, trust-score checks, QUSDC
   payments, a QIEDEX swap. Each deployable in one click.
@@ -103,8 +128,12 @@ Target: 5–9 Dec · ~3 days
 
 ~4 days
 
-- Interactive tutorials in the editor that check each step: first contract,
-  own token, escrow, Sign in with QIE ID, accepting a payment with QIE ID.
+- **Guided AI tutorials (agreement item 7, C2)**, Solana Playground style:
+  short cards ("10 min · 4 steps"), the AI explains the code line by line
+  beside the editor, a quick check question after each step, and the step
+  only completes when the code compiles or the deploy succeeds. First set:
+  first contract, own token, escrow, Sign in with QIE ID, accepting a payment
+  with QIE ID. Moved up: next after Phase 3A.
 - Auto test panel after **every** deploy (template, editor, AI agent, app
   builder): every function as a form, readable results, decoded transactions.
 - Verification runs **automatically after every deploy**, on both networks
@@ -135,6 +164,26 @@ Target: 5–9 Dec · ~3 days
 - A showcase of live apps **and of builders**; a hackathon leaderboard.
 - Ready to be listed as QIE's official hackathon IDE: capacity and abuse
   limits on the faucet drip, sponsored gas and the AI, plus monitoring.
+
+## Phase 15: Hackathons and bounties, the "get paid" loop (C4)
+
+~6 days · after Phase 11
+
+A hackathon and bounty hub inside DevStation, in the spirit of DoraHacks or
+Devpost, so "deployed" leads straight to "submitted":
+
+- **Hackathons**: a page per event (QIE Hackathon 4 first: tracks, USDT prizes,
+  dates, rules), registration with the wallet, team or solo.
+- **Bounties and grants**: QIE and partner tasks with a reward, a deadline and
+  acceptance criteria.
+- **Submit from the deploy screen**: "Submit to Hackathon 4" or "Submit to a
+  bounty" on every successful deploy; the submission carries the verified
+  contract, the live app link, the repository and a short description.
+- **Judging**: organiser view with every submission, its on-chain proof
+  (verified source, real transactions), scoring, and winners published.
+- **Payouts**: winners recorded on the page; QUSDC payouts on QIE where the
+  organiser pays on chain (USDT prizes are paid by QIE outside DevStation).
+- Organisers (QIE, VortX) create events without code.
 
 ## Phase 12: Run on a QIE domain (H4)
 
@@ -180,16 +229,24 @@ Target: 5–9 Dec · ~3 days
    complete and handed over", while the signed agreement pays in three
    milestones ($1k after the walkthrough). Confirm the agreement's milestones
    still apply.
-3. **Hackathon 4 date**: decides whether phases are reordered.
+3. **Hackathon 4 date**: decides whether phases are reordered, and whether
+   Phase 15 (the hackathon hub) has to be ready for it.
+4. **Hackathon hub scope**: Phase 15 assumes DevStation hosts the event pages,
+   submissions and judging (DoraHacks/Devpost style). Confirm, or keep it to a
+   "submit to Hackathon 4" link into QIE's own hackathon page.
 
 ## Depends on QIE (clause 5)
 
-Test QIE (promised today), a stable RPC, testnet QIE ID names, a Sign in with
-QIE ID sandbox, QIEDEX router addresses. Any delay extends the timeline.
+Received 1 Dec from QIE (Juan): the official RPC order, QIE ID contracts and
+public API, QIEDEX addresses (mainnet only), and an offer of more test QIE.
+Still needed: **test QIE for DevStation's faucet wallet** (the instant wallet
+drips 1 test QIE per new wallet; QIE's own faucet gives 2 a day), and a Sign in
+with QIE ID sandbox (Partner Portal keys). QIE ID on testnet is not coming:
+names stay on mainnet. Any delay extends the timeline.
 
 ## Timeline
 
-Phases 0–2: by **9 December**. Phases 3–14 add up to about **39 working days**
-(about 8 weeks; about 33, or 7 weeks, without Remix), well beyond the agreement's 3 weeks.
+Phases 0–3: done. Phases 3A–15 add up to about **45 working days**
+(about 9 weeks; about 39, or 8 weeks, without Remix), well beyond the agreement's 3 weeks.
 VortX's own upgrade list targets ~3–4 weeks for their first phase alone, so
 they already expect longer. Agree a revised timeline in writing (clause 14).
