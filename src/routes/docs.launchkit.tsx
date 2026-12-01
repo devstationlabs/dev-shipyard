@@ -54,6 +54,34 @@ function LaunchKit() {
           ["QieIdGatedAllowlist", "Utility", "Claims limited to wallets that hold a QIE ID."],
         ]}
       />
+
+      <H2>QIE building blocks</H2>
+      <P>
+        Four templates built on QIE&apos;s own contracts. QIE ID, QUSDC and QIEDEX exist on QIE
+        Mainnet only, so these deploy there; every QIE address is filled in for you, and on testnet
+        the form offers to switch.
+      </P>
+      <Table
+        head={["Contract", "What it does"]}
+        rows={[
+          [
+            "QieNamePay",
+            "Pay QIE or a token such as QUSDC to a .qie name; the name is looked up at payment time.",
+          ],
+          [
+            "QieNameLookup",
+            "addressOf(name) and nameOf(address) for your own contracts, checked both ways.",
+          ],
+          [
+            "QusdcPayments",
+            "QUSDC payments per order, paid once, straight to your wallet, recorded on chain.",
+          ],
+          [
+            "QieToQusdcPayments",
+            "Customers pay in QIE, swapped on QIEDEX in the same transaction; you receive QUSDC.",
+          ],
+        ]}
+      />
       <P>
         Every built-in template is also listed in the{" "}
         <DocLink to="/docs/marketplace">Marketplace</DocLink> as an official listing, next to

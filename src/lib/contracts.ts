@@ -166,6 +166,33 @@ export function qieIdAddress(chainId: number): `0x${string}` {
   return QIE_ID[chainId] ?? ("" as `0x${string}`);
 }
 
+// QIE ID resolution and QIEDEX: QIE's own contracts, on QIE Mainnet only (QIE
+// confirmed neither is deployed on testnet). Addresses from QIE's docs
+// (docs.qie.digital, QIE ID > On-chain resolution; qiedex.qie.digital, QIEDEX
+// Contracts) and confirmed by the QIE team on 1 Dec 2026. The router's
+// factory() and WETH() return the factory and WQIE below, checked on chain.
+const QIE_MAINNET_ONLY = {
+  /** Record store proxy for free IDs made in QIE Wallet. */
+  qieWalletStore: "0x8777d01d509D0eA71FB38F88F79867da558d5018",
+  /** Record store proxy for IDs bought on id.qie.digital. */
+  qiePaidStore: "0xCFBcBCA93c607590b211c81C7DBcdbd7eD6CC6ED",
+  /** resolve(address): the default name an owner chose. */
+  qieDefaultName: "0x76ec8ed377cC0d36D1B48027ac7892Ec6799171E",
+  /** userDomain(address): the free name a wallet holds. */
+  qieWalletRegistry: "0x1D69d75AD7b77b91C3760F84faC52E651710f62e",
+  /** QIEDEX router (Uniswap V2 interface). */
+  qiedexRouter: "0x08cd2e72e156D8563B4351eb4065C262A9f553Ef",
+  qiedexFactory: "0x8E23128a5511223bE6c0d64106e2D4508C08398C",
+  wqie: "0x0087904D95BEe9E5F24dc8852804b547981A9139",
+} as const;
+
+export type QieMainnetContract = keyof typeof QIE_MAINNET_ONLY;
+
+/** One of QIE's mainnet-only contracts for a chain ("" anywhere else). */
+export function qieMainnetContract(name: QieMainnetContract, chainId: number): `0x${string}` {
+  return (chainId === qieMainnet.id ? QIE_MAINNET_ONLY[name] : "") as `0x${string}`;
+}
+
 export function isContractConfigured(address: `0x${string}`): boolean {
   return /^0x[a-fA-F0-9]{40}$/.test(address);
 }

@@ -27,6 +27,19 @@ function Registries() {
           ["QIE ID", "0x9aab56e7727af53A3131985BFB16d845319b7bdc"],
         ]}
       />
+      <H3>QIE contracts the building-block templates use (QIE Mainnet only)</H3>
+      <Table
+        head={["Contract", "Address"]}
+        rows={[
+          ["QIE ID record store, free IDs (proxy)", "0x8777d01d509D0eA71FB38F88F79867da558d5018"],
+          ["QIE ID record store, paid IDs (proxy)", "0xCFBcBCA93c607590b211c81C7DBcdbd7eD6CC6ED"],
+          ["QIE ID default names", "0x76ec8ed377cC0d36D1B48027ac7892Ec6799171E"],
+          ["QIE ID wallet registry", "0x1D69d75AD7b77b91C3760F84faC52E651710f62e"],
+          ["QIEDEX router", "0x08cd2e72e156D8563B4351eb4065C262A9f553Ef"],
+          ["QIEDEX factory", "0x8E23128a5511223bE6c0d64106e2D4508C08398C"],
+          ["WQIE", "0x0087904D95BEe9E5F24dc8852804b547981A9139"],
+        ]}
+      />
       <H3>QIE Testnet (1983)</H3>
       <Table
         head={["Contract", "Address"]}

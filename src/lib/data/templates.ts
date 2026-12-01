@@ -1,4 +1,5 @@
 import { applyTerminology } from "@/lib/terminology";
+import { QIE_TEMPLATES } from "./qie-templates";
 
 export type TemplateCategory =
   | "Token Standards"
@@ -12,7 +13,15 @@ export type TemplateCategory =
  *  Declared per-argument so seeding stays data-driven instead of a growing
  *  if-chain in the wizard, and so a template can never hardcode an address
  *  that is wrong on another network. */
-export type ArgDefaultSource = "wallet" | "qusdc" | "qieId";
+export type ArgDefaultSource =
+  | "wallet"
+  | "qusdc"
+  | "qieId"
+  | "qieWalletStore"
+  | "qiePaidStore"
+  | "qieDefaultName"
+  | "qieWalletRegistry"
+  | "qiedexRouter";
 
 export interface ConstructorArg {
   name: string;
@@ -70,6 +79,10 @@ export interface Template {
   submitter?: string;
   /** Epoch ms a community template was submitted. */
   createdAt?: number;
+  /** Set when the template depends on contracts that exist on QIE Mainnet
+   *  only (QIE ID, QUSDC, QIEDEX): why, in one sentence. The deploy form
+   *  shows it and will not deploy on another network. */
+  mainnetOnly?: string;
 }
 
 // Does the deploy flow show the image upload for this template? Community
@@ -1321,6 +1334,7 @@ export const TEMPLATES: Template[] = [
     version: "1.0.0",
     estimatedGas: 760000,
   },
+  ...QIE_TEMPLATES,
 ];
 
 export function getTemplate(id: string) {

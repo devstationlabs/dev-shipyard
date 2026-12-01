@@ -30,10 +30,10 @@ import {
   type ConstructorArg,
   type ArgDefaultSource,
 } from "@/lib/data/templates";
-import { DEFAULT_GAS_GWEI, nativeSymbol } from "@/lib/chains";
+import { DEFAULT_GAS_GWEI, nativeSymbol, qieMainnet } from "@/lib/chains";
 import { chainById } from "@/lib/active-chain";
 import { labelCategoryForTemplate } from "@/lib/labels/categories";
-import { qusdcAddress, qieIdAddress } from "@/lib/contracts";
+import { qusdcAddress, qieIdAddress, qieMainnetContract } from "@/lib/contracts";
 import { slugForChainId, devstationExplorerBase } from "@/lib/explorer/network";
 import { useActiveChain } from "@/hooks/useActiveChain";
 import { useProjectRegistry } from "@/hooks/useProjectRegistry";
@@ -85,7 +85,8 @@ type Stage = "select" | "configure" | "deploying" | "success";
 function DeployWizard() {
   const { template: presetId, starter } = Route.useSearch();
   const { address, isConnected } = useAccount();
-  const { chainId, chain, config, walletMismatch, walletChainId, syncWallet } = useActiveChain();
+  const { chainId, chain, config, walletMismatch, walletChainId, syncWallet, select } =
+    useActiveChain();
   const { recordDeployment } = useProjectRegistry();
   const { submitLabel, onChain: labelsOnChain } = useContractLabels();
   const userTemplates = useUserTemplates((s) => s.templates);
@@ -189,57 +190,59 @@ function DeployWizard() {
     setTemplateId(t.id);
     setProjectName(t.name);
     setShowArgErrors(false);
-    // Pre-fill arguments from known addresses for the ACTIVE chain.
-    //
-    // Ownership args are seeded with the connected wallet because these
-    // templates deliberately take an explicit owner rather than msg.sender -
-    // on a gas-sponsored deploy msg.sender is the sponsor wallet, which would
-    // otherwise end up owning the contract (see src/lib/data/templates.ts).
-    //
-    // Token/registry args are seeded from the chain's own deployment, and are
-    // left BLANK where that contract does not exist on this network, so the
-    // user is prompted instead of being handed a wrong-network address.
+    // Addresses are filled in by the effect below, for this network.
+    autoFilled.current = {};
+    setArgs({});
+  };
+
+  // Pre-fill arguments from known addresses for the ACTIVE chain, and keep
+  // them right as things change: a ?template= link selects the template on
+  // first render, the wallet (the instant wallet especially) connects a
+  // moment later, and the network can be switched while the form is open.
+  //
+  // Ownership args get the connected wallet: these templates take an
+  // explicit owner rather than msg.sender, because on a gas-sponsored deploy
+  // msg.sender is the sponsor wallet (see src/lib/data/templates.ts).
+  //
+  // Token and registry args come from the chain's own deployment, and are
+  // left BLANK where that contract does not exist on this network, so the
+  // user is prompted instead of being handed a wrong-network address.
+  //
+  // Only fields that are empty, or still hold what was filled in here, are
+  // touched: an address the person typed is never replaced.
+  const autoFilled = useRef<Record<string, string>>({});
+  useEffect(() => {
+    if (!template) return;
     const known: Record<ArgDefaultSource, string> = {
       wallet: address ?? "",
       qusdc: qusdcAddress(chain.id),
       qieId: qieIdAddress(chain.id),
+      qieWalletStore: qieMainnetContract("qieWalletStore", chain.id),
+      qiePaidStore: qieMainnetContract("qiePaidStore", chain.id),
+      qieDefaultName: qieMainnetContract("qieDefaultName", chain.id),
+      qieWalletRegistry: qieMainnetContract("qieWalletRegistry", chain.id),
+      qiedexRouter: qieMainnetContract("qiedexRouter", chain.id),
     };
-    const seeded: Record<string, string> = {};
-    for (const a of t.args) {
-      const source = argSource(a);
-      if (!source) continue;
-      const value = known[source];
-      if (value) seeded[a.name] = value;
-    }
-    setArgs(seeded);
-  };
-
-  // The wallet is often not known yet when the template is chosen: a
-  // ?template= link selects it on first render, and a wallet (the instant
-  // wallet especially) connects a moment later. Fill wallet-owned fields once
-  // the address arrives, and follow a wallet switch, but never replace an
-  // address the person typed themselves.
-  const seededWallet = useRef("");
-  useEffect(() => {
-    if (!template) return;
-    const prev = seededWallet.current;
-    const next = address ?? "";
-    seededWallet.current = next;
     setArgs((cur) => {
       let changed = false;
       const out = { ...cur };
       for (const a of template.args) {
-        if (argSource(a) !== "wallet") continue;
+        const source = argSource(a);
+        if (!source) continue;
         const v = cur[a.name] ?? "";
-        const ours = v === "" || (prev !== "" && v.toLowerCase() === prev.toLowerCase());
-        if (ours && v !== next) {
+        const prev = autoFilled.current[a.name];
+        const ours = v === "" || (prev !== undefined && v.toLowerCase() === prev.toLowerCase());
+        if (!ours) continue;
+        const next = known[source];
+        autoFilled.current[a.name] = next;
+        if (v !== next) {
           out[a.name] = next;
           changed = true;
         }
       }
       return changed ? out : cur;
     });
-  }, [address, template]);
+  }, [address, template, chain.id]);
 
   const handleConfigure = () => {
     if (!template) return;
@@ -266,6 +269,12 @@ function DeployWizard() {
   // connected wallet, wait for the receipt, and record it.
   const startDeploy = async () => {
     if (!template || !address || !publicClient) return;
+    // QIE ID, QUSDC and QIEDEX exist on mainnet only: never deploy a contract
+    // pointed at addresses that are empty on this network.
+    if (template.mainnetOnly && chain.id !== qieMainnet.id) {
+      toast.error("Switch to QIE Mainnet to deploy this template");
+      return;
+    }
     // Validate BEFORE compiling or prompting the wallet: a deploy can't be
     // undone, so a bad argument has to stop here, next to its field.
     const argCheck = parseTemplateArgs(template.args, args);
@@ -501,9 +510,19 @@ function DeployWizard() {
                       >
                         {t.category}
                       </span>
-                      <span className="ml-auto font-mono text-[10px] text-meta">
-                        {t.deployCount} deploys
-                      </span>
+                      {t.mainnetOnly && (
+                        <span
+                          className="rounded border border-success/40 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-success"
+                          title={t.mainnetOnly}
+                        >
+                          Mainnet only
+                        </span>
+                      )}
+                      {t.deployCount > 0 && (
+                        <span className="ml-auto font-mono text-[10px] text-meta">
+                          {t.deployCount} deploys
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{t.description}</p>
                   </div>
@@ -540,6 +559,20 @@ function DeployWizard() {
         <div className="grid gap-6 p-6 lg:grid-cols-5">
           {/* Form */}
           <div className="space-y-4 lg:col-span-3">
+            {template.mainnetOnly && chain.id !== qieMainnet.id && (
+              <div className="flex flex-wrap items-center gap-3 rounded border border-warning/40 bg-warning/10 p-4">
+                <p className="min-w-0 flex-1 text-xs text-foreground">
+                  <strong>QIE Mainnet only.</strong> {template.mainnetOnly} Deploying uses real QIE
+                  for gas (a fraction of a cent).
+                </p>
+                <button
+                  onClick={() => select(qieMainnet.id)}
+                  className="shrink-0 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover"
+                >
+                  Switch to QIE Mainnet
+                </button>
+              </div>
+            )}
             <div className="rounded border border-border bg-surface p-4">
               <div className="mb-3 flex items-center gap-2">
                 <span
@@ -721,7 +754,7 @@ function DeployWizard() {
             )}
             <button
               onClick={startDeploy}
-              disabled={!isConnected}
+              disabled={!isConnected || (!!template.mainnetOnly && chain.id !== qieMainnet.id)}
               title={isConnected ? undefined : "Connect a wallet to deploy"}
               className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded bg-primary px-5 py-2 font-mono text-xs font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
             >

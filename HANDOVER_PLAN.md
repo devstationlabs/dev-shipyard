@@ -22,7 +22,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 2 Approval screen | Done, on main: DevStation screen for the built-in wallet, review step before MetaMask and QIE Wallet. |
 | 3 Instant wallet | Done, on main. Automatic test QIE needs the faucet wallet funded and its key set on Netlify. |
 | 3A First screen | Done (on the branch): start screen, guided sidebar, prefilled starters, DevStation contracts named on the review screen. |
-| 4–15 | Not started. |
+| 7 QIE templates | Done (on the branch): Pay a .qie name, .qie name lookup, QUSDC payments, pay in QIE / receive QUSDC via QIEDEX. Trust-score check waits on QIE API access. |
+| 4–6, 8–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -124,6 +125,11 @@ Target: 5–9 Dec · ~3 days
 
 - .qie name payments, **.qie name lookups**, trust-score checks, QUSDC
   payments, a QIEDEX swap. Each deployable in one click.
+- Done 1 Dec: QieNamePay, QieNameLookup, QusdcPayments, QieToQusdcPayments
+  (QIE in, QUSDC out through QIEDEX). Tested in an EVM and against QIE's live
+  mainnet contracts (a simulated QIEDEX payment delivered the quoted QUSDC).
+  Mainnet-only, with every QIE address pre-filled. **Trust-score check:
+  waiting on QIE** (no public trust-score contract or API).
 
 ## Phase 8: Learn and test (S7, S8, S9, U)
 
