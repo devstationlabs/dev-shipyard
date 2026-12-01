@@ -22,12 +22,31 @@ function ConsoleDocs() {
     <DocPage
       title="Overview & Settings"
       icon={Home}
-      intro="The pages that show the state of DevStation as a whole: the overview you land on, the leaderboard, and the settings that shape the console."
+      intro="Where the console opens, the pages that show the state of DevStation as a whole, and the settings that shape the console."
     >
+      <H2>Start screen and the two views</H2>
+      <P>
+        A first visit opens the <ConsoleLink to="/start">start screen</ConsoleLink>: one question,
+        &quot;What do you want to do?&quot;, a one-click wallet with free test QIE, three starters
+        (a token, an NFT collection, a membership pass) that open the deploy form already filled in,
+        a guide, Roots for building an app from an idea, and the contract editor.
+      </P>
+      <Table
+        head={["View", "Sidebar", "Opens on"]}
+        rows={[
+          ["Guided", "Start, Build, My projects, Earn, Docs", "The start screen"],
+          ["Full console", "Every tool: explorer, Routebook, marketplace and more", "The overview"],
+        ]}
+      />
+      <P>
+        Switch with the button at the bottom of the sidebar; the choice is remembered in this
+        browser. Someone who already used DevStation in this browser starts in the full console.
+      </P>
+
       <H2>Overview</H2>
       <P>
-        The <ConsoleLink to="/overview">overview</ConsoleLink> is the console&apos;s front page. It
-        reads everything before showing it, so a number is either real or clearly marked as
+        The <ConsoleLink to="/overview">overview</ConsoleLink> is the full console&apos;s front
+        page. It reads everything before showing it, so a number is either real or clearly marked as
         unavailable, never a placeholder.
       </P>
       <Bullets

@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as StartRouteImport } from './routes/start'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as OverviewRouteImport } from './routes/overview'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
@@ -95,6 +96,11 @@ import { Route as ExplorerNetworkTokenHashRouteImport } from './routes/explorer.
 import { Route as ExplorerNetworkBlockHeightRouteImport } from './routes/explorer.$network.block.$height'
 import { Route as ExplorerNetworkAddressHashRouteImport } from './routes/explorer.$network.address.$hash'
 
+const StartRoute = StartRouteImport.update({
+  id: '/start',
+  path: '/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -539,6 +545,7 @@ export interface FileRoutesByFullPath {
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
+  '/start': typeof StartRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/agent': typeof ApiAgentRoute
@@ -624,6 +631,7 @@ export interface FileRoutesByTo {
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
+  '/start': typeof StartRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/agent': typeof ApiAgentRoute
@@ -710,6 +718,7 @@ export interface FileRoutesById {
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/settings': typeof SettingsRoute
+  '/start': typeof StartRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/agent': typeof ApiAgentRoute
@@ -799,6 +808,7 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/overview'
     | '/settings'
+    | '/start'
     | '/api/access'
     | '/api/account'
     | '/api/agent'
@@ -884,6 +894,7 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/overview'
     | '/settings'
+    | '/start'
     | '/api/access'
     | '/api/account'
     | '/api/agent'
@@ -969,6 +980,7 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/overview'
     | '/settings'
+    | '/start'
     | '/api/access'
     | '/api/account'
     | '/api/agent'
@@ -1057,6 +1069,7 @@ export interface RootRouteChildren {
   LeaderboardRoute: typeof LeaderboardRoute
   OverviewRoute: typeof OverviewRoute
   SettingsRoute: typeof SettingsRoute
+  StartRoute: typeof StartRoute
   ApiAccessRoute: typeof ApiAccessRoute
   ApiAccountRoute: typeof ApiAccountRoute
   ApiAgentRoute: typeof ApiAgentRoute
@@ -1090,6 +1103,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/start': {
+      id: '/start'
+      path: '/start'
+      fullPath: '/start'
+      preLoaderRoute: typeof StartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -1840,6 +1860,7 @@ const rootRouteChildren: RootRouteChildren = {
   LeaderboardRoute: LeaderboardRoute,
   OverviewRoute: OverviewRoute,
   SettingsRoute: SettingsRoute,
+  StartRoute: StartRoute,
   ApiAccessRoute: ApiAccessRoute,
   ApiAccountRoute: ApiAccountRoute,
   ApiAgentRoute: ApiAgentRoute,

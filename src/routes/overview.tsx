@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
@@ -37,6 +37,7 @@ import { slugForChainId } from "@/lib/explorer/network";
 import { shortAddr } from "@/lib/explorer/format";
 import { storage } from "@/lib/storage";
 import { cn } from "@/lib/utils";
+import { useConsoleMode } from "@/lib/console-mode";
 
 // The console's front page: the state of DevStation across every network, and
 // the connected builder's place in it.
@@ -90,7 +91,21 @@ function templateName(id: string): string {
   return TEMPLATES.find((t) => t.id === id)?.name ?? id;
 }
 
+/** The console's home for the full console. A guided visitor (lib/console-mode)
+ *  goes to the start screen instead; the page renders once the mode is known,
+ *  so nobody sees it flash past on the way. */
 function Overview() {
+  const { mode, hydrated, hydrate } = useConsoleMode();
+  const navigate = useNavigate();
+  useEffect(() => hydrate(), [hydrate]);
+  useEffect(() => {
+    if (hydrated && mode === "guided") void navigate({ to: "/start", replace: true });
+  }, [hydrated, mode, navigate]);
+  if (!hydrated || mode === "guided") return null;
+  return <OverviewPage />;
+}
+
+function OverviewPage() {
   const account = useAccount();
   // The server cannot see this browser's wallet: wallet-specific panels wait
   // for mount so the server's HTML and the first client render agree.

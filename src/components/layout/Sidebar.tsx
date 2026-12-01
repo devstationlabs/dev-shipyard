@@ -1,6 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+  ArrowLeftRight,
   Bot,
+  Coins,
+  FolderKanban,
   BookOpen,
   Code2,
   Compass,
@@ -27,6 +30,9 @@ import { useUi } from "@/lib/ui-state";
 import { useTheme } from "@/lib/theme";
 import { isComingSoon } from "@/lib/coming-soon";
 import { CODING_AGENT_URL, docsHref } from "@/lib/site-hosts";
+import { useConsoleMode } from "@/lib/console-mode";
+import { useEffect } from "react";
+import { useNavigate } from "@tanstack/react-router";
 
 const NAV = [
   { to: "/overview", label: "Overview", icon: Home, exact: true },
@@ -63,12 +69,25 @@ const NAV = [
   },
 ];
 
+// The guided sidebar: four places, for someone who has just arrived. The full
+// console (NAV above) is one click away and remembered (lib/console-mode.ts).
+const GUIDED = [
+  { to: "/start", label: "Start", icon: Sparkles },
+  { to: "/launchkit/deploy", label: "Build", icon: Rocket },
+  { to: "/activity", label: "My projects", icon: FolderKanban },
+  { to: "/launchkit/marketplace/sell", label: "Earn", icon: Coins },
+  { to: "/docs", label: "Docs", icon: BookOpen },
+];
+
 // The sidebar content, shared by the desktop fixed rail and the mobile drawer.
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const path = useRouterState({ select: (r) => r.location.pathname });
   const isActive = (to: string, exact?: boolean) =>
     exact ? path === to : path === to || path.startsWith(to + "/");
+  const { mode, hydrated, hydrate, setMode } = useConsoleMode();
+  const navigate = useNavigate();
+  useEffect(() => hydrate(), [hydrate]);
 
   return (
     <>
@@ -90,38 +109,76 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2 py-3">
-        {NAV.map((entry) => {
-          if ("section" in entry && entry.section && entry.items) {
-            return (
-              <div key={entry.section} className="mt-3 first:mt-0">
-                <div className="px-2 pb-1 font-mono text-[10px] uppercase tracking-wider text-meta">
-                  {entry.section}
-                </div>
-                {entry.items.map((item) => (
-                  <SidebarLink
-                    key={item.to}
-                    to={item.to}
-                    label={item.label}
-                    icon={item.icon}
-                    active={isActive(item.to)}
-                    onClick={onNavigate}
-                  />
-                ))}
-              </div>
-            );
-          }
-          if (!("to" in entry) || !entry.to) return null;
-          return (
-            <SidebarLink
-              key={entry.to}
-              to={entry.to}
-              label={entry.label!}
-              icon={entry.icon!}
-              active={isActive(entry.to, entry.exact)}
-              onClick={onNavigate}
+        {/* Nothing until the saved mode is read: showing one set of links and
+            swapping to the other a moment later is worse than a blank beat. */}
+        {hydrated && mode === "guided" && (
+          <>
+            {GUIDED.map((item) => (
+              <SidebarLink
+                key={item.to}
+                to={item.to}
+                label={item.label}
+                icon={item.icon}
+                active={isActive(item.to)}
+                onClick={onNavigate}
+              />
+            ))}
+            <ModeSwitch
+              label="Full console"
+              hint="Explorer, Routebook, marketplace and every tool"
+              onClick={() => {
+                setMode("full");
+                onNavigate?.();
+                void navigate({ to: "/overview" });
+              }}
             />
-          );
-        })}
+          </>
+        )}
+        {hydrated &&
+          mode === "full" &&
+          NAV.map((entry) => {
+            if ("section" in entry && entry.section && entry.items) {
+              return (
+                <div key={entry.section} className="mt-3 first:mt-0">
+                  <div className="px-2 pb-1 font-mono text-[10px] uppercase tracking-wider text-meta">
+                    {entry.section}
+                  </div>
+                  {entry.items.map((item) => (
+                    <SidebarLink
+                      key={item.to}
+                      to={item.to}
+                      label={item.label}
+                      icon={item.icon}
+                      active={isActive(item.to)}
+                      onClick={onNavigate}
+                    />
+                  ))}
+                </div>
+              );
+            }
+            if (!("to" in entry) || !entry.to) return null;
+            return (
+              <SidebarLink
+                key={entry.to}
+                to={entry.to}
+                label={entry.label!}
+                icon={entry.icon!}
+                active={isActive(entry.to, entry.exact)}
+                onClick={onNavigate}
+              />
+            );
+          })}
+        {hydrated && mode === "full" && (
+          <ModeSwitch
+            label="Guided view"
+            hint="The start screen and a shorter menu"
+            onClick={() => {
+              setMode("guided");
+              onNavigate?.();
+              void navigate({ to: "/start" });
+            }}
+          />
+        )}
       </nav>
 
       <div className="border-t border-border px-4 py-3">
@@ -230,6 +287,31 @@ function ThemeButton() {
     >
       {theme === "dark" ? <Sun className="h-3 w-3" /> : <Moon className="h-3 w-3" />}
       {theme === "dark" ? "Light" : "Dark"}
+    </button>
+  );
+}
+
+/** Switch between the guided and the full console. */
+function ModeSwitch({
+  label,
+  hint,
+  onClick,
+}: {
+  label: string;
+  hint: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      title={hint}
+      className="mt-4 flex w-full items-center gap-2 rounded border border-dashed border-border px-2 py-1.5 text-left font-mono text-[11px] text-meta transition hover:border-primary hover:text-primary"
+    >
+      <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0">
+        <span className="block">{label}</span>
+        <span className="block truncate text-[10px] text-meta">{hint}</span>
+      </span>
     </button>
   );
 }

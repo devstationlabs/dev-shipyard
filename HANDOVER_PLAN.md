@@ -21,7 +21,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 1 .qie names | Done, on main. Since 1 Dec uses QIE's official default-name contracts (on the branch). |
 | 2 Approval screen | Done, on main: DevStation screen for the built-in wallet, review step before MetaMask and QIE Wallet. |
 | 3 Instant wallet | Done, on main. Automatic test QIE needs the faucet wallet funded and its key set on Netlify. |
-| 3A–15 | Not started. |
+| 3A First screen | Done (on the branch): start screen, guided sidebar, prefilled starters, DevStation contracts named on the review screen. |
+| 4–15 | Not started. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -79,7 +80,7 @@ Target: 5–9 Dec · ~3 days
 
 ## Phase 3A: A calm first screen (C1)
 
-~2 days · next
+~2 days · done
 
 - First visit opens one screen, "What do you want to do?": **try a starter**
   (a token, an NFT, a payment app, each one click to deploy on testnet),

@@ -25,6 +25,7 @@ import {
   type PendingApproval,
 } from "@/lib/burner/approval";
 import { cn } from "@/lib/utils";
+import { devStationContract, explainDevStationCall } from "@/lib/devstation-contracts";
 
 // DevStation Wallet's approval screen.
 //
@@ -241,11 +242,13 @@ function Warning({
 /** A contract or wallet, the way people know it: registry label, .qie name,
  *  or short address, plus whether its source is verified on the explorer. */
 function Counterparty({ address, chainId }: { address: string; chainId: number }) {
-  const { name: label } = useLabelLookup(address);
-  const qie = useQieName(label ? undefined : address);
+  const own = devStationContract(address, chainId);
+  const { name: label } = useLabelLookup(own ? undefined : address);
+  const qie = useQieName(label || own ? undefined : address);
   const { data: info } = useQuery({
     queryKey: ["approval-address", chainId, address.toLowerCase()],
     staleTime: 60_000,
+    enabled: !own,
     queryFn: async () => {
       const res = await getExplorerData({ data: { chainId, path: `/addresses/${address}` } });
       if (!res.ok) return null;
@@ -254,6 +257,19 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
     },
   });
   const display = label ?? qie?.full ?? info?.name ?? null;
+  if (own) {
+    return (
+      <span className="inline-flex flex-col items-end gap-0.5">
+        <span className="inline-flex items-center gap-1">
+          <span className="text-info">{own.name}</span>
+          <span className="text-meta" title={address}>
+            {shortHex(address)}
+          </span>
+        </span>
+        <span className="text-[10px] text-meta">DevStation&apos;s own contract</span>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex flex-col items-end gap-0.5">
       <span className="inline-flex items-center gap-1">
@@ -323,6 +339,11 @@ function TransactionFacts({
   const short = estimate.data && total !== null && estimate.data.balance < total;
   const grant = details.grant;
 
+  const explained =
+    details.to && details.call
+      ? explainDevStationCall(details.to, network.chainId, details.call.name)
+      : null;
+
   const action = useMemo(() => {
     if (details.kind === "deploy")
       return `New contract, ${details.dataBytes.toLocaleString()} bytes`;
@@ -361,6 +382,11 @@ function TransactionFacts({
       )}
       {short && (
         <Warning>Not enough {network.symbol} in this wallet for the amount plus gas.</Warning>
+      )}
+      {explained && (
+        <p className="rounded border border-info/30 bg-info/5 px-3 py-2 text-[12px] leading-relaxed text-foreground">
+          {explained}
+        </p>
       )}
 
       <div className="rounded border border-border bg-background/60 px-3">
