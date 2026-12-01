@@ -9,6 +9,7 @@ import { generateApp } from "@/lib/appgen/generate";
 import { runTurn } from "@/lib/appgen/session";
 import { cleanName, nameFromPrompt } from "@/lib/appgen/projects";
 import { CHAIN_CONFIG, qieTestnet } from "@/lib/chains";
+import { withPluginContext } from "@/lib/plugins/store";
 
 // `build <what you want>` in the editor terminal: from a sentence to a working
 // app on QIE Testnet.
@@ -122,7 +123,11 @@ export async function buildApp(deps: BuildDeps, description: string): Promise<st
   for (let round = 0; round <= FIX_ROUNDS; round++) {
     let reply: string;
     try {
-      reply = await chat({ system: APP_CONTRACT_SYSTEM, messages });
+      // Builds deploy on testnet: only plugins that work there are mentioned.
+      reply = await chat({
+        system: withPluginContext(APP_CONTRACT_SYSTEM, qieTestnet.id),
+        messages,
+      });
     } catch (e) {
       print(
         `[Build] ✗ The AI could not be reached: ${e instanceof Error ? e.message : e}`,

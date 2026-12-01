@@ -25,6 +25,7 @@ import {
   Share2,
   Github,
   Loader2,
+  Puzzle,
 } from "lucide-react";
 import { useAccount } from "wagmi";
 import { toast } from "sonner";
@@ -72,6 +73,9 @@ import { PreviewFrame } from "@/components/appbuilder/PreviewFrame";
 import { useNetworkPref } from "@/lib/active-chain";
 import { qieTestnet } from "@/lib/chains";
 import type { CompileOutput as Compiled } from "@/lib/compiler";
+import { PluginDock, usePluginDock } from "@/components/plugins/PluginDock";
+import { usePluginStore, usePlugins } from "@/lib/plugins/store";
+import { pluginListLines, routePluginCommand } from "@/lib/plugins/terminal";
 
 export const Route = createFileRoute("/launchkit/editor")({
   validateSearch: z.object({
@@ -135,6 +139,13 @@ function EditorPage() {
   const [sharing, setSharing] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  // Plugins (QIEDEX, QIELend, QIE ID, faucet, and any added by URL).
+  const plugins = usePlugins();
+  const enabledPlugins = useMemo(() => plugins.filter((p) => p.enabled), [plugins]);
+  const pluginDock = usePluginDock();
+  const pluginState = useRef({ plugins, dock: pluginDock });
+  pluginState.current = { plugins, dock: pluginDock };
+  useEffect(() => usePluginStore.getState().hydrate(), []);
   const [aiWidth, setAiWidth] = useState(340);
   // Code block the user asked to apply from the AI panel, awaiting confirm
   // before it overwrites a non-empty file.
@@ -443,6 +454,7 @@ function EditorPage() {
           print("  active              Show the active file");
           print("  clear               Clear the terminal");
           for (const [usage, what] of PROJECT_HELP) print(`  ${usage.padEnd(38)}${what}`);
+          print(`  ${"plugins".padEnd(38)}List plugins and their commands (e.g. qiedex price)`);
           print('  Every command also works as "devstation <command>".');
           break;
         case "clear":
@@ -493,10 +505,33 @@ function EditorPage() {
         }
         case "":
           break;
-        default:
+        default: {
+          const route = routePluginCommand(pluginState.current.plugins, name, args);
+          if (route) {
+            if (route.kind === "list") {
+              for (const line of pluginListLines(pluginState.current.plugins)) print(line);
+            } else if (route.kind === "disabled") {
+              print(`${route.entry.manifest.name} is off. Turn it on in Plugins.`, "warning");
+            } else if (route.kind === "help" || route.kind === "unknown") {
+              if (route.kind === "unknown") {
+                print(`${name} has no command "${route.command}".`, "warning");
+              }
+              for (const c of route.entry.manifest.commands ?? []) {
+                print(`  ${c.usage.padEnd(36)}${c.about}`);
+              }
+            } else {
+              const { entry, command } = route;
+              void pluginState.current.dock
+                .runner(entry.manifest.id)
+                .then((r) => r.run(command, route.args))
+                .catch((e: Error) => print(`[${entry.manifest.id}] ✗ ${e.message}`, "error"));
+            }
+            break;
+          }
           void runProjectCommand(terminalContext(print), name, args).then((handled) => {
             if (!handled) print(`Unknown command: ${name}. Type "help".`, "error");
           });
+        }
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -711,6 +746,20 @@ function EditorPage() {
           <Sparkles className="h-3 w-3" /> AI
         </button>
 
+        {/* Plugins toggle */}
+        <button
+          onClick={() => pluginDock.setOpen((o) => !o)}
+          className={cn(
+            "flex items-center gap-1 rounded border px-2.5 py-1 font-mono text-[11px] transition",
+            pluginDock.open
+              ? "border-primary bg-primary/10 text-primary"
+              : "border-border text-muted-foreground hover:border-primary hover:text-primary",
+          )}
+          title="Plugins: QIEDEX, QIELend, QIE ID, faucet"
+        >
+          <Puzzle className="h-3 w-3" /> Plugins
+        </button>
+
         {/* Wallet status */}
         <WalletPanel />
       </div>
@@ -917,6 +966,13 @@ function EditorPage() {
             </aside>
           </>
         )}
+
+        {/* Plugins (kept mounted so their terminal commands work while closed) */}
+        <PluginDock
+          dock={pluginDock}
+          plugins={enabledPlugins}
+          host={{ print: (text, status) => logT({ text, status }) }}
+        />
       </div>
 
       {/* Deploy slide-in panel */}

@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { TestnetDripButton } from "./TestnetDripButton";
 import { qieTestnet } from "@/lib/chains";
 import { devStationContract, explainDevStationCall } from "@/lib/devstation-contracts";
+import { explainPluginCall, officialPluginContract } from "@/lib/plugins/known";
 
 // DevStation Wallet's approval screen.
 //
@@ -245,6 +246,9 @@ function Warning({
  *  or short address, plus whether its source is verified on the explorer. */
 function Counterparty({ address, chainId }: { address: string; chainId: number }) {
   const own = devStationContract(address, chainId);
+  // QIE's own contracts (QIEDEX, QIELend, WQIE, QUSDC), as DevStation's
+  // official plugins name them.
+  const known = own ? null : officialPluginContract(address, chainId);
   const { name: label } = useLabelLookup(own ? undefined : address);
   const qie = useQieName(label || own ? undefined : address);
   const { data: info } = useQuery({
@@ -269,6 +273,19 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
           </span>
         </span>
         <span className="text-[10px] text-meta">DevStation&apos;s own contract</span>
+      </span>
+    );
+  }
+  if (known) {
+    return (
+      <span className="inline-flex flex-col items-end gap-0.5">
+        <span className="inline-flex items-center gap-1">
+          <span className="text-info">{known.name}</span>
+          <span className="text-meta" title={address}>
+            {shortHex(address)}
+          </span>
+        </span>
+        <span className="text-[10px] text-meta">{known.about}</span>
       </span>
     );
   }
@@ -343,7 +360,8 @@ function TransactionFacts({
 
   const explained =
     details.to && details.call
-      ? explainDevStationCall(details.to, network.chainId, details.call.name)
+      ? (explainDevStationCall(details.to, network.chainId, details.call.name) ??
+        explainPluginCall(details.to, network.chainId, details.call.name))
       : null;
 
   const action = useMemo(() => {

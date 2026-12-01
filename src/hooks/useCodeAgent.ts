@@ -9,6 +9,7 @@
 // arguments PAUSES the loop to show the user a form before signing.
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import { withPluginContext } from "@/lib/plugins/store";
 import { useAccount, useDeployContract, usePublicClient } from "wagmi";
 import { compile, DEFAULT_SOLC_VERSION, type CompileOutput } from "@/lib/compiler";
 import { chatStream } from "@/lib/ai";
@@ -518,7 +519,7 @@ export function useCodeAgent() {
       for (; turn < MAX_TURNS; turn++) {
         const aIdx = push({ type: "assistant", text: "" });
         const full = await chatStream({
-          system: SOLIDITY_AGENT_PROMPT,
+          system: withPluginContext(SOLIDITY_AGENT_PROMPT),
           messages: convoRef.current,
           signal: controller.signal,
           onDelta: (c) => updateAssistant(aIdx, c),

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { withPluginContext } from "@/lib/plugins/store";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Send,
@@ -105,7 +106,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
 
     try {
       await chatStream({
-        system: SOLIDITY_SYSTEM_PROMPT,
+        system: withPluginContext(SOLIDITY_SYSTEM_PROMPT),
         messages: next,
         signal: controller.signal,
         onDelta: appendToLast,

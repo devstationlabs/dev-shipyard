@@ -26,6 +26,7 @@ import { Route as RoutebookLabelsRouteImport } from './routes/routebook.labels'
 import { Route as RoutebookTxHashRouteImport } from './routes/routebook.$txHash'
 import { Route as LearnTutorialIdRouteImport } from './routes/learn.$tutorialId'
 import { Route as LaunchkitProjectsRouteImport } from './routes/launchkit.projects'
+import { Route as LaunchkitPluginsRouteImport } from './routes/launchkit.plugins'
 import { Route as LaunchkitMarketplaceRouteImport } from './routes/launchkit.marketplace'
 import { Route as LaunchkitEditorRouteImport } from './routes/launchkit.editor'
 import { Route as LaunchkitDeployRouteImport } from './routes/launchkit.deploy'
@@ -40,6 +41,7 @@ import { Route as DocsRoutebookRouteImport } from './routes/docs.routebook'
 import { Route as DocsRegistriesRouteImport } from './routes/docs.registries'
 import { Route as DocsQuickstartRouteImport } from './routes/docs.quickstart'
 import { Route as DocsQieIdRouteImport } from './routes/docs.qie-id'
+import { Route as DocsPluginsRouteImport } from './routes/docs.plugins'
 import { Route as DocsNetworksRouteImport } from './routes/docs.networks'
 import { Route as DocsMarketplaceRouteImport } from './routes/docs.marketplace'
 import { Route as DocsLeaderboardRouteImport } from './routes/docs.leaderboard'
@@ -60,6 +62,7 @@ import { Route as ApiSponsorTopupRouteImport } from './routes/api.sponsor-topup'
 import { Route as ApiShareRouteImport } from './routes/api.share'
 import { Route as ApiRepoAgentRouteImport } from './routes/api.repo-agent'
 import { Route as ApiPublishRouteImport } from './routes/api.publish'
+import { Route as ApiPluginsRouteImport } from './routes/api.plugins'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
 import { Route as ApiGithubRouteImport } from './routes/api.github'
 import { Route as ApiBuildRouteImport } from './routes/api.build'
@@ -184,6 +187,11 @@ const LaunchkitProjectsRoute = LaunchkitProjectsRouteImport.update({
   path: '/launchkit/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LaunchkitPluginsRoute = LaunchkitPluginsRouteImport.update({
+  id: '/launchkit/plugins',
+  path: '/launchkit/plugins',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LaunchkitMarketplaceRoute = LaunchkitMarketplaceRouteImport.update({
   id: '/launchkit/marketplace',
   path: '/launchkit/marketplace',
@@ -252,6 +260,11 @@ const DocsQuickstartRoute = DocsQuickstartRouteImport.update({
 const DocsQieIdRoute = DocsQieIdRouteImport.update({
   id: '/qie-id',
   path: '/qie-id',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsPluginsRoute = DocsPluginsRouteImport.update({
+  id: '/plugins',
+  path: '/plugins',
   getParentRoute: () => DocsRoute,
 } as any)
 const DocsNetworksRoute = DocsNetworksRouteImport.update({
@@ -352,6 +365,11 @@ const ApiRepoAgentRoute = ApiRepoAgentRouteImport.update({
 const ApiPublishRoute = ApiPublishRouteImport.update({
   id: '/api/publish',
   path: '/api/publish',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPluginsRoute = ApiPluginsRouteImport.update({
+  id: '/api/plugins',
+  path: '/api/plugins',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiListingsRoute = ApiListingsRouteImport.update({
@@ -572,6 +590,7 @@ export interface FileRoutesByFullPath {
   '/api/build': typeof ApiBuildRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/listings': typeof ApiListingsRoute
+  '/api/plugins': typeof ApiPluginsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
@@ -592,6 +611,7 @@ export interface FileRoutesByFullPath {
   '/docs/leaderboard': typeof DocsLeaderboardRoute
   '/docs/marketplace': typeof DocsMarketplaceRoute
   '/docs/networks': typeof DocsNetworksRoute
+  '/docs/plugins': typeof DocsPluginsRoute
   '/docs/qie-id': typeof DocsQieIdRoute
   '/docs/quickstart': typeof DocsQuickstartRoute
   '/docs/registries': typeof DocsRegistriesRoute
@@ -606,6 +626,7 @@ export interface FileRoutesByFullPath {
   '/launchkit/deploy': typeof LaunchkitDeployRoute
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceRouteWithChildren
+  '/launchkit/plugins': typeof LaunchkitPluginsRoute
   '/launchkit/projects': typeof LaunchkitProjectsRoute
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
@@ -661,6 +682,7 @@ export interface FileRoutesByTo {
   '/api/build': typeof ApiBuildRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/listings': typeof ApiListingsRoute
+  '/api/plugins': typeof ApiPluginsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
@@ -681,6 +703,7 @@ export interface FileRoutesByTo {
   '/docs/leaderboard': typeof DocsLeaderboardRoute
   '/docs/marketplace': typeof DocsMarketplaceRoute
   '/docs/networks': typeof DocsNetworksRoute
+  '/docs/plugins': typeof DocsPluginsRoute
   '/docs/qie-id': typeof DocsQieIdRoute
   '/docs/quickstart': typeof DocsQuickstartRoute
   '/docs/registries': typeof DocsRegistriesRoute
@@ -693,6 +716,7 @@ export interface FileRoutesByTo {
   '/launchkit/coding-agent': typeof LaunchkitCodingAgentRoute
   '/launchkit/deploy': typeof LaunchkitDeployRoute
   '/launchkit/editor': typeof LaunchkitEditorRoute
+  '/launchkit/plugins': typeof LaunchkitPluginsRoute
   '/launchkit/projects': typeof LaunchkitProjectsRoute
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
@@ -751,6 +775,7 @@ export interface FileRoutesById {
   '/api/build': typeof ApiBuildRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/listings': typeof ApiListingsRoute
+  '/api/plugins': typeof ApiPluginsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
@@ -771,6 +796,7 @@ export interface FileRoutesById {
   '/docs/leaderboard': typeof DocsLeaderboardRoute
   '/docs/marketplace': typeof DocsMarketplaceRoute
   '/docs/networks': typeof DocsNetworksRoute
+  '/docs/plugins': typeof DocsPluginsRoute
   '/docs/qie-id': typeof DocsQieIdRoute
   '/docs/quickstart': typeof DocsQuickstartRoute
   '/docs/registries': typeof DocsRegistriesRoute
@@ -785,6 +811,7 @@ export interface FileRoutesById {
   '/launchkit/deploy': typeof LaunchkitDeployRoute
   '/launchkit/editor': typeof LaunchkitEditorRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceRouteWithChildren
+  '/launchkit/plugins': typeof LaunchkitPluginsRoute
   '/launchkit/projects': typeof LaunchkitProjectsRoute
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
@@ -844,6 +871,7 @@ export interface FileRouteTypes {
     | '/api/build'
     | '/api/github'
     | '/api/listings'
+    | '/api/plugins'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
@@ -864,6 +892,7 @@ export interface FileRouteTypes {
     | '/docs/leaderboard'
     | '/docs/marketplace'
     | '/docs/networks'
+    | '/docs/plugins'
     | '/docs/qie-id'
     | '/docs/quickstart'
     | '/docs/registries'
@@ -878,6 +907,7 @@ export interface FileRouteTypes {
     | '/launchkit/deploy'
     | '/launchkit/editor'
     | '/launchkit/marketplace'
+    | '/launchkit/plugins'
     | '/launchkit/projects'
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
@@ -933,6 +963,7 @@ export interface FileRouteTypes {
     | '/api/build'
     | '/api/github'
     | '/api/listings'
+    | '/api/plugins'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
@@ -953,6 +984,7 @@ export interface FileRouteTypes {
     | '/docs/leaderboard'
     | '/docs/marketplace'
     | '/docs/networks'
+    | '/docs/plugins'
     | '/docs/qie-id'
     | '/docs/quickstart'
     | '/docs/registries'
@@ -965,6 +997,7 @@ export interface FileRouteTypes {
     | '/launchkit/coding-agent'
     | '/launchkit/deploy'
     | '/launchkit/editor'
+    | '/launchkit/plugins'
     | '/launchkit/projects'
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
@@ -1022,6 +1055,7 @@ export interface FileRouteTypes {
     | '/api/build'
     | '/api/github'
     | '/api/listings'
+    | '/api/plugins'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
@@ -1042,6 +1076,7 @@ export interface FileRouteTypes {
     | '/docs/leaderboard'
     | '/docs/marketplace'
     | '/docs/networks'
+    | '/docs/plugins'
     | '/docs/qie-id'
     | '/docs/quickstart'
     | '/docs/registries'
@@ -1056,6 +1091,7 @@ export interface FileRouteTypes {
     | '/launchkit/deploy'
     | '/launchkit/editor'
     | '/launchkit/marketplace'
+    | '/launchkit/plugins'
     | '/launchkit/projects'
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
@@ -1114,6 +1150,7 @@ export interface RootRouteChildren {
   ApiBuildRoute: typeof ApiBuildRoute
   ApiGithubRoute: typeof ApiGithubRouteWithChildren
   ApiListingsRoute: typeof ApiListingsRoute
+  ApiPluginsRoute: typeof ApiPluginsRoute
   ApiPublishRoute: typeof ApiPublishRoute
   ApiRepoAgentRoute: typeof ApiRepoAgentRoute
   ApiShareRoute: typeof ApiShareRoute
@@ -1127,6 +1164,7 @@ export interface RootRouteChildren {
   LaunchkitDeployRoute: typeof LaunchkitDeployRoute
   LaunchkitEditorRoute: typeof LaunchkitEditorRoute
   LaunchkitMarketplaceRoute: typeof LaunchkitMarketplaceRouteWithChildren
+  LaunchkitPluginsRoute: typeof LaunchkitPluginsRoute
   LaunchkitProjectsRoute: typeof LaunchkitProjectsRoute
   LearnTutorialIdRoute: typeof LearnTutorialIdRoute
   RoutebookTxHashRoute: typeof RoutebookTxHashRoute
@@ -1261,6 +1299,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LaunchkitProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/launchkit/plugins': {
+      id: '/launchkit/plugins'
+      path: '/launchkit/plugins'
+      fullPath: '/launchkit/plugins'
+      preLoaderRoute: typeof LaunchkitPluginsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/launchkit/marketplace': {
       id: '/launchkit/marketplace'
       path: '/launchkit/marketplace'
@@ -1357,6 +1402,13 @@ declare module '@tanstack/react-router' {
       path: '/qie-id'
       fullPath: '/docs/qie-id'
       preLoaderRoute: typeof DocsQieIdRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/docs/plugins': {
+      id: '/docs/plugins'
+      path: '/plugins'
+      fullPath: '/docs/plugins'
+      preLoaderRoute: typeof DocsPluginsRouteImport
       parentRoute: typeof DocsRoute
     }
     '/docs/networks': {
@@ -1497,6 +1549,13 @@ declare module '@tanstack/react-router' {
       path: '/api/publish'
       fullPath: '/api/publish'
       preLoaderRoute: typeof ApiPublishRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins': {
+      id: '/api/plugins'
+      path: '/api/plugins'
+      fullPath: '/api/plugins'
+      preLoaderRoute: typeof ApiPluginsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/listings': {
@@ -1782,6 +1841,7 @@ interface DocsRouteChildren {
   DocsLeaderboardRoute: typeof DocsLeaderboardRoute
   DocsMarketplaceRoute: typeof DocsMarketplaceRoute
   DocsNetworksRoute: typeof DocsNetworksRoute
+  DocsPluginsRoute: typeof DocsPluginsRoute
   DocsQieIdRoute: typeof DocsQieIdRoute
   DocsQuickstartRoute: typeof DocsQuickstartRoute
   DocsRegistriesRoute: typeof DocsRegistriesRoute
@@ -1814,6 +1874,7 @@ const DocsRouteChildren: DocsRouteChildren = {
   DocsLeaderboardRoute: DocsLeaderboardRoute,
   DocsMarketplaceRoute: DocsMarketplaceRoute,
   DocsNetworksRoute: DocsNetworksRoute,
+  DocsPluginsRoute: DocsPluginsRoute,
   DocsQieIdRoute: DocsQieIdRoute,
   DocsQuickstartRoute: DocsQuickstartRoute,
   DocsRegistriesRoute: DocsRegistriesRoute,
@@ -1929,6 +1990,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBuildRoute: ApiBuildRoute,
   ApiGithubRoute: ApiGithubRouteWithChildren,
   ApiListingsRoute: ApiListingsRoute,
+  ApiPluginsRoute: ApiPluginsRoute,
   ApiPublishRoute: ApiPublishRoute,
   ApiRepoAgentRoute: ApiRepoAgentRoute,
   ApiShareRoute: ApiShareRoute,
@@ -1942,6 +2004,7 @@ const rootRouteChildren: RootRouteChildren = {
   LaunchkitDeployRoute: LaunchkitDeployRoute,
   LaunchkitEditorRoute: LaunchkitEditorRoute,
   LaunchkitMarketplaceRoute: LaunchkitMarketplaceRouteWithChildren,
+  LaunchkitPluginsRoute: LaunchkitPluginsRoute,
   LaunchkitProjectsRoute: LaunchkitProjectsRoute,
   LearnTutorialIdRoute: LearnTutorialIdRoute,
   RoutebookTxHashRoute: RoutebookTxHashRoute,

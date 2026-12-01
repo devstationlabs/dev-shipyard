@@ -25,7 +25,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 7 QIE templates | Done (on the branch): Pay a .qie name, .qie name lookup, QUSDC payments, pay in QIE / receive QUSDC via QIEDEX. Trust-score check waits on QIE API access. |
 | 8 Learn and test | Done (on the branch): four guided AI tutorials at /learn; function forms after every deploy (editor, templates, AI agent, tutorials); verification already automatic on all of them. QIE ID tutorials wait on Partner Portal keys; Roots deploys are in the other repository. |
 | 9 Terminal and sharing | Done (on the branch): test, deploy, verify, share and import in the editor terminal (also as "devstation <command>"); share links; GitHub import; `build "<app>"` builds, deploys and previews a whole app from a sentence. |
-| 4–6, 10–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
+| 10 Plugins | Done (on the branch): plugin manifest, sandboxed panels and SDK, official QIEDEX, QIELend, QIE ID and faucet plugins, install by URL, partner submissions, editor dock and terminal commands, review-screen names and AI context. |
+| 4–6, 11–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -179,6 +180,20 @@ Target: 5–9 Dec · ~3 days
 
 - Partners add tools (QIEDEX, QIELend, QIE ID, faucet) without changing core
   code: a plugin manifest, a registry, and sandboxed loading.
+- Done 1 Dec: a checked JSON manifest; panels run in sandboxed frames (no
+  same-origin) and reach DevStation only through a permission-checked bridge
+  and a dependency-free SDK (public/plugins/sdk.js): read QIE, send contract
+  calls through the review screen, add files under plugins/<id>/, terminal
+  commands, the testnet drip. Four official plugins built on that same API:
+  QIEDEX (live quotes, swaps, router interface), QIELend (rates, positions,
+  supply/withdraw/borrow/repay, interfaces; addresses read from QIELend's app
+  and checked on chain), QIE ID (name to address and back) and the faucet.
+  Official plugins name QIE's contracts on the review screen and give the AI
+  their integration notes. Anyone can add a plugin by manifest URL (marked
+  Unreviewed, permissions chosen on install, "Add to DevStation" links);
+  partners submit for listing (POST /api/plugins). Plugins page, editor dock,
+  `plugins` and `<plugin> <command>` in the terminal, docs at /docs/plugins,
+  and an example plugin to copy.
 
 ## Phase 11: Trust, proof and Hackathon 4 readiness (S14, S15, P7, P8, U)
 

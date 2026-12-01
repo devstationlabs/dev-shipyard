@@ -78,6 +78,10 @@ function Editor() {
             "import <url>",
             "Bring in Solidity files from a public GitHub repository, folder or file, or open a share link.",
           ],
+          [
+            "plugins",
+            "List plugins and their commands, such as qiedex price, qielend markets, qieid resolve <name.qie> and faucet drip.",
+          ],
           ["help", "List the commands."],
         ]}
       />

@@ -95,6 +95,19 @@ const KNOWN_ABIS: Abi[] = [
   templateRegistryAbi as Abi,
 ];
 
+/** ABI entries a plugin sent a transaction with (see PluginFrame), so the
+ *  review screen can decode its call. Safe to trust for decoding: a
+ *  function's selector is the hash of its name and parameter types, so a
+ *  fragment cannot show a name other than the function the call runs. */
+const EXTRA_ABIS: Abi[] = [];
+const extraKeys = new Set<string>();
+export function registerKnownAbi(abi: Abi) {
+  const key = JSON.stringify(abi);
+  if (extraKeys.has(key) || EXTRA_ABIS.length >= 200) return;
+  extraKeys.add(key);
+  EXTRA_ABIS.push(abi);
+}
+
 function big(v: unknown): bigint | null {
   try {
     return v === undefined || v === null || v === "" ? null : BigInt(v as string);
@@ -113,7 +126,7 @@ function show(v: unknown): string {
 
 /** The function a calldata calls, if one of DevStation's ABIs knows it. */
 export function decodeCall(data: Hex): DecodedCall | null {
-  for (const abi of KNOWN_ABIS) {
+  for (const abi of [...KNOWN_ABIS, ...EXTRA_ABIS]) {
     try {
       const { functionName, args } = decodeFunctionData({ abi, data });
       const fn = abi.find(
