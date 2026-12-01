@@ -1,3 +1,4 @@
+import { withDeadline } from "@/lib/deadline";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createPublicClient, fallback, http } from "viem";
@@ -332,6 +333,14 @@ async function templateRows(
   }
 }
 
+/** One leaderboard source, given up on after 12 s: it then counts as
+ *  unreachable (listed in `missing`) instead of holding the whole board past
+ *  the hosting's 30 s limit, which left the page reading forever. */
+const SOURCE_MS = 12_000;
+function source<T>(work: Promise<T>): Promise<T | null> {
+  return withDeadline(work, SOURCE_MS, null).catch(() => null);
+}
+
 async function buildLeaderboard(data: { chainId: number; limit: number }): Promise<Leaderboard> {
   const [{ marketplaceEvents }, { readListingActivity, readPublishedAppCounts }] =
     await Promise.all([
@@ -340,14 +349,14 @@ async function buildLeaderboard(data: { chainId: number; limit: number }): Promi
     ]);
   const [contracts, apps, market, templates, purchased, deployed, tipped, activity] =
     await Promise.all([
-      contractCounts(data.chainId),
-      readPublishedAppCounts(),
-      marketRows(data.chainId),
-      templateRows(data.chainId),
-      marketplaceEvents(data.chainId, "Purchased"),
-      marketplaceEvents(data.chainId, "DeployRecorded"),
-      marketplaceEvents(data.chainId, "Tipped"),
-      readListingActivity(),
+      source(contractCounts(data.chainId)),
+      source(readPublishedAppCounts()),
+      source(marketRows(data.chainId)),
+      source(templateRows(data.chainId)),
+      source(marketplaceEvents(data.chainId, "Purchased")),
+      source(marketplaceEvents(data.chainId, "DeployRecorded")),
+      source(marketplaceEvents(data.chainId, "Tipped")),
+      source(readListingActivity()),
     ]);
 
   const marketLive = isContractConfigured(marketplaceAddress(data.chainId));
@@ -442,14 +451,14 @@ async function buildPeriodBoard(
   const chains = [qieTestnet.id, qieMainnet.id];
   const inWindow = (at?: number) => at !== undefined && at >= window.since && at < window.until;
   const [apps, ...perChain] = await Promise.all([
-    readPublishedAppCounts(window),
+    source(readPublishedAppCounts(window)),
     ...chains.map(async (chainId) => {
       const [contracts, market, purchased, deployed, tipped] = await Promise.all([
-        contractCounts(chainId, window),
-        marketRows(chainId),
-        marketplaceEvents(chainId, "Purchased"),
-        marketplaceEvents(chainId, "DeployRecorded"),
-        marketplaceEvents(chainId, "Tipped"),
+        source(contractCounts(chainId, window)),
+        source(marketRows(chainId)),
+        source(marketplaceEvents(chainId, "Purchased")),
+        source(marketplaceEvents(chainId, "DeployRecorded")),
+        source(marketplaceEvents(chainId, "Tipped")),
       ]);
       return { contracts, market, purchased, deployed, tipped };
     }),

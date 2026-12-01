@@ -5,6 +5,7 @@
 // cap, the faucet's and sponsor's balances (public on chain anyway) and the
 // chains' latest blocks. No keys, wallets of users or addresses.
 
+import { withDeadline } from "@/lib/deadline";
 import { formatEther } from "viem";
 import { qieMainnet, qieTestnet, rpcTransport } from "@/lib/chains";
 import { usageToday, type Service, type ServiceUsage } from "./usage.server";
@@ -186,7 +187,7 @@ async function balanceOf(
 ): Promise<bigint | null> {
   if (!client || !address) return null;
   try {
-    return await client.getBalance({ address });
+    return await withDeadline(client.getBalance({ address }), 8_000, null);
   } catch {
     return null;
   }
@@ -206,7 +207,7 @@ export async function readStatus(): Promise<StatusReport> {
     block(qieMainnet),
     balanceOf(faucet?.publicClient, faucet?.address),
     balanceOf(sponsor?.publicClient, sponsor?.address),
-    usageToday().catch(() => null),
+    withDeadline(usageToday(), 8_000, null).catch(() => null),
     import("@/lib/sponsor/qie-faucet.server").then((m) => m.qieFaucetReady()),
   ]);
   const env = process.env;

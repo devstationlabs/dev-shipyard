@@ -123,7 +123,12 @@ export function mayRelax(url: string, method?: string): boolean {
 }
 
 /** fetch() for explorer URLs, with the scoped certificate fallback above. */
+/** How long one explorer call may take. */
+export const EXPLORER_TIMEOUT_MS = 15_000;
+
 export async function fetchExplorer(url: string, init?: RequestInit): Promise<Response> {
+  // A stalled explorer must not hold a request until the hosting kills it.
+  if (!init?.signal) init = { ...init, signal: AbortSignal.timeout(EXPLORER_TIMEOUT_MS) };
   try {
     return await fetch(url, init);
   } catch (e) {

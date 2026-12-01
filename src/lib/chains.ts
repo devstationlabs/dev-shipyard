@@ -61,8 +61,16 @@ export const qieMainnet = defineChain({
 // work the same way on each.
 /** A transport that tries each of the chain's RPCs in order, so one node
  *  going down does not take reads, deploys or the wallet down with it. */
+//
+// No retries on a node that times out: with viem's defaults (three retries per
+// node) one dead node held a request for 40 s and five for minutes, so pages
+// and server functions hung through a QIE RPC outage instead of saying so.
+// Another node is the retry.
 export function rpcTransport(chain: Chain) {
-  return fallback(chain.rpcUrls.default.http.map((url) => http(url)));
+  return fallback(
+    chain.rpcUrls.default.http.map((url) => http(url, { timeout: 10_000, retryCount: 0 })),
+    { retryCount: 0 },
+  );
 }
 
 export const SUPPORTED_CHAINS = [qieTestnet, qieMainnet] as const;
