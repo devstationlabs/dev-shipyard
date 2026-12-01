@@ -27,7 +27,8 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 9 Terminal and sharing | Done (on the branch): test, deploy, verify, share and import in the editor terminal (also as "devstation <command>"); share links; GitHub import; `build "<app>"` builds, deploys and previews a whole app from a sentence. |
 | 10 Plugins | Done (on the branch): plugin manifest, sandboxed panels and SDK, official QIEDEX, QIELend, QIE ID and faucet plugins, install by URL, partner submissions, editor dock and terminal commands, review-screen names and AI context. |
 | 11 Trust and readiness | Done (on the branch): zero counters hidden, showcase, leaderboard periods, durable daily caps on the AI, drip, sponsorship and publishing, /status and /api/status for monitoring. Hackathon 4 dates to be set when QIE publishes them. |
-| 4–6, 12–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
+| 12 QIE domain | Code done (on the branch): every domain from configuration. Staging at devstation.qie.digital on hold; steps in DEPLOYMENT.md. |
+| 4–6, 13–15 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys. |
 
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
@@ -253,6 +254,14 @@ Devpost, so "deployed" leads straight to "submitted":
   security checks, GitHub sign-in and app publishing); move it all into
   configuration.
 - Staging deployment at devstation.qie.digital for VortX to test before handover.
+- Done 1 Dec (code): no domain is written into the code any more. Links,
+  published-app addresses, docs examples, generated apps' credit, the share
+  image and agent identity all come from VITE_ROOT_DOMAIN, VITE_PUBLIC_DOMAIN
+  and VITE_APPS_DOMAIN (src/lib/site-hosts.ts); the runner reads APPS_DOMAIN,
+  PUBLIC_DOMAIN and CONSOLE_ORIGIN. DEPLOYMENT.md, "Running on another
+  domain", has the settings, DNS records and staging steps.
+- Staging: on hold by choice. When wanted: a second Netlify project, its keys
+  (testnet-only recommended), and QIE's CNAME for devstation.qie.digital.
 
 ## Phase 13: QIE plugin for Remix (R4, add-on, not in the agreed scope)
 
