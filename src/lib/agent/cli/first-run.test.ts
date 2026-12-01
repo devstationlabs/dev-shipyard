@@ -99,7 +99,8 @@ describe("notes under a turn", () => {
 describe("what the agent knows about QIE", () => {
   it("has the real chain IDs and endpoints, and knows 5656 is another chain", () => {
     expect(CODING_AGENT_SYSTEM).toContain("QIE Mainnet: chain ID 1990");
-    expect(CODING_AGENT_SYSTEM).toContain("https://rpc1mainnet.qie.digital");
+    expect(CODING_AGENT_SYSTEM).toContain("https://rpc5mainnet.qie.digital");
+    expect(CODING_AGENT_SYSTEM).toContain("never use rpc6testnet");
     expect(CODING_AGENT_SYSTEM).toContain("QIE Testnet: chain ID 1983");
     expect(CODING_AGENT_SYSTEM).toContain("Chain ID 5656");
     expect(CODING_AGENT_SYSTEM).toContain("is not QIE Mainnet");

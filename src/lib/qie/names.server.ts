@@ -15,8 +15,8 @@
 // contract check that proves ownership is what costs the time. "No name" is
 // kept for 30 minutes, so a wallet that just registered one shows it soon.
 
-import { createPublicClient, fallback, http } from "viem";
-import { chainConfig, qieMainnet } from "@/lib/chains";
+import { createPublicClient } from "viem";
+import { chainConfig, qieMainnet, rpcTransport } from "@/lib/chains";
 import { qieIdAddress, isContractConfigured } from "@/lib/contracts";
 import { explorerApiUrl, fetchExplorer } from "@/lib/api/explorer-fetch";
 import { loadIdentity, resolvePrimaryName, type IdentitySources } from "./client";
@@ -42,7 +42,7 @@ let rpc: ReturnType<typeof createPublicClient> | null = null;
 function client() {
   return (rpc ??= createPublicClient({
     chain: qieMainnet,
-    transport: fallback(qieMainnet.rpcUrls.default.http.map((url) => http(url))),
+    transport: rpcTransport(qieMainnet),
   }));
 }
 

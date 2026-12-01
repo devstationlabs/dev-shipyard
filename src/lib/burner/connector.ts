@@ -11,14 +11,13 @@ import {
   createWalletClient,
   formatEther,
   hexToString,
-  http,
   isHex,
   numberToHex,
   type EIP1193Parameters,
   type Hex,
 } from "viem";
 import type { HDAccount } from "viem/accounts";
-import { qieTestnet, qieMainnet, DEFAULT_CHAIN, SUPPORTED_CHAINS } from "../chains";
+import { qieTestnet, qieMainnet, DEFAULT_CHAIN, SUPPORTED_CHAINS, rpcTransport } from "../chains";
 import { useNetworkPref } from "../active-chain";
 import { clearBurnerSession, pauseBurnerSession } from "./session";
 import { loadVault } from "./vault";
@@ -230,7 +229,8 @@ function userRejected(): Error {
 // the local account; everything else is forwarded to the chain's HTTP RPC.
 function makeProvider() {
   function publicClient(chainId: number) {
-    return createPublicClient({ chain: chainById(chainId), transport: http() });
+    const chain = chainById(chainId);
+    return createPublicClient({ chain, transport: rpcTransport(chain) });
   }
 
   async function request({ method, params }: EIP1193Parameters): Promise<unknown> {
@@ -257,7 +257,7 @@ function makeProvider() {
         const wallet = createWalletClient({
           account: activeAccount,
           chain: chainById(activeChainId),
-          transport: http(),
+          transport: rpcTransport(chainById(activeChainId)),
         });
         const tx = (params as [Record<string, unknown>])[0];
         return wallet.sendTransaction(tx as never);

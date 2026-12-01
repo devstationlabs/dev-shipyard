@@ -8,7 +8,10 @@ export const qieMainnet = defineChain({
   name: "QIE Mainnet",
   nativeCurrency: { name: "QIE", symbol: "QIE", decimals: 18 },
   rpcUrls: {
-    default: { http: ["https://rpc1mainnet.qie.digital"] },
+    // rpc5 is the fastest (QIE's guidance); rpc1-4 are fallbacks.
+    default: {
+      http: [5, 1, 2, 3, 4].map((n) => `https://rpc${n}mainnet.qie.digital`),
+    },
   },
   blockExplorers: {
     default: {
@@ -24,10 +27,13 @@ export const qieTestnet = defineChain({
   name: "QIE Testnet",
   nativeCurrency: { name: "QIE", symbol: "QIE", decimals: 18 },
   rpcUrls: {
-    // rpc1testnet has been down for days at a time while the chain kept
-    // running; the explorer's own JSON-RPC endpoint is the fallback.
+    // rpc1-5 in order (never rpc6testnet, which is down), then the
+    // explorer's own JSON-RPC endpoint as a last resort.
     default: {
-      http: ["https://rpc1testnet.qie.digital", "https://testnet.qie.digital/api/eth-rpc"],
+      http: [
+        ...[1, 2, 3, 4, 5].map((n) => `https://rpc${n}testnet.qie.digital`),
+        "https://testnet.qie.digital/api/eth-rpc",
+      ],
     },
   },
   blockExplorers: {

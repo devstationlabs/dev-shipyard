@@ -1,3 +1,4 @@
+import { QIE_FAUCET_URL } from "@/lib/chains";
 import { signTestnetFundsRequest } from "./connector";
 
 // Asking DevStation for free test QIE for the built-in wallet: see
@@ -8,7 +9,7 @@ export type DripResult =
   | { status: "already-funded" }
   | { status: "unavailable"; message: string; faucetPage?: string };
 
-const FAUCET_PAGE = "https://www.qie.digital/faucet";
+const FAUCET_PAGE = QIE_FAUCET_URL;
 
 export async function requestTestnetFunds(): Promise<DripResult> {
   const issuedAt = Date.now();

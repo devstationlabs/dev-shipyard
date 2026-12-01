@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { verifyMessage } from "viem";
 import { z } from "zod";
-import { qieTestnet } from "@/lib/chains";
+import { QIE_FAUCET_URL, qieTestnet } from "@/lib/chains";
 import { checkRateLimit, clientKeyFromRequest, refundRateLimit } from "@/lib/rateLimit.server";
 import { dripMessage } from "@/lib/sponsor/drip";
 import { faucetClients, faucetConfig } from "@/lib/sponsor/faucet.server";
@@ -58,7 +58,7 @@ function fail(reason: string, message: string, status: number) {
   return Response.json({ ok: false, reason, message }, { status });
 }
 
-const FAUCET_PAGE = "https://www.qie.digital/faucet";
+const FAUCET_PAGE = QIE_FAUCET_URL;
 
 export const Route = createFileRoute("/api/testnet-drip")({
   server: {

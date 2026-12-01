@@ -48,7 +48,7 @@ const CHAINS: Record<string, Partial<Record<NetworkKey, ChainDef>>> = {
     mainnet: {
       id: Number(process.env.VITE_QIE_MAINNET_CHAIN_ID || 1990),
       name: "QIE Mainnet",
-      rpc: process.env.VITE_QIE_MAINNET_RPC || "https://rpc1mainnet.qie.digital/",
+      rpc: process.env.VITE_QIE_MAINNET_RPC || "https://rpc5mainnet.qie.digital/",
       explorer: process.env.VITE_QIE_MAINNET_EXPLORER || "https://mainnet.qie.digital",
       nativeSymbol: "QIE",
       envSuffix: "MAINNET",

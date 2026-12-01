@@ -14,7 +14,7 @@ Checked against the live network.
 | | QIE Mainnet | QIE Testnet |
 | --- | --- | --- |
 | Chain ID | 1990 | 1983 |
-| RPC | https://rpc1mainnet.qie.digital | https://rpc1testnet.qie.digital, fallback https://testnet.qie.digital/api/eth-rpc |
+| RPC | https://rpc5mainnet.qie.digital (fastest; rpc1 to rpc4 as fallbacks) | https://rpc1testnet.qie.digital (rpc2 to rpc5 as fallbacks; not rpc6, it is down) |
 | Explorer | https://mainnet.qie.digital | https://testnet.qie.digital |
 | Native coin | QIE, 18 decimals | QIE |
 
@@ -45,7 +45,7 @@ Chain ID 5656 ("QIE Blockchain" in public registries) is a different chain.
    - Registrations with `isFree = true` are free, randomly generated names that QIE hands to new wallets (for example `ykhli97464.qie`). Do not present those as a person's identity.
    - When no registered name is found, show the address.
 7. **Link to the explorer.** Use `https://mainnet.qie.digital/tx/<hash>`, `/address/<address>` and `/block/<number>`, or the Testnet host.
-8. **Test in a real wallet on Testnet first.** Get QIE from https://qie.digital/faucet.
+8. **Test in a real wallet on Testnet first.** Get test QIE from https://www.qie.digital/faucet (2 a day).
 
 ## Done means
 

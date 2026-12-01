@@ -1,19 +1,38 @@
-import { defineChain } from "viem";
+import { defineChain, fallback, http, type Chain } from "viem";
 
-// Public env (VITE_*) is readable on both client and server. Falls back to the
-// known QIE network values (per docs.qie.digital) so the app works with zero
-// configuration.
-const TESTNET_RPC = import.meta.env.VITE_QIE_TESTNET_RPC || "https://rpc1testnet.qie.digital/";
-/** The testnet explorer's own JSON-RPC endpoint. rpc1testnet has gone down for
- *  long stretches while the chain and explorer kept running; reads and
- *  transactions fall back to this so testnet does not go dark with it. */
-const TESTNET_RPC_FALLBACK = "https://testnet.qie.digital/api/eth-rpc";
+// Public env (VITE_*) is readable on both client and server. Falls back to
+// QIE's published endpoints so the app works with zero configuration.
+//
+// RPC order is QIE's own guidance (docs.qie.digital, "Access mainnet or
+// testnet", confirmed by the QIE team and probed live): rpc5mainnet answers in
+// about 0.3s against about 1s for rpc1-4, so it goes first; testnet uses
+// rpc1-5 in order. rpc6testnet is down and is never used. A VITE_ override
+// goes first and the official list stays behind it as fallbacks.
+const MAINNET_RPCS = [5, 1, 2, 3, 4].map((n) => `https://rpc${n}mainnet.qie.digital/`);
+const TESTNET_RPCS = [
+  ...[1, 2, 3, 4, 5].map((n) => `https://rpc${n}testnet.qie.digital/`),
+  // The testnet explorer's own JSON-RPC endpoint: last resort if every node
+  // above is down while the chain and explorer keep running.
+  "https://testnet.qie.digital/api/eth-rpc",
+];
+
+function withOverride(override: string | undefined, list: string[]): string[] {
+  const first = override?.trim();
+  if (!first) return list;
+  const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();
+  return [first, ...list.filter((u) => norm(u) !== norm(first))];
+}
+
+export const TESTNET_RPC_URLS = withOverride(import.meta.env.VITE_QIE_TESTNET_RPC, TESTNET_RPCS);
+export const MAINNET_RPC_URLS = withOverride(import.meta.env.VITE_QIE_MAINNET_RPC, MAINNET_RPCS);
+const TESTNET_RPC = TESTNET_RPC_URLS[0];
+const MAINNET_RPC = MAINNET_RPC_URLS[0];
 const TESTNET_EXPLORER = import.meta.env.VITE_QIE_TESTNET_EXPLORER || "https://testnet.qie.digital";
-
-// QIE Mainnet: chain id 1990, rpc{1..5}mainnet.qie.digital (docs.qie.digital).
-const MAINNET_RPC = import.meta.env.VITE_QIE_MAINNET_RPC || "https://rpc1mainnet.qie.digital/";
 const MAINNET_EXPLORER = import.meta.env.VITE_QIE_MAINNET_EXPLORER || "https://mainnet.qie.digital";
 const MAINNET_CHAIN_ID = Number(import.meta.env.VITE_QIE_MAINNET_CHAIN_ID || 1990);
+
+/** QIE's faucet: 2 test QIE per wallet per day. */
+export const QIE_FAUCET_URL = "https://www.qie.digital/faucet";
 
 // QIE DEX swap (used for the "get QIE for gas" link). swap.dex.qie.digital.
 export const QIE_DEX_SWAP_URL =
@@ -23,7 +42,7 @@ export const qieTestnet = defineChain({
   id: 1983,
   name: "QIE Testnet",
   nativeCurrency: { name: "QIE", symbol: "QIE", decimals: 18 },
-  rpcUrls: { default: { http: [TESTNET_RPC, TESTNET_RPC_FALLBACK] } },
+  rpcUrls: { default: { http: TESTNET_RPC_URLS } },
   blockExplorers: { default: { name: "QIE Explorer", url: TESTNET_EXPLORER } },
   testnet: true,
 });
@@ -32,7 +51,7 @@ export const qieMainnet = defineChain({
   id: MAINNET_CHAIN_ID,
   name: "QIE Mainnet",
   nativeCurrency: { name: "QIE", symbol: "QIE", decimals: 18 },
-  rpcUrls: { default: { http: [MAINNET_RPC] } },
+  rpcUrls: { default: { http: MAINNET_RPC_URLS } },
   blockExplorers: { default: { name: "QIE Explorer", url: MAINNET_EXPLORER } },
   testnet: false,
 });
@@ -40,6 +59,12 @@ export const qieMainnet = defineChain({
 // DevStation is a QIE console: QIE Mainnet and QIE Testnet are the only
 // networks. Both run Blockscout, so the explorer, registries and verification
 // work the same way on each.
+/** A transport that tries each of the chain's RPCs in order, so one node
+ *  going down does not take reads, deploys or the wallet down with it. */
+export function rpcTransport(chain: Chain) {
+  return fallback(chain.rpcUrls.default.http.map((url) => http(url)));
+}
+
 export const SUPPORTED_CHAINS = [qieTestnet, qieMainnet] as const;
 
 export const DEFAULT_CHAIN = qieMainnet;
@@ -49,7 +74,7 @@ export const CHAIN_CONFIG = {
     rpcUrl: TESTNET_RPC,
     explorerUrl: TESTNET_EXPLORER,
     explorerApiUrl: `${TESTNET_EXPLORER}/api`,
-    faucetUrl: "https://qie.digital/faucet",
+    faucetUrl: QIE_FAUCET_URL,
     name: "QIE Testnet",
     family: "qie",
   },

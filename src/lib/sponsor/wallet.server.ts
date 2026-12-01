@@ -1,6 +1,6 @@
-import { createPublicClient, createWalletClient, http, type Chain } from "viem";
+import { createPublicClient, createWalletClient, type Chain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { qieMainnet } from "@/lib/chains";
+import { qieMainnet, rpcTransport } from "@/lib/chains";
 
 // Server-only sponsor wallets, one per eligible mainnet. Each tops up a
 // requester's OWN wallet with just enough native gas token to cover a deploy
@@ -77,8 +77,12 @@ export function sponsorClients(chainId: number): SponsorClients | null {
   const clients: SponsorClients = {
     address: account.address,
     chain: entry.chain,
-    publicClient: createPublicClient({ chain: entry.chain, transport: http() }),
-    walletClient: createWalletClient({ account, chain: entry.chain, transport: http() }),
+    publicClient: createPublicClient({ chain: entry.chain, transport: rpcTransport(entry.chain) }),
+    walletClient: createWalletClient({
+      account,
+      chain: entry.chain,
+      transport: rpcTransport(entry.chain),
+    }),
   };
   cached.set(chainId, clients);
   return clients;

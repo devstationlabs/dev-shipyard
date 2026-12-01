@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
   createPublicClient,
-  http,
   formatEther,
   formatUnits,
   getAddress,
@@ -12,7 +11,7 @@ import {
   type Hex,
   type Log,
 } from "viem";
-import { qieTestnet, SUPPORTED_CHAINS, chainConfig } from "@/lib/chains";
+import { qieTestnet, SUPPORTED_CHAINS, chainConfig, rpcTransport } from "@/lib/chains";
 import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
 import { labelRegistryAddress, isContractConfigured } from "@/lib/contracts";
 
@@ -54,7 +53,7 @@ const ERC20_META_ABI = [
 
 function clientFor(chainId: number) {
   const chain = SUPPORTED_CHAINS.find((c) => c.id === chainId) ?? qieTestnet;
-  return createPublicClient({ chain, transport: http() });
+  return createPublicClient({ chain, transport: rpcTransport(chain) });
 }
 
 interface RawCall {

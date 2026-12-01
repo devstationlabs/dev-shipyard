@@ -1,6 +1,6 @@
-import { createPublicClient, createWalletClient, fallback, http, parseEther } from "viem";
+import { createPublicClient, createWalletClient, parseEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { qieTestnet } from "@/lib/chains";
+import { qieTestnet, rpcTransport } from "@/lib/chains";
 
 // DevStation's testnet faucet wallet: funds new wallets with a little test QIE
 // so someone can deploy the moment they arrive, with no faucet page and no
@@ -56,7 +56,7 @@ export function faucetClients() {
   if (cached) return cached;
   const account = privateKeyToAccount(cfg.privateKey);
   // Every testnet RPC in turn: rpc1 has been down for days at a time.
-  const transport = fallback(qieTestnet.rpcUrls.default.http.map((url) => http(url)));
+  const transport = rpcTransport(qieTestnet);
   cached = {
     address: account.address,
     publicClient: createPublicClient({ chain: qieTestnet, transport }),

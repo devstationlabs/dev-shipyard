@@ -14,10 +14,10 @@ Checked against the live network; use these rather than a web search, where olde
 | | QIE Mainnet | QIE Testnet |
 | --- | --- | --- |
 | Chain ID | 1990 | 1983 |
-| RPC | https://rpc1mainnet.qie.digital (rpc1 to rpc5) | https://rpc1testnet.qie.digital, or https://testnet.qie.digital/api/eth-rpc when that is down |
+| RPC | https://rpc5mainnet.qie.digital (fastest; rpc1 to rpc4 as fallbacks) | https://rpc1testnet.qie.digital (rpc2 to rpc5 as fallbacks; not rpc6, it is down) |
 | Explorer (Blockscout) | https://mainnet.qie.digital | https://testnet.qie.digital |
 | Explorer API | https://mainnet.qie.digital/api | https://testnet.qie.digital/api |
-| Gas coin | QIE, 18 decimals | QIE, from https://qie.digital/faucet |
+| Gas coin | QIE, 18 decimals | QIE, from https://www.qie.digital/faucet (2 a day) |
 
 Chain ID 5656, listed in public registries as "QIE Blockchain", is a different chain. Never configure it for QIE.
 

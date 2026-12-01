@@ -28,8 +28,20 @@ function Networks() {
       <Table
         head={["Network", "Chain ID", "Token", "Default RPC", "Explorer"]}
         rows={[
-          ["QIE Mainnet", "1990", "QIE", "rpc1mainnet.qie.digital", "mainnet.qie.digital"],
-          ["QIE Testnet", "1983", "QIE", "rpc1testnet.qie.digital", "testnet.qie.digital"],
+          [
+            "QIE Mainnet",
+            "1990",
+            "QIE",
+            "rpc5mainnet.qie.digital (rpc1–4 fallback)",
+            "mainnet.qie.digital",
+          ],
+          [
+            "QIE Testnet",
+            "1983",
+            "QIE",
+            "rpc1testnet.qie.digital (rpc2–5 fallback)",
+            "testnet.qie.digital",
+          ],
         ]}
       />
       <P>

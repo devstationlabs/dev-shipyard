@@ -19,7 +19,7 @@ export default defineConfig({
     qie: {
       type: "http",
       chainType: "l1",
-      url: "https://rpc1mainnet.qie.digital",
+      url: "https://rpc5mainnet.qie.digital",
       chainId: 1990,
       accounts: [configVariable("QIE_PRIVATE_KEY")],
     },

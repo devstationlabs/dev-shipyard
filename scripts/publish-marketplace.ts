@@ -56,7 +56,9 @@ const qieMainnet = defineChain({
   id: 1990,
   name: "QIE Mainnet",
   nativeCurrency: { name: "QIE", symbol: "QIE", decimals: 18 },
-  rpcUrls: { default: { http: ["https://rpc1mainnet.qie.digital/"] } },
+  rpcUrls: {
+    default: { http: ["https://rpc5mainnet.qie.digital/", "https://rpc1mainnet.qie.digital/"] },
+  },
 });
 
 interface Manifest {
