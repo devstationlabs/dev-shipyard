@@ -16,8 +16,8 @@
 // The full identity (every name a wallet holds, wallet age) still comes from
 // the QIE ID token and the explorer: see client.ts.
 
-import { createPublicClient } from "viem";
-import { chainConfig, qieMainnet, rpcTransport } from "@/lib/chains";
+import { createPublicClient, fallback, http } from "viem";
+import { chainConfig, qieMainnet } from "@/lib/chains";
 import { qieIdAddress, isContractConfigured } from "@/lib/contracts";
 import { explorerApiUrl, fetchExplorer } from "@/lib/api/explorer-fetch";
 import { isContractRevert } from "@/lib/marketplace/listing-files";
@@ -49,13 +49,22 @@ type Transfer = {
   timestamp?: string;
 };
 
+// Short timeouts, no per-node retries: a name is a label, and one slow QIE
+// RPC with viem's defaults (10 s and three retries per node, five nodes)
+// outlasted the hosting's 30 s function limit, so the whole batch failed. A
+// node that does not answer in 4 s is skipped for the next.
 let rpc: ReturnType<typeof createPublicClient> | null = null;
 function client() {
   return (rpc ??= createPublicClient({
     chain: qieMainnet,
-    transport: rpcTransport(qieMainnet),
+    transport: fallback(
+      qieMainnet.rpcUrls.default.http.map((url) => http(url, { timeout: 4_000, retryCount: 0 })),
+    ),
   }));
 }
+
+/** How long one wallet's name may take before it is "unknown for now". */
+export const NAME_BUDGET_MS = 9_000;
 
 async function explorer(path: string): Promise<Record<string, unknown>> {
   const url = explorerApiUrl(chainConfig(QIE_ID_CHAIN_ID).explorerUrl, path);
@@ -366,9 +375,13 @@ export function primaryName(address: string): Promise<Answer> {
   const a = address.toLowerCase();
   const running = inFlight.get(a);
   if (running) return running;
-  const job = resolve(a)
-    .catch(() => undefined)
-    .finally(() => inFlight.delete(a));
+  // Over budget: unknown for now (not "no name"), so nothing is cached and
+  // the browser asks again later, and a batch answers within the function
+  // limit even when an RPC is slow.
+  const job = Promise.race([
+    resolve(a).catch(() => undefined),
+    new Promise<undefined>((r) => setTimeout(() => r(undefined), NAME_BUDGET_MS)),
+  ]).finally(() => inFlight.delete(a));
   inFlight.set(a, job);
   return job;
 }
