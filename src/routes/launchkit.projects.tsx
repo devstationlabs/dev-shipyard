@@ -23,6 +23,7 @@ import { ManualVerify } from "@/components/deploy/ManualVerify";
 import { useProjectRegistry } from "@/hooks/useProjectRegistry";
 import { useActiveChain } from "@/hooks/useActiveChain";
 import { qieMainnet } from "@/lib/chains";
+import { txErrorMessage } from "@/lib/web3/tx-error";
 
 export const Route = createFileRoute("/launchkit/projects")({
   head: () => ({ meta: [{ title: "My Projects: DevStation" }] }),
@@ -58,7 +59,7 @@ function ProjectsPage() {
       });
       toast.success("Linked to DevStation registry onchain");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Registration failed");
+      toast.error(txErrorMessage(e, "Registration failed"));
     } finally {
       setRegistering(false);
     }

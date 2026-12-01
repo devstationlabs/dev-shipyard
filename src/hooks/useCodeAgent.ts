@@ -54,6 +54,7 @@ import {
   suggestedFormValues,
 } from "@/lib/ai-agent";
 import type { ChatMessage } from "@/lib/ai";
+import { txErrorMessage } from "@/lib/web3/tx-error";
 
 const MAX_FIX_ATTEMPTS = 5; // failed compiles before the agent gives up
 const MAX_TEST_ATTEMPTS = 4; // failed test runs before the agent stops retrying
@@ -497,7 +498,7 @@ export function useCodeAgent() {
         });
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Deploy failed";
+      const msg = txErrorMessage(e, "Deploy failed");
       updateStep(sIdx, { status: "error", title: "Deploy failed", detail: msg });
       convoRef.current.push({ role: "user", content: deployErrorMessage(msg) });
     }
@@ -844,7 +845,7 @@ export function useCodeAgent() {
             });
             convoRef.current.push({ role: "user", content: labelOkMessage(labelName, addr) });
           } catch (e) {
-            const why = e instanceof Error ? e.message : "Label registration failed";
+            const why = txErrorMessage(e, "Label registration failed");
             updateStep(sIdx, { status: "error", title: "Name not registered", detail: why });
             convoRef.current.push({ role: "user", content: labelErrorMessage(why) });
           }

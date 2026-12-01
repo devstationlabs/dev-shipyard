@@ -23,6 +23,7 @@ import { parseArgs as parseAbiArgs } from "@/lib/abiArgParser";
 import { ONCHAIN_WRITE_GAS } from "@/lib/contracts";
 import { paddedTopupCost, isSponsorEligibleChain } from "@/lib/sponsor/pricing";
 import type { TerminalLine } from "@/components/shared/TerminalOutput";
+import { txErrorMessage } from "@/lib/web3/tx-error";
 
 interface ContractInfo {
   abi: unknown[];
@@ -224,7 +225,7 @@ export function DeployPanel({
         text: `[${ts}] [Error] ${err instanceof Error ? err.message : "Deploy failed"}`,
         status: "error",
       });
-      toast.error(err instanceof Error ? err.message : "Deploy failed");
+      toast.error(txErrorMessage(err, "Deploy failed"));
     } finally {
       setDeploying(false);
     }

@@ -15,6 +15,7 @@ import {
   splitSale,
   type Currency,
 } from "@/lib/marketplace/listing";
+import { txErrorMessage } from "@/lib/web3/tx-error";
 
 export const Route = createFileRoute("/launchkit/marketplace/creator")({
   head: () => ({ meta: [{ title: "Earnings: DevStation Marketplace" }] }),
@@ -45,7 +46,7 @@ function CreatorPage() {
       await fn();
       toast.success(done);
     } catch (e) {
-      toast.error((e instanceof Error ? e.message : "That failed.").split("\n")[0].slice(0, 200));
+      toast.error(txErrorMessage(e, "That failed."));
     } finally {
       setBusy(null);
     }

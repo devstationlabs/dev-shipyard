@@ -9,6 +9,7 @@ import { useContractLabels, useAllLabels, type OnChainLabel } from "@/hooks/useC
 import { toast } from "sonner";
 import { WalletText } from "@/components/builder/BuilderName";
 import { LABEL_CATEGORIES } from "@/lib/labels/categories";
+import { txErrorMessage } from "@/lib/web3/tx-error";
 
 export const Route = createFileRoute("/routebook/labels")({
   head: () => ({ meta: [{ title: "Label Registry: DevStation Routebook" }] }),
@@ -211,7 +212,7 @@ function SubmitLabelModal({ onClose }: { onClose: () => void }) {
       toast.success("Label submitted on-chain · awaiting approval");
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Submission failed");
+      toast.error(txErrorMessage(e, "Submission failed"));
     } finally {
       setBusy(false);
     }

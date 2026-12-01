@@ -50,6 +50,7 @@ import { skillNameFromPaths } from "@/lib/marketplace/skill-install";
 import { getOfficialListing, type OfficialListing } from "@/lib/data/marketplace/official";
 import { officialFiles } from "@/lib/data/marketplace/official-files";
 import { downloadZip } from "@/lib/appgen/zip";
+import { txErrorMessage } from "@/lib/web3/tx-error";
 
 export const Route = createFileRoute("/launchkit/marketplace/$listingId")({
   head: () => ({ meta: [{ title: "Listing: DevStation Marketplace" }] }),
@@ -488,7 +489,7 @@ function LegacyListing({ id }: { id: number }) {
       record(listingId("legacy", id), "clone");
       void navigate({ to: "/launchkit/editor" });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "That failed.");
+      toast.error(txErrorMessage(e, "That failed."));
     } finally {
       setBusy(false);
     }

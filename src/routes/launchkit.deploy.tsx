@@ -1,5 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import {
   ArrowLeft,
@@ -47,6 +47,7 @@ import { VerifyCard } from "@/components/deploy/VerifyCard";
 import { compile } from "@/lib/compiler";
 import { paidListingFor } from "@/lib/marketplace/paid";
 import { encodeConstructorArgs } from "@/lib/verify/constructorArgs";
+import { txErrorMessage } from "@/lib/web3/tx-error";
 import { tryParseArgs, type ParseArgsResult } from "@/lib/abiArgParser";
 
 const search = z.object({ template: z.string().optional() });
@@ -89,6 +90,8 @@ function DeployWizard() {
   }, [hydrateTemplates]);
   const { deployContractAsync } = useDeployContract();
   const publicClient = usePublicClient();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [mismatchOpen, setMismatchOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const onSponsorChain = isSponsorEligibleChain(chain.id);
@@ -196,13 +199,40 @@ function DeployWizard() {
     };
     const seeded: Record<string, string> = {};
     for (const a of t.args) {
-      const source = a.defaultFrom ?? (a.name === "initialOwner_" ? "wallet" : undefined);
+      const source = argSource(a);
       if (!source) continue;
       const value = known[source];
       if (value) seeded[a.name] = value;
     }
     setArgs(seeded);
   };
+
+  // The wallet is often not known yet when the template is chosen: a
+  // ?template= link selects it on first render, and a wallet (the instant
+  // wallet especially) connects a moment later. Fill wallet-owned fields once
+  // the address arrives, and follow a wallet switch, but never replace an
+  // address the person typed themselves.
+  const seededWallet = useRef("");
+  useEffect(() => {
+    if (!template) return;
+    const prev = seededWallet.current;
+    const next = address ?? "";
+    seededWallet.current = next;
+    setArgs((cur) => {
+      let changed = false;
+      const out = { ...cur };
+      for (const a of template.args) {
+        if (argSource(a) !== "wallet") continue;
+        const v = cur[a.name] ?? "";
+        const ours = v === "" || (prev !== "" && v.toLowerCase() === prev.toLowerCase());
+        if (ours && v !== next) {
+          out[a.name] = next;
+          changed = true;
+        }
+      }
+      return changed ? out : cur;
+    });
+  }, [address, template]);
 
   const handleConfigure = () => {
     if (!template) return;
@@ -302,7 +332,7 @@ function DeployWizard() {
             "success",
           );
         } catch (err) {
-          const msg = err instanceof Error ? err.message : "Gas top-up failed";
+          const msg = txErrorMessage(err, "Gas top-up failed");
           log(`[${ts()}] [Error] [Sponsor] ${msg}`, "error");
           toast.error(msg);
           return;
@@ -393,11 +423,23 @@ function DeployWizard() {
       setDeployResult({ address: deployedAddr, txHash: hash, block: blockNumber });
       setStage("success");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Deploy failed";
+      const msg = txErrorMessage(err, "Deploy failed");
       log(`[${new Date().toLocaleTimeString()}] [Error] ${msg}`, "error");
       toast.error(msg);
     }
   };
+
+  // The selected network and the wallet live in this browser, so the server
+  // renders the default network and no wallet. A ?template= link opens
+  // straight on the configure step, which shows both; render it once mounted
+  // so the server and the browser agree.
+  if (!mounted && stage !== "select") {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center font-mono text-xs text-muted-foreground">
+        Loading template…
+      </div>
+    );
+  }
 
   /* ─────── STAGE: SELECT ─────── */
   if (stage === "select") {
@@ -1173,4 +1215,10 @@ function download(content: string, filename: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Where an argument's suggested value comes from, if anywhere. Ownership
+ *  arguments default to the connected wallet (see handleSelectTemplate). */
+function argSource(a: Template["args"][number]): ArgDefaultSource | undefined {
+  return a.defaultFrom ?? (a.name === "initialOwner_" ? "wallet" : undefined);
 }
