@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { namedStore } from "@/lib/marketplace/listing-storage.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { takeQuota } from "@/lib/records/usage.server";
+import { grantedOwner } from "@/lib/accounts.server";
 import { checkSnapshot, SHARE_ID, SHARE_MAX_BYTES, shareId } from "@/lib/share/snapshot";
 
 // Shared editor projects: "Share" in the editor stores a snapshot of the files
@@ -55,9 +57,13 @@ export const Route = createFileRoute("/api/share")({
         const checked = checkSnapshot(body);
         if (!checked.ok) return fail(400, checked.reason);
 
-        if (!checkRateLimit(`share:${clientKeyFromRequest(request)}`, PER_IP_PER_HOUR, HOUR)) {
+        const ip = clientKeyFromRequest(request);
+        if (!checkRateLimit(`share:${ip}`, PER_IP_PER_HOUR, HOUR)) {
           return fail(429, "Too many shares from here in the last hour. Try again later.");
         }
+        // Today's count, shared by every instance.
+        const quota = await takeQuota("share", { wallet: grantedOwner(request), ip });
+        if (!quota.ok) return fail(429, quota.message);
         const s = await store();
         if (!s) return fail(503, "Sharing is not set up on this deployment.");
         const id = await shareId(checked.snapshot);

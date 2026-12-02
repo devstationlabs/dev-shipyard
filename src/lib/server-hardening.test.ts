@@ -115,6 +115,26 @@ describe("rate limits key on an address the client cannot choose", () => {
     delete process.env.NETLIFY;
   });
 
+  test("in a Netlify function without NETLIFY set, SITE_ID still selects Netlify's header", () => {
+    process.env.SITE_ID = "site-123";
+    const req = new Request("https://x/", {
+      headers: { "x-forwarded-for": "1.2.3.4", "x-nf-client-connection-ip": "9.9.9.9" },
+    });
+    expect(clientKeyFromRequest(req)).toBe("9.9.9.9");
+    delete process.env.SITE_ID;
+  });
+
+  test("on Vercel, a client-sent Netlify header is ignored even if SITE_ID leaks in", () => {
+    process.env.VERCEL = "1";
+    process.env.SITE_ID = "site-123";
+    const req = new Request("https://x/", {
+      headers: { "x-real-ip": "7.7.7.7", "x-nf-client-connection-ip": "9.9.9.9" },
+    });
+    expect(clientKeyFromRequest(req)).toBe("7.7.7.7");
+    delete process.env.VERCEL;
+    delete process.env.SITE_ID;
+  });
+
   test("off Netlify, a client-sent Netlify header is ignored", () => {
     const req = new Request("https://x/", {
       headers: { "x-forwarded-for": "5.5.5.5", "x-nf-client-connection-ip": "9.9.9.9" },

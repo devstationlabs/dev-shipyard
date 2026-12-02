@@ -27,8 +27,25 @@
 
 import { docStore, UNCHANGED, utcDay } from "./doc-store.server";
 
-export type Service = "ai" | "drip" | "sponsor" | "publish" | "qiefaucet";
-export const SERVICES: readonly Service[] = ["ai", "drip", "sponsor", "publish", "qiefaucet"];
+export type Service =
+  | "ai"
+  | "drip"
+  | "sponsor"
+  | "publish"
+  | "qiefaucet"
+  | "build"
+  | "share"
+  | "plugins";
+export const SERVICES: readonly Service[] = [
+  "ai",
+  "drip",
+  "sponsor",
+  "publish",
+  "qiefaucet",
+  "build",
+  "share",
+  "plugins",
+];
 
 /** Services whose quota must hold even when the counter is unavailable. */
 export const FAIL_CLOSED: ReadonlySet<Service> = new Set(["drip", "sponsor", "qiefaucet"]);
@@ -42,6 +59,9 @@ export const SHARDS: Record<Service, number> = {
   drip: 1,
   sponsor: 1,
   qiefaucet: 1,
+  build: 2,
+  share: 2,
+  plugins: 1,
 };
 
 export interface Caps {
@@ -62,6 +82,11 @@ export const DEFAULT_CAPS: Record<Service, Caps> = {
   // one wallet. Requests from DevStation's servers share one set of IPs at
   // QIE, so a flood here would get every DevStation user refused there.
   qiefaucet: { global: 60, perWallet: 1, perIp: 2 },
+  // The runner's build minutes, project snapshots in Blobs, and plugin
+  // submissions someone reviews by hand.
+  build: { global: 600, perWallet: 60, perIp: 40 },
+  share: { global: 2000, perWallet: 100, perIp: 60 },
+  plugins: { global: 100, perWallet: 10, perIp: 5 },
 };
 
 export function capsFor(service: Service, env: NodeJS.ProcessEnv = process.env): Caps {
@@ -117,6 +142,21 @@ const MESSAGES: Record<Service, Record<"global" | "wallet" | "ip", string>> = {
     global: "Publishing has reached today's capacity. Try again after 00:00 UTC.",
     wallet: "This wallet has published as many times as it can today.",
     ip: "This connection has published as many times as it can today.",
+  },
+  build: {
+    global: "Builds have reached today's capacity. Try again after 00:00 UTC.",
+    wallet: "This wallet has used today's builds. They reset at 00:00 UTC.",
+    ip: "This connection has used today's builds. They reset at 00:00 UTC.",
+  },
+  share: {
+    global: "Sharing has reached today's capacity. Try again after 00:00 UTC.",
+    wallet: "This wallet has shared as many projects as it can today.",
+    ip: "This connection has shared as many projects as it can today.",
+  },
+  plugins: {
+    global: "Plugin submissions are closed for today. Try again after 00:00 UTC.",
+    wallet: "This wallet has submitted as many plugins as it can today.",
+    ip: "This connection has submitted as many plugins as it can today.",
   },
   qiefaucet: {
     global: "Today's test QIE through QIE's faucet is used up. Try qie.digital/faucet directly.",

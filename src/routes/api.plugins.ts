@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { namedStore } from "@/lib/marketplace/listing-storage.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { takeQuota } from "@/lib/records/usage.server";
+import { grantedOwner } from "@/lib/accounts.server";
 
 // Partners submit a plugin for DevStation to review and list.
 //
@@ -46,9 +48,13 @@ export const Route = createFileRoute("/api/plugins")({
         const note = typeof body.note === "string" ? body.note.trim().slice(0, 1000) : "";
         if (!contact) return fail(400, "Say how DevStation can reach you (email or Telegram).");
 
-        if (!checkRateLimit(`plugins:${clientKeyFromRequest(request)}`, PER_IP_PER_HOUR, HOUR)) {
+        const ip = clientKeyFromRequest(request);
+        if (!checkRateLimit(`plugins:${ip}`, PER_IP_PER_HOUR, HOUR)) {
           return fail(429, "Too many submissions from here in the last hour. Try again later.");
         }
+        // Today's count, shared by every instance.
+        const quota = await takeQuota("plugins", { wallet: grantedOwner(request), ip });
+        if (!quota.ok) return fail(429, quota.message);
         const s = await store();
         if (!s) return fail(503, "Submissions are not set up on this deployment.");
         const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
