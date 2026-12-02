@@ -678,6 +678,14 @@ function MarketListingView({
         title={listing.name}
         subtitle={listing.description}
       />
+      {market.networkProblem && (
+        <p
+          role="alert"
+          className="mx-5 mt-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning sm:mx-8 lg:mx-12"
+        >
+          {market.networkProblem}
+        </p>
+      )}
       <div className="grid gap-6 px-5 py-6 sm:px-8 lg:grid-cols-3 lg:px-12">
         <div className="space-y-4 lg:col-span-2">
           <Panel>

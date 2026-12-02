@@ -4,26 +4,30 @@ import {
   createPublicClient,
   decodeFunctionData,
   erc20Abi,
-  fallback,
-  http,
-  parseAbiItem,
   toFunctionSelector,
   type PublicClient,
 } from "viem";
-import { SUPPORTED_CHAINS, chainConfig } from "@/lib/chains";
+import { SUPPORTED_CHAINS, chainConfig, rpcTransport } from "@/lib/chains";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
 import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
-import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import {
   isContractConfigured,
   labelRegistryAddress,
   marketplaceAddress,
-  marketplaceDeployBlock,
   projectRegistryAddress,
   qusdcAddress,
 } from "@/lib/contracts";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
-import { readDeployerProfile, readLeaderboard, templateCredit } from "@/lib/api/profile.functions";
+import {
+  MAX_VERIFICATION_CHECKS,
+  readDeployerProfile,
+  readLeaderboard,
+  templateCredit,
+} from "@/lib/api/profile.functions";
+import { explorerTxList } from "@/lib/api/explorer-txlist.server";
+import { summariseMarket } from "@/lib/api/builder-market";
+import { TtlCache } from "@/lib/api/ttl-cache";
+import { withDeadline } from "@/lib/deadline";
 import { appUrl } from "@/lib/site-hosts";
 
 // Everything DevStation can say about one builder, on every network it runs on.
@@ -43,7 +47,6 @@ const input = z.object({ address: z.string().regex(/^0x[a-fA-F0-9]{40}$/) });
 
 const ZERO = "0x0000000000000000000000000000000000000000";
 const MAX_ACTIVITY_PAGES = 3;
-const MAX_EVENT_BLOCKS = 80;
 
 export type Amounts = { QIE: string; QUSDC: string };
 
@@ -109,6 +112,10 @@ export interface BuilderChain {
     events: BuilderMarketEvent[];
     /** False when the event history could not be read. */
     eventsAvailable: boolean;
+    /** False when `earned` and `tips` could not be totalled (the explorer did
+     *  not answer): they are then 0 placeholders and must be shown as
+     *  unavailable, not as "earned nothing". */
+    earningsAvailable: boolean;
   } | null;
   labels: Array<{
     address: string;
@@ -142,12 +149,18 @@ export interface BuilderOverview {
   readAt: number;
 }
 
+const clients = new Map<number, PublicClient>();
+
+/** One client per chain, on rpcTransport (10 s per node, no retries): viem's
+ *  default waits 10 s × 3 attempts per node, far past the hosting's 30 s. */
 function clientFor(chainId: number): PublicClient {
-  const chain = SUPPORTED_CHAINS.find((c) => c.id === chainId)!;
-  return createPublicClient({
-    chain,
-    transport: fallback(chain.rpcUrls.default.http.map((url) => http(url))),
-  }) as PublicClient;
+  let client = clients.get(chainId);
+  if (!client) {
+    const chain = SUPPORTED_CHAINS.find((c) => c.id === chainId)!;
+    client = createPublicClient({ chain, transport: rpcTransport(chain) }) as PublicClient;
+    clients.set(chainId, client);
+  }
+  return client;
 }
 
 async function explorerJson(chainId: number, path: string): Promise<Record<string, unknown>> {
@@ -159,102 +172,20 @@ async function explorerJson(chainId: number, path: string): Promise<Record<strin
   return (await res.json()) as Record<string, unknown>;
 }
 
-const RECORD_DEPLOYMENT = toFunctionSelector(
-  "recordDeployment(address,string,string,string,string)",
-).toLowerCase();
-
-async function verifiedOnExplorer(chainId: number, contract: string): Promise<boolean | null> {
-  try {
-    const d = await explorerJson(chainId, `/smart-contracts/${contract}`);
-    return d.is_verified === true;
-  } catch (e) {
-    return e instanceof Error && e.message === "explorer 404" ? false : null;
-  }
-}
-
-/**
- * Deployments rebuilt from the wallet's own recordDeployment transactions.
- *
- * For a registry whose views cannot run: QIE Testnet's ProjectRegistry was
- * compiled with MCOPY, which QIE's EVM lacks, so getDeployments reverts there.
- * The transactions that wrote each record are still on chain, and their
- * calldata carries the same fields.
- */
-async function deploymentsFromTransactions(
-  chainId: number,
-  address: string,
-): Promise<BuilderChain["deployments"]> {
-  const registry = projectRegistryAddress(chainId);
-  const api = chainConfig(chainId).explorerApiUrl;
-  const res = await fetchExplorer(
-    `${api}?module=account&action=txlist&address=${address}&sort=desc`,
-  );
-  const json = (await res.json()) as {
-    result?: Array<{
-      to?: string;
-      input?: string;
-      isError?: string;
-      timeStamp?: string;
-      hash?: string;
-    }>;
-  };
-  const rows = (Array.isArray(json.result) ? json.result : []).filter(
-    (t) =>
-      t.to?.toLowerCase() === registry.toLowerCase() &&
-      t.isError === "0" &&
-      (t.input ?? "").toLowerCase().startsWith(RECORD_DEPLOYMENT),
-  );
-  const decoded = rows
-    .map((t) => {
-      try {
-        const call = decodeFunctionData({
-          abi: projectRegistryAbi,
-          data: t.input as `0x${string}`,
-        });
-        if (call.functionName !== "recordDeployment") return null;
-        const [contractAddress, templateId, projectName, , txHash] = call.args as readonly string[];
-        return {
-          contractAddress,
-          templateId,
-          projectName,
-          deployedAt: Number(t.timeStamp ?? 0) * 1000,
-          txHash: txHash || t.hash || "",
-        };
-      } catch {
-        return null;
-      }
-    })
-    .filter((d): d is NonNullable<typeof d> => d !== null);
-
-  const sample = decoded.slice(0, 40);
-  const checks = await Promise.all(
-    sample.map((d) => verifiedOnExplorer(chainId, d.contractAddress)),
-  );
-  const items: BuilderDeployment[] = decoded.map((d, i) => ({
-    ...d,
-    verified: i < sample.length ? checks[i] : null,
-  }));
-  return {
-    total: decoded.length,
-    items,
-    verified: items.filter((d) => d.verified === true).length,
-    checked: checks.filter((c) => c !== null).length,
-    templatesPublished: null,
-    templateDeploys: null,
-  };
-}
-
 async function readDeployments(
   chainId: number,
   address: string,
 ): Promise<BuilderChain["deployments"]> {
   if (!isContractConfigured(projectRegistryAddress(chainId))) return null;
+  // The profile reads the registry, or rebuilds it from the wallet's
+  // recordDeployment transactions when the registry cannot answer (testnet).
   const profile = await readDeployerProfile({ chainId, address });
-  if (!profile.available) {
-    return profile.reason === "unreachable" ? deploymentsFromTransactions(chainId, address) : null;
-  }
+  if (!profile.available) return null;
   const verifiedSet = profile.verifiedAddresses ? new Set(profile.verifiedAddresses) : null;
-  const checkedCount = verifiedSet ? Math.min(profile.deployments.length, 40) : 0;
+  // Deployments come newest first, and the newest were the ones checked.
+  const checkedCount = verifiedSet
+    ? Math.min(profile.deployments.length, MAX_VERIFICATION_CHECKS)
+    : 0;
   const items: BuilderDeployment[] = profile.deployments.map((d, i) => ({
     contractAddress: d.contractAddress,
     templateId: d.templateId,
@@ -282,21 +213,6 @@ async function readRank(chainId: number, address: string): Promise<BuilderChain[
   return entry ? { rank: entry.rank, of: board.entries.length } : null;
 }
 
-const EVENTS = {
-  published: parseAbiItem(
-    "event ListingPublished(uint256 indexed id, address indexed creator, uint8 kind, uint8 currency, uint8 model, uint256 price, string name, bytes32 contentHash)",
-  ),
-  purchased: parseAbiItem(
-    "event Purchased(uint256 indexed id, address indexed buyer, address indexed creator, uint8 currency, uint256 paid, uint256 fee)",
-  ),
-  deployed: parseAbiItem(
-    "event DeployRecorded(uint256 indexed id, address indexed deployer, address indexed creator, uint8 currency, uint256 paid, uint256 fee)",
-  ),
-  tipped: parseAbiItem(
-    "event Tipped(uint256 indexed id, address indexed from, address indexed creator, uint8 currency, uint256 amount)",
-  ),
-};
-
 async function readMarketplace(
   chainId: number,
   address: string,
@@ -307,12 +223,14 @@ async function readMarketplace(
   const wallet = address as `0x${string}`;
   const qusdc = qusdcAddress(chainId);
   const read = <T>(functionName: string, args: readonly unknown[]) =>
-    client.readContract({
-      address: contract,
-      abi: devStationMarketplaceAbi,
-      functionName: functionName as never,
-      args: args as never,
-    }) as Promise<T>;
+    bounded(
+      client.readContract({
+        address: contract,
+        abi: devStationMarketplaceAbi,
+        functionName: functionName as never,
+        args: args as never,
+      }) as Promise<T>,
+    );
 
   const [ids, purchases, pendingQie, pendingUsd] = await Promise.all([
     read<readonly bigint[]>("listingsByCreator", [wallet]),
@@ -358,130 +276,35 @@ async function readMarketplace(
       }));
   }
 
-  const earned = { QIE: 0n, QUSDC: 0n };
-  const tips = { QIE: 0n, QUSDC: 0n };
-  let sales = 0;
-  let paidDeploys = 0;
-  let tipsReceived = 0;
-  let events: BuilderMarketEvent[] = [];
-  let eventsAvailable = false;
-
-  const fromBlock = marketplaceDeployBlock(chainId);
-  if (fromBlock !== null) {
-    try {
-      const range = { address: contract, fromBlock, toBlock: "latest" as const };
-      const [published, sold, deployedLogs, tipped, bought] = await Promise.all([
-        client.getLogs({ ...range, event: EVENTS.published, args: { creator: wallet } }),
-        client.getLogs({ ...range, event: EVENTS.purchased, args: { creator: wallet } }),
-        client.getLogs({ ...range, event: EVENTS.deployed, args: { creator: wallet } }),
-        client.getLogs({ ...range, event: EVENTS.tipped, args: { creator: wallet } }),
-        client.getLogs({ ...range, event: EVENTS.purchased, args: { buyer: wallet } }),
-      ]);
-      const blocks = [
-        ...new Set(
-          [...published, ...sold, ...deployedLogs, ...tipped, ...bought].map((l) => l.blockNumber),
-        ),
-      ]
-        .sort((a, b) => (a > b ? -1 : 1))
-        .slice(0, MAX_EVENT_BLOCKS);
-      const times = new Map<bigint, number>();
-      await Promise.all(
-        blocks.map(async (n) => {
-          const block = await client.getBlock({ blockNumber: n }).catch(() => null);
-          if (block) times.set(n, Number(block.timestamp) * 1000);
-        }),
-      );
-      const at = (n: bigint) => times.get(n) ?? 0;
-      const cur = (code: number): "QIE" | "QUSDC" => (code === 1 ? "QUSDC" : "QIE");
-
-      for (const l of published) {
-        events.push({
-          type: "listing",
-          listingId: Number(l.args.id),
-          at: at(l.blockNumber),
-          amount: (l.args.price ?? 0n).toString(),
-          currency: cur(Number(l.args.currency)),
-          txHash: l.transactionHash,
-          counterparty: wallet,
-        });
-      }
-      for (const l of sold) {
-        const creatorShare = (l.args.paid ?? 0n) - (l.args.fee ?? 0n);
-        if (l.args.buyer?.toLowerCase() !== wallet.toLowerCase()) sales++;
-        earned[cur(Number(l.args.currency))] += creatorShare;
-        events.push({
-          type: "sale",
-          listingId: Number(l.args.id),
-          at: at(l.blockNumber),
-          amount: creatorShare.toString(),
-          currency: cur(Number(l.args.currency)),
-          txHash: l.transactionHash,
-          counterparty: l.args.buyer ?? ZERO,
-        });
-      }
-      for (const l of deployedLogs) {
-        const creatorShare = (l.args.paid ?? 0n) - (l.args.fee ?? 0n);
-        if ((l.args.paid ?? 0n) > 0n) paidDeploys++;
-        earned[cur(Number(l.args.currency))] += creatorShare;
-        if ((l.args.paid ?? 0n) === 0n) continue;
-        events.push({
-          type: "deploy-sale",
-          listingId: Number(l.args.id),
-          at: at(l.blockNumber),
-          amount: creatorShare.toString(),
-          currency: cur(Number(l.args.currency)),
-          txHash: l.transactionHash,
-          counterparty: l.args.deployer ?? ZERO,
-        });
-      }
-      for (const l of tipped) {
-        tipsReceived++;
-        tips[cur(Number(l.args.currency))] += l.args.amount ?? 0n;
-        events.push({
-          type: "tip",
-          listingId: Number(l.args.id),
-          at: at(l.blockNumber),
-          amount: (l.args.amount ?? 0n).toString(),
-          currency: cur(Number(l.args.currency)),
-          txHash: l.transactionHash,
-          counterparty: l.args.from ?? ZERO,
-        });
-      }
-      for (const l of bought) {
-        events.push({
-          type: "purchase",
-          listingId: Number(l.args.id),
-          at: at(l.blockNumber),
-          amount: (l.args.paid ?? 0n).toString(),
-          currency: cur(Number(l.args.currency)),
-          txHash: l.transactionHash,
-          counterparty: l.args.creator ?? ZERO,
-        });
-      }
-      events = events.sort((a, b) => b.at - a.at);
-      eventsAvailable = true;
-    } catch {
-      // Event history is a bonus over the contract state above; losing it
-      // leaves listings, purchases and balances intact.
-      sales = listings.reduce((n, l) => n + l.sales, 0);
-      paidDeploys = listings.reduce((n, l) => n + l.deploys, 0);
-    }
-  } else {
-    sales = listings.reduce((n, l) => n + l.sales, 0);
-    paidDeploys = listings.reduce((n, l) => n + l.deploys, 0);
-  }
+  // Event history from the explorer's indexed logs, read once per chain and
+  // shared with the leaderboard (see marketplace-logs.server.ts). The node's
+  // own eth_getLogs serves only ~10,000 blocks at a time on QIE, so asking it
+  // for the whole history failed, and the failure showed as earnings of 0.
+  const { marketplaceEvents, marketplacePublished } =
+    await import("@/lib/api/marketplace-logs.server");
+  const [published, purchased, deployed, tipped] = await Promise.all([
+    marketplacePublished(chainId).catch(() => null),
+    marketplaceEvents(chainId, "Purchased").catch(() => null),
+    marketplaceEvents(chainId, "DeployRecorded").catch(() => null),
+    marketplaceEvents(chainId, "Tipped").catch(() => null),
+  ]);
+  const summary = summariseMarket(address, { published, purchased, deployed, tipped });
+  const zero = { QIE: "0", QUSDC: "0" };
 
   return {
     listings,
-    sales,
-    paidDeploys,
-    tipsReceived,
+    // The contract's own counters stand in when the history is unavailable:
+    // they are real counts, just without who or when.
+    sales: summary.sales ?? listings.reduce((n, l) => n + l.sales, 0),
+    paidDeploys: summary.paidDeploys ?? listings.reduce((n, l) => n + l.deploys, 0),
+    tipsReceived: summary.tipsReceived ?? 0,
     purchases: purchases.length,
-    earned: { QIE: earned.QIE.toString(), QUSDC: earned.QUSDC.toString() },
-    tips: { QIE: tips.QIE.toString(), QUSDC: tips.QUSDC.toString() },
+    earned: summary.earned ?? zero,
+    tips: summary.tips ?? zero,
     pending: { QIE: pendingQie.toString(), QUSDC: pendingUsd.toString() },
-    events,
-    eventsAvailable,
+    events: summary.events,
+    eventsAvailable: summary.eventsAvailable,
+    earningsAvailable: summary.earned !== null && summary.tips !== null,
   };
 }
 
@@ -492,21 +315,10 @@ const SUBMIT_LABEL = toFunctionSelector(
 async function readLabels(chainId: number, address: string): Promise<BuilderChain["labels"]> {
   const registry = labelRegistryAddress(chainId);
   if (!isContractConfigured(registry)) return null;
-  const api = chainConfig(chainId).explorerApiUrl;
-  const res = await fetchExplorer(
-    `${api}?module=account&action=txlist&address=${address}&sort=desc`,
-  );
-  const json = (await res.json()) as {
-    result?: Array<{
-      to?: string;
-      input?: string;
-      isError?: string;
-      timeStamp?: string;
-      hash?: string;
-    }>;
-  };
+  const list = await explorerTxList(chainId, address);
+  if (!list) return null;
   const out: NonNullable<BuilderChain["labels"]> = [];
-  for (const t of Array.isArray(json.result) ? json.result : []) {
+  for (const t of list.txs) {
     if (t.to?.toLowerCase() !== registry.toLowerCase() || t.isError !== "0") continue;
     if (!(t.input ?? "").toLowerCase().startsWith(SUBMIT_LABEL)) continue;
     try {
@@ -535,16 +347,16 @@ async function readWallet(chainId: number, address: string): Promise<BuilderChai
   const [info, counters, balance, usd] = await Promise.all([
     explorerJson(chainId, `/addresses/${address}`).catch(() => null),
     explorerJson(chainId, `/addresses/${address}/counters`).catch(() => null),
-    client.getBalance({ address: address as `0x${string}` }).catch(() => null),
+    bounded(client.getBalance({ address: address as `0x${string}` })).catch(() => null),
     isContractConfigured(qusdc)
-      ? client
-          .readContract({
+      ? bounded(
+          client.readContract({
             address: qusdc,
             abi: erc20Abi,
             functionName: "balanceOf",
             args: [address as `0x${string}`],
-          })
-          .catch(() => null)
+          }),
+        ).catch(() => null)
       : Promise.resolve(null),
   ]);
 
@@ -608,8 +420,29 @@ function builderChains() {
   );
 }
 
-export async function readBuilderOverview(address: string): Promise<BuilderOverview> {
-  const settle = <T>(p: Promise<T>) => p.catch(() => null);
+/** Longest one contract read may take. */
+const READ_MS = 10_000;
+/** Longest one dashboard section may take: past it the section reports
+ *  "could not be read" and the rest still renders, inside the 30 s limit. */
+const SECTION_MS = 20_000;
+const TIMED_OUT = Symbol("timed-out");
+
+async function bounded<T>(work: Promise<T>, ms = READ_MS): Promise<T> {
+  const v = await withDeadline(work, ms, TIMED_OUT);
+  if (v === TIMED_OUT) throw new Error("timed out");
+  return v as T;
+}
+
+/** Dashboards are reread at most every 30 s per wallet: one load fans out to
+ *  every network's contracts and explorer, and a refresh need not repeat it. */
+const overviews = new TtlCache<BuilderOverview>(30_000, 200);
+
+export function readBuilderOverview(address: string): Promise<BuilderOverview> {
+  return overviews.getOrLoad(address.toLowerCase(), () => buildOverview(address));
+}
+
+async function buildOverview(address: string): Promise<BuilderOverview> {
+  const settle = <T>(p: Promise<T>) => withDeadline(p, SECTION_MS, null).catch(() => null);
   const chains = await Promise.all(
     builderChains().map(async (chain): Promise<BuilderChain> => {
       const [deployments, rank, marketplace, labels, wallet] = await Promise.all([

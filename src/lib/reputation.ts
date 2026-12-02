@@ -137,6 +137,43 @@ export function deriveReputation(
 }
 
 /** One line a person can read, rather than a bare number. */
+/** Reputation over a whole history when only some contracts could be checked
+ *  for verification. Counts, dates, networks and tier come from every
+ *  deployment; the verification rate from the newest `sampleSize` (the ones
+ *  that were checked). Taking the oldest instead would freeze the rate on a
+ *  developer's first experiments and ignore everything since. */
+export function reputationOverHistory(
+  deployments: DeploymentLike[],
+  verifiedAddresses: Set<string> | null,
+  templates: TemplateCredit | null,
+  sampleSize: number,
+): { reputation: Reputation; sample: DeploymentLike[] } {
+  const sample = newestFirst(deployments).slice(0, sampleSize);
+  const whole = deriveReputation(deployments, null, templates);
+  const checked = deriveReputation(sample, verifiedAddresses, templates);
+  return {
+    reputation: {
+      ...whole,
+      verified: checked.verified,
+      verificationRate: checked.verificationRate,
+    },
+    sample,
+  };
+}
+
+/** Deployments sorted newest first; rows without a time keep their order at
+ *  the end. */
+export function newestFirst<T extends DeploymentLike>(deployments: T[]): T[] {
+  return deployments
+    .map((d, i) => ({ d, i, t: toNumber(d.deployedAt) }))
+    .sort((a, b) => {
+      const at = Number.isFinite(a.t) && a.t > 0 ? a.t : -Infinity;
+      const bt = Number.isFinite(b.t) && b.t > 0 ? b.t : -Infinity;
+      return bt - at || a.i - b.i;
+    })
+    .map((x) => x.d);
+}
+
 export function reputationSummary(r: Reputation): string {
   if (r.deployments === 0 && r.templatesPublished === 0) {
     return "No deployments recorded on chain yet.";

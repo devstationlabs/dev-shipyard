@@ -49,6 +49,11 @@ const fakeChain: ListingChain = {
     if (l.hidden) return false;
     return l.price === 0n || purchases.has(`${id}:${wallet.toLowerCase()}`);
   },
+  // Mirrors purchasesOf: the record of a purchase survives moderation.
+  async purchased(_chainId, id, wallet) {
+    if (chainDown) throw new Error("fetch failed");
+    return purchases.has(`${id}:${wallet.toLowerCase()}`);
+  },
 };
 
 const cookie = (owner: string) => `${CLAIM_COOKIE}=${sealClaims(withOwner(null, owner))}`;
@@ -170,6 +175,22 @@ describe("downloading a listing's files", () => {
     const res = await download(undefined, FREE);
     expect(res.status).toBe(200);
     expect((await res.json()).files).toEqual(files);
+  });
+
+  test("hiding a listing does not take it back from a buyer who paid", async () => {
+    purchases.add(`${PAID}:${BUYER.toLowerCase()}`);
+    const listing = listings.get(PAID)!;
+    listings.set(PAID, { ...listing, hidden: true });
+    try {
+      const paid = await download(BUYER, PAID);
+      expect(paid.status).toBe(200);
+      expect((await paid.json()).files).toEqual(files);
+      // Nobody new gets in while it is hidden.
+      const stranger = await download(STRANGER, PAID);
+      expect(stranger.status).toBe(403);
+    } finally {
+      listings.set(PAID, listing);
+    }
   });
 });
 

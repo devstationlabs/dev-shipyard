@@ -51,6 +51,9 @@ export interface Model {
   tipsReceived: number;
   purchases: number;
   earnedMainnet: Record<Currency, bigint>;
+  /** False when a mainnet marketplace's earnings could not be totalled:
+   *  earnedMainnet then leaves them out and must not be shown as a total. */
+  earningsAvailable: boolean;
   pendingMainnet: Record<Currency, bigint>;
   labels: Label[];
   txCount: number | null;
@@ -93,6 +96,7 @@ export function summarize(data: BuilderOverview): Model {
   const labels: Label[] = [];
   const events: ActivityEvent[] = [];
   const earnedMainnet: Record<Currency, bigint> = { QIE: 0n, QUSDC: 0n };
+  let earningsAvailable = true;
   const pendingMainnet: Record<Currency, bigint> = { QIE: 0n, QUSDC: 0n };
   let contracts = 0;
   let verified = 0;
@@ -149,6 +153,9 @@ export function summarize(data: BuilderOverview): Model {
       purchases += m.purchases;
       if (m.listings.length > 0) networksActive.add(c.name);
       if (!c.testnet) {
+        // Absent on overviews from before the flag existed: those were
+        // totalled or failed loudly, so treat them as available.
+        if (m.earningsAvailable === false) earningsAvailable = false;
         earnedMainnet.QIE += BigInt(m.earned.QIE) + BigInt(m.tips.QIE);
         earnedMainnet.QUSDC += BigInt(m.earned.QUSDC) + BigInt(m.tips.QUSDC);
         pendingMainnet.QIE += BigInt(m.pending.QIE);
@@ -249,6 +256,7 @@ export function summarize(data: BuilderOverview): Model {
     tipsReceived,
     purchases,
     earnedMainnet,
+    earningsAvailable,
     pendingMainnet,
     labels: labels.sort((a, b) => b.at - a.at),
     txCount,

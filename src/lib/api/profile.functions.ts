@@ -1,8 +1,15 @@
 import { withDeadline } from "@/lib/deadline";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { createPublicClient, fallback, http } from "viem";
-import { SUPPORTED_CHAINS, chainConfig, qieMainnet, qieTestnet } from "@/lib/chains";
+import { createPublicClient, type PublicClient } from "viem";
+import { SUPPORTED_CHAINS, chainConfig, qieMainnet, qieTestnet, rpcTransport } from "@/lib/chains";
+import {
+  dedupeDeployments,
+  deploymentsFromTxs,
+  registrationCounts,
+} from "@/lib/api/registry-history";
+import { explorerTxList } from "@/lib/api/explorer-txlist.server";
+import { TtlCache } from "@/lib/api/ttl-cache";
 import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import {
   marketplaceAddress,
@@ -12,7 +19,12 @@ import {
 } from "@/lib/contracts";
 import { templateRegistryAbi } from "@/lib/abis/templateRegistry";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
-import { deriveReputation, type DeploymentLike, type TemplateCredit } from "@/lib/reputation";
+import {
+  newestFirst,
+  reputationOverHistory,
+  type DeploymentLike,
+  type TemplateCredit,
+} from "@/lib/reputation";
 import { Tally, rankBuilders, type Activity, type BoardEntry } from "@/lib/leaderboard";
 import { periodWindow, type Period } from "@/lib/hackathons";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
@@ -31,20 +43,74 @@ import { fetchExplorer } from "@/lib/api/explorer-fetch";
 // (getDeployments takes an address), so the addresses must come from the
 // recordDeployment transactions themselves.
 
-function clientFor(chainId: number) {
+const clients = new Map<number, PublicClient>();
+
+/** One client per chain for the process, on rpcTransport: 10 s per node and
+ *  no retries, so a dead node is passed over quickly. viem's default
+ *  transport waits 10 s × 3 attempts per node, which on QIE's five nodes is
+ *  far past the hosting's 30 s limit. */
+function clientFor(chainId: number): PublicClient {
   const chain = SUPPORTED_CHAINS.find((c) => c.id === chainId) ?? qieTestnet;
-  return createPublicClient({
-    chain,
-    transport: fallback(chain.rpcUrls.default.http.map((url) => http(url))),
-  });
+  let client = clients.get(chain.id);
+  if (!client) {
+    client = createPublicClient({ chain, transport: rpcTransport(chain) }) as PublicClient;
+    clients.set(chain.id, client);
+  }
+  return client;
 }
 
-const RECORD_DEPLOYMENT_SELECTOR = "0x4311b312"; // recordDeployment(address,string,string,string,string)
+/** Longest any one contract read may take before it counts as unreachable. */
+const READ_MS = 10_000;
+const TIMED_OUT = Symbol("timed-out");
+/** `work`, rejecting once READ_MS have passed. */
+async function bounded<T>(work: Promise<T>, ms = READ_MS): Promise<T> {
+  const v = await withDeadline(work, ms, TIMED_OUT);
+  if (v === TIMED_OUT) throw new Error("timed out");
+  return v as T;
+}
+
+/** What ProjectRegistry holds for `deployer` on one chain. Read from the
+ *  contract when it answers; rebuilt from the deployer's recordDeployment
+ *  transactions when it does not (the testnet registry's getDeployments
+ *  always reverts: see registry-history.ts). Repeat registrations of one
+ *  contract are collapsed. Null only when neither source answered. */
+export async function readRegistryDeployments(
+  chainId: number,
+  deployer: string,
+): Promise<{
+  deployments: RawDeployment[];
+  source: "contract" | "explorer";
+  partial: boolean;
+} | null> {
+  const registry = projectRegistryAddress(chainId);
+  if (!isContractConfigured(registry))
+    return { deployments: [], source: "contract", partial: false };
+  try {
+    const rows = (await bounded(
+      clientFor(chainId).readContract({
+        address: registry as `0x${string}`,
+        abi: projectRegistryAbi,
+        functionName: "getDeployments",
+        args: [deployer as `0x${string}`],
+      }),
+    )) as RawDeployment[];
+    return { deployments: dedupeDeployments(rows ?? []), source: "contract", partial: false };
+  } catch {
+    // Fall through to the transactions.
+  }
+  const list = await explorerTxList(chainId, deployer);
+  if (!list) return null;
+  return {
+    deployments: deploymentsFromTxs(list.txs, registry, deployer),
+    source: "explorer",
+    partial: list.partial,
+  };
+}
 
 /** How many contracts to ask the explorer about per profile. Verification is
  *  one request per contract, so a prolific deployer would otherwise fan out
  *  into hundreds: the rate is computed over this sample and says so. */
-const MAX_VERIFICATION_CHECKS = 40;
+export const MAX_VERIFICATION_CHECKS = 40;
 
 /** How many templates to scan when summing a creator's deploys. The registry
  *  has no per-creator aggregate, so the summaries have to be read and filtered.
@@ -64,22 +130,26 @@ export async function templateCredit(
   if (!isContractConfigured(registry)) return null;
   try {
     const client = clientFor(chainId);
-    const ids = (await client.readContract({
-      address: registry as `0x${string}`,
-      abi: templateRegistryAbi,
-      functionName: "getTemplatesByCreator",
-      args: [address as `0x${string}`],
-    })) as bigint[];
+    const ids = (await bounded(
+      client.readContract({
+        address: registry as `0x${string}`,
+        abi: templateRegistryAbi,
+        functionName: "getTemplatesByCreator",
+        args: [address as `0x${string}`],
+      }),
+    )) as bigint[];
     if (!ids || ids.length === 0) return { published: 0, deploys: 0 };
 
     // One call for every template's deploy count, then index by id: cheaper
     // than a getTemplate per id, which would also drag the full source back.
-    const summaries = (await client.readContract({
-      address: registry as `0x${string}`,
-      abi: templateRegistryAbi,
-      functionName: "listSummaries",
-      args: [BigInt(0), BigInt(MAX_TEMPLATE_SCAN)],
-    })) as [bigint[], string[], bigint[], bigint[], boolean[], string[]];
+    const summaries = (await bounded(
+      client.readContract({
+        address: registry as `0x${string}`,
+        abi: templateRegistryAbi,
+        functionName: "listSummaries",
+        args: [BigInt(0), BigInt(MAX_TEMPLATE_SCAN)],
+      }),
+    )) as [bigint[], string[], bigint[], bigint[], boolean[], string[]];
 
     const countById = new Map<string, number>();
     summaries[0].forEach((id, i) => countById.set(id.toString(), Number(summaries[3][i])));
@@ -91,8 +161,15 @@ export async function templateCredit(
   }
 }
 
+/** QIE Testnet (1983) or Mainnet (1990). Anything else has nothing to read,
+ *  and accepting arbitrary ids would let callers fill caches with junk keys. */
+const qieChainId = z
+  .number()
+  .int()
+  .refine((id) => id === qieTestnet.id || id === qieMainnet.id, "Unsupported chain");
+
 const addressInput = z.object({
-  chainId: z.number().int().positive(),
+  chainId: qieChainId,
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
 });
 
@@ -131,20 +208,10 @@ export async function readDeployerProfile(data: { chainId: number; address: stri
     return { available: false as const, reason: "no_registry" as const };
   }
 
-  let raw: RawDeployment[] = [];
-  try {
-    const result = await clientFor(data.chainId).readContract({
-      address: registry as `0x${string}`,
-      abi: projectRegistryAbi,
-      functionName: "getDeployments",
-      args: [data.address as `0x${string}`],
-    });
-    raw = (result as RawDeployment[]) ?? [];
-  } catch {
-    return { available: false as const, reason: "unreachable" as const };
-  }
+  const read = await readRegistryDeployments(data.chainId, data.address);
+  if (!read) return { available: false as const, reason: "unreachable" as const };
 
-  const deployments: DeploymentLike[] = raw.map((d) => ({
+  const deployments: DeploymentLike[] = read.deployments.map((d) => ({
     contractAddress: d.contractAddress,
     templateId: d.templateId,
     projectName: d.projectName,
@@ -154,46 +221,91 @@ export async function readDeployerProfile(data: { chainId: number; address: stri
     txHash: d.txHash,
   }));
 
-  const credit = await templateCredit(data.chainId, data.address);
-  const sample = deployments.slice(0, MAX_VERIFICATION_CHECKS);
-  const checks = await Promise.all(
-    sample.map((d) => verifiedOnExplorer(data.chainId, d.contractAddress)),
-  );
+  // Newest first: the verification check (one request per contract) covers
+  // the newest MAX_VERIFICATION_CHECKS, and the list shown starts there too.
+  const ordered = newestFirst(deployments);
+  const [credit, checks] = await Promise.all([
+    templateCredit(data.chainId, data.address),
+    Promise.all(
+      ordered
+        .slice(0, MAX_VERIFICATION_CHECKS)
+        .map((d) =>
+          withDeadline(verifiedOnExplorer(data.chainId, d.contractAddress), READ_MS, null),
+        ),
+    ),
+  ]);
   // If the explorer answered for nothing at all, treat verification as
   // unknown rather than reporting a rate of zero.
   const answered = checks.some((c) => c !== null);
   const verifiedSet = answered
     ? new Set(
-        sample.filter((_, i) => checks[i] === true).map((d) => d.contractAddress.toLowerCase()),
+        ordered
+          .slice(0, MAX_VERIFICATION_CHECKS)
+          .filter((_, i) => checks[i] === true)
+          .map((d) => d.contractAddress.toLowerCase()),
       )
     : null;
+  const { reputation } = reputationOverHistory(
+    deployments,
+    verifiedSet,
+    credit,
+    MAX_VERIFICATION_CHECKS,
+  );
 
   return {
     available: true as const,
     address: data.address.toLowerCase(),
     chainId: data.chainId,
-    reputation: deriveReputation(sample, verifiedSet, credit),
+    reputation,
+    /** "explorer" when the registry contract could not be read and the list
+     *  was rebuilt from its transactions; `partial` when that rebuild hit its
+     *  page cap, so older entries may be missing. */
+    source: read.source,
+    partial: read.partial,
     /** False when this chain has no template marketplace, or it could not be
      *  read. deriveReputation folds that into 0, which would otherwise read
      *  as "this developer has published nothing". */
     templatesAvailable: credit !== null,
     /** True when more contracts exist than were checked, so the UI can say
      *  the rate is over a sample rather than the whole history. */
-    sampled: deployments.length > sample.length,
+    sampled: deployments.length > MAX_VERIFICATION_CHECKS,
     totalDeployments: deployments.length,
     /** Lowercased addresses the explorer reported as verified, or null when it
      *  could not answer. */
     verifiedAddresses: verifiedSet ? [...verifiedSet] : null,
-    deployments: deployments.slice(0, 100),
+    /** Newest first; the first MAX_VERIFICATION_CHECKS were checked. */
+    deployments: ordered.slice(0, 100),
   };
 }
+
+/** A wallet's ProjectRegistry entries for the Projects page (see
+ *  readRegistryDeployments). Times in milliseconds. */
+export const getRegistryDeployments = createServerFn({ method: "GET" })
+  .inputValidator(addressInput)
+  .handler(async ({ data }) => {
+    const read = await readRegistryDeployments(data.chainId, data.address);
+    if (!read) return { available: false as const };
+    return {
+      available: true as const,
+      source: read.source,
+      partial: read.partial,
+      deployments: read.deployments.map((d) => ({
+        contractAddress: d.contractAddress,
+        templateId: d.templateId,
+        projectName: d.projectName,
+        network: d.network,
+        deployedAt: Number(d.deployedAt) * 1000,
+        txHash: d.txHash,
+      })),
+    };
+  });
 
 export const getDeployerProfile = createServerFn({ method: "GET" })
   .inputValidator(addressInput)
   .handler(({ data }) => readDeployerProfile(data));
 
 const leaderboardInput = z.object({
-  chainId: z.number().int().positive(),
+  chainId: qieChainId,
   limit: z.number().int().min(1).max(100).default(25),
   /** "all": this chain, every activity. Otherwise both QIE chains, within the
    *  period, counting only what has a date (see buildPeriodBoard). */
@@ -226,35 +338,11 @@ async function contractCounts(
 ): Promise<Record<string, number> | null> {
   const registry = projectRegistryAddress(chainId);
   if (!isContractConfigured(registry)) return {};
-  try {
-    const api = chainConfig(chainId).explorerApiUrl;
-    const url = `${api}?module=account&action=txlist&address=${registry}&sort=asc`;
-    const resp = await fetchExplorer(url);
-    const json = (await resp.json()) as {
-      result?:
-        | Array<{ to?: string; from: string; input?: string; isError?: string; timeStamp?: string }>
-        | string;
-    };
-    if (!Array.isArray(json.result)) return null;
-    const counts: Record<string, number> = {};
-    for (const t of json.result) {
-      // Only successful calls to recordDeployment on the registry count. A
-      // reverted tx is not a deployment, and counting it would let anyone
-      // inflate their rank with failed transactions.
-      if (t.to?.toLowerCase() !== registry.toLowerCase()) continue;
-      if (!(t.input ?? "").startsWith(RECORD_DEPLOYMENT_SELECTOR)) continue;
-      if (t.isError !== "0") continue;
-      if (window) {
-        const at = Number(t.timeStamp ?? 0) * 1000;
-        if (at < window.since || at >= window.until) continue;
-      }
-      const from = t.from.toLowerCase();
-      counts[from] = (counts[from] ?? 0) + 1;
-    }
-    return counts;
-  } catch {
-    return null;
-  }
+  // Only successful recordDeployment calls count, and each contract once per
+  // wallet: a reverted tx is not a deployment, and registering the same
+  // contract again is not another one (see registrationCounts).
+  const list = await explorerTxList(chainId, registry);
+  return list ? registrationCounts(list.txs, registry, window) : null;
 }
 
 interface MarketRow {
@@ -493,8 +581,11 @@ async function buildPeriodBoard(
   };
 }
 
-const BOARD_CACHE_MS = 60_000;
-const boards = new Map<string, { at: number; value: Leaderboard }>();
+/** Boards are built once at the largest size anyone may ask for and cut down
+ *  per request, so the cache holds one entry per chain and period (at most
+ *  2 chains × 4 periods) whatever limits callers pass. */
+const BOARD_SIZE = 100;
+const boards = new TtlCache<Leaderboard>(60_000, 16);
 
 /** The builder leaderboard for one chain, cached for a minute: it reads the
  *  explorer, two contracts and the runner, and the page does not need it fresher. */
@@ -504,20 +595,28 @@ export async function readLeaderboard(data: {
   period?: Period;
 }): Promise<Leaderboard> {
   const period = data.period ?? "all";
-  const key = `${data.chainId}:${data.limit}:${period}`;
-  const hit = boards.get(key);
-  if (hit && Date.now() - hit.at < BOARD_CACHE_MS) return hit.value;
-  let value: Leaderboard;
-  if (period === "all") {
-    value = await buildLeaderboard(data);
-  } else {
-    const window = periodWindow(period);
-    value = window
-      ? await buildPeriodBoard(window, data.limit)
-      : { available: false, reason: "no_dates", entries: [] };
+  if (!isSupportedChain(data.chainId)) {
+    return { available: false, reason: "unreachable", entries: [] };
   }
-  if (value.available) boards.set(key, { at: Date.now(), value });
-  return value;
+  // A period board spans both chains, so it does not depend on chainId.
+  const key = period === "all" ? `${data.chainId}:all` : `both:${period}`;
+  const full = await boards.getOrLoad(
+    key,
+    async (): Promise<Leaderboard> => {
+      if (period === "all") return buildLeaderboard({ chainId: data.chainId, limit: BOARD_SIZE });
+      const window = periodWindow(period);
+      return window
+        ? buildPeriodBoard(window, BOARD_SIZE)
+        : { available: false, reason: "no_dates", entries: [] };
+    },
+    (v) => v.available,
+  );
+  return { ...full, entries: full.entries.slice(0, data.limit) };
+}
+
+/** QIE Testnet or Mainnet: the only chains with anything to read. */
+function isSupportedChain(chainId: number): boolean {
+  return SUPPORTED_CHAINS.some((c) => c.id === chainId);
 }
 
 export const getLeaderboard = createServerFn({ method: "GET" })

@@ -57,6 +57,13 @@ export interface StoredProject {
   compilerVersion?: string;
   /** ABI-encoded constructor args (0x, no selector), for explicit verification. */
   constructorArgsEncoded?: string;
+  /** Set when this deployment's ProjectRegistry record was confirmed on chain
+   *  from this browser, so Projects stops offering to register it again
+   *  before the explorer has indexed the transaction. */
+  registeredOnChain?: boolean;
+  /** Internal to storage: `abi` and `standardJsonInput` are kept under their
+   *  own key (see saveProjects). */
+  hasBlob?: boolean;
 }
 
 function hasWindow() {
@@ -96,21 +103,131 @@ function withoutImages(projects: StoredProject[], keep: number): StoredProject[]
   );
 }
 
+// The bulky parts of a project (its ABI and the solc standard-JSON input it
+// was compiled from, together often 50-500 KB) are kept out of the list, one
+// key per project. The list stays small and always saves; a full browser
+// store costs the oldest projects their "verify again"/"interact" data, never
+// the record that they were deployed. Older lists with these fields inline
+// still load as they are and are moved out on the next save.
+const BLOB_PREFIX = "devstation-project-blob-v1:";
+/** Newest projects whose bulky data is kept when space runs out. */
+const BLOBS_KEPT_WHEN_FULL = 10;
+
+interface ProjectBlob {
+  abi?: unknown[];
+  standardJsonInput?: string;
+}
+
+/** The standard JSON with whitespace removed: compilers emit it pretty-printed. */
+function compactJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text));
+  } catch {
+    return text;
+  }
+}
+
+function blobKey(id: string): string {
+  return BLOB_PREFIX + id;
+}
+
+/** The list entry without its bulky fields, flagged when they live apart. */
+function splitProject(p: StoredProject): { entry: StoredProject; blob: ProjectBlob | null } {
+  const { abi, standardJsonInput, ...rest } = p;
+  if (!abi && !standardJsonInput) return { entry: p, blob: null };
+  return {
+    entry: { ...rest, hasBlob: true },
+    blob: {
+      abi,
+      standardJsonInput: standardJsonInput ? compactJson(standardJsonInput) : undefined,
+    },
+  };
+}
+
+/** Stores a project's bulky data; skips the write when it is unchanged, since
+ *  every save passes the whole list. True when it is stored. */
+function writeBlob(id: string, blob: ProjectBlob): boolean {
+  if (!hasWindow()) return false;
+  const text = JSON.stringify(blob);
+  try {
+    if (localStorage.getItem(blobKey(id)) === text) return true;
+    localStorage.setItem(blobKey(id), text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removeBlob(id: string) {
+  if (hasWindow()) localStorage.removeItem(blobKey(id));
+}
+
 export const storage = {
   loadProjects(): StoredProject[] {
-    return read<StoredProject[]>(KEYS.projects, []);
+    const list = read<StoredProject[]>(KEYS.projects, []);
+    return list.map((p) => {
+      if (!p.hasBlob) return p;
+      const blob = read<ProjectBlob | null>(blobKey(p.id), null);
+      return blob ? { ...p, ...blob } : p;
+    });
   },
   /** False when even the image-free list could not be stored. */
   saveProjects(projects: StoredProject[]): boolean {
-    if (write(KEYS.projects, projects)) return true;
-    for (let keep = Math.min(projects.length, 3); keep >= 0; keep--) {
-      if (write(KEYS.projects, withoutImages(projects, keep))) return true;
+    const split = projects.map(splitProject);
+    const entries = split.map((s) => s.entry);
+
+    // Bulky data of projects no longer in the list, freed first.
+    if (hasWindow()) {
+      const listed = new Set(projects.map((p) => blobKey(p.id)));
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(BLOB_PREFIX) && !listed.has(key)) localStorage.removeItem(key);
+      }
     }
-    console.warn("[devstation] Could not save the project list: browser storage is full.");
-    return false;
+
+    // The list first, so it always gets the space it needs.
+    const saveList = (list: StoredProject[]) => {
+      if (write(KEYS.projects, list)) return true;
+      for (let keep = Math.min(list.length, 3); keep >= 0; keep--) {
+        if (write(KEYS.projects, withoutImages(list, keep))) return true;
+      }
+      return false;
+    };
+    if (!saveList(entries)) {
+      console.warn("[devstation] Could not save the project list: browser storage is full.");
+      return false;
+    }
+
+    // Then the bulky data, newest project first.
+    let full = false;
+    let lost = false;
+    split.forEach(({ blob }, i) => {
+      if (!blob) return;
+      const id = projects[i].id;
+      let stored = !(full && i >= BLOBS_KEPT_WHEN_FULL) && writeBlob(id, blob);
+      if (!stored && !full) {
+        // Out of space: drop the bulky data of every project past the newest
+        // few, then try once more.
+        full = true;
+        for (const old of projects.slice(Math.max(i + 1, BLOBS_KEPT_WHEN_FULL))) {
+          removeBlob(old.id);
+        }
+        stored = writeBlob(id, blob);
+      }
+      if (!stored) {
+        removeBlob(id);
+        entries[i] = { ...entries[i], hasBlob: undefined };
+        lost = true;
+      }
+    });
+    // Smaller than what was just written, so it fits.
+    if (lost) saveList(entries);
+    return true;
   },
   clearProjects() {
-    if (hasWindow()) localStorage.removeItem(KEYS.projects);
+    if (!hasWindow()) return;
+    for (const p of read<StoredProject[]>(KEYS.projects, [])) removeBlob(p.id);
+    localStorage.removeItem(KEYS.projects);
   },
 
   loadInspections(): string[] {

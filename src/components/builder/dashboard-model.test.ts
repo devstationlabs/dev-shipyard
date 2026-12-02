@@ -23,6 +23,49 @@ function chain(over: Partial<BuilderChain> = {}): BuilderChain {
 const overview = (chains: BuilderChain[]): BuilderOverview =>
   ({ address: A, chains, sites: [] }) as unknown as BuilderOverview;
 
+const market = (
+  over: Partial<NonNullable<BuilderChain["marketplace"]>> = {},
+): NonNullable<BuilderChain["marketplace"]> => ({
+  listings: [],
+  sales: 0,
+  paidDeploys: 0,
+  tipsReceived: 0,
+  purchases: 0,
+  earned: { QIE: "0", QUSDC: "0" },
+  tips: { QIE: "0", QUSDC: "0" },
+  pending: { QIE: "0", QUSDC: "0" },
+  events: [],
+  eventsAvailable: true,
+  earningsAvailable: true,
+  ...over,
+});
+
+describe("dashboard earnings", () => {
+  it("totals mainnet earnings and tips when they could be read", () => {
+    const m = summarize(
+      overview([
+        chain({
+          marketplace: market({
+            earned: { QIE: "5", QUSDC: "0" },
+            tips: { QIE: "2", QUSDC: "1" },
+          }),
+        }),
+      ]),
+    );
+    expect(m.earningsAvailable).toBe(true);
+    expect(m.earnedMainnet).toEqual({ QIE: 7n, QUSDC: 1n });
+  });
+
+  it("flags earnings as unavailable instead of presenting a zero", () => {
+    const m = summarize(
+      overview([
+        chain({ marketplace: market({ earningsAvailable: false, eventsAvailable: false }) }),
+      ]),
+    );
+    expect(m.earningsAvailable).toBe(false);
+  });
+});
+
 describe("dashboard model", () => {
   it("does not list a deploy's automatic label as a second event", () => {
     const m = summarize(

@@ -39,6 +39,51 @@ export interface CompileOutput {
   timeMs: number;
 }
 
+type RawContracts = Record<
+  string,
+  Record<
+    string,
+    {
+      abi?: unknown[];
+      evm: { bytecode: { object: string }; deployedBytecode: { object: string } };
+    }
+  >
+>;
+
+/** solc's per-file contracts, keyed for the app by contract name.
+ *
+ *  Two files can each define a contract with the same name (a Token in your
+ *  file and a Token in an import). Keyed by name alone, the second silently
+ *  replaced the first, and Deploy could send the wrong one. A name defined
+ *  once keeps its plain key; a name defined more than once keeps the plain
+ *  key only for the main file's contract, and every other gets its
+ *  qualified "File.sol:Name" key. */
+export function collectContracts(
+  raw: RawContracts | undefined,
+  mainFile: string,
+): CompileOutput["contracts"] {
+  const contracts: CompileOutput["contracts"] = {};
+  if (!raw) return contracts;
+  const count = new Map<string, number>();
+  for (const fileContracts of Object.values(raw)) {
+    for (const name of Object.keys(fileContracts)) count.set(name, (count.get(name) ?? 0) + 1);
+  }
+  for (const [file, fileContracts] of Object.entries(raw)) {
+    for (const [name, data] of Object.entries(fileContracts)) {
+      const qualifiedName = `${file}:${name}`;
+      const unique = count.get(name) === 1;
+      const key = unique || file === mainFile ? name : qualifiedName;
+      contracts[key] = {
+        abi: data.abi ?? [],
+        bytecode: `0x${data.evm.bytecode.object}`,
+        deployedBytecode: `0x${data.evm.deployedBytecode.object}`,
+        qualifiedName,
+      };
+    }
+  }
+  return contracts;
+}
+
 interface CompileRequest {
   sources: Record<string, string>;
   version: string;
@@ -199,31 +244,7 @@ export function compile({
       }
 
       const output = e.data.output ?? {};
-      const contracts: CompileOutput["contracts"] = {};
-      const rawContracts = output.contracts as
-        | Record<
-            string,
-            Record<
-              string,
-              {
-                abi: unknown[];
-                evm: { bytecode: { object: string }; deployedBytecode: { object: string } };
-              }
-            >
-          >
-        | undefined;
-      if (rawContracts) {
-        for (const [file, fileContracts] of Object.entries(rawContracts)) {
-          for (const [name, data] of Object.entries(fileContracts)) {
-            contracts[name] = {
-              abi: data.abi ?? [],
-              bytecode: `0x${data.evm.bytecode.object}`,
-              deployedBytecode: `0x${data.evm.deployedBytecode.object}`,
-              qualifiedName: `${file}:${name}`,
-            };
-          }
-        }
-      }
+      const contracts = collectContracts(output.contracts as RawContracts | undefined, mainFile);
 
       resolve({
         status: (e.data.status as "success" | "error") ?? "error",

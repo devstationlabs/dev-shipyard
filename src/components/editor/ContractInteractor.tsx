@@ -305,9 +305,14 @@ function WriteFunctionRow({
   const publicClient = usePublicClient({ chainId });
   const {
     isLoading: isConfirming,
-    isSuccess,
+    isSuccess: mined,
     data: receipt,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  // Mined is not the same as succeeded: a call that reverts is still mined,
+  // with status "reverted" and none of its effects. That was shown as
+  // "Confirmed" before.
+  const isSuccess = mined && receipt?.status === "success";
+  const reverted = mined && receipt?.status === "reverted";
 
   const send = async () => {
     setErr(null);
@@ -413,6 +418,20 @@ function WriteFunctionRow({
           <div className="text-success">
             ✓ Confirmed in block {receipt ? Number(receipt.blockNumber) : ""}
             <p className="mt-0.5 text-meta">Re-read to see new values.</p>
+          </div>
+        )}
+        {reverted && (
+          <div className="text-danger">
+            ✗ Reverted in block {receipt ? Number(receipt.blockNumber) : ""}: nothing changed.
+            {txHash && (
+              <Link
+                to="/explorer/$network/tx/$hash"
+                params={{ network: slugForChainId(chainId), hash: txHash }}
+                className="ml-1 text-primary hover:underline"
+              >
+                view
+              </Link>
+            )}
           </div>
         )}
         {err && <span className="break-all text-danger">✗ {err}</span>}

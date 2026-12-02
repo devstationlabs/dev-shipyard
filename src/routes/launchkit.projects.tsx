@@ -391,7 +391,7 @@ function ProjectsPage() {
                 );
               })()}
               {/* Link to the onchain registry if this deploy isn't recorded yet */}
-              {onChain && !isRegistered(selected.txHash) && (
+              {onChain && !isRegistered(selected) && (
                 <button
                   onClick={() => handleRegister(selected)}
                   disabled={registering}
