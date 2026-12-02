@@ -11,9 +11,13 @@ export function money(amount: string | number, currency: Currency) {
 /** A moment in the reader's own time zone, with the zone named so nobody
  *  mistakes it for the organiser's. */
 export function when(ms: number) {
+  // Spelled out: dateStyle/timeStyle cannot be combined with timeZoneName.
   return new Date(ms).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
     timeZoneName: "short",
   });
 }
