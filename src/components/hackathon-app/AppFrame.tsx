@@ -1,15 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import {
-  FolderGit2,
-  LogOut,
-  Menu,
-  Plus,
-  Trophy,
-  User as UserIcon,
-  Users,
-  X,
-} from "lucide-react";
+import { FolderGit2, LogOut, Menu, Plus, Trophy, User as UserIcon, Users, X } from "lucide-react";
 import { LogoMark } from "@/components/shared/Logo";
 import { authAction, initials, useMe, useRefreshMe } from "@/lib/users/client";
 import { consoleHref, docsHref } from "@/lib/site-hosts";
