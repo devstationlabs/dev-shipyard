@@ -120,8 +120,11 @@ export interface Project extends ProjectInput {
   updatedAt: number;
 }
 
-/** What a project's page shows to `viewer`, or null when they may not see it. */
-export function viewProject(p: Project, viewer: string | null) {
+/** What a project's page shows to `viewer`, or null when they may not see it.
+ *  The team sees every hackathon the project was entered in; anyone else only
+ *  `shown`: the entries whose build is public now (public-builds.server.ts
+ *  works them out), none when not given. */
+export function viewProject(p: Project, viewer: string | null, shown: ProjectSubmission[] = []) {
   const me = viewer ? pid(viewer) : null;
   const owner = me === p.owner;
   const member = !!me && p.members.includes(me);
@@ -134,6 +137,8 @@ export function viewProject(p: Project, viewer: string | null) {
     // Pending invitations: the team sees them; an invitee sees their own.
     invited: owner || member ? p.invited : me && p.invited.includes(me) ? [me] : [],
     role: owner ? ("owner" as const) : member ? ("member" as const) : ("viewer" as const),
+    // A build only submitted is not public, not even as "entered in".
+    submissions: owner || member ? p.submissions : shown,
     // Private to the team.
     feedback: owner || member ? (p.feedback ?? "") : "",
     contact: p.contact ?? { name: "", telegram: "", discord: "", x: "" },
@@ -142,7 +147,9 @@ export function viewProject(p: Project, viewer: string | null) {
 }
 export type ProjectView = NonNullable<ReturnType<typeof viewProject>>;
 
-/** The gallery's line for a published project. */
+/** The gallery's line for a published project. `hackathons` is stored as the
+ *  number of hackathons it was entered in; the API answers with the number
+ *  whose build is public instead (see viewProject). */
 export function projectSummary(p: Project) {
   return {
     id: p.id,

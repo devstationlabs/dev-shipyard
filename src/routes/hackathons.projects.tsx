@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { Heart, Plus, Search, Trophy } from "lucide-react";
-import { useGallery, useProjects, type ProjectSummary } from "@/lib/hackathons/client";
+import { useGalleryPages, useProjects, type ProjectSummary } from "@/lib/hackathons/client";
 import { ProjectCard } from "@/components/hackathon-app/ProjectCard";
 import { PageIntro } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
@@ -10,9 +10,10 @@ import { Cover } from "@/components/hackathon-app/Cover";
 import { Person } from "@/components/hackathon-app/Person";
 import { cn } from "@/lib/utils";
 
-// The gallery: every published project page, plus hackathon entries made
-// without one (public once their hackathon is judging). Search, sort by
-// likes or recency, or show only winners.
+// The gallery: every published project page, a page at a time (searched and
+// sorted on the server), plus hackathon entries made without one (public once
+// their hackathon is judging). Search, sort by likes or recency, or show only
+// winners.
 
 const SORTS = ["popular", "newest", "winners"] as const;
 
@@ -25,10 +26,16 @@ export const Route = createFileRoute("/hackathons/projects")({
 function Gallery() {
   const { sort = "popular" } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const pages = useGallery();
   const entries = useProjects();
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
+  // Searched on the server: wait for a pause in typing.
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(needle), 250);
+    return () => clearTimeout(t);
+  }, [needle]);
+  const pages = useGalleryPages(sort, search);
 
   // Prizes won by project pages, from the hackathons they were entered in.
   const won = useMemo(() => {
@@ -37,18 +44,12 @@ function Gallery() {
     return m;
   }, [entries.data]);
 
-  const projectPages = (pages.data ?? [])
-    .filter(
-      (p) =>
-        !needle ||
-        [p.title, p.tagline, ...p.builtWith].some((v) => v.toLowerCase().includes(needle)),
-    )
-    .filter((p) => sort !== "winners" || won.has(p.id))
-    .sort((a, b) =>
-      sort === "newest"
-        ? b.createdAt - a.createdAt
-        : b.likeCount - a.likeCount || b.updatedAt - a.updatedAt,
-    );
+  // Pages can overlap when the gallery changes between them.
+  const projectPages = [
+    ...new Map(
+      (pages.data?.pages ?? []).flatMap((pg) => pg.projects).map((p) => [p.id, p]),
+    ).values(),
+  ];
   const loose = (entries.data ?? [])
     .filter((e) => !e.projectId)
     .filter(
@@ -60,7 +61,9 @@ function Gallery() {
     )
     .filter((p) => sort !== "winners" || p.winner);
   const loading = pages.isLoading || entries.isLoading;
-  const empty = !loading && projectPages.length === 0 && loose.length === 0;
+  // A failed load is not an empty gallery.
+  const failed = !loading && (pages.isError || entries.isError);
+  const empty = !loading && !failed && projectPages.length === 0 && loose.length === 0;
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
@@ -112,6 +115,20 @@ function Gallery() {
             <div key={i} className={cn(card, "h-72 animate-pulse")} />
           ))}
         </div>
+      ) : failed && projectPages.length === 0 && loose.length === 0 ? (
+        <div className={cn(card, "mt-8 p-10 text-center")} role="alert">
+          <p className="text-[15px] font-medium text-foreground">Could not load the gallery.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
+          <button
+            onClick={() => {
+              void pages.refetch();
+              void entries.refetch();
+            }}
+            className={cn(pill.dark, "mt-5")}
+          >
+            Try again
+          </button>
+        </div>
       ) : empty ? (
         <div className={cn(card, "mt-8 p-10 text-center")}>
           <p className="text-[15px] font-medium text-foreground">
@@ -138,6 +155,31 @@ function Gallery() {
                 <GalleryCard key={p.id} p={p} prize={won.get(p.id)} />
               ))}
             </ul>
+          )}
+          {pages.hasNextPage && (
+            <div className="mt-6 text-center">
+              <button
+                onClick={() => void pages.fetchNextPage()}
+                disabled={pages.isFetchingNextPage}
+                className={cn(pill.light, "disabled:opacity-60")}
+              >
+                {pages.isFetchingNextPage ? "Loading…" : "Load more"}
+              </button>
+            </div>
+          )}
+          {failed && (
+            <p className="mt-6 text-center text-sm text-danger" role="alert">
+              Some projects could not be loaded.{" "}
+              <button
+                onClick={() => {
+                  void pages.refetch();
+                  void entries.refetch();
+                }}
+                className="font-medium underline"
+              >
+                Try again
+              </button>
+            </p>
           )}
           {loose.length > 0 && (
             <>

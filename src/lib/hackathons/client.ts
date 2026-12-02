@@ -3,7 +3,7 @@
 // fetch with the account's session cookie (see routes/api.auth.ts).
 // says there is no session yet.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BuildStatus, EventView, ListItem } from "./model";
 import type { EntryProof } from "./proof.server";
 import type { ProjectComment, ProjectSummary, ProjectView } from "./projects";
@@ -148,9 +148,8 @@ export function useProjects(by?: string) {
     queryKey: ["hackathon-projects", by ?? ""],
     queryFn: async (): Promise<PublicProject[]> => {
       const q = by ? `?projects=1&by=${encodeURIComponent(by)}` : "?projects=1";
-      const res = await fetch(`/api/hackathons${q}`);
-      if (!res.ok) return [];
-      return ((await res.json()) as { projects?: PublicProject[] }).projects ?? [];
+      // A failed load is an error (the page says so), never an empty list.
+      return (await getJson<{ projects?: PublicProject[] }>(`/api/hackathons${q}`)).projects ?? [];
     },
     staleTime: 60_000,
   });
@@ -177,17 +176,35 @@ async function getJson<T>(url: string): Promise<T> {
   return body;
 }
 
-/** Published projects, for the gallery (or one person's). */
-export function useGallery(by?: string) {
+/** One person's published projects. */
+export function useGallery(by: string) {
   return useQuery({
-    queryKey: ["project-gallery", by ?? ""],
+    queryKey: ["project-gallery", by],
     staleTime: 30_000,
     queryFn: async () =>
-      (
-        await getJson<{ projects: ProjectSummary[] }>(
-          by ? `/api/projects?by=${encodeURIComponent(by)}` : "/api/projects",
-        )
-      ).projects,
+      (await getJson<{ projects: ProjectSummary[] }>(`/api/projects?by=${encodeURIComponent(by)}`))
+        .projects,
+  });
+}
+
+export type GallerySort = "popular" | "newest" | "winners";
+
+/** The gallery of published projects, a page at a time (fetchNextPage loads
+ *  more), searched and sorted on the server. */
+export function useGalleryPages(sort: GallerySort, q: string) {
+  return useInfiniteQuery({
+    queryKey: ["project-gallery", "pages", sort, q],
+    staleTime: 30_000,
+    initialPageParam: "",
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ sort });
+      if (q) params.set("q", q);
+      if (pageParam) params.set("cursor", pageParam);
+      return getJson<{ projects: ProjectSummary[]; nextCursor: string | null }>(
+        `/api/projects?${params}`,
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }
 

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it, setSystemTime } from "bun:test";
 
 // Projects (a Devpost project, a DoraHacks BUIDL): drafts, publishing,
 // teammates, likes, and submitting a project to a hackathon. Also the
@@ -111,7 +111,7 @@ describe("projects", () => {
     expect((await P("ben", { action: "publish", id, published: true })).status).toBe(403);
     const r = await P("ana", { action: "publish", id, published: true });
     expect(r.body.project.published).toBe(true);
-    const list = await P(null);
+    const list = await P(null, undefined, `?q=${encodeURIComponent(draft.title)}`);
     expect(list.body.projects.map((p: { id: string }) => p.id)).toContain(id);
     expect((await P("ana", { action: "like", id, like: true })).status).toBe(409);
     const liked = await P("ben", { action: "like", id, like: true });
@@ -174,9 +174,11 @@ describe("projects", () => {
     });
     expect(sub.status).toBe(200);
     expect(sub.body.event.mine.projectId).toBe(id);
-    const page = await P(null, undefined, `?id=${id}`);
+    // The team sees where it was entered; others not while it is only submitted.
+    const page = await P("ana", undefined, `?id=${id}`);
     expect(page.body.entries.map((e: { eventId: string }) => e.eventId)).toContain(eventId);
     expect(page.body.entries[0].phase).toBe("open");
+    expect((await P(null, undefined, `?id=${id}`)).body.entries).toEqual([]);
 
     // "My hackathons" lists it.
     const mine = await H("ana", undefined, "?mine=1");
@@ -184,7 +186,7 @@ describe("projects", () => {
 
     // Withdrawing takes it off the project page.
     expect((await H("ana", { action: "withdraw", id: eventId })).status).toBe(200);
-    const after = await P(null, undefined, `?id=${id}`);
+    const after = await P("ana", undefined, `?id=${id}`);
     expect(after.body.entries).toEqual([]);
 
     // Looking for teammates: shown on the participants list.
@@ -239,10 +241,79 @@ describe("projects", () => {
   it("is deleted by its owner and leaves the gallery", async () => {
     expect((await P("ana", { action: "delete", id })).status).toBe(200);
     expect((await P(null, undefined, `?id=${id}`)).status).toBe(404);
-    const list = await P(null);
+    const list = await P(null, undefined, `?q=${encodeURIComponent(draft.title)}`);
     expect(list.body.projects.map((p: { id: string }) => p.id)).not.toContain(id);
     const bens = await P("ben", undefined, "?mine=1");
     expect(bens.body.projects.map((p: { id: string }) => p.id)).not.toContain(id);
+  });
+});
+
+describe("the gallery", () => {
+  const tag = `Galleon${T}`;
+  const made: string[] = [];
+  const idsOf = (r: { body: { projects: Array<{ id: string }> } }) =>
+    r.body.projects.map((p) => p.id);
+
+  it("answers a page at a time, with a cursor for the next", async () => {
+    for (const n of [1, 2, 3]) {
+      const r = await P("ben", {
+        action: "create",
+        project: { ...draft, title: `${tag} ${n}`, images: [] },
+      });
+      made.push(r.body.project.id);
+      await P("ben", { action: "publish", id: r.body.project.id, published: true });
+    }
+    const first = await P(null, undefined, `?sort=newest&q=${tag}&limit=2`);
+    expect(first.status).toBe(200);
+    expect(first.body.projects).toHaveLength(2);
+    expect(first.body.nextCursor).toBeTruthy();
+    const second = await P(
+      null,
+      undefined,
+      `?sort=newest&q=${tag}&limit=2&cursor=${first.body.nextCursor}`,
+    );
+    expect(second.body.projects).toHaveLength(1);
+    expect(second.body.nextCursor).toBeNull();
+    expect([...idsOf(first), ...idsOf(second)].sort()).toEqual([...made].sort());
+    // Searching is on the server: nothing else matches the tag.
+    expect(idsOf(await P(null, undefined, `?q=${tag}%203`))).toEqual([made[2]]);
+    // The default page size is 24.
+    expect((await P(null)).body.projects.length).toBeLessThanOrEqual(24);
+  });
+
+  it("never lists a project that is gone or no longer published, and repairs itself", async () => {
+    const { hackathonStore } = await import("@/lib/hackathons/store.server");
+    const store = (await hackathonStore())!;
+    type G = { items: Record<string, { id: string; tagline: string }> };
+    const [gone, unpublished, stale] = made;
+    // Records changed behind the gallery's back (a gallery write that failed).
+    await store.update(`projects/${gone}`, () => ({ deletedAt: Date.now() }));
+    await store.update<Record<string, unknown>>(`projects/${unpublished}`, (cur) => ({
+      ...cur,
+      published: false,
+    }));
+    await store.update<G>("projects-gallery", (cur) => ({
+      items: {
+        ...cur!.items,
+        [stale]: { ...cur!.items[stale], tagline: "An old tagline" },
+      },
+    }));
+    // Another instance's cache would not know; this one is told to forget.
+    const { GALLERY_TTL_MS } = await import("@/lib/hackathons/projects.server");
+    setSystemTime(new Date(Date.now() + GALLERY_TTL_MS + 1000));
+    try {
+      const list = await P(null, undefined, `?q=${tag}`);
+      expect(idsOf(list)).toEqual([stale]);
+      expect(list.body.projects[0].tagline).toBe(draft.tagline);
+      const doc = (await store.get<G>("projects-gallery"))!;
+      expect(doc.items[gone]).toBeUndefined();
+      expect(doc.items[unpublished]).toBeUndefined();
+      expect(doc.items[stale].tagline).toBe(draft.tagline);
+      // Someone's own list is checked too.
+      expect(idsOf(await P(null, undefined, `?by=${ids.ben}`))).not.toContain(gone);
+    } finally {
+      setSystemTime();
+    }
   });
 });
 

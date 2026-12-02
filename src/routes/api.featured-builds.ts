@@ -16,6 +16,7 @@ import {
   buildStatusOf,
   readBuildSettings,
   readBuilds,
+  readBuildsOf,
   removeBuild,
   setBuildStatus,
   setBuildsPublic,
@@ -24,6 +25,9 @@ import { BUILD_STATUSES, PROJECT_ID, RuleError, pid } from "@/lib/hackathons/mod
 import { linkSubmission, unlinkSubmission } from "@/lib/hackathons/projects";
 import { changeProject, readProject } from "@/lib/hackathons/projects.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
+import { invalidatePublicBuilds } from "@/lib/hackathons/public-builds.server";
+import type { FeaturedHackathon } from "@/lib/hackathons/featured";
+import type { DocStore } from "@/lib/records/doc-store.server";
 import { notify } from "@/lib/hackathons/notifications.server";
 import { wonText } from "@/lib/hackathons/notifications";
 
@@ -66,6 +70,27 @@ async function actorOf(request: Request): Promise<User | null> {
 
 const adminOf = (user: User | null) => isAdmin(user, adminList(process.env.HACKATHON_ORGANISERS));
 
+/** What `viewer` sees of an event's builds. The full list (every attached
+ *  project read) is needed only when the builds are public or the viewer is
+ *  an admin, and is kept per instance for a short while
+ *  (featured-builds.server.ts); while they are private anyone else sees only
+ *  their own, so only their projects are read. */
+async function buildsFor(
+  store: DocStore,
+  h: FeaturedHackathon,
+  viewer: string | null,
+  admin: boolean,
+) {
+  const settings = await readBuildSettings(store, h.id);
+  const rows =
+    settings.buildsPublic || admin
+      ? await readBuilds(store, h)
+      : viewer
+        ? await readBuildsOf(store, h, viewer)
+        : [];
+  return viewBuilds(rows, settings, viewer, admin);
+}
+
 export const Route = createFileRoute("/api/featured-builds")({
   server: {
     handlers: {
@@ -78,14 +103,10 @@ export const Route = createFileRoute("/api/featured-builds")({
         if (!h) return fail(404, "No such hackathon.");
         try {
           const actor = await actorOf(request);
-          const [all, settings] = await Promise.all([
-            readBuilds(store, h),
-            readBuildSettings(store, h.id),
-          ]);
           return Response.json(
             {
               ok: true,
-              ...viewBuilds(all, settings, actor ? pid(actor.id) : null, adminOf(actor)),
+              ...(await buildsFor(store, h, actor ? pid(actor.id) : null, adminOf(actor))),
             },
             { headers: { "cache-control": "no-store" } },
           );
@@ -170,11 +191,9 @@ export const Route = createFileRoute("/api/featured-builds")({
               break;
             }
           }
-          const [all, settings] = await Promise.all([
-            readBuilds(store, h),
-            readBuildSettings(store, h.id),
-          ]);
-          return Response.json({ ok: true, ...viewBuilds(all, settings, me, adminOf(actor)) });
+          // What shows in the gallery and on project pages changed.
+          invalidatePublicBuilds(store);
+          return Response.json({ ok: true, ...(await buildsFor(store, h, me, adminOf(actor))) });
         } catch (error) {
           if (error instanceof RuleError) return fail(error.status, error.message);
           console.error("featured builds:", error);
