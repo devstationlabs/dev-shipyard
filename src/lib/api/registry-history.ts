@@ -77,6 +77,20 @@ function isRegistration(t: ExplorerTx, registry: string): boolean {
   return true;
 }
 
+/** The successful recordDeployment calls among `txs`, each decoded. */
+export function registrations(
+  txs: ExplorerTx[],
+  registry: string,
+): Array<{ tx: ExplorerTx; args: Omit<RegistryDeployment, "deployedAt"> }> {
+  const out: Array<{ tx: ExplorerTx; args: Omit<RegistryDeployment, "deployedAt"> }> = [];
+  for (const tx of txs) {
+    if (!isRegistration(tx, registry)) continue;
+    const args = decodeRegistration(tx.input);
+    if (args) out.push({ tx, args });
+  }
+  return out;
+}
+
 /** `deployer`'s registry entries from their transactions, oldest first (the
  *  order getDeployments returns). Repeat registrations of one contract keep
  *  the first. */

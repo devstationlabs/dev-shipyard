@@ -7,6 +7,7 @@ import {
   deploymentsFromTxs,
   fetchTxPages,
   registrationCounts,
+  registrations,
   RECORD_DEPLOYMENT_SELECTOR,
   type ExplorerTx,
 } from "./registry-history";
@@ -70,6 +71,21 @@ describe("deploymentsFromTxs", () => {
       ["First", 100n],
       ["Second", 300n],
     ]);
+  });
+});
+
+describe("registrations", () => {
+  it("decodes only successful recordDeployment calls to the registry", () => {
+    const rows = registrations(
+      [
+        tx(ALICE, calldata(C1, "A"), 1),
+        tx(BOB, calldata(C2, "B"), 2, { isError: "1" }),
+        tx(BOB, "0xa9059cbb", 3),
+        tx(BOB, calldata(C2, "C"), 4, { to: ALICE }),
+      ],
+      REGISTRY,
+    );
+    expect(rows.map((r) => [r.tx.from, r.args.projectName])).toEqual([[ALICE, "A"]]);
   });
 });
 

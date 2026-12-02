@@ -1,22 +1,64 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { createPublicClient, fallback, http, formatUnits, decodeFunctionData } from "viem";
-import { qieTestnet, qieMainnet, SUPPORTED_CHAINS, chainConfig } from "@/lib/chains";
+import { createPublicClient, formatUnits, decodeFunctionData, type PublicClient } from "viem";
+import { qieTestnet, qieMainnet, SUPPORTED_CHAINS, rpcTransport } from "@/lib/chains";
 import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
-import { projectRegistryAddress, isContractConfigured } from "@/lib/contracts";
-import { fetchExplorer } from "@/lib/api/explorer-fetch";
+import {
+  labelRegistryAddress,
+  projectRegistryAddress,
+  isContractConfigured,
+} from "@/lib/contracts";
+import { explorerTxList } from "@/lib/api/explorer-txlist.server";
+import { registrations, type ExplorerTx } from "@/lib/api/registry-history";
+import { TtlCache } from "@/lib/api/ttl-cache";
+import { withDeadline } from "@/lib/deadline";
 import { contractCreators } from "@/lib/labels/creators";
 
-function clientFor(chainId: number) {
+const clients = new Map<number, PublicClient>();
+
+function clientFor(chainId: number): PublicClient {
   const chain = SUPPORTED_CHAINS.find((c) => c.id === chainId) ?? qieTestnet;
-  // Every RPC the chain lists, in order. QIE Testnet's rpc1 has been down for
-  // days while the chain kept running; with only the first URL, its whole
-  // deployment count silently dropped out of the ecosystem totals.
-  return createPublicClient({
-    chain,
-    transport: fallback(chain.rpcUrls.default.http.map((url) => http(url))),
-  });
+  // Every RPC the chain lists, in order (QIE Testnet's rpc1 has been down for
+  // days while the chain kept running), on rpcTransport: 10 s per node and no
+  // retries, instead of viem's 10 s × 3 per node, which on five nodes ran far
+  // past the hosting's 30 s limit.
+  let client = clients.get(chain.id);
+  if (!client) {
+    client = createPublicClient({ chain, transport: rpcTransport(chain) }) as PublicClient;
+    clients.set(chain.id, client);
+  }
+  return client;
+}
+
+const READ_MS = 10_000;
+const TIMED_OUT = Symbol("timed-out");
+/** `work`, rejecting after `ms`. */
+async function bounded<T>(work: Promise<T>, ms = READ_MS): Promise<T> {
+  const v = await withDeadline(work, ms, TIMED_OUT);
+  if (v === TIMED_OUT) throw new Error("timed out");
+  return v as T;
+}
+
+/** QIE Testnet or Mainnet: nothing else has a DevStation contract. */
+const qieChainId = z
+  .number()
+  .int()
+  .refine((id) => id === qieTestnet.id || id === qieMainnet.id, "Unsupported chain");
+
+/** The registry's transactions, or null when the explorer did not answer.
+ *  Only DevStation's own registries are scanned: callers pass the address,
+ *  and accepting any address would let anyone use this server to page
+ *  through the explorer (and fill its cache) for arbitrary contracts. */
+async function registryTxs(
+  chainId: number,
+  registry: string,
+  kind: "project" | "label" = "project",
+): Promise<ExplorerTx[] | null> {
+  const ours = kind === "project" ? projectRegistryAddress(chainId) : labelRegistryAddress(chainId);
+  if (!isContractConfigured(ours) || ours.toLowerCase() !== registry.toLowerCase()) return [];
+  const list = await explorerTxList(chainId, registry);
+  return list ? list.txs : null;
 }
 
 // Groups a chain id by FAMILY (testnet + mainnet of the same chain share a
@@ -30,7 +72,7 @@ const CHAIN_FAMILY: Record<number, string> = {
   [qieMainnet.id]: "qie",
 };
 
-const chainInput = z.object({ chainId: z.number().optional() });
+const chainInput = z.object({ chainId: qieChainId.optional() });
 
 // Live network status: block height + gas price from the QIE RPC.
 export const getNetworkStatus = createServerFn({ method: "GET" })
@@ -40,8 +82,8 @@ export const getNetworkStatus = createServerFn({ method: "GET" })
     try {
       const client = clientFor(chainId);
       const [blockNumber, gasPrice] = await Promise.all([
-        client.getBlockNumber(),
-        client.getGasPrice(),
+        bounded(client.getBlockNumber()),
+        bounded(client.getGasPrice()),
       ]);
       return {
         status: "online" as const,
@@ -72,32 +114,69 @@ const COINGECKO_ID_BY_CHAIN: Record<number, string> = {
   [qieMainnet.id]: "qie",
 };
 
-const priceInput = z.object({ chainId: z.number() });
+const priceInput = z.object({ chainId: qieChainId });
+
+/** CoinGecko answers slowly and rate-limits hard: every visitor's explorer
+ *  page asked it on each load, with no timeout. One answer per coin is now
+ *  kept (price a minute, history an hour) and a slow answer is abandoned. */
+const COINGECKO_TIMEOUT_MS = 8_000;
+const priceCache = new TtlCache<Awaited<ReturnType<typeof fetchPrice>>>(60_000, 8);
+const historyCache = new TtlCache<Awaited<ReturnType<typeof fetchHistory>>>(3_600_000, 8);
+
+async function fetchPrice(coinId: string) {
+  try {
+    const url = `https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd&include_24hr_change=true&include_market_cap=true`;
+    const resp = await fetch(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(COINGECKO_TIMEOUT_MS),
+    });
+    if (!resp.ok) return { ok: false as const };
+    const json = (await resp.json()) as Record<
+      string,
+      { usd?: number; usd_24h_change?: number; usd_market_cap?: number } | undefined
+    >;
+    const q = json[coinId];
+    if (!q || typeof q.usd !== "number") return { ok: false as const };
+    return {
+      ok: true as const,
+      usd: q.usd,
+      change24h: typeof q.usd_24h_change === "number" ? q.usd_24h_change : null,
+      marketCap: typeof q.usd_market_cap === "number" ? q.usd_market_cap : null,
+    };
+  } catch {
+    return { ok: false as const };
+  }
+}
+
+async function fetchHistory(coinId: string) {
+  try {
+    const url = `https://api.coingecko.com/api/v3/coins/${coinId}/market_chart?vs_currency=usd&days=30&interval=daily`;
+    const resp = await fetch(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(COINGECKO_TIMEOUT_MS),
+    });
+    if (!resp.ok) return { ok: false as const };
+    const json = (await resp.json()) as { prices?: Array<[number, number]> };
+    const points = (json.prices ?? []).map(([ts, price]) => ({
+      date: new Date(ts).toISOString().slice(0, 10),
+      closing_price: String(price),
+    }));
+    return { ok: true as const, points };
+  } catch {
+    return { ok: false as const };
+  }
+}
 
 export const getChainPrice = createServerFn({ method: "GET" })
   .inputValidator(priceInput)
   .handler(async ({ data }) => {
     const coinId = COINGECKO_ID_BY_CHAIN[data.chainId];
     if (!coinId) return { ok: false as const };
-    try {
-      const url = `https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd&include_24hr_change=true&include_market_cap=true`;
-      const resp = await fetch(url, { headers: { accept: "application/json" } });
-      if (!resp.ok) return { ok: false as const };
-      const json = (await resp.json()) as Record<
-        string,
-        { usd?: number; usd_24h_change?: number; usd_market_cap?: number } | undefined
-      >;
-      const q = json[coinId];
-      if (!q || typeof q.usd !== "number") return { ok: false as const };
-      return {
-        ok: true as const,
-        usd: q.usd,
-        change24h: typeof q.usd_24h_change === "number" ? q.usd_24h_change : null,
-        marketCap: typeof q.usd_market_cap === "number" ? q.usd_market_cap : null,
-      };
-    } catch {
-      return { ok: false as const };
-    }
+    return priceCache.getOrLoad(
+      coinId,
+      () => fetchPrice(coinId),
+      (v) => v.ok,
+    );
   });
 
 // 30-day price history fallback for the explorer's Price chart. Some chains'
@@ -110,20 +189,11 @@ export const getChainPriceHistory = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const coinId = COINGECKO_ID_BY_CHAIN[data.chainId];
     if (!coinId) return { ok: false as const };
-    try {
-      const url = `https://api.coingecko.com/api/v3/coins/${coinId}/market_chart?vs_currency=usd&days=30&interval=daily`;
-      const resp = await fetch(url, { headers: { accept: "application/json" } });
-      if (!resp.ok) return { ok: false as const };
-      const json = (await resp.json()) as { prices?: Array<[number, number]> };
-      const prices = json.prices ?? [];
-      const points = prices.map(([ts, price]) => ({
-        date: new Date(ts).toISOString().slice(0, 10),
-        closing_price: String(price),
-      }));
-      return { ok: true as const, points };
-    } catch {
-      return { ok: false as const };
-    }
+    return historyCache.getOrLoad(
+      coinId,
+      () => fetchHistory(coinId),
+      (v) => v.ok,
+    );
   });
 
 // Ecosystem-wide deployment stats, read from the onchain ProjectRegistry:
@@ -132,10 +202,9 @@ export const getChainPriceHistory = createServerFn({ method: "GET" })
 //     the registry's successful recordDeployment transactions (the registry
 //     contract doesn't track unique deployers itself, so we derive it from the
 //     explorer-indexed tx history).
-const RECORD_DEPLOYMENT_SELECTOR = "0x4311b312"; // recordDeployment(address,string,string,string,string)
 
 const statsInput = z.object({
-  chainId: z.number(),
+  chainId: qieChainId,
   registry: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
 });
 
@@ -148,11 +217,13 @@ export const getEcosystemStats = createServerFn({ method: "GET" })
     let totalContracts = 0;
     try {
       const client = clientFor(chainId);
-      const total = await client.readContract({
-        address: registry as `0x${string}`,
-        abi: projectRegistryAbi,
-        functionName: "totalDeployments",
-      });
+      const total = await bounded(
+        client.readContract({
+          address: registry as `0x${string}`,
+          abi: projectRegistryAbi,
+          functionName: "totalDeployments",
+        }),
+      );
       totalContracts = Number(total as bigint);
     } catch {
       /* leave 0 if the registry is unreachable */
@@ -161,27 +232,9 @@ export const getEcosystemStats = createServerFn({ method: "GET" })
     // Total users: unique senders of successful recordDeployment txs, from the
     // explorer's indexed tx list (the node's getLogs is range-limited on QIE).
     let totalUsers = 0;
-    try {
-      const api = chainConfig(chainId).explorerApiUrl;
-      const url = `${api}?module=account&action=txlist&address=${registry}&sort=asc`;
-      const resp = await fetchExplorer(url);
-      const json = (await resp.json()) as {
-        result?: Array<{ to?: string; from: string; input?: string; isError?: string }>;
-      };
-      const txs = Array.isArray(json.result) ? json.result : [];
-      const deployers = new Set(
-        txs
-          .filter(
-            (t) =>
-              t.to?.toLowerCase() === registry.toLowerCase() &&
-              (t.input ?? "").startsWith(RECORD_DEPLOYMENT_SELECTOR) &&
-              t.isError === "0",
-          )
-          .map((t) => t.from.toLowerCase()),
-      );
-      totalUsers = deployers.size;
-    } catch {
-      /* leave 0 if the explorer is unreachable */
+    const txs = await registryTxs(chainId, registry).catch(() => null);
+    if (txs) {
+      totalUsers = new Set(registrations(txs, registry).map((r) => r.tx.from.toLowerCase())).size;
     }
 
     return { chainId, totalContracts, totalUsers };
@@ -195,8 +248,9 @@ export const getEcosystemStats = createServerFn({ method: "GET" })
 //     QIE user).
 const combinedStatsInput = z.object({
   chains: z
-    .array(z.object({ chainId: z.number(), registry: z.string().regex(/^0x[a-fA-F0-9]{40}$/) }))
-    .min(1),
+    .array(z.object({ chainId: qieChainId, registry: z.string().regex(/^0x[a-fA-F0-9]{40}$/) }))
+    .min(1)
+    .max(2),
 });
 
 export const getCombinedEcosystemStats = createServerFn({ method: "GET" })
@@ -224,11 +278,13 @@ export const getCombinedEcosystemStats = createServerFn({ method: "GET" })
         // Authoritative onchain counter per chain.
         try {
           const client = clientFor(chainId);
-          const total = await client.readContract({
-            address: registry as `0x${string}`,
-            abi: projectRegistryAbi,
-            functionName: "totalDeployments",
-          });
+          const total = await bounded(
+            client.readContract({
+              address: registry as `0x${string}`,
+              abi: projectRegistryAbi,
+              functionName: "totalDeployments",
+            }),
+          );
           totalContracts += Number(total as bigint);
           entry(chainId).contracts = Number(total as bigint);
         } catch {
@@ -237,14 +293,10 @@ export const getCombinedEcosystemStats = createServerFn({ method: "GET" })
 
         // Union the deployer addresses from this chain's recordDeployment
         // txs into its family's set (see CHAIN_FAMILY above).
-        try {
-          const api = chainConfig(chainId).explorerApiUrl;
-          const url = `${api}?module=account&action=txlist&address=${registry}&sort=asc`;
-          const resp = await fetchExplorer(url);
-          const json = (await resp.json()) as {
-            result?: Array<{ to?: string; from: string; input?: string; isError?: string }>;
-          };
-          const txs = Array.isArray(json.result) ? json.result : [];
+        const txs = await registryTxs(chainId, registry).catch(() => null);
+        if (!txs) {
+          entry(chainId);
+        } else {
           const familyKey = CHAIN_FAMILY[chainId] ?? String(chainId);
           let familySet = deployersByFamily.get(familyKey);
           if (!familySet) {
@@ -252,19 +304,11 @@ export const getCombinedEcosystemStats = createServerFn({ method: "GET" })
             deployersByFamily.set(familyKey, familySet);
           }
           const chainUsers = new Set<string>();
-          for (const t of txs) {
-            if (
-              t.to?.toLowerCase() === registry.toLowerCase() &&
-              (t.input ?? "").startsWith(RECORD_DEPLOYMENT_SELECTOR) &&
-              t.isError === "0"
-            ) {
-              familySet.add(t.from.toLowerCase());
-              chainUsers.add(t.from.toLowerCase());
-            }
+          for (const { tx } of registrations(txs, registry)) {
+            familySet.add(tx.from.toLowerCase());
+            chainUsers.add(tx.from.toLowerCase());
           }
-          if (Array.isArray(json.result)) entry(chainId).users = chainUsers.size;
-        } catch {
-          entry(chainId);
+          entry(chainId).users = chainUsers.size;
         }
       }),
     );
@@ -283,7 +327,7 @@ export const getCombinedEcosystemStats = createServerFn({ method: "GET" })
 // Per-template deploy counts, derived from the registry's successful
 // recordDeployment transactions (the templateId is the 2nd calldata arg).
 const templateStatsInput = z.object({
-  chainId: z.number(),
+  chainId: qieChainId,
   registry: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
 });
 
@@ -292,33 +336,14 @@ export const getTemplateDeployCounts = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const { chainId, registry } = data;
     const counts: Record<string, number> = {};
-    try {
-      const api = chainConfig(chainId).explorerApiUrl;
-      const url = `${api}?module=account&action=txlist&address=${registry}&sort=asc`;
-      const resp = await fetchExplorer(url);
-      const json = (await resp.json()) as {
-        result?: Array<{ to?: string; input?: string; isError?: string }>;
-      };
-      const txs = Array.isArray(json.result) ? json.result : [];
-      for (const t of txs) {
-        if (t.to?.toLowerCase() !== registry.toLowerCase()) continue;
-        if (!(t.input ?? "").startsWith(RECORD_DEPLOYMENT_SELECTOR)) continue;
-        if (t.isError !== "0") continue;
-        try {
-          const decoded = decodeFunctionData({
-            abi: projectRegistryAbi,
-            data: t.input as `0x${string}`,
-          });
-          if (decoded.functionName === "recordDeployment") {
-            const templateId = decoded.args[1] as string;
-            counts[templateId] = (counts[templateId] ?? 0) + 1;
-          }
-        } catch {
-          /* skip un-decodable tx */
-        }
-      }
-    } catch {
-      /* leave counts empty if the explorer is unreachable */
+    const txs = await registryTxs(chainId, registry).catch(() => null);
+    // A contract registered twice is one deploy of its template.
+    const seen = new Set<string>();
+    for (const { args } of registrations(txs ?? [], registry)) {
+      const key = args.contractAddress.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      counts[args.templateId] = (counts[args.templateId] ?? 0) + 1;
     }
     return { chainId, counts };
   });
@@ -335,52 +360,37 @@ export interface EcosystemDeployment {
   chainId?: number; // set by the combined query so a row knows its network
 }
 
+/** Registry entries as rows, newest first, one per contract (its first
+ *  registration). */
+function deploymentRows(txs: ExplorerTx[], registry: string, chainId?: number) {
+  const rows: EcosystemDeployment[] = [];
+  const seen = new Set<string>();
+  const oldestFirst = registrations(txs, registry).sort(
+    (a, b) => Number(a.tx.timeStamp ?? 0) - Number(b.tx.timeStamp ?? 0),
+  );
+  for (const { tx, args } of oldestFirst) {
+    const key = args.contractAddress.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({
+      contractAddress: args.contractAddress,
+      templateId: args.templateId,
+      projectName: args.projectName,
+      deployer: tx.from,
+      txHash: tx.hash ?? "",
+      timestamp: Number(tx.timeStamp ?? 0),
+      ...(chainId !== undefined ? { chainId } : {}),
+    });
+  }
+  return rows.reverse();
+}
+
 export const getAllDeployments = createServerFn({ method: "GET" })
   .inputValidator(templateStatsInput)
   .handler(async ({ data }) => {
     const { chainId, registry } = data;
-    const deployments: EcosystemDeployment[] = [];
-    try {
-      const api = chainConfig(chainId).explorerApiUrl;
-      const url = `${api}?module=account&action=txlist&address=${registry}&sort=desc`;
-      const resp = await fetchExplorer(url);
-      const json = (await resp.json()) as {
-        result?: Array<{
-          to?: string;
-          from: string;
-          hash: string;
-          input?: string;
-          isError?: string;
-          timeStamp?: string;
-        }>;
-      };
-      const txs = Array.isArray(json.result) ? json.result : [];
-      for (const t of txs) {
-        if (t.to?.toLowerCase() !== registry.toLowerCase()) continue;
-        if (!(t.input ?? "").startsWith(RECORD_DEPLOYMENT_SELECTOR)) continue;
-        if (t.isError !== "0") continue;
-        try {
-          const decoded = decodeFunctionData({
-            abi: projectRegistryAbi,
-            data: t.input as `0x${string}`,
-          });
-          if (decoded.functionName !== "recordDeployment") continue;
-          deployments.push({
-            contractAddress: decoded.args[0] as string,
-            templateId: decoded.args[1] as string,
-            projectName: decoded.args[2] as string,
-            deployer: t.from,
-            txHash: t.hash,
-            timestamp: Number(t.timeStamp ?? 0),
-          });
-        } catch {
-          /* skip un-decodable */
-        }
-      }
-    } catch {
-      /* leave empty if the explorer is unreachable */
-    }
-    return { chainId, deployments };
+    const txs = await registryTxs(chainId, registry).catch(() => null);
+    return { chainId, deployments: deploymentRows(txs ?? [], registry) };
   });
 
 // Every contract deployed through DevStation across BOTH networks, tagged with
@@ -389,52 +399,13 @@ export const getAllDeployments = createServerFn({ method: "GET" })
 export const getAllDeploymentsCombined = createServerFn({ method: "GET" })
   .inputValidator(combinedStatsInput)
   .handler(async ({ data }) => {
-    const all: EcosystemDeployment[] = [];
-    await Promise.all(
+    const perChain = await Promise.all(
       data.chains.map(async ({ chainId, registry }) => {
-        try {
-          const api = chainConfig(chainId).explorerApiUrl;
-          const url = `${api}?module=account&action=txlist&address=${registry}&sort=desc`;
-          const resp = await fetchExplorer(url);
-          const json = (await resp.json()) as {
-            result?: Array<{
-              to?: string;
-              from: string;
-              hash: string;
-              input?: string;
-              isError?: string;
-              timeStamp?: string;
-            }>;
-          };
-          const txs = Array.isArray(json.result) ? json.result : [];
-          for (const t of txs) {
-            if (t.to?.toLowerCase() !== registry.toLowerCase()) continue;
-            if (!(t.input ?? "").startsWith(RECORD_DEPLOYMENT_SELECTOR)) continue;
-            if (t.isError !== "0") continue;
-            try {
-              const decoded = decodeFunctionData({
-                abi: projectRegistryAbi,
-                data: t.input as `0x${string}`,
-              });
-              if (decoded.functionName !== "recordDeployment") continue;
-              all.push({
-                contractAddress: decoded.args[0] as string,
-                templateId: decoded.args[1] as string,
-                projectName: decoded.args[2] as string,
-                deployer: t.from,
-                txHash: t.hash,
-                timestamp: Number(t.timeStamp ?? 0),
-                chainId,
-              });
-            } catch {
-              /* skip un-decodable */
-            }
-          }
-        } catch {
-          /* skip this chain if the explorer is unreachable */
-        }
+        const txs = await registryTxs(chainId, registry).catch(() => null);
+        return deploymentRows(txs ?? [], registry, chainId);
       }),
     );
+    const all = perChain.flat();
     all.sort((a, b) => b.timestamp - a.timestamp);
     return { deployments: all };
   });
@@ -470,35 +441,13 @@ export interface EcosystemLabel {
 async function verifiedAutoDeployPairs(chainId: number): Promise<Set<string> | null> {
   const registry = projectRegistryAddress(chainId);
   if (!isContractConfigured(registry)) return new Set();
-  try {
-    const api = chainConfig(chainId).explorerApiUrl;
-    const url = `${api}?module=account&action=txlist&address=${registry}&sort=asc`;
-    const resp = await fetchExplorer(url);
-    const json = (await resp.json()) as {
-      result?: Array<{ to?: string; from: string; input?: string; isError?: string }>;
-    };
-    const txs = Array.isArray(json.result) ? json.result : [];
-    const pairs = new Set<string>();
-    for (const t of txs) {
-      if (t.to?.toLowerCase() !== registry.toLowerCase()) continue;
-      if (!(t.input ?? "").startsWith(RECORD_DEPLOYMENT_SELECTOR)) continue;
-      if (t.isError !== "0") continue;
-      try {
-        const decoded = decodeFunctionData({
-          abi: projectRegistryAbi,
-          data: t.input as `0x${string}`,
-        });
-        if (decoded.functionName !== "recordDeployment") continue;
-        const contractAddress = (decoded.args[0] as string).toLowerCase();
-        pairs.add(`${t.from.toLowerCase()}:${contractAddress}`);
-      } catch {
-        /* skip un-decodable */
-      }
-    }
-    return pairs;
-  } catch {
-    return null; // couldn't verify: caller fails closed
-  }
+  const txs = await registryTxs(chainId, registry).catch(() => null);
+  if (!txs) return null; // couldn't verify: caller fails closed
+  return new Set(
+    registrations(txs, registry).map(
+      ({ tx, args }) => `${tx.from.toLowerCase()}:${args.contractAddress.toLowerCase()}`,
+    ),
+  );
 }
 
 export const getAllLabels = createServerFn({ method: "GET" })
@@ -506,20 +455,10 @@ export const getAllLabels = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const { chainId, registry } = data;
     try {
-      const api = chainConfig(chainId).explorerApiUrl;
-      const url = `${api}?module=account&action=txlist&address=${registry}&sort=asc`;
-      const resp = await fetchExplorer(url);
-      const json = (await resp.json()) as {
-        result?: Array<{
-          to?: string;
-          from: string;
-          input?: string;
-          isError?: string;
-          timeStamp?: string;
-        }>;
-      };
-      const txs = Array.isArray(json.result) ? json.result : [];
-      // asc order → later writes overwrite earlier ones for the same address.
+      const listed = await registryTxs(chainId, registry, "label");
+      if (!listed) throw new Error("The explorer did not answer.");
+      // Oldest first → later writes overwrite earlier ones for the same address.
+      const txs = [...listed].sort((a, b) => Number(a.timeStamp ?? 0) - Number(b.timeStamp ?? 0));
       const byAddr = new Map<string, EcosystemLabel>();
       /** Later submissions by someone other than the first submitter. Kept
        *  only to let the contract's deployer take its own label back. */
