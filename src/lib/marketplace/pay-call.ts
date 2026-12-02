@@ -9,9 +9,12 @@
 // transaction could take more than was shown. The max-price variants close
 // that gap and are used whenever the deployed contract has them.
 //
-// Contracts deployed before the variants existed (the current testnet one)
-// answer only the original shape; there the allowance is set to exactly the
-// quoted amount instead, so it cannot be drawn on for more.
+// Neither deployed marketplace has them: QIE Mainnet's and QIE Testnet's were
+// both deployed before the variants existed and answer only the original
+// shape (src/lib/onchain/capabilities.ts, pinned against their bytecode).
+// There the allowance is set to exactly the quoted amount instead, so it
+// cannot be drawn on for more. A marketplace set by env is checked from its
+// bytecode with hasMaxPriceVariants.
 
 import { toFunctionSelector } from "viem";
 import { CHAIN_CONFIG } from "../chains";

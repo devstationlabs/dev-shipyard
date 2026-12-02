@@ -4,7 +4,13 @@ import { decodeEventLog, erc20Abi, type PublicClient } from "viem";
 import { useAccount, useConfig, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { getAccount, getPublicClient } from "wagmi/actions";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
-import { isContractConfigured, marketplaceAddress, qusdcAddress } from "@/lib/contracts";
+import {
+  isContractConfigured,
+  isDefaultMarketplace,
+  marketplaceAddress,
+  qusdcAddress,
+} from "@/lib/contracts";
+import { chainCapabilities } from "@/lib/onchain/capabilities";
 import { useNetworkPref } from "@/lib/active-chain";
 import { ensureGrant, fetchWithGrant } from "@/lib/agent-access/grant";
 import { bundleHash, bundleProblem, publishProblem, type Bundle } from "@/lib/marketplace/bundle";
@@ -410,7 +416,12 @@ export function useMarketplace(chainOverride?: number) {
     queryKey: ["marketplace", "max-price", chainId, contract],
     enabled: configured && !!client,
     staleTime: Infinity,
-    queryFn: async () => hasMaxPriceVariants(await client!.getCode({ address: contract })),
+    // The default deployments are known (lib/onchain/capabilities.ts, pinned
+    // against their bytecode); one set by env is read from its code.
+    queryFn: async () =>
+      isDefaultMarketplace(chainId)
+        ? chainCapabilities(chainId).marketplace.hasMaxPrice
+        : hasMaxPriceVariants(await client!.getCode({ address: contract })),
   });
   const supportsMaxPrice = useCallback(async (): Promise<boolean> => {
     if (maxPriceSupport.data !== undefined) return maxPriceSupport.data;

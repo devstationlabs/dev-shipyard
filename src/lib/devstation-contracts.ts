@@ -7,6 +7,7 @@
 // looks like. Naming the contract and saying what the call is for, and that
 // it is optional, lets someone approve (or skip) it knowingly.
 
+import { appMayCall, type DeployedContract } from "@/lib/onchain/capabilities";
 import {
   isContractConfigured,
   labelRegistryAddress,
@@ -21,39 +22,48 @@ export interface DevStationContract {
   about: string;
 }
 
-const CONTRACTS: Array<{ address: (chainId: number) => string } & DevStationContract> = [
+const CONTRACTS: Array<
+  { address: (chainId: number) => string; kind: DeployedContract } & DevStationContract
+> = [
   {
+    kind: "projectRegistry",
     address: projectRegistryAddress,
     name: "DevStation Project Registry",
     about: "Keeps the list of contracts you deployed with DevStation.",
   },
   {
+    kind: "labelRegistry",
     address: labelRegistryAddress,
     name: "DevStation Label Registry",
     about: "Gives contracts readable names in the explorer and Routebook.",
   },
   {
+    kind: "templateRegistry",
     address: templateRegistryAddress,
     name: "DevStation Template Registry",
     about: "Lists community templates and records their deploys.",
   },
   {
+    kind: "marketplace",
     address: marketplaceAddress,
     name: "DevStation Marketplace",
     about: "Sells and records marketplace listings.",
   },
 ];
 
-/** The DevStation contract at this address on this chain, if it is one. */
-export function devStationContract(address: string, chainId: number): DevStationContract | null {
+function find(address: string, chainId: number) {
   const a = address.toLowerCase();
   for (const c of CONTRACTS) {
     const at = c.address(chainId);
-    if (isContractConfigured(at as `0x${string}`) && at.toLowerCase() === a) {
-      return { name: c.name, about: c.about };
-    }
+    if (isContractConfigured(at as `0x${string}`) && at.toLowerCase() === a) return c;
   }
   return null;
+}
+
+/** The DevStation contract at this address on this chain, if it is one. */
+export function devStationContract(address: string, chainId: number): DevStationContract | null {
+  const c = find(address, chainId);
+  return c ? { name: c.name, about: c.about } : null;
 }
 
 /** What a call to one of DevStation's contracts does, for the approval screen. */
@@ -65,7 +75,8 @@ const EXPLAINED: Record<string, string> = {
   recordDeploy: "Records that you deployed this marketplace item, so it counts for its creator.",
   recordDeployWithMaxPrice:
     "Records that you deployed this marketplace item, so it counts for its creator.",
-  deployWithTemplate: "Deploys a community template and records the deploy for its author.",
+  deployWithTemplate:
+    "Pays for a community template and records the deploy for its author. It does not deploy anything: the contract is deployed in a separate transaction.",
   buy: "Buys this marketplace listing. The price goes to its creator, minus DevStation's fee.",
   buyWithMaxPrice:
     "Buys this marketplace listing. The price goes to its creator, minus DevStation's fee.",
@@ -77,11 +88,23 @@ const EXPLAINED: Record<string, string> = {
   withdrawTo: "Moves your earnings from the contract to the address you chose.",
 };
 
+/** Functions only some deployed versions have (see lib/onchain/capabilities):
+ *  explained only where the contract on this chain answers them. */
+const GATED: Record<string, string> = {
+  recordDeployWithMaxPrice: "recordDeployWithMaxPrice(uint256,uint256)",
+  buyWithMaxPrice: "buyWithMaxPrice(uint256,uint256)",
+  featureWithMaxPrice: "featureWithMaxPrice(uint256,uint256,uint256)",
+  withdrawTo: "withdrawTo(address,address)",
+};
+
 export function explainDevStationCall(
   address: string,
   chainId: number,
   functionName: string,
 ): string | null {
-  if (!devStationContract(address, chainId)) return null;
+  const c = find(address, chainId);
+  if (!c) return null;
+  const gated = GATED[functionName];
+  if (gated && !appMayCall(c.kind, chainId, gated)) return null;
   return EXPLAINED[functionName] ?? null;
 }
