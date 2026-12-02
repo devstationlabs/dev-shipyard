@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { currentUser } from "@/lib/users/session.server";
 import type { User } from "@/lib/users/model";
-import { userStore } from "@/lib/users/store.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { RuleError, pid } from "@/lib/hackathons/model";
 import {
@@ -34,7 +33,7 @@ import {
   teamsOf,
 } from "@/lib/hackathons/teams.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
-import { resolvePeople } from "@/lib/hackathons/people.server";
+import { resolveNamed } from "@/lib/hackathons/people.server";
 import { notify } from "@/lib/hackathons/notifications.server";
 import { deleteTeamLogo } from "@/lib/hackathons/project-images.server";
 
@@ -42,19 +41,24 @@ import { deleteTeamLogo } from "@/lib/hackathons/project-images.server";
 //
 // GET  /api/teams?mine=1          -> { teams, invites }  signed in: teams you
 //                                    own or are on, and open invitations
-// GET  /api/teams?id=…            -> { team }  anyone; invitations and emails
-//                                    only for the team (and an invitee's own)
+// GET  /api/teams?id=…            -> { team }  anyone; invitations only for
+//                                    the team (and an invitee's own); emails
+//                                    only the owner typed, for the owner
 // POST /api/teams { action, … }   -> { team }  signed in
 //   create { team }   update { id, team }
 //     team: { name, bio?, color?, logo? }; logo is an uploaded image's
 //     address (api/project-images) or "" for none; left out, it is kept
 //   invite { id, invites: [{ email, role }] }  (owner only; `email` may also
 //     be an account id or linked wallet. The older { people: [email] } is
-//     still taken, each with the role "Member")
+//     still taken, each with the role "Member"). The answer is the same
+//     whether or not an address has an account: one without waits on the
+//     team until someone confirms an account with it (teams.ts).
 //   set-role { id, member, role }  (owner only; anyone on the team or
-//     invited, the owner too)
+//     invited, the owner too; `member` is an emailInvites key for an
+//     invitation by email)
 //   join { id }   decline { id }   leave { id }
-//   remove-member { id, member }   delete { id }  (owner only)
+//   remove-member { id, member }   delete { id }  (owner only; `member` as
+//     for set-role)
 //
 // A logo that is replaced or removed, or whose team is deleted, is deleted
 // too when the person doing it uploaded it (best-effort).
@@ -109,25 +113,9 @@ function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
   return r.data;
 }
 
-/** The emails of the people on a team and invited to it, for the team's own
- *  eyes (viewTeam drops them for anyone else). */
-async function emailsFor(t: StandingTeam, viewer: string | null) {
-  const me = viewer ? pid(viewer) : null;
-  if (!me || (me !== t.owner && !t.members.includes(me))) return {};
-  const users = await userStore();
-  if (!users) return {};
-  const out: Record<string, string> = {};
-  await Promise.all(
-    [t.owner, ...t.members, ...t.invited].map(async (who) => {
-      const u = await users.byId(who).catch(() => null);
-      if (u?.email) out[who] = u.email;
-    }),
-  );
-  return out;
-}
-
-const view = async (t: StandingTeam, viewer: string | null) =>
-  viewTeam(t, viewer, await emailsFor(t, viewer));
+// No account's email is ever looked up here: the only addresses a team
+// shows are those its owner typed, to the owner (viewTeam).
+const view = (t: StandingTeam, viewer: string | null) => viewTeam(t, viewer);
 
 export const Route = createFileRoute("/api/teams")({
   server: {
@@ -159,7 +147,7 @@ export const Route = createFileRoute("/api/teams")({
             return Response.json(
               {
                 ok: true,
-                teams: await Promise.all(mine.map((t) => view(t, viewer))),
+                teams: mine.map((t) => view(t, viewer)),
                 invites: invites.map((t) => viewTeam(t, viewer)),
               },
               { headers: { "cache-control": "no-store" } },
@@ -188,7 +176,7 @@ export const Route = createFileRoute("/api/teams")({
         try {
           const body = parse(actionSchema, await request.json().catch(() => null));
           const answer = async (t: StandingTeam | null) =>
-            Response.json({ ok: true, team: t ? await view(t, me) : null });
+            Response.json({ ok: true, team: t ? view(t, me) : null });
           const link = (teamId: string) => ({ to: "team" as const, id: teamId });
 
           switch (body.action) {
@@ -219,14 +207,19 @@ export const Route = createFileRoute("/api/teams")({
               if (!asked.length) throw new RuleError(400, "invites: name someone to invite.");
               if (asked.length > INVITES_MAX)
                 throw new RuleError(400, `invites: at most ${INVITES_MAX} at a time.`);
-              // One at a time, so each role stays with its person.
+              // One at a time, so each role stays with its person. An
+              // address with no confirmed account waits on the team; the
+              // answer does not say which addresses have one.
               const invites: TeamInvite[] = [];
+              const waiting: { email: string; role: string }[] = [];
               for (const { email, role } of asked) {
-                const [who] = (await resolvePeople([email], "invites")) as string[];
-                if (who) invites.push({ id: who, role });
+                const named = await resolveNamed(email, "invites");
+                if (!named) continue;
+                if ("pending" in named) waiting.push({ email: named.pending, role });
+                else invites.push({ id: named.id, role, email: named.email });
               }
               const { before, after } = await changeTeam(store, body.id, (t) =>
-                inviteToTeam(t, me, invites, now),
+                inviteToTeam(t, me, invites, now, waiting),
               );
               // Each person hears which role they are invited for.
               const byRole = new Map<string, string[]>();

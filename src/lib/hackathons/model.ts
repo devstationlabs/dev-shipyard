@@ -279,6 +279,78 @@ export const submissionInputSchema = z.object({
 });
 export type SubmissionInput = z.output<typeof submissionInputSchema>;
 
+// --- what the forms send -------------------------------------------------------
+//
+// People are typed into the forms as emails, account ids or wallets; the
+// server turns them into account ids (people.server.ts, resolveBody in
+// api/hackathons) before the schemas above see them. So a form checks people
+// with personRefSchema, and everything else with the server's own schema.
+
+const EMAIL_REF = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
+/** Someone named in a form: an email, an account id or a wallet. */
+export const personRefSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .refine(
+    (v) => EMAIL_REF.test(v) || /^[A-Za-z0-9_:.-]{3,80}$/.test(v),
+    "Enter an email, account id or wallet",
+  );
+
+export type FormCheck<T> = { ok: true; data: T } | { ok: false; error: string };
+
+function firstIssue(e: z.ZodError, prefix = ""): string {
+  const i = e.issues[0];
+  const path = [prefix, ...(i?.path ?? []).map(String)].filter(Boolean).join(".");
+  return `${path || "form"}: ${i?.message ?? "Check the form"}`;
+}
+
+/** The people lists of a form, as typed (emails welcome). */
+function checkPeople<K extends string>(
+  raw: Record<K, unknown>,
+  limits: Record<K, number>,
+): FormCheck<Record<K, string[]>> {
+  const out = {} as Record<K, string[]>;
+  for (const k of Object.keys(limits) as K[]) {
+    const r = z
+      .array(personRefSchema)
+      .max(limits[k], `At most ${limits[k]} ${k === "members" ? "teammates" : k}`)
+      .default([])
+      .safeParse(raw[k]);
+    if (!r.success) return { ok: false, error: firstIssue(r.error, k) };
+    out[k] = [...new Set(r.data)];
+  }
+  return { ok: true, data: out };
+}
+
+/** The event form's check: eventInputSchema's, with organisers and judges as
+ *  typed (emails, account ids or wallets) for the server to resolve. */
+export function checkEventForm(
+  raw: Record<string, unknown>,
+): FormCheck<
+  Omit<EventInput, "organisers" | "judges"> & { organisers: string[]; judges: string[] }
+> {
+  const people = checkPeople(raw as Record<"organisers" | "judges", unknown>, {
+    organisers: 10,
+    judges: 30,
+  });
+  if (!people.ok) return people;
+  const rest = eventInputSchema.safeParse({ ...raw, organisers: [], judges: [] });
+  if (!rest.success) return { ok: false, error: firstIssue(rest.error) };
+  return { ok: true, data: { ...rest.data, ...people.data } };
+}
+
+/** The submit form's check: submissionInputSchema's, with teammates as typed. */
+export function checkSubmissionForm(
+  raw: Record<string, unknown>,
+): FormCheck<Omit<SubmissionInput, "members"> & { members: string[] }> {
+  const people = checkPeople(raw as Record<"members", unknown>, { members: MAX_TEAM });
+  if (!people.ok) return people;
+  const rest = submissionInputSchema.safeParse({ ...raw, members: [] });
+  if (!rest.success) return { ok: false, error: firstIssue(rest.error) };
+  return { ok: true, data: { ...rest.data, ...people.data } };
+}
+
 export const scoreInputSchema = z.object({
   submissionId: z.string().min(1).max(80),
   score: z.number().int().min(0).max(10),
@@ -619,12 +691,23 @@ export function linkWallet(entry: Entry, wallet: string | null): Entry {
   return isWallet(w) && entry.wallet !== w ? { ...entry, wallet: w } : entry;
 }
 
-/** Whether `who` is an accepted member of another entrant's team. */
+/** Whether `who` is an accepted member of another entrant's team. An entry's
+ *  own `memberOf` counts only when that captain's team still lists them as
+ *  accepted: one left behind (the captain took them off, or a join was only
+ *  half written) is stale, and reads as being on no team. */
 export function memberOfAnother(entries: Entries, who: string): string | null {
   const w = pid(who);
   const captain = entries[w]?.memberOf;
   if (captain && entries[captain]?.team.accepted.includes(w)) return captain;
   return null;
+}
+
+/** The entry with a stale `memberOf` (see memberOfAnother) cleared, given
+ *  whose team the entrant is really on (`lead`, from memberOfAnother). */
+export function withLiveTeam<E extends Entry | null>(entry: E, lead: string | null): E {
+  return entry && entry.memberOf && entry.memberOf !== lead
+    ? ({ ...entry, memberOf: null } as E)
+    : entry;
 }
 
 /** The current review of a bounty claim, or null when it is pending (never
@@ -796,15 +879,19 @@ function roomFor(e: HackEvent, current: Entry | null, stats: EntryStats) {
   }
 }
 
+/** `lead` is whose team the entrant is on (memberOfAnother): a `memberOf`
+ *  their captain no longer backs is cleared, not held against them. */
 export function register(
   e: HackEvent,
-  current: Entry | null,
+  entry: Entry | null,
   by: string,
   input: RegistrationInput,
   now: number,
   stats: EntryStats,
+  lead: string | null = entry?.memberOf ?? null,
 ): Entry {
   registrationOpen(e, now);
+  const current = withLiveTeam(entry, lead);
   roomFor(e, current, stats);
   const w = pid(by);
   if (current?.memberOf && input.invite?.length)
@@ -1031,16 +1118,25 @@ export function forgetSubmission(e: HackEvent, submissionId: string, now: number
   };
 }
 
-/** Accepting an invitation: returns the invitee's and the inviter's entries. */
+/** Accepting an invitation: returns the invitee's and the inviter's entries.
+ *  `leads` says whose team each of them is really on (memberOfAnother), so a
+ *  `memberOf` left behind when a captain took someone off their team does not
+ *  keep them out of every other team. */
 export function acceptInvite(
   e: HackEvent,
-  mine: Entry | null,
-  captainEntry: Entry | null,
+  myEntry: Entry | null,
+  theirs: Entry | null,
   by: string,
   now: number,
   stats: EntryStats,
+  leads: { mine: string | null; captain: string | null } = {
+    mine: myEntry?.memberOf ?? null,
+    captain: theirs?.memberOf ?? null,
+  },
 ): { mine: Entry; captain: Entry } {
   registrationOpen(e, now);
+  const mine = withLiveTeam(myEntry, leads.mine);
+  const captainEntry = withLiveTeam(theirs, leads.captain);
   const w = pid(by);
   if (!captainEntry || !captainEntry.team.invited.includes(w))
     throw new RuleError(404, "There is no invitation for you.");
@@ -1436,7 +1532,7 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
     participantCount: list.length,
     /** Who is taking part, for finding teammates: no wallets or emails. */
     participants: list
-      .filter((x) => !x.memberOf)
+      .filter((x) => !memberOfAnother(entries, x.id))
       .map((x) => ({
         id: x.id,
         team: x.team.name,

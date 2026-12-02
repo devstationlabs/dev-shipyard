@@ -1,16 +1,23 @@
+import { createHash } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { grantedOwner } from "@/lib/accounts.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
-import { codeMessage, mailConfigured, sendMail } from "@/lib/mail.server";
 import {
-  CODE_RESEND_MS,
+  codeMessage,
+  mailConfigured,
+  sendMail,
+  signUpNoticeMessage,
+  type MailResult,
+} from "@/lib/mail.server";
+import {
   SESSION_TTL_MS,
   afterFailedLogin,
   afterGoodLogin,
   applyProfile,
   emptyProfile,
   isLocked,
+  networkOf,
   normaliseEmail,
   passwordProblem,
   profileSchema,
@@ -30,6 +37,7 @@ import {
 } from "@/lib/users/session.server";
 import { deleteAccountData, deletionBlocker } from "@/lib/hackathons/account-deletion.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
+import { claimEmailInvites } from "@/lib/hackathons/teams.server";
 import {
   EmailTakenError,
   newCode,
@@ -58,6 +66,16 @@ import {
 // a six-digit code before the account can do anything. A wallet is optional:
 // linking one (proved by the wallet sign-in at /api/access) lets prizes be
 // paid to it and deploys be credited to it.
+//
+// Nothing here says whether an address has an account. Signing up with an
+// address that has one answers like a new sign-up (its owner is emailed a
+// notice instead of a code); "verify" and "reset" give one answer for every
+// failure, an unknown address included; a paused sign-in answers like a
+// wrong password; and resending or asking for a reset answers the same either
+// way. A code is checked (and spent) before the password that goes with it,
+// so "verify" cannot be used to guess passwords, and a wrong password there
+// counts like one at sign-in. Wrong passwords pause sign-in per client
+// network and, after many more, everywhere (users/model.ts).
 
 const HOUR = 60 * 60_000;
 /** An unconfirmed sign-up older than this may be replaced by a new one. */
@@ -109,51 +127,85 @@ function signedIn(user: User, token: string, body: Record<string, unknown> = {})
   );
 }
 
+/** The one answer to every failed "verify": unknown address, an account
+ *  already confirmed, no code, an expired, used or wrong code, too many
+ *  guesses, or the wrong password. */
+const VERIFY_FAILED = "That code and password didn't work. Check them, or ask for a new code.";
+/** The one answer to every failed "reset". */
+const RESET_FAILED = "That code didn't work. Check it, or ask for a new one.";
+/** The one answer to a failed sign-in: wrong password, unknown address, or
+ *  sign-in paused after too many wrong passwords. */
+const LOGIN_FAILED =
+  "Email or password is wrong. After several wrong tries, sign-in pauses for 15 minutes; you can also reset your password.";
+
+const NO_MAIL = "Email isn't set up on this deployment yet, so codes can't be sent.";
+
+/** A client's network (networkOf), hashed: what wrong passwords are counted
+ *  against besides the account as a whole. */
+const clientBucket = (ip: string) =>
+  createHash("sha256")
+    .update(`login-bucket:${networkOf(ip)}`)
+    .digest("hex")
+    .slice(0, 16);
+
+/** What a failed send means for the person asking. A cap on this one address
+ *  is not said when `quiet` (the answer must not differ between addresses
+ *  with and without an account); everything else is about the deployment,
+ *  the same for every address. */
+function mailProblem(sent: MailResult, quiet: boolean): Response | null {
+  if (sent.ok) return null;
+  if (sent.reason === "limited") {
+    if (quiet && sent.limit === "recipient") return null;
+    return fail(429, sent.message ?? "Too much email today. Try again tomorrow.");
+  }
+  return fail(
+    503,
+    sent.reason === "not_configured"
+      ? NO_MAIL
+      : "The code could not be sent just now. Try again in a minute.",
+  );
+}
+
+/**
+ * Email a code. Null when it went out, or when nothing needed to go: a code
+ * or notice went to the address in the last minute (the code sent then still
+ * works), or the address has had its codes for today. When `quiet` (the
+ * asker has not proved anything yet) those are not said, so the answer is the
+ * same for an address without an account; after a right password they are.
+ */
 async function sendCode(
   store: UserStore,
   user: User,
   purpose: CodePurpose,
   now: number,
+  quiet: boolean,
 ): Promise<Response | null> {
-  const existing = await store.code(user.email);
-  if (existing && existing.purpose === purpose && now - existing.sentAt < CODE_RESEND_MS) {
-    return null; // a code went out moment ago: that one still works
-  }
   const code = newCode();
-  if (!(await store.putCode(user.email, purpose, code, now))) {
-    return fail(429, "Too many codes for this email today. Try again tomorrow.");
-  }
-  const sent = await sendMail({ to: user.email, ...codeMessage(code, purpose) });
-  if (!sent.ok) {
-    return fail(
-      503,
-      sent.reason === "not_configured"
-        ? "Email isn't set up on this deployment yet, so codes can't be sent."
-        : "The code could not be sent just now. Try again in a minute.",
-    );
-  }
-  return null;
+  const stored = await store.putCode(user.email, purpose, code, now);
+  if (stored === "too_soon") return null;
+  if (stored === "too_many")
+    return quiet ? null : fail(429, "Too many codes for this email today. Try again tomorrow.");
+  return mailProblem(await sendMail({ to: user.email, ...codeMessage(code, purpose) }), quiet);
 }
 
-async function checkAndSpend(
+/** An address was just proved: invitations teams made to it while it had no
+ *  confirmed account become this account's (teams.server.ts). */
+async function claimInvites(user: User, now: number): Promise<void> {
+  const hack = await hackathonStore();
+  if (hack) await claimEmailInvites(hack, user, now);
+}
+
+/** Tell an address's owner that someone tried to sign up with it (at most
+ *  once an hour). Never changes the answer to the sign-up. */
+async function sendNotice(
   store: UserStore,
   email: string,
-  purpose: CodePurpose,
-  code: string,
+  state: "account" | "pending",
   now: number,
-): Promise<Response | null> {
-  // One atomic write checks the guess and spends or counts it (store.server).
-  const result = await store.spendCode(email, purpose, code, now);
-  if (result === "ok") return null;
-  return fail(
-    400,
-    {
-      none: "Ask for a new code first.",
-      expired: "That code has expired. Ask for a new one.",
-      too_many: "Too many wrong codes. Ask for a new one.",
-      wrong: "That code isn't right.",
-    }[result],
-  );
+): Promise<void> {
+  if (!(await store.takeNotice(email, now))) return;
+  const sent = await sendMail({ to: email, ...signUpNoticeMessage(state) });
+  if (!sent.ok) console.warn(`auth: sign-up notice not sent (${sent.reason})`);
 }
 
 export const Route = createFileRoute("/api/auth")({
@@ -204,11 +256,16 @@ export const Route = createFileRoute("/api/auth")({
             if (!validEmail(email)) return fail(400, "Enter a valid email address.");
             const problem = passwordProblem(r.data.password, email);
             if (problem) return fail(400, problem);
+            if (!mailConfigured()) return fail(503, NO_MAIL);
+            // The same answer whether or not the address has an account.
+            const checkInbox = () => Response.json({ needsVerification: true, email });
             const passwordHash = await hashPassword(r.data.password);
             const existing = await store.byEmail(email);
             let user: User;
             if (existing?.emailVerified) {
-              return fail(409, "An account with this email already exists. Sign in instead.");
+              // Its owner hears about it; the asker learns nothing.
+              await sendNotice(store, email, "account", now);
+              return checkInbox();
             } else if (existing) {
               // Not confirmed yet. The same person signing up again (same
               // password) gets a new code. Anyone else may not replace the
@@ -229,10 +286,8 @@ export const Route = createFileRoute("/api/auth")({
                   sessionEpoch: u.sessionEpoch + 1,
                 }));
               } else {
-                return fail(
-                  409,
-                  "A sign-up for this email is waiting to be confirmed. If it's yours, use Forgot password to set a new one.",
-                );
+                await sendNotice(store, email, "pending", now);
+                return checkInbox();
               }
             } else {
               try {
@@ -249,33 +304,47 @@ export const Route = createFileRoute("/api/auth")({
                 });
               } catch (error) {
                 if (error instanceof EmailTakenError) {
-                  return fail(409, "An account with this email already exists. Sign in instead.");
+                  // Someone signed up with it a moment ago.
+                  await sendNotice(store, email, "pending", now);
+                  return checkInbox();
                 }
                 throw error;
               }
             }
-            const problemSending = await sendCode(store, user, "verify", now);
+            const problemSending = await sendCode(store, user, "verify", now, true);
             if (problemSending) return problemSending;
-            return Response.json({ needsVerification: true, email });
+            return checkInbox();
           }
 
           case "verify": {
             const email = normaliseEmail(input.email);
             const user = await store.byEmail(email);
-            if (!user) return fail(400, "Ask for a new code first.");
+            const from = clientBucket(ip);
+            // Only a sign-up waiting to be confirmed can be: an account that
+            // is confirmed already answers like an unknown address.
+            if (!user || user.emailVerified || isLocked(user, now, from)) {
+              return fail(400, VERIFY_FAILED);
+            }
+            // The code first, spent (or counted) in one atomic write: a
+            // password is only ever checked behind a right code, so this
+            // cannot be used to guess passwords.
+            if ((await store.spendCode(email, "verify", input.code.trim(), now)) !== "ok") {
+              return fail(400, VERIFY_FAILED);
+            }
             // The code proves the inbox; the password proves this is the
             // person who chose it. Without it, someone who registered the
-            // address first could have its owner confirm their password.
+            // address first could have its owner confirm their password. A
+            // wrong one counts like one at sign-in.
             if (!(await verifyPassword(input.password, user.passwordHash))) {
-              return fail(401, "That isn't the password chosen at sign-up.");
+              await store.update(user.id, (u) => afterFailedLogin(u, now, from));
+              return fail(400, VERIFY_FAILED);
             }
-            const problem = await checkAndSpend(store, email, "verify", input.code.trim(), now);
-            if (problem) return problem;
             const verified = await store.update(user.id, (u) => ({
               ...u,
               emailVerified: true,
               updatedAt: now,
             }));
+            await claimInvites(verified, now);
             return signedIn(verified, await store.startSession(verified, now));
           }
 
@@ -283,10 +352,11 @@ export const Route = createFileRoute("/api/auth")({
             if (!checkRateLimit(`auth-resend:${ip}`, 10, HOUR)) {
               return fail(429, "Too many codes requested. Try again later.");
             }
+            if (!mailConfigured()) return fail(503, NO_MAIL);
             const user = await store.byEmail(input.email);
             // Same answer whether or not there is an account.
             if (user && (input.purpose === "reset" || !user.emailVerified)) {
-              const problem = await sendCode(store, user, input.purpose, now);
+              const problem = await sendCode(store, user, input.purpose, now, true);
               if (problem) return problem;
             }
             return Response.json({ ok: true });
@@ -298,20 +368,19 @@ export const Route = createFileRoute("/api/auth")({
               return fail(429, "Too many sign-in attempts for this account. Try again later.");
             }
             const user = await store.byEmail(email);
-            if (!user) {
+            const from = clientBucket(ip);
+            // Unknown, paused and wrong all answer alike, after as long.
+            if (!user || isLocked(user, now, from)) {
               await verifyPassword(input.password, await dummyHash());
-              return fail(401, "Email or password is wrong.");
-            }
-            if (isLocked(user, now)) {
-              return fail(429, "Too many wrong passwords. Try again in 15 minutes, or reset it.");
+              return fail(401, LOGIN_FAILED);
             }
             if (!(await verifyPassword(input.password, user.passwordHash))) {
-              await store.update(user.id, (u) => afterFailedLogin(u, now));
-              return fail(401, "Email or password is wrong.");
+              await store.update(user.id, (u) => afterFailedLogin(u, now, from));
+              return fail(401, LOGIN_FAILED);
             }
-            const fresh = await store.update(user.id, afterGoodLogin);
+            const fresh = await store.update(user.id, (u) => afterGoodLogin(u, from));
             if (!fresh.emailVerified) {
-              const problem = await sendCode(store, fresh, "verify", now);
+              const problem = await sendCode(store, fresh, "verify", now, false);
               if (problem) return problem;
               return Response.json({ needsVerification: true, email });
             }
@@ -328,9 +397,10 @@ export const Route = createFileRoute("/api/auth")({
             if (!checkRateLimit(`auth-forgot:${ip}`, 10, HOUR)) {
               return fail(429, "Too many requests. Try again later.");
             }
+            if (!mailConfigured()) return fail(503, NO_MAIL);
             const user = await store.byEmail(input.email);
             if (user) {
-              const problem = await sendCode(store, user, "reset", now);
+              const problem = await sendCode(store, user, "reset", now, true);
               if (problem) return problem;
             }
             // Same answer either way: this does not say who has an account.
@@ -339,12 +409,14 @@ export const Route = createFileRoute("/api/auth")({
 
           case "reset": {
             const email = normaliseEmail(input.email);
-            const user = await store.byEmail(email);
-            if (!user) return fail(400, "Ask for a new code first.");
+            // Checked before anything about the address is looked up.
             const pwProblem = passwordProblem(input.password, email);
             if (pwProblem) return fail(400, pwProblem);
-            const problem = await checkAndSpend(store, email, "reset", input.code.trim(), now);
-            if (problem) return problem;
+            const user = await store.byEmail(email);
+            if (!user) return fail(400, RESET_FAILED);
+            if ((await store.spendCode(email, "reset", input.code.trim(), now)) !== "ok") {
+              return fail(400, RESET_FAILED);
+            }
             const passwordHash = await hashPassword(input.password);
             // The code arrived by email, so the address is proved too; every
             // older session ends.
@@ -355,6 +427,7 @@ export const Route = createFileRoute("/api/auth")({
               updatedAt: now,
               sessionEpoch: u.sessionEpoch + 1,
             }));
+            if (!user.emailVerified) await claimInvites(updated, now);
             return signedIn(updated, await store.startSession(updated, now));
           }
         }
@@ -389,13 +462,14 @@ export const Route = createFileRoute("/api/auth")({
               return fail(429, "Too many attempts. Try again later.");
             }
             if (input.confirm !== "DELETE") return fail(400, "Type DELETE to confirm.");
-            if (isLocked(me, now)) {
+            const from = clientBucket(ip);
+            if (isLocked(me, now, from)) {
               return fail(429, "Too many wrong passwords. Try again in 15 minutes.");
             }
             // The password as well as the session: a stolen cookie alone
             // cannot delete anyone. Wrong guesses count like sign-in ones.
             if (!(await verifyPassword(input.password, me.passwordHash))) {
-              await store.update(me.id, (u) => afterFailedLogin(u, now));
+              await store.update(me.id, (u) => afterFailedLogin(u, now, from));
               return fail(401, "That password isn't right.", { reason: "wrong_password" });
             }
             const hack = await hackathonStore();

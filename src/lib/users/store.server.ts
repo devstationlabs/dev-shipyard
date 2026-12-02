@@ -4,7 +4,8 @@
 //   user/<id>              the account (password as a scrypt hash only)
 //   email/<sha256(email)>  { userId }: one account per address, enforced by
 //                          compare-and-swap on this document
-//   code/<sha256(email)>   the pending verification or reset code, hashed
+//   code/<sha256(email)>   the pending verification and reset codes (one of
+//                          each), hashed, and when the address was last emailed
 //   session/<sha256(tok)>  a sign-in; the browser holds only the token
 //
 // A deleted account leaves a tombstone at user/<id> ({ id, deletedAt }: no
@@ -19,18 +20,32 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { UNCHANGED, docStore, type DocStore } from "@/lib/records/doc-store.server";
 import {
   CODES_PER_DAY,
+  CODE_RESEND_MS,
   CODE_TTL_MS,
+  NOTICE_EVERY_MS,
   SESSION_TTL_MS,
   checkCode,
+  codesOf,
+  lastSentAt,
   utcDay,
   type CodeCheck,
   normaliseEmail,
-  type CodeChallenge,
   type CodePurpose,
+  type CodeRecord,
   type User,
 } from "./model";
 
 export class EmailTakenError extends Error {}
+
+/** A code record in the current shape (an older one held a single code). */
+function tidy(r: CodeRecord | null): CodeRecord {
+  return {
+    codes: codesOf(r),
+    lastSentAt: lastSentAt(r),
+    ...(r?.noticeAt ? { noticeAt: r.noticeAt } : {}),
+    ...(r?.day ? { day: r.day, dayIssued: r.dayIssued ?? 0, dayWrong: r.dayWrong ?? 0 } : {}),
+  };
+}
 class Missing extends Error {}
 
 /** What a deleted account leaves behind (the store cannot remove a key). */
@@ -152,7 +167,7 @@ export class UserStore {
       current?.userId === id ? { userId: null } : UNCHANGED;
     await this.docs.updateIf<{ userId: string | null }>(`email/${sha(me.email)}`, free);
     if (me.wallet) await this.docs.updateIf(`wallet/${me.wallet.address}`, free);
-    await this.patch<CodeChallenge>(`code/${sha(me.email)}`, (c) => ({ ...c, expiresAt: 0 }));
+    await this.patch<CodeRecord>(`code/${sha(me.email)}`, (c) => ({ ...tidy(c), codes: {} }));
   }
 
   /** Link a wallet to an account: one account per wallet. Null when the
@@ -197,43 +212,71 @@ export class UserStore {
     return user?.wallet?.address === wallet.toLowerCase() ? user : null;
   }
 
-  code(email: string): Promise<CodeChallenge | null> {
-    return this.docs.get<CodeChallenge>(`code/${sha(normaliseEmail(email))}`);
+  code(email: string): Promise<CodeRecord | null> {
+    return this.docs.get<CodeRecord>(`code/${sha(normaliseEmail(email))}`);
   }
 
   /**
-   * Send-side: store a new code for this address. Null when the address has
-   * had CODES_PER_DAY codes today already (the counters carry over from the
-   * previous code, so asking again does not reset them).
+   * Send-side: store a new code for this address and purpose (a code for the
+   * other purpose stays good). "too_soon" when anything was emailed to the
+   * address in the last minute (CODE_RESEND_MS, whatever it was), "too_many"
+   * when it has had CODES_PER_DAY codes today (the counters carry over from
+   * code to code, so asking again does not reset them).
    */
   async putCode(
     email: string,
     purpose: CodePurpose,
     code: string,
     now: number,
-  ): Promise<CodeChallenge | null> {
+  ): Promise<"stored" | "too_soon" | "too_many"> {
     const day = utcDay(now);
-    const saved = await this.docs.updateIf<CodeChallenge>(
-      `code/${sha(normaliseEmail(email))}`,
-      (prev) => {
-        const sameDay = prev?.day === day;
-        const issued = sameDay ? (prev?.dayIssued ?? 0) : 0;
-        if (issued >= CODES_PER_DAY) return UNCHANGED;
-        return {
-          purpose,
-          codeHash: hashCode(purpose, email, code),
-          expiresAt: now + CODE_TTL_MS,
-          sentAt: now,
-          attempts: 0,
-          day,
-          dayIssued: issued + 1,
-          dayWrong: sameDay ? (prev?.dayWrong ?? 0) : 0,
-        };
-      },
-    );
-    return saved && saved.sentAt === now && saved.codeHash === hashCode(purpose, email, code)
-      ? saved
-      : null;
+    let outcome: "stored" | "too_soon" | "too_many" = "too_many";
+    await this.docs.updateIf<CodeRecord>(`code/${sha(normaliseEmail(email))}`, (prev) => {
+      if (now - lastSentAt(prev) < CODE_RESEND_MS) {
+        outcome = "too_soon";
+        return UNCHANGED;
+      }
+      const sameDay = prev?.day === day;
+      const issued = sameDay ? (prev?.dayIssued ?? 0) : 0;
+      if (issued >= CODES_PER_DAY) {
+        outcome = "too_many";
+        return UNCHANGED;
+      }
+      outcome = "stored";
+      return {
+        ...tidy(prev),
+        codes: {
+          ...codesOf(prev),
+          [purpose]: {
+            purpose,
+            codeHash: hashCode(purpose, email, code),
+            expiresAt: now + CODE_TTL_MS,
+            sentAt: now,
+            attempts: 0,
+          },
+        },
+        lastSentAt: now,
+        day,
+        dayIssued: issued + 1,
+        dayWrong: sameDay ? (prev?.dayWrong ?? 0) : 0,
+      };
+    });
+    return outcome;
+  }
+
+  /**
+   * May the address be sent a "someone tried to sign up with your address"
+   * notice now? At most one an hour (NOTICE_EVERY_MS). A notice does not hold
+   * up a code: its reader may well ask for a reset code next. Records the
+   * send when it may.
+   */
+  async takeNotice(email: string, now: number): Promise<boolean> {
+    let ok = false;
+    await this.docs.updateIf<CodeRecord>(`code/${sha(normaliseEmail(email))}`, (prev) => {
+      ok = now - (prev?.noticeAt ?? 0) >= NOTICE_EVERY_MS;
+      return ok ? { ...tidy(prev), noticeAt: now } : UNCHANGED;
+    });
+    return ok;
   }
 
   /**
@@ -250,20 +293,28 @@ export class UserStore {
   ): Promise<CodeCheck> {
     let result: CodeCheck = "none";
     const key = `code/${sha(normaliseEmail(email))}`;
-    await this.docs.updateIf<CodeChallenge>(key, (c) => {
+    await this.docs.updateIf<CodeRecord>(key, (rec) => {
+      const codes = codesOf(rec);
+      const c = codes[purpose] ?? null;
       const matches =
         !!c && /^\d{6}$/.test(guess) && codesMatch(c.codeHash, hashCode(purpose, email, guess));
-      result = checkCode(c, purpose, matches, now);
-      if (!c || result === "none" || result === "expired" || result === "too_many") {
+      result = checkCode(
+        c ? { ...c, day: rec?.day, dayWrong: rec?.dayWrong } : null,
+        purpose,
+        matches,
+        now,
+      );
+      if (!rec || !c || result === "none" || result === "expired" || result === "too_many") {
         return UNCHANGED;
       }
-      if (result === "ok") return { ...c, expiresAt: 0 };
+      if (result === "ok")
+        return { ...tidy(rec), codes: { ...codes, [purpose]: { ...c, expiresAt: 0 } } };
       const day = utcDay(now);
       return {
-        ...c,
-        attempts: c.attempts + 1,
+        ...tidy(rec),
+        codes: { ...codes, [purpose]: { ...c, attempts: c.attempts + 1 } },
         day,
-        dayWrong: (c.day === day ? (c.dayWrong ?? 0) : 0) + 1,
+        dayWrong: (rec.day === day ? (rec.dayWrong ?? 0) : 0) + 1,
       };
     });
     return result;

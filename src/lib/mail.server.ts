@@ -11,11 +11,25 @@
 // is the message printed to the server log instead, so accounts can be tried
 // locally: a code in a production log would let anyone who reads it sign in.
 
+//
+// Every message counts against today's mail quota (records/usage.server.ts:
+// a global cap and a per-recipient cap, shared by every instance). Past
+// either, or when the counter cannot be checked, nothing is sent: the quota
+// fails closed, so a flood of sign-ups or comments cannot get DevStation's
+// sending domain blocked. A message that could not be sent is given back.
+
 import { deployed } from "./deployed.server";
+import type { DocStore } from "./records/doc-store.server";
+import { refundMailQuota, takeMailQuota } from "./records/usage.server";
 
 export interface MailResult {
   ok: boolean;
-  reason?: "not_configured" | "failed";
+  reason?: "not_configured" | "failed" | "limited";
+  /** For "limited": whose cap was reached ("recipient": this address's
+   *  today; "global": everyone's today, or the counter is unavailable). */
+  limit?: "recipient" | "global";
+  /** For "limited": what to tell the person. */
+  message?: string;
 }
 
 const ENDPOINT = "https://api.resend.com/emails";
@@ -28,14 +42,35 @@ export async function sendMail(
   message: { to: string; subject: string; text: string; html?: string },
   env: NodeJS.ProcessEnv = process.env,
   fetchImpl: typeof fetch = fetch,
+  /** The quota's store; looked up when left out (tests pass their own). */
+  usage?: DocStore | null,
 ): Promise<MailResult> {
   const key = env.RESEND_API_KEY ?? "";
+  if (!key && deployed(env)) return { ok: false, reason: "not_configured" };
+  const quota = await takeMailQuota(message.to, usage);
+  if (!quota.ok) {
+    console.warn(`[devstation] mail not sent: today's ${quota.reason} mail limit`);
+    return {
+      ok: false,
+      reason: "limited",
+      limit: quota.reason === "ip" || quota.reason === "wallet" ? "recipient" : "global",
+      message: quota.message,
+    };
+  }
+  const result = await deliver(message, env, fetchImpl, key);
+  if (!result.ok) await refundMailQuota(message.to, usage);
+  return result;
+}
+
+async function deliver(
+  message: { to: string; subject: string; text: string; html?: string },
+  env: NodeJS.ProcessEnv,
+  fetchImpl: typeof fetch,
+  key: string,
+): Promise<MailResult> {
   if (!key) {
-    if (!deployed(env)) {
-      console.info(`[devstation] mail to ${message.to}: ${message.subject}\n${message.text}`);
-      return { ok: true };
-    }
-    return { ok: false, reason: "not_configured" };
+    console.info(`[devstation] mail to ${message.to}: ${message.subject}\n${message.text}`);
+    return { ok: true };
   }
   try {
     const res = await fetchImpl(ENDPOINT, {
@@ -79,4 +114,43 @@ export function codeMessage(
 <p style="color:#555">It expires in 10 minutes. If you didn't ask for it, ignore this email.</p>
 <p style="color:#555">DevStation Hackathons · <a href="https://hackathon.devstation.online">hackathon.devstation.online</a></p></div>`;
   return { subject, text, html };
+}
+
+const SITE = "https://hackathon.devstation.online";
+
+/**
+ * Someone tried to sign up with an address that already has an account (or a
+ * sign-up waiting to be confirmed). The sign-up form answers exactly as for a
+ * new address, so it does not say who has an account; the address's owner
+ * hears about it here instead of getting a code. Fixed text only.
+ */
+export function signUpNoticeMessage(state: "account" | "pending"): {
+  subject: string;
+  text: string;
+} {
+  const what =
+    state === "account"
+      ? `You already have an account with this address. Sign in at ${SITE}/signin, or if you have forgotten your password, reset it at ${SITE}/forgot.`
+      : `A sign-up with this address is already waiting to be confirmed. If you started it, enter the code we sent then, or sign in with the password you chose to get a new code. If you don't remember that password, use ${SITE}/forgot to set a new one.`;
+  return {
+    subject: "Someone tried to sign up to DevStation Hackathons with your email",
+    text: `Hello,\n\nSomeone (maybe you) just tried to create a DevStation Hackathons account with this email address.\n\n${what}\n\nIf it wasn't you, you can ignore this email: nothing has changed.\n\nDevStation Hackathons\n${SITE}`,
+  };
+}
+
+/**
+ * A new comment on someone's project: fixed text and a link only. Nothing a
+ * commenter wrote (not their words, not their name) goes into the email, so
+ * the comment box cannot be used to send people mail from DevStation. The
+ * title is the project owner's own.
+ */
+export function commentNoticeMessage(
+  projectTitle: string,
+  projectId: string,
+): { subject: string; text: string } {
+  const title = projectTitle.replace(/\s+/g, " ").trim().slice(0, 120);
+  return {
+    subject: `New comment on your project ${title}`,
+    text: `Hello,\n\nThere's a new comment on your project ${title}.\n\nRead it at ${SITE}/p/${projectId}\n\nDevStation Hackathons\n${SITE}`,
+  };
 }

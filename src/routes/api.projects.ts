@@ -47,7 +47,8 @@ import {
   readComments,
 } from "@/lib/hackathons/projects.server";
 import { userStore } from "@/lib/users/store.server";
-import { sendMail } from "@/lib/mail.server";
+import { commentNoticeMessage, sendMail } from "@/lib/mail.server";
+import { UNCHANGED } from "@/lib/records/doc-store.server";
 import {
   hackathonStore,
   listSummaries,
@@ -167,21 +168,27 @@ async function entriesOf(store: DocStore, p: Project, team: boolean) {
 }
 
 /** Email the project's owner about a new comment, at most once every ten
- *  minutes per project, and never about their own. */
-const lastTold = new Map<string, number>();
-async function tellTheTeam(p: Project, from: User, text: string) {
-  if (from.id === p.owner) return;
-  const now = Date.now();
-  if (now - (lastTold.get(p.id) ?? 0) < 10 * 60_000) return;
-  lastTold.set(p.id, now);
-  const owner = await (await userStore())?.byId(p.owner);
-  if (!owner?.emailVerified) return;
-  const quote = text.length > 300 ? `${text.slice(0, 299)}…` : text;
-  await sendMail({
-    to: owner.email,
-    subject: `New comment on ${p.title}`,
-    text: `${from.name} commented on ${p.title}:\n\n${quote}\n\nReply at https://hackathon.devstation.online/p/${p.id}`,
-  });
+ *  minutes per project (kept in the store, so every instance agrees), and
+ *  never about their own. The email is fixed text and a link: nothing the
+ *  commenter wrote goes into it (mail.server.ts). Never throws: the comment
+ *  is saved whether or not the email goes, and a failure is logged. */
+const COMMENT_MAIL_EVERY_MS = 10 * 60_000;
+async function tellTheTeam(store: DocStore, p: Project, from: User, now: number) {
+  try {
+    if (from.id === p.owner) return;
+    let due = false;
+    await store.updateIf<{ at: number }>(`comment-mail/${p.id}`, (last) => {
+      due = now - (last?.at ?? 0) >= COMMENT_MAIL_EVERY_MS;
+      return due ? { at: now } : UNCHANGED;
+    });
+    if (!due) return;
+    const owner = await (await userStore())?.byId(p.owner);
+    if (!owner?.emailVerified) return;
+    const sent = await sendMail({ to: owner.email, ...commentNoticeMessage(p.title, p.id) });
+    if (!sent.ok) console.warn(`projects: comment email not sent (${sent.reason})`);
+  } catch (error) {
+    console.error("projects: comment email:", error);
+  }
 }
 
 export const Route = createFileRoute("/api/projects")({
@@ -357,7 +364,7 @@ export const Route = createFileRoute("/api/projects")({
               const comments = await changeComments(store, p.id, (items) =>
                 addComment(items, p, me, input, newCommentId(), now),
               );
-              void tellTheTeam(p, actor, input.body).catch(() => undefined);
+              await tellTheTeam(store, p, actor, now);
               const link = { to: "project" as const, id: p.id };
               const team = [p.owner, ...p.members];
               await notify(store, team, {

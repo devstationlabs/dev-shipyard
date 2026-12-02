@@ -44,6 +44,7 @@ import {
   pid,
   teamWallets,
   viewFor,
+  withLiveTeam,
   winnersInputSchema,
   withdraw,
   setSeeking,
@@ -194,9 +195,13 @@ async function resolveBody(body: z.output<typeof actionSchema>) {
     v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   if (body.action === "create" || body.action === "update") {
     const e = obj(body.event);
+    // Judges and organisers (set by approved hosts only) must not quietly
+    // lose someone: an address without an account is refused. Teammates'
+    // addresses without one are left out without a word (people.server.ts).
     if (e) {
-      if ("judges" in e) e.judges = await resolvePeople(e.judges, "judges");
-      if ("organisers" in e) e.organisers = await resolvePeople(e.organisers, "organisers");
+      const strict = { strict: true };
+      if ("judges" in e) e.judges = await resolvePeople(e.judges, "judges", strict);
+      if ("organisers" in e) e.organisers = await resolvePeople(e.organisers, "organisers", strict);
     }
   }
   if (body.action === "register") {
@@ -539,6 +544,20 @@ export const Route = createFileRoute("/api/hackathons")({
             if (e) entries[w] = e;
             else delete entries[w];
           };
+          // Teammates the entrant took off their team stop pointing at it, so
+          // they are free to join another team or lead their own.
+          const releaseRemoved = async (before: Entry | null, after: Entry | null) => {
+            const kept = new Set(after?.team.accepted ?? []);
+            for (const m of before?.team.accepted ?? []) {
+              if (kept.has(m) || entries[m]?.memberOf !== me) continue;
+              put(
+                m,
+                await updateEntry(store, event.id, m, event.maxEntries, (cur) =>
+                  cur && cur.memberOf === me ? { ...cur, memberOf: null } : cur,
+                ),
+              );
+            }
+          };
 
           switch (body.action) {
             case "update": {
@@ -552,12 +571,14 @@ export const Route = createFileRoute("/api/hackathons")({
 
             case "register": {
               const input = parse(registrationInputSchema, body.registration ?? {});
-              register(event, entries[me] ?? null, me, input, now, stats);
+              const lead = memberOfAnother(entries, me);
+              register(event, entries[me] ?? null, me, input, now, stats, lead);
               const before = entries[me] ?? null;
               const saved = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
-                linkWallet(register(event, cur, me, input, now, stats), myWallet),
+                linkWallet(register(event, cur, me, input, now, stats, lead), myWallet),
               );
               put(me, saved);
+              await releaseRemoved(before, saved);
               await noteEvent(store, me, event.id);
               await recount();
               await tellInvited(store, event, actor, before, saved);
@@ -597,6 +618,7 @@ export const Route = createFileRoute("/api/hackathons")({
                 );
               const entryBefore = entries[me] ?? null;
               put(me, saved);
+              await releaseRemoved(entryBefore, saved);
               await noteEvent(store, me, event.id);
               await recount();
               await tellInvited(store, event, actor, entryBefore, saved);
@@ -648,10 +670,23 @@ export const Route = createFileRoute("/api/hackathons")({
             case "join-team": {
               const captain = pid(body.captain);
               const hadEntry = !!entries[me];
-              acceptInvite(event, entries[me] ?? null, entries[captain] ?? null, me, now, stats);
+              // Whose team each is really on: a stale `memberOf` does not count.
+              const leads = {
+                mine: memberOfAnother(entries, me),
+                captain: memberOfAnother(entries, captain),
+              };
+              acceptInvite(
+                event,
+                entries[me] ?? null,
+                entries[captain] ?? null,
+                me,
+                now,
+                stats,
+                leads,
+              );
               const mine = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
                 linkWallet(
-                  acceptInvite(event, cur, entries[captain] ?? null, me, now, stats).mine,
+                  acceptInvite(event, cur, entries[captain] ?? null, me, now, stats, leads).mine,
                   myWallet,
                 ),
               );
@@ -661,14 +696,18 @@ export const Route = createFileRoute("/api/hackathons")({
                   event.id,
                   captain,
                   event.maxEntries,
-                  (cur) => acceptInvite(event, mine, cur, me, now, stats).captain,
+                  (cur) =>
+                    acceptInvite(event, mine, cur, me, now, stats, { ...leads, mine: captain })
+                      .captain,
                 );
                 put(captain, lead);
               } catch (error) {
-                // Undo the first half so the two entries agree.
+                // Undo the first half so the two entries agree. If that fails
+                // too, the `memberOf` left behind is stale (the captain does not
+                // list them) and is ignored, but say so.
                 await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
                   hadEntry ? (cur ? { ...cur, memberOf: null } : null) : null,
-                ).catch(() => undefined);
+                ).catch((err) => console.error("hackathons: join-team rollback:", err));
                 throw error;
               }
               put(me, mine);
@@ -761,10 +800,12 @@ export const Route = createFileRoute("/api/hackathons")({
                 );
               }
               if (entries[me]) {
+                // Declining someone's invitation leaves the team you are on.
+                const lead = memberOfAnother(entries, me);
                 put(
                   me,
                   await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
-                    cur ? leaveTeam(cur, null, me).mine : null,
+                    cur ? (lead ? withLiveTeam(cur, lead) : leaveTeam(cur, null, me).mine) : null,
                   ),
                 );
               }

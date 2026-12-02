@@ -66,7 +66,7 @@ function TeamBody({ team: t }: { team: TeamView }) {
   const [editing, setEditing] = useState(false);
   const owner = t.role === "owner";
   const inside = owner || t.role === "member";
-  const room = TEAM_SIZE_MAX - t.members.length - t.invited.length;
+  const room = TEAM_SIZE_MAX - t.members.length - t.invited.length - t.emailInvites.length;
 
   const act: Act = async (body, done, after) => {
     if (!me.data?.user) {
@@ -194,7 +194,7 @@ function TeamBody({ team: t }: { team: TeamView }) {
             />
           ))}
         </ul>
-        {inside && t.invited.length > 0 && (
+        {inside && t.invited.length + t.emailInvites.length > 0 && (
           <>
             <h3 className="mt-5 text-sm font-medium text-foreground">Invited</h3>
             <ul className="mt-1 divide-y divide-border">
@@ -220,6 +220,32 @@ function TeamBody({ team: t }: { team: TeamView }) {
                         <X className="h-3.5 w-3.5" /> Cancel
                       </button>
                     ) : null
+                  }
+                />
+              ))}
+              {/* Invitations by email (the owner's eyes only), by the address
+                  the owner typed until they are accepted. */}
+              {t.emailInvites.map((x) => (
+                <PersonRow
+                  key={x.key}
+                  id={x.key}
+                  email={x.email}
+                  team={t}
+                  busy={busy}
+                  act={act}
+                  pending
+                  detail=""
+                  badge={<span className="text-xs text-meta">Not accepted yet</span>}
+                  action={
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        act({ action: "remove-member", member: x.key }, "Invitation cancelled")
+                      }
+                      className={cn(ghostCls, "px-3 py-1 text-xs")}
+                    >
+                      <X className="h-3.5 w-3.5" /> Cancel
+                    </button>
                   }
                 />
               ))}
@@ -280,8 +306,11 @@ function PersonRow({
   badge,
   action,
   pending,
+  email,
 }: {
   id: string;
+  /** For an invitation by email: the address, shown instead of a person. */
+  email?: string;
   team: TeamView;
   busy: boolean;
   act: Act;
@@ -305,7 +334,14 @@ function PersonRow({
     <li className={cn("flex flex-wrap items-center gap-2 text-sm", pending ? "py-2.5" : "py-3")}>
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0">
-          <Person address={id} className={cn("text-foreground", !pending && "font-medium")} />
+          {email ? (
+            <span className="inline-flex items-center gap-1.5 text-foreground">
+              <Mail className="h-3.5 w-3.5 text-meta" aria-hidden />
+              {email}
+            </span>
+          ) : (
+            <Person address={id} className={cn("text-foreground", !pending && "font-medium")} />
+          )}
           {detail && <span className="text-meta">{detail}</span>}
         </span>
         {!editing && <RoleChip role={role} />}
@@ -390,8 +426,9 @@ function InviteSection({ busy, room, act }: { busy: boolean; room: number; act: 
           <UserPlus className="h-4 w-4 text-primary" /> Invite people
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          An email and a role for each person. Each needs a DevStation Hackathons account and
-          accepts the invitation while signed in. Room for {Math.max(0, room)} more.
+          An email and a role for each person. Each accepts the invitation while signed in to
+          DevStation Hackathons; someone without an account yet sees it once they sign up with that
+          email. Room for {Math.max(0, room)} more.
         </p>
       </div>
       <ul className="space-y-3">

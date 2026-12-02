@@ -15,7 +15,7 @@ import {
 import {
   CURRENCIES,
   DEFAULT_MAX_ENTRIES,
-  eventInputSchema,
+  checkEventForm,
   type Currency,
   type EventKind,
 } from "@/lib/hackathons/model";
@@ -185,7 +185,9 @@ function NewEventPage() {
         return setError("Registration closes: pick a time on or before the submission deadline.");
     }
     const chains = [...(form.testnet ? [1983] : []), ...(form.mainnet ? [1990] : [])];
-    const parsed = eventInputSchema.safeParse({
+    // Organisers and judges go as typed (emails welcome): the server turns
+    // them into accounts.
+    const parsed = checkEventForm({
       kind: form.kind,
       title: form.title,
       tagline: form.tagline,
@@ -217,10 +219,7 @@ function NewEventPage() {
       maxEntries: Number(form.maxEntries) || DEFAULT_MAX_ENTRIES,
       multipleWinners: form.kind === "bounty" && form.multipleWinners,
     });
-    if (!parsed.success) {
-      const i = parsed.error.issues[0];
-      return setError(`${i.path.join(".") || "form"}: ${i.message}`);
-    }
+    if (!parsed.ok) return setError(parsed.error);
     setBusy(true);
     try {
       const saved = await hackathonAction(

@@ -173,7 +173,8 @@ function MyTeams() {
                   <span className="inline-flex items-center gap-1">
                     <Users className="h-3.5 w-3.5" /> {1 + t.members.length}{" "}
                     {t.members.length === 0 ? "person" : "people"}
-                    {t.invited.length > 0 && ` · ${t.invited.length} invited`}
+                    {t.invited.length + t.emailInvites.length > 0 &&
+                      ` · ${t.invited.length + t.emailInvites.length} invited`}
                   </span>
                   <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
                 </div>

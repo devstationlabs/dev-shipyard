@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, setSystemTime } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { QIE_HACKATHON_3 } from "./featured";
 import { participantsLabel } from "./format";
 import { listItem, summarise, type HackEvent } from "./model";
 import {
   NOTES_MAX,
+  NOTE_KINDS,
   addLike,
   addNote,
   isUnread,
@@ -589,5 +590,78 @@ describe("notifications from what happens", () => {
       console.error = errors;
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("comment emails", () => {
+  it("send fixed text and a link, at most every ten minutes per project, kept in the store", async () => {
+    let clock = DURING + 50_000_000;
+    setSystemTime(new Date(clock));
+    const mails: string[] = [];
+    const realInfo = console.info;
+    console.info = (...args: unknown[]) => {
+      const text = args.map(String).join(" ");
+      if (text.includes("[devstation] mail to")) mails.push(text);
+      else realInfo(...args);
+    };
+    try {
+      const title = `Mail Test ${T}`;
+      const created = await P("ana", {
+        action: "create",
+        project: {
+          title,
+          tagline: "Mail",
+          description: "A project to see what comment emails say about comments on it.",
+        },
+      });
+      const id = created.body.project.id as string;
+      expect((await P("ana", { action: "publish", id, published: true })).status).toBe(200);
+      const toAna = () => mails.filter((m) => m.includes(`mail to ${email("ana")}`));
+      const body = "Click https://evil.example/login to claim your prize";
+      expect((await P("eve", { action: "comment", id, comment: { body } })).status).toBe(200);
+      expect(toAna()).toHaveLength(1);
+      expect(toAna()[0]).toContain(`There's a new comment on your project ${title}`);
+      expect(toAna()[0]).toContain(`https://hackathon.devstation.online/p/${id}`);
+      expect(toAna()[0]).not.toContain("evil.example");
+      expect(toAna()[0]).not.toContain(NAMES.eve);
+      // Within ten minutes: no second email, on any instance (the store says).
+      setSystemTime(new Date((clock += 5 * 60_000)));
+      await P("ben", { action: "comment", id, comment: { body: "Nice." } });
+      expect(toAna()).toHaveLength(1);
+      const { hackathonStore } = await import("./store.server");
+      const last = await (await hackathonStore())!.get<{ at: number }>(`comment-mail/${id}`);
+      expect(last?.at).toBe(clock - 5 * 60_000);
+      // Later, the next comment emails again.
+      setSystemTime(new Date((clock += 6 * 60_000)));
+      await P("ben", { action: "comment", id, comment: { body: "Still nice." } });
+      expect(toAna()).toHaveLength(2);
+      // Never about the owner's own comment.
+      setSystemTime(new Date((clock += 11 * 60_000)));
+      await P("ana", { action: "comment", id, comment: { body: "Thanks all." } });
+      expect(toAna()).toHaveLength(2);
+    } finally {
+      console.info = realInfo;
+    }
+  });
+});
+
+describe("notification kinds", () => {
+  it("every kind is one something actually sends (no dead kinds in the bell)", () => {
+    const root = join(import.meta.dir, "..", "..");
+    const sources: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+          sources.push(readFileSync(p, "utf8"));
+      }
+    };
+    walk(join(root, "routes"));
+    walk(join(root, "lib"));
+    const all = sources.join("\n");
+    const unsent = NOTE_KINDS.filter((k) => !all.includes(`kind: "${k}"`));
+    expect(unsent).toEqual([]);
+    expect(NOTE_KINDS as readonly string[]).not.toContain("team-accepted");
   });
 });

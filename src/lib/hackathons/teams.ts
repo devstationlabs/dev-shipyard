@@ -15,11 +15,21 @@
 //   owner     renames it, sets its logo, invites people (by email, each with
 //             a role), changes anyone's role (their own too), removes
 //             members and cancels invitations, deletes the team
-//   members   see who is on it and who is invited, with their roles; leave
+//   members   see who is on it and who is invited by account, with their
+//             roles; leave
 //   invitee   sees the team and their own invitation (and its role); joins,
 //             keeping that role, or declines
 //   anyone    sees its name, bio, logo, members and their roles (never the
 //             invitations or theirs)
+//
+// Emails. Nobody is ever shown an address looked up from an account: the
+// only address a team holds is one its owner typed to invite someone, and
+// only the owner sees it again (for an invitation, and for that person once
+// they joined, so "Register as a team" can fill it in). An invitation by
+// email looks the same to the owner whether or not the address has an
+// account: it is listed by the typed address until it is accepted. An address
+// with no confirmed account yet waits on the team (pendingEmails) and becomes
+// an invitation when someone confirms an account with it (teams.server.ts).
 //
 // Everything here is pure; teams.server.ts stores it and api/teams applies
 // these functions with compare-and-swap.
@@ -112,9 +122,41 @@ export interface StandingTeam extends Omit<TeamInput, "logo"> {
    *  Absent on teams made before roles; a missing entry reads as
    *  DEFAULT_ROLE (OWNER_ROLE for the owner). */
   roles?: Record<string, string>;
+  /** For people invited by email, the address the owner typed, by account
+   *  id (kept once they join, dropped when they leave). Never an address
+   *  looked up from an account. The owner's eyes only. */
+  inviteEmails?: Record<string, string>;
+  /** Invitations by email to addresses with no confirmed account yet. */
+  pendingEmails?: PendingEmailInvite[];
   createdAt: number;
   updatedAt: number;
 }
+
+/** An invitation to an address with no confirmed account yet: it becomes an
+ *  ordinary invitation when someone confirms an account with that address. */
+export interface PendingEmailInvite {
+  /** As the owner typed it, trimmed and lower-cased. */
+  email: string;
+  role: string;
+  at: number;
+}
+
+/** The handle the owner's page uses for an invitation by email (to change
+ *  its role or cancel it): the same whether or not the address has an
+ *  account, and it says nothing about one. Not a secret: the owner typed the
+ *  address. */
+export function emailInviteKey(email: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x9747b28c;
+  for (const ch of email.trim().toLowerCase()) {
+    const c = ch.codePointAt(0)!;
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
+    b = (b ^ (b >>> 13)) >>> 0;
+  }
+  return `e-${a.toString(36)}${b.toString(36)}`;
+}
+const isEmailKey = (who: string) => /^e-[a-z0-9]{2,30}$/.test(who);
 
 /** Someone's role on the team, with the fallbacks for older teams. */
 export function roleOf(t: Pick<StandingTeam, "owner" | "roles">, who: string): string {
@@ -138,6 +180,8 @@ export function dropPerson(t: StandingTeam, who: string, now: number): StandingT
     updatedAt: now,
   };
   if (t.roles) out.roles = Object.fromEntries(Object.entries(t.roles).filter(([k]) => k !== p));
+  if (t.inviteEmails)
+    out.inviteEmails = Object.fromEntries(Object.entries(t.inviteEmails).filter(([k]) => k !== p));
   return out;
 }
 
@@ -190,37 +234,95 @@ export function editTeam(t: StandingTeam, by: string, input: TeamInput, now: num
   };
 }
 
-/** Someone to invite: an account id and their role on the team. */
+/** Someone to invite: an account id and their role on the team, and the
+ *  address the owner typed when the invitation was made by email. */
 export interface TeamInvite {
   id: string;
   role: string;
+  email?: string;
 }
 
-/** Invite more people (account ids), each with a role. Those already on the
- *  team or invited are skipped (setTeamRole changes a role); the owner cannot
- *  invite themselves. Someone named twice gets the first role. */
+/** Invite more people (account ids), each with a role, and addresses with
+ *  no confirmed account yet (`pending`). Those already on the team or
+ *  invited are skipped (setTeamRole changes a role); the owner cannot invite
+ *  themselves. Someone named twice gets the first role. */
 export function inviteToTeam(
   t: StandingTeam,
   by: string,
   invites: TeamInvite[],
   now: number,
+  pending: Array<{ email: string; role: string }> = [],
 ): StandingTeam {
   if (!isOwner(t, by)) throw new RuleError(403, "Only the team's owner invites people.");
   const fresh = new Map<string, string>();
-  for (const { id, role } of invites) {
+  const typed: Record<string, string> = {};
+  for (const { id, role, email } of invites) {
     const p = pid(id);
     const r = checkRole(role);
     if (p === t.owner || t.members.includes(p) || t.invited.includes(p) || fresh.has(p)) continue;
     fresh.set(p, r);
+    if (email) typed[p] = email.trim().toLowerCase();
   }
-  if (!fresh.size) return t;
+  const waiting = [...(t.pendingEmails ?? [])];
+  for (const { email, role } of pending) {
+    const e = email.trim().toLowerCase();
+    const r = checkRole(role);
+    if (waiting.some((w) => w.email === e)) continue;
+    waiting.push({ email: e, role: r, at: now });
+  }
+  const added = waiting.length - (t.pendingEmails?.length ?? 0);
+  if (!fresh.size && !added) return t;
   const invited = [...t.invited, ...fresh.keys()];
-  if (t.members.length + invited.length > TEAM_SIZE_MAX)
+  if (t.members.length + invited.length + waiting.length > TEAM_SIZE_MAX)
     throw new RuleError(
       400,
       `A team has at most ${TEAM_SIZE_MAX} people besides its owner, invitations included.`,
     );
-  return { ...t, invited, roles: { ...t.roles, ...Object.fromEntries(fresh) }, updatedAt: now };
+  const out: StandingTeam = {
+    ...t,
+    invited,
+    roles: { ...t.roles, ...Object.fromEntries(fresh) },
+    updatedAt: now,
+  };
+  if (Object.keys(typed).length) out.inviteEmails = { ...t.inviteEmails, ...typed };
+  if (added) out.pendingEmails = waiting;
+  return out;
+}
+
+/** Someone confirmed an account with an address the team invited while it
+ *  had none: the waiting invitation becomes theirs, with its role. */
+export function claimPendingInvite(
+  t: StandingTeam,
+  email: string,
+  account: string,
+  now: number,
+): StandingTeam {
+  const e = email.trim().toLowerCase();
+  const waiting = t.pendingEmails?.find((w) => w.email === e);
+  if (!waiting) return t;
+  const p = pid(account);
+  const out: StandingTeam = {
+    ...t,
+    pendingEmails: (t.pendingEmails ?? []).filter((w) => w.email !== e),
+    updatedAt: now,
+  };
+  if (p === t.owner || t.members.includes(p) || t.invited.includes(p)) return out;
+  return {
+    ...out,
+    invited: [...t.invited, p],
+    roles: { ...t.roles, [p]: waiting.role },
+    inviteEmails: { ...t.inviteEmails, [p]: e },
+  };
+}
+
+/** The invitation by email that `key` (emailInviteKey) names: an account's
+ *  invitation, or one still waiting for an account. */
+function byEmailKey(t: StandingTeam, key: string) {
+  const id = t.invited.find(
+    (m) => t.inviteEmails?.[m] && emailInviteKey(t.inviteEmails[m]) === key,
+  );
+  const waiting = t.pendingEmails?.find((w) => emailInviteKey(w.email) === key);
+  return { id, waiting };
 }
 
 /** Joining keeps the role the invitation gave. */
@@ -257,6 +359,12 @@ export function removeFromTeam(
   now: number,
 ): StandingTeam {
   if (!isOwner(t, by)) throw new RuleError(403, "Only the team's owner removes people.");
+  if (isEmailKey(who)) {
+    const { id, waiting } = byEmailKey(t, who);
+    if (id) return dropPerson(t, id, now);
+    if (!waiting) throw new RuleError(404, "There is no such invitation.");
+    return { ...t, pendingEmails: t.pendingEmails!.filter((w) => w !== waiting), updatedAt: now };
+  }
   const p = pid(who);
   if (p === t.owner) throw new RuleError(409, "The owner cannot be removed; delete the team.");
   if (!t.members.includes(p) && !t.invited.includes(p))
@@ -273,6 +381,18 @@ export function setTeamRole(
   now: number,
 ): StandingTeam {
   if (!isOwner(t, by)) throw new RuleError(403, "Only the team's owner changes roles.");
+  if (isEmailKey(who)) {
+    const { id, waiting } = byEmailKey(t, who);
+    if (id) return setTeamRole(t, by, id, role, now);
+    if (!waiting) throw new RuleError(404, "There is no such invitation.");
+    const r = checkRole(role);
+    if (waiting.role === r) return t;
+    return {
+      ...t,
+      pendingEmails: t.pendingEmails!.map((w) => (w === waiting ? { ...w, role: r } : w)),
+      updatedAt: now,
+    };
+  }
   const p = pid(who);
   if (p !== t.owner && !t.members.includes(p) && !t.invited.includes(p))
     throw new RuleError(404, "They are not on this team.");
@@ -285,26 +405,37 @@ export function mayDeleteTeam(t: StandingTeam, by: string) {
   if (!isOwner(t, by)) throw new RuleError(403, "Only the team's owner can delete it.");
 }
 
-/** What a team's page shows to `viewer`. Invitations (and the emails of the
- *  people on it) are for the team only: an invitee sees their own, a stranger
- *  none. `emails` maps account ids to emails, for the team's eyes. Roles go
- *  with the people shown: the owner's and members' for anyone, an
- *  invitation's only where that invitation is shown. (`role` is the viewer's
- *  standing on the team; `roles` are the people's roles on it.) */
-export function viewTeam(
-  t: StandingTeam,
-  viewer: string | null,
-  emails: Record<string, string> = {},
-) {
+/** What a team's page shows to `viewer`. Invitations are for the team only:
+ *  an invitee sees their own, a stranger none, and invitations by email the
+ *  owner only, by the address they typed (`emailInvites`, the same whether
+ *  or not it has an account; `key` changes its role or cancels it). `emails`
+ *  is the address the owner typed for each member who joined by email, for
+ *  the owner only: no address is ever looked up for anyone. Roles go with
+ *  the people shown. (`role` is the viewer's standing on the team; `roles`
+ *  are the people's roles on it, email invitations' by key.) */
+export function viewTeam(t: StandingTeam, viewer: string | null) {
   const me = viewer ? pid(viewer) : null;
   const owner = !!me && me === t.owner;
   const member = !!me && t.members.includes(me);
   const invitee = !!me && t.invited.includes(me);
   const inside = owner || member;
-  const invited = inside ? t.invited : invitee ? [me] : [];
-  const roles: Record<string, string> = Object.fromEntries(
-    [t.owner, ...t.members, ...invited].map((id) => [id, roleOf(t, id)]),
-  );
+  const typed = t.inviteEmails ?? {};
+  // Invitations by email are listed by address (owner only), never by account.
+  const invited = inside ? t.invited.filter((id) => !typed[id]) : invitee ? [me] : [];
+  const emailInvites = owner
+    ? [
+        ...t.invited
+          .filter((id) => typed[id])
+          .map((id) => ({ email: typed[id], role: roleOf(t, id) })),
+        ...(t.pendingEmails ?? []).map((w) => ({ email: w.email, role: w.role })),
+      ]
+        .map((x) => ({ key: emailInviteKey(x.email), ...x }))
+        .sort((a, b) => a.email.localeCompare(b.email))
+    : [];
+  const roles: Record<string, string> = Object.fromEntries([
+    ...[t.owner, ...t.members, ...invited].map((id) => [id, roleOf(t, id)]),
+    ...emailInvites.map((x) => [x.key, x.role]),
+  ]);
   return {
     id: t.id,
     name: t.name,
@@ -314,14 +445,11 @@ export function viewTeam(
     owner: t.owner,
     members: t.members,
     invited,
+    emailInvites,
     roles,
-    emails: inside
-      ? Object.fromEntries(
-          [t.owner, ...t.members, ...t.invited]
-            .filter((id) => emails[id])
-            .map((id) => [id, emails[id]]),
-        )
-      : {},
+    emails: owner
+      ? Object.fromEntries(t.members.filter((id) => typed[id]).map((id) => [id, typed[id]]))
+      : ({} as Record<string, string>),
     role: owner
       ? ("owner" as const)
       : member
