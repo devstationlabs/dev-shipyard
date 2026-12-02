@@ -6,7 +6,9 @@ import { LEND_ERRORS_JS } from "./qielend-errors";
 // Addresses from QIELend's own app (qielend.qie.digital), checked on chain:
 // the comptroller proxy (unitroller) lists exactly these four markets, its
 // implementation is the comptroller below, and each market's underlying()
-// is the token named.
+// is the token named (read on chain 2 Dec 2026). Its WETH is
+// 0x95322ccB…a4A2, not the WETH QIE's token list publishes (0xAC8d…6728),
+// so it gets a lettered badge rather than that token's logo.
 
 export const QIELEND = {
   /** The comptroller proxy: the address to call. */
@@ -19,10 +21,26 @@ export const QIELEND = {
       symbol: "qQUSDC",
       underlying: "QUSDC",
       address: "0x3EcD3b3fa22Cc251301BA78F4Ba014f78B6FE542",
+      token: "0x3F43DA82eC9A4f5285F10FaF1F26EcA7319E5DA5",
     },
-    { symbol: "qWQIE", underlying: "WQIE", address: "0x25A9bD97C90161A622a75A4Fd87ea0e7507324CA" },
-    { symbol: "qWBNB", underlying: "WBNB", address: "0xD072cDDc4e8A15EE532F7fB7AC583a3715b5261f" },
-    { symbol: "qWETH", underlying: "WETH", address: "0x0b8F865dd5E822323F3B45554bdbC8De3715dA60" },
+    {
+      symbol: "qWQIE",
+      underlying: "WQIE",
+      address: "0x25A9bD97C90161A622a75A4Fd87ea0e7507324CA",
+      token: "0x0087904D95BEe9E5F24dc8852804b547981A9139",
+    },
+    {
+      symbol: "qWBNB",
+      underlying: "WBNB",
+      address: "0xD072cDDc4e8A15EE532F7fB7AC583a3715b5261f",
+      token: "0x9e02ba5dE6d26D5Ca5688Ed3999C6bcF4F3e966E",
+    },
+    {
+      symbol: "qWETH",
+      underlying: "WETH",
+      address: "0x0b8F865dd5E822323F3B45554bdbC8De3715dA60",
+      token: "0x95322ccB3fb8dDefD210805EE18662762a0bc4A2",
+    },
   ],
   wqie: "0x0087904D95BEe9E5F24dc8852804b547981A9139",
 } as const;
@@ -314,7 +332,7 @@ function skeletonRows() {
   var box = clear($("markets"));
   MARKETS.forEach(function (m) {
     box.appendChild(h("div", { className: "mk-row" }, [
-      h("div", { className: "asset" }, [tokenBadge(m.underlying, 34), h("div", {}, [h("div", { className: "nm", text: m.underlying }), h("div", { className: "sub", text: m.symbol })])]),
+      h("div", { className: "asset" }, [tokenBadge(m.underlying, 34, m.token), h("div", {}, [h("div", { className: "nm", text: m.underlying }), h("div", { className: "sub", text: m.symbol })])]),
       h("span", { className: "sk", style: "width:52px" }), h("span", { className: "sk", style: "width:52px" }),
       h("span", { className: "sk", style: "width:100%;max-width:160px" }), h("span", { className: "sk", style: "width:60px;justify-self:end" }), h("span")
     ]));
@@ -326,7 +344,7 @@ function renderRows() {
     var mine = BigInt(r.mine) > 0n, owes = BigInt(r.owed) > 0n;
     var utilPct = r.util == null ? null : Math.max(0, Math.min(1, r.util));
     var totalUsd = usdOf(r, r.total);
-    var asset = h("div", { className: "asset" }, [tokenBadge(r.m.underlying, 34), h("div", { style: "min-width:0" }, [
+    var asset = h("div", { className: "asset" }, [tokenBadge(r.m.underlying, 34, r.m.token), h("div", { style: "min-width:0" }, [
       h("div", { className: "row", style: "gap:6px" }, [h("span", { className: "nm", text: r.m.underlying }), r.collateral ? h("span", { className: "pill ok sm", title: "Counts as collateral", text: "Collateral" }) : null]),
       h("div", { className: "sub", text: r.m.symbol + (r.cf != null ? " · " + pct(r.cf, 0) + " LTV" : "") })])]);
     var pos = h("div", { className: "pos num" }, [h("div", { className: "lbl", text: "You" })]);
@@ -553,7 +571,7 @@ function safeParse(v, d) { try { return DevStation.parse(v, d); } catch (e) { re
 function openSheet(address, t) {
   current = address; tab = t || "supply"; repayAll = false; setStatus("status", "");
   var m = selected();
-  clear($("shBadge")).appendChild(tokenBadge(m.underlying, 38));
+  clear($("shBadge")).appendChild(tokenBadge(m.underlying, 38, m.token));
   $("shTitle").textContent = m.underlying;
   $("shSub").textContent = m.symbol + " market · " + short(m.address);
   $("sheet").classList.remove("hidden");
