@@ -201,15 +201,15 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
   const explorerBase = devstationExplorerBase(slugForChainId(1990));
 
   return (
-    <div className="space-y-5 px-5 py-6 sm:px-8 lg:px-12">
+    <div className="space-y-4 px-5 py-5 sm:px-8 lg:px-12">
       {/* ── Header ─────────────────────────────────────────────── */}
       <section className="rounded-xl border border-border bg-surface">
-        <div className="flex flex-col gap-5 p-5 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
-            <Identicon address={address} size={56} />
+        <div className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <Identicon address={address} size={40} />
             <div className="min-w-0">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="truncate font-mono text-xl font-bold text-foreground">
+                <h2 className="truncate font-mono text-base font-bold text-foreground">
                   {identity.isLoading ? (
                     <Skeleton className="h-6 w-40" />
                   ) : primary ? (
@@ -257,12 +257,12 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
             {model ? (
               <StandingChip model={model} />
             ) : (
-              <Skeleton className="h-[58px] w-52 rounded-lg" />
+              <Skeleton className="h-[44px] w-40 rounded-lg" />
             )}
             {model?.balances.map((b) => (
               <div
                 key={b.chain}
-                className="rounded-lg border border-border bg-background/50 px-3 py-2"
+                className="rounded-lg border border-border bg-background/50 px-2.5 py-1.5"
               >
                 <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-meta">
                   <span
@@ -273,7 +273,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
                   />
                   {b.chain}
                 </div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+                <div className="font-mono text-xs font-semibold text-foreground">
                   {b.native !== null ? formatAmount(BigInt(b.native), "QIE") : "-"}{" "}
                   <span className="text-[10px] font-normal text-meta">QIE</span>
                 </div>
@@ -288,7 +288,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
         </div>
 
         {owner && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-4 py-2">
             <QuickAction to="/launchkit/deploy" icon={Rocket} primary>
               Deploy a contract
             </QuickAction>
@@ -303,9 +303,9 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
                 href={QIE_ID_REGISTER_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-info/40 bg-info/10 px-3 py-1.5 font-mono text-[10.5px] text-info hover:bg-info/20"
+                className="inline-flex items-center gap-1.5 rounded-md border border-info/40 bg-info/10 px-2.5 py-1 font-mono text-[10px] text-info hover:bg-info/20"
               >
-                <BadgeCheck className="h-3.5 w-3.5" />
+                <BadgeCheck className="h-3 w-3" />
                 {primary?.free ? "Choose your own .qie name" : "Get a .qie name"}
               </a>
             )}
@@ -334,7 +334,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
               </p>
             </section>
           ) : (
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <section className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               {(!model || model.contracts > 0) && (
                 <Kpi
                   icon={Rocket}
@@ -730,7 +730,7 @@ function MarketplaceTab({ model, owner }: { model: Model; owner: boolean }) {
 
   return (
     <div className="space-y-5">
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Stat label="Earned on mainnet" value={earnedText(model)} />
         <Stat
           label="Ready to withdraw"
@@ -1024,7 +1024,7 @@ function StandingChip({ model }: { model: Model }) {
   return (
     <a
       href={docsHref("/docs/leaderboard")}
-      className="min-w-[13rem] rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 hover:border-primary/60"
+      className="min-w-[10rem] rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1.5 hover:border-primary/60"
       title="How standing is worked out"
     >
       <div className="flex items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-wider">
@@ -1032,7 +1032,7 @@ function StandingChip({ model }: { model: Model }) {
         <span className="text-meta">{s.rank ? `#${s.rank.rank} of ${s.rank.of}` : "Unranked"}</span>
       </div>
       {s.points > 0 && (
-        <div className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+        <div className="font-mono text-xs font-semibold text-foreground">
           {s.points} <span className="text-[10px] font-normal text-meta">points</span>
         </div>
       )}
@@ -1194,19 +1194,19 @@ function Kpi({
         <Icon className="h-3 w-3" /> {label}
       </div>
       {value === null ? (
-        <Skeleton className="mt-2 h-6 w-16" />
+        <Skeleton className="mt-1.5 h-5 w-14" />
       ) : (
-        <div className="mt-1.5 truncate font-mono text-xl font-bold text-foreground">{value}</div>
+        <div className="mt-1 truncate font-mono text-base font-bold text-foreground">{value}</div>
       )}
       {sub === null ? (
-        <Skeleton className="mt-1.5 h-3 w-24" />
+        <Skeleton className="mt-1 h-3 w-24" />
       ) : (
         <div className="mt-0.5 truncate text-[10.5px] text-muted-foreground">{sub}</div>
       )}
     </>
   );
   const cls =
-    "block w-full rounded-xl border border-border bg-surface p-4 text-left transition hover:border-primary/50";
+    "block w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-left transition hover:border-primary/50";
   return href ? (
     <a href={href} className={cls}>
       {inner}
@@ -1228,9 +1228,9 @@ function Stat({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
+    <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
       <div className="font-mono text-[10px] uppercase tracking-wider text-meta">{label}</div>
-      <div className="mt-1.5 truncate font-mono text-base font-bold text-foreground">{value}</div>
+      <div className="mt-1 truncate font-mono text-sm font-bold text-foreground">{value}</div>
       {action && <div className="mt-1 font-mono text-[10.5px]">{action}</div>}
     </div>
   );
@@ -1360,13 +1360,13 @@ function QuickAction({
     <Link
       to={to}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-[10.5px] transition",
+        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[10px] transition",
         primary
           ? "bg-primary text-primary-foreground hover:bg-primary-hover"
           : "border border-border text-foreground hover:border-primary hover:text-primary",
       )}
     >
-      <Icon className="h-3.5 w-3.5" /> {children}
+      <Icon className="h-3 w-3" /> {children}
     </Link>
   );
 }

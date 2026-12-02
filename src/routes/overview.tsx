@@ -11,7 +11,6 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Download,
-  RefreshCw,
   Rocket,
   Search,
   UserPlus,
@@ -241,12 +240,6 @@ function Overview() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
   }, [current]);
 
-  const refreshing = stats.fetching || feed.isFetching || statuses.some((s) => s.isFetching);
-  const refreshAll = () => {
-    void stats.refetch();
-    void feed.refetch();
-    statuses.forEach((s) => void s.refetch());
-  };
   const loading = feed.isLoading && registries.length > 0;
   const failed = feed.isError;
   const tag = `${range}D`;
@@ -267,24 +260,6 @@ function Overview() {
               "Overview"
             )}
           </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <NetworkPills statuses={statuses} />
-          <button
-            onClick={refreshAll}
-            disabled={refreshing}
-            aria-label="Refresh"
-            title="Refresh"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-muted-foreground hover:text-foreground disabled:opacity-60"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-          </button>
-          <Link
-            to="/launchkit/deploy"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
-          >
-            <Rocket className="h-3.5 w-3.5" /> Deploy
-          </Link>
         </div>
       </header>
 
@@ -625,46 +600,6 @@ function Segmented({
           {text}
         </button>
       ))}
-    </div>
-  );
-}
-
-function NetworkPills({
-  statuses,
-}: {
-  statuses: Array<{
-    isLoading: boolean;
-    data?: { status: string; blockNumber: number } | unknown;
-  }>;
-}) {
-  return (
-    <div className="flex h-8 items-center gap-3 rounded-md border border-border bg-surface px-2.5 text-xs">
-      {SUPPORTED_CHAINS.map((c, i) => {
-        const q = statuses[i];
-        const s = q?.data as { status?: string; blockNumber?: number } | undefined;
-        const up = s?.status === "online";
-        const state = q?.isLoading ? "Checking" : up ? "Operational" : "Unreachable";
-        return (
-          <span
-            key={c.id}
-            className="inline-flex items-center gap-1.5"
-            title={`${c.name}: ${state}`}
-          >
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full",
-                q?.isLoading ? "animate-pulse bg-meta" : up ? "bg-success" : "bg-danger",
-              )}
-              aria-hidden
-            />
-            <span className="text-muted-foreground">{netLabel(c.id)}</span>
-            <span className="font-mono tabular-nums text-foreground">
-              {up && s?.blockNumber ? `#${s.blockNumber.toLocaleString()}` : "—"}
-            </span>
-            <span className="sr-only">{state}</span>
-          </span>
-        );
-      })}
     </div>
   );
 }
