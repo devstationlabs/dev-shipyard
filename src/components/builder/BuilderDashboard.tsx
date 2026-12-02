@@ -659,14 +659,15 @@ function ContractsTab({ model }: { model: Model }) {
         <Empty>No contracts match these filters.</Empty>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left font-mono text-[10.5px]">
+          <table className="w-full min-w-[520px] whitespace-nowrap text-left font-mono text-[10.5px]">
             <thead className="text-meta">
               <tr className="border-b border-border">
-                <th className="py-2 pr-3 font-normal">Contract</th>
-                <th className="py-2 pr-3 font-normal">Network</th>
-                <th className="py-2 pr-3 font-normal">Address</th>
-                <th className="py-2 pr-3 font-normal">Source</th>
-                <th className="py-2 text-right font-normal">Deployed</th>
+                <th className="py-2 pr-8 font-normal">Contract</th>
+                <th className="py-2 pr-8 font-normal">Network</th>
+                <th className="py-2 pr-8 font-normal">Address</th>
+                <th className="py-2 pr-8 font-normal">Source</th>
+                <th className="py-2 pr-8 font-normal">Deployed</th>
+                <th className="w-full" aria-hidden />
               </tr>
             </thead>
             <tbody>
@@ -686,19 +687,19 @@ function ContractRow({ d }: { d: Deployment }) {
   const base = devstationExplorerBase(slugForChainId(d.chainId));
   return (
     <tr className="border-b border-border/60 last:border-0 hover:bg-surface-2/50">
-      <td className="py-2.5 pr-3">
+      <td className="py-2 pr-8">
         <div className="text-foreground">{d.projectName || "Untitled"}</div>
         <div className="text-[10px] text-meta">{d.templateId || "custom"}</div>
       </td>
-      <td className="py-2.5 pr-3">
+      <td className="py-2 pr-8">
         <NetworkPill testnet={d.testnet} name={d.chain} />
       </td>
-      <td className="py-2.5 pr-3">
+      <td className="py-2 pr-8">
         <a href={`${base}/address/${d.contractAddress}`} className="text-info hover:underline">
           {shortAddr(d.contractAddress)}
         </a>
       </td>
-      <td className="py-2.5 pr-3">
+      <td className="py-2 pr-8">
         {d.verified === true ? (
           <span className="inline-flex items-center gap-1 text-success">
             <ShieldCheck className="h-3 w-3" /> Verified
@@ -711,9 +712,10 @@ function ContractRow({ d }: { d: Deployment }) {
           <span className="text-meta">Unknown</span>
         )}
       </td>
-      <td className="py-2.5 text-right text-muted-foreground">
+      <td className="py-2 pr-8 text-muted-foreground">
         {timeAgo(new Date(d.deployedAt).toISOString())}
       </td>
+      <td aria-hidden />
     </tr>
   );
 }
@@ -803,14 +805,15 @@ function MarketplaceTab({ model, owner }: { model: Model; owner: boolean }) {
               <Empty>No listings match these filters.</Empty>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[620px] text-left font-mono text-[10.5px]">
+                <table className="w-full min-w-[520px] whitespace-nowrap text-left font-mono text-[10.5px]">
                   <thead className="text-meta">
                     <tr className="border-b border-border">
-                      <th className="py-2 pr-3 font-normal">Listing</th>
-                      <th className="py-2 pr-3 font-normal">Price</th>
-                      <th className="py-2 pr-3 text-right font-normal">Sales</th>
-                      <th className="py-2 pr-3 font-normal">Network</th>
-                      <th className="py-2 text-right font-normal">Status</th>
+                      <th className="py-2 pr-8 font-normal">Listing</th>
+                      <th className="py-2 pr-8 font-normal">Price</th>
+                      <th className="py-2 pr-8 text-right font-normal">Sales</th>
+                      <th className="py-2 pr-8 font-normal">Network</th>
+                      <th className="py-2 pr-8 font-normal">Status</th>
+                      <th className="w-full" aria-hidden />
                     </tr>
                   </thead>
                   <tbody>
@@ -832,7 +835,7 @@ function ListingRow({ l }: { l: Listing }) {
   const live = l.active && !l.hidden;
   return (
     <tr className="border-b border-border/60 last:border-0 hover:bg-surface-2/50">
-      <td className="py-2.5 pr-3">
+      <td className="py-2 pr-8">
         <Link
           to="/launchkit/marketplace/$listingId"
           params={{ listingId: listingId("market", l.id, l.chainId) }}
@@ -842,16 +845,17 @@ function ListingRow({ l }: { l: Listing }) {
         </Link>
         <div className="text-[10px] text-meta">{kindInfo(kindFromCode(l.kind)).label}</div>
       </td>
-      <td className="py-2.5 pr-3 text-foreground">
+      <td className="py-2 pr-8 text-foreground">
         {formatPrice(BigInt(l.price), l.currency === 1 ? "QUSDC" : "QIE")}
       </td>
-      <td className="py-2.5 pr-3 text-right text-foreground">{l.sales + l.deploys || "-"}</td>
-      <td className="py-2.5 pr-3">
+      <td className="py-2 pr-8 text-right text-foreground">{l.sales + l.deploys || "-"}</td>
+      <td className="py-2 pr-8">
         <NetworkPill testnet={l.testnet} name={l.chain} />
       </td>
-      <td className="py-2.5 text-right">
+      <td className="py-2.5">
         <span className={live ? "text-success" : "text-meta"}>{live ? "Live" : "Unlisted"}</span>
       </td>
+      <td aria-hidden />
     </tr>
   );
 }
@@ -1000,12 +1004,12 @@ function AchievementsTab({ achievements }: { achievements: Achievement[] }) {
           ]}
         />
       </Toolbar>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {list.map((a) => (
           <div
             key={a.id}
             className={cn(
-              "rounded-lg border p-3",
+              "rounded-lg border px-2.5 py-2",
               a.earned ? "border-primary/40 bg-primary/5" : "border-border bg-background/40",
             )}
           >
@@ -1073,14 +1077,14 @@ function StandingDetail({ model }: { model: Model }) {
 function AchievementRow({ a }: { a: Achievement }) {
   const Icon = a.earned ? ACHIEVEMENT_ICON[a.group] : Lock;
   return (
-    <div className="flex gap-3">
+    <div className="flex gap-2">
       <span
         className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
           a.earned ? "bg-primary/15 text-primary" : "bg-surface-2 text-meta",
         )}
       >
-        <Icon className="h-4 w-4" />
+        <Icon className="h-3 w-3" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
@@ -1161,8 +1165,8 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-      <div className="mb-3 flex items-center justify-between gap-3">
+    <section className="rounded-xl border border-border bg-surface p-3 sm:p-4">
+      <div className="mb-2.5 flex items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-foreground">
           <Icon className="h-3.5 w-3.5 text-primary" /> {title}
         </h3>
