@@ -87,14 +87,34 @@ function scrollToSection(id: string, smooth = true) {
 
 export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
   const now = useNow();
+  // Builds is a tab of its own; every other section lives on the overview.
+  const [tab, setTab] = useState<"overview" | "builds">("overview");
   useEffect(() => {
     const id = decodeURIComponent(window.location.hash.slice(1));
     if (!id || !/^[a-z-]+$/.test(id)) return;
+    if (id === "builds") {
+      setTab("builds");
+      return;
+    }
     const timers = [150, 700, 1600].map((ms) =>
       window.setTimeout(() => scrollToSection(id, false), ms),
     );
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, []);
+  const openSection = (id: string) => {
+    window.history.replaceState(window.history.state, "", `#${id}`);
+    if (id === "builds") {
+      setTab("builds");
+      // Bring the tab bar to the top, with the builds right under it.
+      window.setTimeout(() => {
+        const nav = document.getElementById("event-tabs");
+        if (nav) window.scrollTo({ top: nav.offsetTop - 64, behavior: "smooth" });
+      }, 30);
+      return;
+    }
+    setTab("overview");
+    window.setTimeout(() => scrollToSection(id), 30);
+  };
   const phase = featuredPhase(h, now);
   const winners = useQuery({
     queryKey: ["featured-winners", h.id],
@@ -161,6 +181,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
       </Hero>
 
       <nav
+        id="event-tabs"
         className="sticky top-16 z-30 border-b border-border bg-background/85 backdrop-blur-md"
         aria-label="Sections"
       >
@@ -171,10 +192,15 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
               href={`#${id}`}
               onClick={(e) => {
                 e.preventDefault();
-                window.history.replaceState(window.history.state, "", `#${id}`);
-                scrollToSection(id);
+                openSection(id);
               }}
-              className="whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm text-muted-foreground transition hover:bg-surface hover:text-foreground"
+              aria-current={id === "builds" && tab === "builds" ? "page" : undefined}
+              className={cn(
+                "whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm transition",
+                id === "builds" && tab === "builds"
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:bg-surface hover:text-foreground",
+              )}
             >
               {text}
             </a>
@@ -182,419 +208,438 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
         </div>
       </nav>
 
-      {winners.data && winners.data.length > 0 && (
-        <Band id="winners" white>
-          <SectionHead eyebrow="Winners" title="Announced by the organiser.">
-            From {h.organiser.name}'s published results.
-          </SectionHead>
-          <div className="mt-12 grid gap-4 md:grid-cols-3">
-            {winners.data.map((w, i) => (
-              <Ticket
-                key={`${w.place}-${w.project}`}
-                top={ticketTop}
-                number={String(i + 1).padStart(3, "0")}
-                dark={i === 0}
-              >
-                <div className="text-sm opacity-70">{w.place}</div>
-                <div className="mt-2 text-2xl font-medium tracking-tight">{w.project}</div>
-                {w.team && <div className="mt-1 text-sm opacity-60">{w.team}</div>}
-                {w.url && (
-                  <a
-                    href={w.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
-                  >
-                    See it <ArrowUpRight className="h-3.5 w-3.5" />
-                  </a>
-                )}
-              </Ticket>
-            ))}
-          </div>
+      {tab === "builds" ? (
+        <Band id="builds" white className="min-h-[70vh]">
+          <FeaturedBuilds h={h} />
         </Band>
-      )}
-
-      {/* About */}
-      <Band id="about">
-        <SectionHead
-          eyebrow={`Why ${h.title}`}
-          title="Ship on Mainnet, launch to real users, prove traction."
-        >
-          {h.summary}
-        </SectionHead>
-        <div className="mt-14">
-          <Stats items={h.stats.map((s) => ({ value: s.value, label: s.label }))} />
-        </div>
-        <div className="mt-14 grid gap-4 lg:grid-cols-[1fr_1.1fr]">
-          <div className={cn(card, "grid divide-y divide-border")}>
-            {[
-              ["Deploy on Mainnet", "Ship a live product on QIE Mainnet, not just a prototype."],
-              ["Prove real traction", "Win by showing usage, growth and measurable activity."],
-              ["Milestone payouts", "Half on winning, half on 90-day traction milestones."],
-            ].map(([t, d], i) => (
-              <div key={t} className="flex gap-4 p-5">
-                <span className="font-mono text-xs text-primary">0{i + 1}</span>
-                <div>
-                  <div className="text-[15px] font-medium text-foreground">{t}</div>
-                  <p className="mt-1 text-sm text-muted-foreground">{d}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className={cn(card, "p-6")}>
-            <h3 className="text-[15px] font-medium text-foreground">
-              What every submission must include
-            </h3>
-            <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
-              {h.requirements.map((r) => (
-                <li key={r} className="flex items-start gap-2.5 text-sm text-foreground">
-                  <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
-                    <Check className="h-3 w-3" />
-                  </span>
-                  {r}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </Band>
-
-      {/* Tracks */}
-      <Band id="tracks" white>
-        <SectionHead
-          eyebrow={`${h.tracks.length} tracks`}
-          title="Pick a lane, and build something people use."
-        >
-          Each track has its own category prize on top of the grand prizes. The examples are
-          starting points, not limits.
-        </SectionHead>
-        <div className="mt-12 flex flex-wrap justify-center gap-3">
-          {h.tracks.map((t, i) => {
-            const c = tint(i);
-            return (
-              <div
-                key={t.name}
-                className="flex w-full flex-col rounded-2xl p-5 sm:w-[calc(50%_-_6px)] lg:w-[calc(33.333%_-_8px)]"
-                style={{ background: c.bg }}
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-base"
-                    style={{ background: c.ink }}
-                    aria-hidden
+      ) : (
+        <>
+          {winners.data && winners.data.length > 0 && (
+            <Band id="winners" white>
+              <SectionHead eyebrow="Winners" title="Announced by the organiser.">
+                From {h.organiser.name}'s published results.
+              </SectionHead>
+              <div className="mt-12 grid gap-4 md:grid-cols-3">
+                {winners.data.map((w, i) => (
+                  <Ticket
+                    key={`${w.place}-${w.project}`}
+                    top={ticketTop}
+                    number={String(i + 1).padStart(3, "0")}
+                    dark={i === 0}
                   >
-                    {t.emoji}
-                  </span>
-                  <span className="font-mono text-xs" style={{ color: c.ink }}>
-                    0{i + 1}
-                  </span>
-                </div>
-                <h3 className="mt-6 text-lg font-medium text-foreground">{t.name}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                  {t.description}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {t.examples.map((x) => (
-                    <span
-                      key={x}
-                      className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs text-foreground"
-                    >
-                      {x}
-                    </span>
-                  ))}
-                </div>
-                {t.prize && (
-                  <div
-                    className="mt-auto flex items-center justify-between border-t pt-3 text-sm"
-                    style={{ borderColor: "rgba(11,11,14,0.08)", marginTop: "1.25rem" }}
-                  >
-                    <span className="text-muted-foreground">Category prize</span>
-                    <span className="font-mono font-medium" style={{ color: c.ink }}>
-                      {t.prize}
-                    </span>
-                  </div>
-                )}
+                    <div className="text-sm opacity-70">{w.place}</div>
+                    <div className="mt-2 text-2xl font-medium tracking-tight">{w.project}</div>
+                    {w.team && <div className="mt-1 text-sm opacity-60">{w.team}</div>}
+                    {w.url && (
+                      <a
+                        href={w.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                      >
+                        See it <ArrowUpRight className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </Ticket>
+                ))}
               </div>
-            );
-          })}
-        </div>
-      </Band>
+            </Band>
+          )}
 
-      {/* Timeline */}
-      <Band id="timeline">
-        <SectionHead
-          eyebrow="Timeline"
-          title={`${shortDate(h.dates.registrationOpens)} to ${shortDate(h.dates.winnersAnnounced)}.`}
-        >
-          Build for four months, submit by the deadline, demo to the judges, then hear the results.
-        </SectionHead>
-        <div className={cn(card, "mx-auto mt-12 max-w-4xl p-3 sm:p-4")}>
-          {h.timeline.map((m, i) => {
-            const done = Date.parse(m.end) < now;
-            const current = next === m;
-            const c = tint(i);
-            return (
-              <div key={m.label} className="flex gap-3 py-1.5 sm:gap-5">
-                <div className="w-20 shrink-0 pt-3 text-right font-mono text-xs text-meta sm:w-32">
-                  {m.date}
-                </div>
-                <div
-                  className={cn(
-                    "flex-1 rounded-xl px-4 py-3 transition",
-                    current && "ring-2 ring-primary",
-                    done && "opacity-60",
-                  )}
-                  style={{ background: c.bg }}
-                >
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-medium" style={{ color: c.ink }}>
-                      {done ? "Done" : current ? "Happening now" : "Coming up"}
-                    </span>
-                    {done && <Check className="h-3.5 w-3.5" style={{ color: c.ink }} />}
+          {/* About */}
+          <Band id="about">
+            <SectionHead
+              eyebrow={`Why ${h.title}`}
+              title="Ship on Mainnet, launch to real users, prove traction."
+            >
+              {h.summary}
+            </SectionHead>
+            <div className="mt-14">
+              <Stats items={h.stats.map((s) => ({ value: s.value, label: s.label }))} />
+            </div>
+            <div className="mt-14 grid gap-4 lg:grid-cols-[1fr_1.1fr]">
+              <div className={cn(card, "grid divide-y divide-border")}>
+                {[
+                  [
+                    "Deploy on Mainnet",
+                    "Ship a live product on QIE Mainnet, not just a prototype.",
+                  ],
+                  ["Prove real traction", "Win by showing usage, growth and measurable activity."],
+                  ["Milestone payouts", "Half on winning, half on 90-day traction milestones."],
+                ].map(([t, d], i) => (
+                  <div key={t} className="flex gap-4 p-5">
+                    <span className="font-mono text-xs text-primary">0{i + 1}</span>
+                    <div>
+                      <div className="text-[15px] font-medium text-foreground">{t}</div>
+                      <p className="mt-1 text-sm text-muted-foreground">{d}</p>
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-[15px] font-medium text-foreground">{m.label}</div>
-                  <p className="mt-0.5 text-sm text-muted-foreground">{m.description}</p>
-                </div>
+                ))}
               </div>
-            );
-          })}
-        </div>
-      </Band>
-
-      {/* Prizes */}
-      <Band id="prizes" white>
-        <SectionHead eyebrow="Prizes" title={`${h.prizePool.total} for the teams that ship.`}>
-          Grand prizes, a prize for each track and special awards, all paid in{" "}
-          {h.prizePool.currency}.
-        </SectionHead>
-        <div className="mt-12 grid items-stretch gap-4 md:grid-cols-3">
-          {h.grandPrizes.map((p, i) => (
-            <Ticket
-              key={p.place}
-              top={ticketTop}
-              number={String(i + 1).padStart(3, "0")}
-              dark={i === 0}
-              className={cn(
-                i === 0 && "md:order-2 md:-my-3",
-                i === 1 && "md:order-1",
-                i === 2 && "md:order-3",
-              )}
-              details={
-                <ul className="space-y-2 text-sm">
-                  {[
-                    `Paid in ${h.prizePool.currency}`,
-                    `Half on ${shortDate(h.dates.winnersAnnounced)}`,
-                    "Half after 3 traction milestones in 90 days",
-                  ].map((x) => (
-                    <li key={x} className="flex items-center gap-2">
-                      <Check
-                        className={cn("h-3.5 w-3.5", i === 0 ? "text-primary" : "text-meta")}
-                      />
-                      <span className={i === 0 ? "text-white/85" : "text-foreground"}>{x}</span>
+              <div className={cn(card, "p-6")}>
+                <h3 className="text-[15px] font-medium text-foreground">
+                  What every submission must include
+                </h3>
+                <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
+                  {h.requirements.map((r) => (
+                    <li key={r} className="flex items-start gap-2.5 text-sm text-foreground">
+                      <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
+                        <Check className="h-3 w-3" />
+                      </span>
+                      {r}
                     </li>
                   ))}
                 </ul>
-              }
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[15px] font-medium">{p.place}</span>
-                {i === 0 && (
-                  <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                    Grand prize
-                  </span>
-                )}
               </div>
-              <div className="mt-3 text-5xl font-medium tracking-tight">
-                {p.amount.replace(/\s*[A-Z]{3,4}$/, "")}
-              </div>
-            </Ticket>
-          ))}
-        </div>
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
-          <div className={cn(card, "p-6")}>
-            <h3 className="text-[15px] font-medium text-foreground">Track prizes</h3>
-            <ul className="mt-3 divide-y divide-border">
-              {h.tracks.map((t, i) => (
-                <li key={t.name} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                  <span className="flex items-center gap-2.5 text-foreground">
-                    <span className="h-2 w-2 rounded-full" style={{ background: tint(i).ink }} />
-                    {t.name}
-                  </span>
-                  <span className="font-mono font-medium text-foreground">{t.prize}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className={cn(card, "p-6")}>
-            <h3 className="text-[15px] font-medium text-foreground">Special awards</h3>
-            <ul className="mt-3 divide-y divide-border">
-              {h.specialAwards.map((a) => (
-                <li
-                  key={a.place}
-                  className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                >
-                  <span className="text-foreground">{a.place}</span>
-                  <span className="font-mono font-medium text-foreground">{a.amount}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 rounded-xl bg-surface-2 p-3.5 text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">How prizes are paid: </span>
-              {h.prizePool.payoutModel}
-            </p>
-          </div>
-        </div>
-      </Band>
-
-      {/* Judging */}
-      <Band id="judging">
-        <SectionHead eyebrow="Judging" title="Five criteria, weighted.">
-          {h.bonus}
-        </SectionHead>
-        <div className="mx-auto mt-12 grid max-w-5xl gap-4 lg:grid-cols-[1.3fr_1fr]">
-          <div className={cn(card, "p-6")}>
-            <ul className="space-y-5">
-              {h.judging.map((c, i) => (
-                <li key={c.name}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-[15px] font-medium text-foreground">{c.name}</span>
-                    <span className="font-mono text-sm text-foreground">{c.weight}%</span>
-                  </div>
-                  <div className="mt-2 h-2 rounded-full bg-surface-2">
-                    <div
-                      className="h-2 rounded-full"
-                      style={{ width: `${(c.weight / 30) * 100}%`, background: tint(i).ink }}
-                    />
-                  </div>
-                  <p className="mt-1.5 text-sm text-muted-foreground">{c.description}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className={cn(card, "p-6")}>
-            <h3 className="text-[15px] font-medium text-foreground">Disqualified on sight</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Every submission is reviewed for originality and effort. No appeal.
-            </p>
-            <ul className="mt-4 divide-y divide-border">
-              {h.antiAbuse.map((r) => (
-                <li key={r.name} className="py-3">
-                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    <span className="h-1.5 w-1.5 rounded-full bg-danger" /> {r.name}
-                  </div>
-                  <p className="mt-0.5 pl-3.5 text-sm text-muted-foreground">{r.description}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </Band>
-
-      {/* Builds */}
-      <Band id="builds" white>
-        <FeaturedBuilds h={h} />
-      </Band>
-
-      {/* Resources */}
-      <Band id="build">
-        <SectionHead eyebrow="Build on QIE" title="From zero to a verified contract.">
-          QIE is EVM-compatible: the tools you know work, and DevStation sets it all up in the
-          browser.
-        </SectionHead>
-        <div
-          className={cn(
-            "mt-12 grid gap-3 sm:grid-cols-2",
-            h.quickstart.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4",
-          )}
-        >
-          {h.quickstart.map((q, i) => (
-            <div key={q.title} className={cn(card, "p-5")}>
-              <span className="font-mono text-xs text-primary">Step 0{i + 1}</span>
-              <h3 className="mt-3 text-[15px] font-medium text-foreground">{q.title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{q.body}</p>
             </div>
-          ))}
-        </div>
-        <div className="mt-6 text-center">
-          <a href={consoleHref("/overview")} className={pill.dark}>
-            <Rocket className="h-4 w-4" /> Build it in DevStation
-          </a>
-        </div>
+          </Band>
 
-        <TierLabel>QIE ecosystem</TierLabel>
-        <div className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-4">
-          {h.ecosystem.map((e) => (
-            <a
-              key={e.name}
-              href={e.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-start justify-between gap-3 border-b border-border py-4"
+          {/* Tracks */}
+          <Band id="tracks" white>
+            <SectionHead
+              eyebrow={`${h.tracks.length} tracks`}
+              title="Pick a lane, and build something people use."
             >
-              <span>
-                <span className="block text-[15px] font-medium text-foreground group-hover:text-primary">
-                  {e.name}
-                </span>
-                <span className="mt-0.5 block text-sm text-muted-foreground">{e.description}</span>
-              </span>
-              <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-meta group-hover:text-primary" />
-            </a>
-          ))}
-        </div>
+              Each track has its own category prize on top of the grand prizes. The examples are
+              starting points, not limits.
+            </SectionHead>
+            <div className="mt-12 flex flex-wrap justify-center gap-3">
+              {h.tracks.map((t, i) => {
+                const c = tint(i);
+                return (
+                  <div
+                    key={t.name}
+                    className="flex w-full flex-col rounded-2xl p-5 sm:w-[calc(50%_-_6px)] lg:w-[calc(33.333%_-_8px)]"
+                    style={{ background: c.bg }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-base"
+                        style={{ background: c.ink }}
+                        aria-hidden
+                      >
+                        {t.emoji}
+                      </span>
+                      <span className="font-mono text-xs" style={{ color: c.ink }}>
+                        0{i + 1}
+                      </span>
+                    </div>
+                    <h3 className="mt-6 text-lg font-medium text-foreground">{t.name}</h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                      {t.description}
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {t.examples.map((x) => (
+                        <span
+                          key={x}
+                          className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs text-foreground"
+                        >
+                          {x}
+                        </span>
+                      ))}
+                    </div>
+                    {t.prize && (
+                      <div
+                        className="mt-auto flex items-center justify-between border-t pt-3 text-sm"
+                        style={{ borderColor: "rgba(11,11,14,0.08)", marginTop: "1.25rem" }}
+                      >
+                        <span className="text-muted-foreground">Category prize</span>
+                        <span className="font-mono font-medium" style={{ color: c.ink }}>
+                          {t.prize}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Band>
 
-        <TierLabel>Links</TierLabel>
-        <div className="flex flex-wrap justify-center gap-2">
-          {h.links.map((l) => (
-            <a
-              key={l.url}
-              href={l.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-1.5 text-sm text-foreground hover:bg-surface-2"
+          {/* Timeline */}
+          <Band id="timeline">
+            <SectionHead
+              eyebrow="Timeline"
+              title={`${shortDate(h.dates.registrationOpens)} to ${shortDate(h.dates.winnersAnnounced)}.`}
             >
-              {l.label} <ArrowUpRight className="h-3.5 w-3.5 text-meta" />
-            </a>
-          ))}
-        </div>
-      </Band>
+              Build for four months, submit by the deadline, demo to the judges, then hear the
+              results.
+            </SectionHead>
+            <div className={cn(card, "mx-auto mt-12 max-w-4xl p-3 sm:p-4")}>
+              {h.timeline.map((m, i) => {
+                const done = Date.parse(m.end) < now;
+                const current = next === m;
+                const c = tint(i);
+                return (
+                  <div key={m.label} className="flex gap-3 py-1.5 sm:gap-5">
+                    <div className="w-20 shrink-0 pt-3 text-right font-mono text-xs text-meta sm:w-32">
+                      {m.date}
+                    </div>
+                    <div
+                      className={cn(
+                        "flex-1 rounded-xl px-4 py-3 transition",
+                        current && "ring-2 ring-primary",
+                        done && "opacity-60",
+                      )}
+                      style={{ background: c.bg }}
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-medium" style={{ color: c.ink }}>
+                          {done ? "Done" : current ? "Happening now" : "Coming up"}
+                        </span>
+                        {done && <Check className="h-3.5 w-3.5" style={{ color: c.ink }} />}
+                      </div>
+                      <div className="mt-0.5 text-[15px] font-medium text-foreground">
+                        {m.label}
+                      </div>
+                      <p className="mt-0.5 text-sm text-muted-foreground">{m.description}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Band>
 
-      {/* FAQ */}
-      <Band id="faq" white>
-        <SectionHead eyebrow="FAQ" title="Questions, answered." />
-        <div className="mt-10">
-          <Faq items={h.faq} />
-        </div>
-        {h.organiser.email && (
-          <p className="mt-8 text-center text-sm text-muted-foreground">
-            Something else? Write to{" "}
-            <a
-              href={`mailto:${h.organiser.email}`}
-              className="font-medium text-foreground hover:underline"
+          {/* Prizes */}
+          <Band id="prizes" white>
+            <SectionHead eyebrow="Prizes" title={`${h.prizePool.total} for the teams that ship.`}>
+              Grand prizes, a prize for each track and special awards, all paid in{" "}
+              {h.prizePool.currency}.
+            </SectionHead>
+            <div className="mt-12 grid items-stretch gap-4 md:grid-cols-3">
+              {h.grandPrizes.map((p, i) => (
+                <Ticket
+                  key={p.place}
+                  top={ticketTop}
+                  number={String(i + 1).padStart(3, "0")}
+                  dark={i === 0}
+                  className={cn(
+                    i === 0 && "md:order-2 md:-my-3",
+                    i === 1 && "md:order-1",
+                    i === 2 && "md:order-3",
+                  )}
+                  details={
+                    <ul className="space-y-2 text-sm">
+                      {[
+                        `Paid in ${h.prizePool.currency}`,
+                        `Half on ${shortDate(h.dates.winnersAnnounced)}`,
+                        "Half after 3 traction milestones in 90 days",
+                      ].map((x) => (
+                        <li key={x} className="flex items-center gap-2">
+                          <Check
+                            className={cn("h-3.5 w-3.5", i === 0 ? "text-primary" : "text-meta")}
+                          />
+                          <span className={i === 0 ? "text-white/85" : "text-foreground"}>{x}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  }
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[15px] font-medium">{p.place}</span>
+                    {i === 0 && (
+                      <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                        Grand prize
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-3 text-5xl font-medium tracking-tight">
+                    {p.amount.replace(/\s*[A-Z]{3,4}$/, "")}
+                  </div>
+                </Ticket>
+              ))}
+            </div>
+            <div className="mt-6 grid gap-4 md:grid-cols-2">
+              <div className={cn(card, "p-6")}>
+                <h3 className="text-[15px] font-medium text-foreground">Track prizes</h3>
+                <ul className="mt-3 divide-y divide-border">
+                  {h.tracks.map((t, i) => (
+                    <li
+                      key={t.name}
+                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                    >
+                      <span className="flex items-center gap-2.5 text-foreground">
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ background: tint(i).ink }}
+                        />
+                        {t.name}
+                      </span>
+                      <span className="font-mono font-medium text-foreground">{t.prize}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className={cn(card, "p-6")}>
+                <h3 className="text-[15px] font-medium text-foreground">Special awards</h3>
+                <ul className="mt-3 divide-y divide-border">
+                  {h.specialAwards.map((a) => (
+                    <li
+                      key={a.place}
+                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                    >
+                      <span className="text-foreground">{a.place}</span>
+                      <span className="font-mono font-medium text-foreground">{a.amount}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-4 rounded-xl bg-surface-2 p-3.5 text-sm text-muted-foreground">
+                  <span className="font-medium text-foreground">How prizes are paid: </span>
+                  {h.prizePool.payoutModel}
+                </p>
+              </div>
+            </div>
+          </Band>
+
+          {/* Judging */}
+          <Band id="judging">
+            <SectionHead eyebrow="Judging" title="Five criteria, weighted.">
+              {h.bonus}
+            </SectionHead>
+            <div className="mx-auto mt-12 grid max-w-5xl gap-4 lg:grid-cols-[1.3fr_1fr]">
+              <div className={cn(card, "p-6")}>
+                <ul className="space-y-5">
+                  {h.judging.map((c, i) => (
+                    <li key={c.name}>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-[15px] font-medium text-foreground">{c.name}</span>
+                        <span className="font-mono text-sm text-foreground">{c.weight}%</span>
+                      </div>
+                      <div className="mt-2 h-2 rounded-full bg-surface-2">
+                        <div
+                          className="h-2 rounded-full"
+                          style={{ width: `${(c.weight / 30) * 100}%`, background: tint(i).ink }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-sm text-muted-foreground">{c.description}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className={cn(card, "p-6")}>
+                <h3 className="text-[15px] font-medium text-foreground">Disqualified on sight</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Every submission is reviewed for originality and effort. No appeal.
+                </p>
+                <ul className="mt-4 divide-y divide-border">
+                  {h.antiAbuse.map((r) => (
+                    <li key={r.name} className="py-3">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        <span className="h-1.5 w-1.5 rounded-full bg-danger" /> {r.name}
+                      </div>
+                      <p className="mt-0.5 pl-3.5 text-sm text-muted-foreground">{r.description}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </Band>
+
+          {/* Resources */}
+          <Band id="build">
+            <SectionHead eyebrow="Build on QIE" title="From zero to a verified contract.">
+              QIE is EVM-compatible: the tools you know work, and DevStation sets it all up in the
+              browser.
+            </SectionHead>
+            <div
+              className={cn(
+                "mt-12 grid gap-3 sm:grid-cols-2",
+                h.quickstart.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4",
+              )}
             >
-              {h.organiser.email}
-            </a>
-            .
-          </p>
-        )}
-      </Band>
+              {h.quickstart.map((q, i) => (
+                <div key={q.title} className={cn(card, "p-5")}>
+                  <span className="font-mono text-xs text-primary">Step 0{i + 1}</span>
+                  <h3 className="mt-3 text-[15px] font-medium text-foreground">{q.title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{q.body}</p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-6 text-center">
+              <a href={consoleHref("/overview")} className={pill.dark}>
+                <Rocket className="h-4 w-4" /> Build it in DevStation
+              </a>
+            </div>
 
-      <Closing
-        eyebrow={`${h.title} · ${h.edition}`}
-        title={h.tagline}
-        actions={
-          <>
-            <RegisterButton h={h} phase={phase} />
-            <a href={consoleHref("/overview")} className={pill.glass}>
-              <Rocket className="h-4 w-4" /> Build it in DevStation
-            </a>
-          </>
-        }
-        countdown={next ? { to: Date.parse(next.end), label: `${next.label} ends in` } : undefined}
-      >
-        Listed on DevStation Hackathons with the details from{" "}
-        {h.officialUrl.replace(/^https:\/\//, "")}. Registration, submission, judging and prizes are{" "}
-        {h.organiser.name}'s.
-      </Closing>
+            <TierLabel>QIE ecosystem</TierLabel>
+            <div className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-4">
+              {h.ecosystem.map((e) => (
+                <a
+                  key={e.name}
+                  href={e.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-start justify-between gap-3 border-b border-border py-4"
+                >
+                  <span>
+                    <span className="block text-[15px] font-medium text-foreground group-hover:text-primary">
+                      {e.name}
+                    </span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">
+                      {e.description}
+                    </span>
+                  </span>
+                  <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-meta group-hover:text-primary" />
+                </a>
+              ))}
+            </div>
+
+            <TierLabel>Links</TierLabel>
+            <div className="flex flex-wrap justify-center gap-2">
+              {h.links.map((l) => (
+                <a
+                  key={l.url}
+                  href={l.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-1.5 text-sm text-foreground hover:bg-surface-2"
+                >
+                  {l.label} <ArrowUpRight className="h-3.5 w-3.5 text-meta" />
+                </a>
+              ))}
+            </div>
+          </Band>
+
+          {/* FAQ */}
+          <Band id="faq" white>
+            <SectionHead eyebrow="FAQ" title="Questions, answered." />
+            <div className="mt-10">
+              <Faq items={h.faq} />
+            </div>
+            {h.organiser.email && (
+              <p className="mt-8 text-center text-sm text-muted-foreground">
+                Something else? Write to{" "}
+                <a
+                  href={`mailto:${h.organiser.email}`}
+                  className="font-medium text-foreground hover:underline"
+                >
+                  {h.organiser.email}
+                </a>
+                .
+              </p>
+            )}
+          </Band>
+
+          <Closing
+            eyebrow={`${h.title} · ${h.edition}`}
+            title={h.tagline}
+            actions={
+              <>
+                <RegisterButton h={h} phase={phase} />
+                <a href={consoleHref("/overview")} className={pill.glass}>
+                  <Rocket className="h-4 w-4" /> Build it in DevStation
+                </a>
+              </>
+            }
+            countdown={
+              next ? { to: Date.parse(next.end), label: `${next.label} ends in` } : undefined
+            }
+          >
+            Listed on DevStation Hackathons with the details from{" "}
+            {h.officialUrl.replace(/^https:\/\//, "")}. Registration, submission, judging and prizes
+            are {h.organiser.name}'s.
+          </Closing>
+        </>
+      )}
     </div>
   );
 }
