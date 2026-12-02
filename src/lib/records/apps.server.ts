@@ -1,9 +1,10 @@
 // Apps published from DevStation, as DevStation records them.
 //
-// Every successful publish by a signed-in wallet is recorded here: the site,
-// its address, who published it. That is what the leaderboard counts as
-// "apps" and what the showcase lists, so neither depends on the runner being
-// reachable. The showcase only lists an app its owner chose to show.
+// Every publish whose address went live is recorded here: the site, its
+// address, who published it. That is what the leaderboard counts as "apps"
+// and what the showcase lists. The showcase only lists an app its owner chose
+// to show. Taking a site down removes its record (recordUnpublished), so the
+// record is the source of truth: reading it does not re-check every site.
 
 import { docStore } from "./doc-store.server";
 
@@ -16,7 +17,9 @@ export interface PublishedApp {
   owner: string;
   publishedAt: number;
   updatedAt: number;
-  /** "devstation": on DevStation's hosting; "own": the owner's Netlify account. */
+  /** Always "devstation" now. "own" (the owner's Netlify account) came from
+   *  the retired /api/apps-deploy, as did ids not starting "site-": such
+   *  records are not counted or shown, and are dropped on the next write. */
   hosted: "devstation" | "own";
   /** Listed on the public showcase (the owner's choice). */
   showcase: boolean;
@@ -32,8 +35,35 @@ const KEY = "apps/index";
 /** Kept, newest first. Showcased apps are never the ones dropped. */
 const MAX_APPS = 5000;
 
-const SITE_ID = /^[0-9a-z-]{6,64}$/i;
+const SITE_ID = /^site-[0-9a-z-]{2,64}$/;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
+
+/** Whether a record is one of DevStation's own published sites. Records
+ *  from the retired /api/apps-deploy (a Netlify site id, or the owner's own
+ *  account) are not: nothing DevStation hosts or can take down. */
+export function isHostedRecord(a: Pick<PublishedApp, "siteId" | "hosted">): boolean {
+  return a.hosted === "devstation" && SITE_ID.test(a.siteId);
+}
+
+/** Attempts at recording before giving up: a busy index loses a compare-and-
+ *  swap round now and then, and a publish must not silently go uncounted. */
+const RECORD_TRIES = 4;
+
+async function withRetry(what: string, work: () => Promise<unknown>): Promise<void> {
+  for (let i = 1; i <= RECORD_TRIES; i++) {
+    try {
+      await work();
+      return;
+    } catch (err) {
+      if (i === RECORD_TRIES) {
+        console.error(`[devstation] ${what} failed after ${i} tries:`, err);
+        return;
+      }
+      console.warn(`[devstation] ${what}: retrying (${i}):`, err);
+      await new Promise((r) => setTimeout(r, 100 * i + Math.random() * 200));
+    }
+  }
+}
 
 /** Pure: insert or refresh one publish. */
 export function upsertApp(
@@ -41,7 +71,7 @@ export function upsertApp(
   app: Omit<PublishedApp, "showcase" | "publishedAt" | "updatedAt">,
   now: number,
 ): AppsDoc {
-  const apps = [...(doc?.apps ?? [])];
+  const apps = (doc?.apps ?? []).filter(isHostedRecord);
   const i = apps.findIndex((a) => a.siteId === app.siteId);
   if (i >= 0) {
     // Only the wallet that first published a site can refresh its record.
@@ -62,15 +92,17 @@ export async function recordPublished(input: {
   url: string | null;
   name: string;
   owner: string;
-  hosted: "devstation" | "own";
+  hosted: "devstation";
 }): Promise<void> {
   const owner = input.owner.toLowerCase();
   if (!input.url || !SITE_ID.test(input.siteId) || !ADDRESS.test(owner)) return;
   if (!/^https:\/\//.test(input.url)) return;
   const store = await docStore("records");
   if (!store) return;
-  try {
-    await store.update<AppsDoc>(KEY, (doc) =>
+  // A failed record must not fail the publish the person just made, but it
+  // is retried and logged rather than dropped without a word.
+  await withRetry(`recording ${input.siteId}`, () =>
+    store.update<AppsDoc>(KEY, (doc) =>
       upsertApp(
         doc,
         {
@@ -82,19 +114,16 @@ export async function recordPublished(input: {
         },
         Date.now(),
       ),
-    );
-    refreshApps();
-  } catch (err) {
-    // A failed record must not fail the publish the person just made.
-    console.error("[devstation] could not record a published app:", err);
-  }
+    ),
+  );
+  refreshApps();
 }
 
 async function recordedApps(): Promise<PublishedApp[] | null> {
   const store = await docStore("records");
   if (!store) return null;
   try {
-    return (await store.get<AppsDoc>(KEY))?.apps ?? [];
+    return ((await store.get<AppsDoc>(KEY))?.apps ?? []).filter(isHostedRecord);
   } catch {
     return null;
   }
@@ -103,7 +132,11 @@ async function recordedApps(): Promise<PublishedApp[] | null> {
 /** Pure: drop one app's record, only for the wallet that published it. */
 export function removeApp(doc: AppsDoc | null, siteId: string, owner: string): AppsDoc {
   const o = owner.toLowerCase();
-  return { apps: (doc?.apps ?? []).filter((a) => !(a.siteId === siteId && a.owner === o)) };
+  return {
+    apps: (doc?.apps ?? []).filter(
+      (a) => isHostedRecord(a) && !(a.siteId === siteId && a.owner === o),
+    ),
+  };
 }
 
 /** A site taken down no longer counts: not on the leaderboard, not in the
@@ -111,35 +144,54 @@ export function removeApp(doc: AppsDoc | null, siteId: string, owner: string): A
 export async function recordUnpublished(siteId: string, owner: string): Promise<void> {
   const store = await docStore("records");
   if (!store) return;
-  try {
-    await store.update<AppsDoc>(KEY, (doc) => removeApp(doc, siteId, owner));
-    refreshApps();
-  } catch (err) {
-    console.error("[devstation] could not remove a published app's record:", err);
-  }
+  await withRetry(`removing the record of ${siteId}`, () =>
+    store.update<AppsDoc>(KEY, (doc) => removeApp(doc, siteId, owner)),
+  );
+  refreshApps();
 }
 
 const SITE_PREFIX = "site-";
+/** Sites checked against the site store per cache miss: a bounded sample,
+ *  not every record (that was one manifest read per app, up to 5000, each
+ *  time the 30-second cache ran out). */
+export const LIVENESS_SAMPLE = 10;
 let liveCache: { at: number; apps: PublishedApp[] } | null = null;
 
-/** The recorded apps that are still published. An app on DevStation's own
- *  hosting whose site was taken down is left out (records made before
- *  unpublishing removed them, and any a failed removal left behind). */
+/** Up to `n` items picked at random. */
+function sample<T>(items: T[], n: number): T[] {
+  if (items.length <= n) return items;
+  const picked = new Set<number>();
+  while (picked.size < n) picked.add(Math.floor(Math.random() * items.length));
+  return [...picked].map((i) => items[i]);
+}
+
+/**
+ * The recorded apps. Unpublishing removes a record, so the records are
+ * trusted as they are; a small random sample is still checked against the
+ * site store, and any record whose site is gone (a removal that failed, or a
+ * record from before removal existed) is dropped for good, so stray records
+ * wear away without a full scan.
+ */
 async function allApps(): Promise<PublishedApp[] | null> {
   if (liveCache && Date.now() - liveCache.at < 30_000) return liveCache.apps;
   const apps = await recordedApps();
   if (!apps) return null;
+  const gone = new Set<string>();
   const { siteStore, readSite } = await import("@/lib/publish/sites.server");
   const sites = await siteStore();
-  if (!sites) return apps;
-  const ours = apps.filter((a) => a.hosted === "devstation" && a.siteId.startsWith(SITE_PREFIX));
-  const gone = new Set<string>();
-  await Promise.all(
-    ours.map(async (a) => {
-      const site = await readSite(sites, a.siteId.slice(SITE_PREFIX.length)).catch(() => undefined);
-      if (site === null || (site && site.owner.toLowerCase() !== a.owner)) gone.add(a.siteId);
-    }),
-  );
+  if (sites) {
+    await Promise.all(
+      sample(apps, LIVENESS_SAMPLE).map(async (a) => {
+        const site = await readSite(sites, a.siteId.slice(SITE_PREFIX.length)).catch(
+          () => undefined,
+        );
+        if (site === null || (site && site.owner.toLowerCase() !== a.owner)) {
+          gone.add(a.siteId);
+          await recordUnpublished(a.siteId, a.owner);
+        }
+      }),
+    );
+  }
   const live = apps.filter((a) => !gone.has(a.siteId));
   liveCache = { at: Date.now(), apps: live };
   return live;
@@ -209,7 +261,7 @@ export function applyShowcase(
   show: boolean,
   tagline: string | undefined,
 ): { doc: AppsDoc; result: "ok" | "not_found" | "not_owner" } {
-  const apps = [...(doc?.apps ?? [])];
+  const apps = (doc?.apps ?? []).filter(isHostedRecord);
   const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();
   const i = apps.findIndex((a) =>
     target.siteId ? a.siteId === target.siteId : !!target.url && norm(a.url) === norm(target.url),

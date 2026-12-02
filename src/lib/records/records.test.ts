@@ -16,7 +16,7 @@ import {
   takeQuota,
   usageToday,
 } from "./usage.server";
-import { applyShowcase, upsertApp } from "./apps.server";
+import { applyShowcase, isHostedRecord, removeApp, upsertApp } from "./apps.server";
 import { addCount, markSeen, mergeCounts } from "./activity.server";
 import { assessStatus, type StatusInput } from "./status.server";
 
@@ -183,6 +183,19 @@ describe("published apps", () => {
     const r = applyShowcase(doc, "0xAAA", { siteId: app.siteId }, true, "  Tips for creators  ");
     expect(r.result).toBe("ok");
     expect(r.doc.apps[0]).toMatchObject({ showcase: true, tagline: "Tips for creators" });
+  });
+
+  it("records from the retired /api/apps-deploy are not counted and are dropped on write", () => {
+    const legacy = [
+      // A Netlify site id on the operator's account, and one on the owner's.
+      { ...app, siteId: "6f1c2a64-1b2c-4d5e-8f90-123456789abc", hosted: "devstation" as const },
+      { ...app, siteId: "site-own-account", hosted: "own" as const },
+    ].map((a) => ({ ...a, publishedAt: 1, updatedAt: 1, showcase: true }));
+    expect(legacy.map(isHostedRecord)).toEqual([false, false]);
+    expect(isHostedRecord(app)).toBe(true);
+    const doc = upsertApp({ apps: legacy }, app, 2);
+    expect(doc.apps.map((a) => a.siteId)).toEqual([app.siteId]);
+    expect(removeApp({ apps: legacy }, "x", "0xaaa").apps).toEqual([]);
   });
 });
 

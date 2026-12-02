@@ -58,10 +58,12 @@ export function usePublishApp() {
           payload[path.replace(/^app\//, "")] = content;
         }
 
-        // Prefer a DevStation subdomain: free, instant, and named after the
-        // project. Netlify stays as the fallback for when the runner hosting
-        // these is unreachable.
-        const own = await fetchWithGrant("/api/publish", {
+        // Published to <name>.devstation.online through /api/publish, and
+        // nowhere else. There used to be a fallback here that, on any failure,
+        // created a new Netlify site on the operator's account through
+        // /api/apps-deploy: a name clash or a full host quietly became a
+        // different address on somebody else's hosting. A failure is now said.
+        const res = await fetchWithGrant("/api/publish", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -71,53 +73,37 @@ export function usePublishApp() {
             fallback: options.fallback === true,
           }),
         }).catch(() => null);
-
-        if (own) {
-          const body = (await own.json().catch(() => null)) as {
-            ok?: boolean;
-            url?: string;
-            message?: string;
-            renamedFrom?: string;
-            live?: boolean;
-            note?: string;
-          } | null;
-          if (body?.ok && body.url) {
-            useProjects.getState().update(project.id, { liveUrl: body.url });
-            const address = body.url.replace(/^https?:\/\//, "");
-            if (body.live === false) {
-              const note = `Saved, but ${address} does not open yet. ${body.note ?? ""} Publish again to retry.`;
-              toast.warning(note);
-              return { ok: true, url: body.url, renamedFrom: body.renamedFrom, note };
-            }
-            toast.success(
-              body.renamedFrom
-                ? `${body.renamedFrom} was taken, so this is live at ${address}`
-                : `Live at ${address}`,
-            );
-            return { ok: true, url: body.url, renamedFrom: body.renamedFrom };
-          }
-          // A name clash or an invalid name is the user's to resolve, not
-          // something to silently work around by publishing somewhere else
-          // under a different name.
-          if (body?.message && own.status === 400) {
-            toast.error(body.message);
-            return { ok: false, message: body.message };
-          }
+        if (!res) {
+          const message = "DevStation could not be reached to publish. Try again.";
+          toast.error(message);
+          return { ok: false, message };
         }
-
-        const res = await fetchWithGrant("/api/apps-deploy", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ files: payload, requesterAddress: wallet }),
-        });
-        const json = (await res.json()) as { ok: boolean; url?: string; message?: string };
-        if (!json.ok) {
-          toast.error(json.message ?? "Publish failed");
-          return { ok: false, message: json.message };
+        const body = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          url?: string;
+          message?: string;
+          renamedFrom?: string;
+          live?: boolean;
+          note?: string;
+        } | null;
+        if (!body?.ok || !body.url) {
+          const message = body?.message ?? `Publishing failed (${res.status}). Try again.`;
+          toast.error(message);
+          return { ok: false, message };
         }
-        if (json.url) useProjects.getState().update(project.id, { liveUrl: json.url });
-        toast.success("Published");
-        return { ok: true, url: json.url };
+        useProjects.getState().update(project.id, { liveUrl: body.url });
+        const address = body.url.replace(/^https?:\/\//, "");
+        if (body.live === false) {
+          const note = `Saved, but ${address} does not open yet. ${body.note ?? ""} Publish again to retry.`;
+          toast.warning(note);
+          return { ok: true, url: body.url, renamedFrom: body.renamedFrom, note };
+        }
+        toast.success(
+          body.renamedFrom
+            ? `${body.renamedFrom} was taken, so this is live at ${address}`
+            : `Live at ${address}`,
+        );
+        return { ok: true, url: body.url, renamedFrom: body.renamedFrom };
       } catch (e) {
         const message = e instanceof Error ? e.message : "Publish failed";
         toast.error(message);

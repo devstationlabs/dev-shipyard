@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { CLAIM_COOKIE, sealClaims, withOwner } from "@/lib/agent-access/claims.server";
 import { clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { Route as AiRoute } from "@/routes/api.ai";
-import { Route as AppsDeployRoute } from "@/routes/api.apps-deploy";
 
 // Attacks on the operator-funded server routes, replayed against the real
 // handlers. Each one used to succeed.
@@ -53,55 +52,6 @@ describe("/api/ai is not an open relay", () => {
       }),
     });
     expect(res.status).toBe(413);
-  });
-});
-
-describe("/api/apps-deploy cannot overwrite somebody else's site", () => {
-  test("a siteId on the operator's token is refused", async () => {
-    process.env.NETLIFY_AUTH_TOKEN = "operator-token";
-    const res = await handler(
-      AppsDeployRoute,
-      "POST",
-    )({
-      request: new Request("https://console.devstation.online/api/apps-deploy", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          cookie: grantCookie(),
-          origin: "https://console.devstation.online",
-        },
-        body: JSON.stringify({
-          requesterAddress: WALLET,
-          siteId: "6f1c2a64-1b2c-4d5e-8f90-123456789abc",
-          files: { "index.html": "<h1>phish</h1>" },
-        }),
-      }),
-    });
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { reason: string }).reason).toBe("site_not_allowed");
-    delete process.env.NETLIFY_AUTH_TOKEN;
-  });
-
-  test("a domain in place of a site id is refused outright", async () => {
-    const res = await handler(
-      AppsDeployRoute,
-      "POST",
-    )({
-      request: new Request("https://console.devstation.online/api/apps-deploy", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: "https://console.devstation.online",
-        },
-        body: JSON.stringify({
-          requesterAddress: WALLET,
-          ownToken: "their-own-token-1234",
-          siteId: "victim.netlify.app",
-          files: { "index.html": "x" },
-        }),
-      }),
-    });
-    expect(res.status).toBe(400);
   });
 });
 
