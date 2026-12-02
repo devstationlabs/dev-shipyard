@@ -76,8 +76,25 @@ const shortDate = (iso: string) =>
     timeZone: "Europe/Paris",
   });
 
+/** Scroll to a section. The router restores the page's scroll position after
+ *  it loads, which would undo a plain #anchor jump, so sections are scrolled
+ *  to here, and again once the page and its data have settled. */
+function scrollToSection(id: string, smooth = true) {
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+}
+
 export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
   const now = useNow();
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (!id || !/^[a-z-]+$/.test(id)) return;
+    const timers = [150, 700, 1600].map((ms) =>
+      window.setTimeout(() => scrollToSection(id, false), ms),
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, []);
   const phase = featuredPhase(h, now);
   const winners = useQuery({
     queryKey: ["featured-winners", h.id],
@@ -152,6 +169,11 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
             <a
               key={id}
               href={`#${id}`}
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.replaceState(window.history.state, "", `#${id}`);
+                scrollToSection(id);
+              }}
               className="whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm text-muted-foreground transition hover:bg-surface hover:text-foreground"
             >
               {text}

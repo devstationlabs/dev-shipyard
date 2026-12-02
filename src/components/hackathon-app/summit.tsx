@@ -65,7 +65,7 @@ export function Band({
     <section
       id={id}
       className={cn(
-        "scroll-mt-20 py-16 sm:py-24",
+        "scroll-mt-28 py-16 sm:py-24",
         white ? "bg-surface" : "bg-background",
         className,
       )}
