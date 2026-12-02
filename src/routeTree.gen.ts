@@ -27,6 +27,7 @@ import { Route as ApiAgentRouteImport } from './routes/api.agent'
 import { Route as ApiAiRouteImport } from './routes/api.ai'
 import { Route as ApiAppsDeployRouteImport } from './routes/api.apps-deploy'
 import { Route as ApiBuildRouteImport } from './routes/api.build'
+import { Route as ApiCspReportRouteImport } from './routes/api.csp-report'
 import { Route as ApiGithubRouteImport } from './routes/api.github'
 import { Route as ApiHackathonsRouteImport } from './routes/api.hackathons'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
@@ -204,6 +205,11 @@ const ApiAppsDeployRoute = ApiAppsDeployRouteImport.update({
 const ApiBuildRoute = ApiBuildRouteImport.update({
   id: '/api/build',
   path: '/api/build',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCspReportRoute = ApiCspReportRouteImport.update({
+  id: '/api/csp-report',
+  path: '/api/csp-report',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiGithubRoute = ApiGithubRouteImport.update({
@@ -675,6 +681,7 @@ export interface FileRoutesByFullPath {
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
+  '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
@@ -781,6 +788,7 @@ export interface FileRoutesByTo {
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
+  '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
@@ -888,6 +896,7 @@ export interface FileRoutesById {
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/build': typeof ApiBuildRoute
+  '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
@@ -998,6 +1007,7 @@ export interface FileRouteTypes {
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/build'
+    | '/api/csp-report'
     | '/api/github'
     | '/api/hackathons'
     | '/api/listings'
@@ -1104,6 +1114,7 @@ export interface FileRouteTypes {
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/build'
+    | '/api/csp-report'
     | '/api/github'
     | '/api/hackathons'
     | '/api/listings'
@@ -1210,6 +1221,7 @@ export interface FileRouteTypes {
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/build'
+    | '/api/csp-report'
     | '/api/github'
     | '/api/hackathons'
     | '/api/listings'
@@ -1319,6 +1331,7 @@ export interface RootRouteChildren {
   ApiAiRoute: typeof ApiAiRoute
   ApiAppsDeployRoute: typeof ApiAppsDeployRoute
   ApiBuildRoute: typeof ApiBuildRoute
+  ApiCspReportRoute: typeof ApiCspReportRoute
   ApiGithubRoute: typeof ApiGithubRouteWithChildren
   ApiHackathonsRoute: typeof ApiHackathonsRoute
   ApiListingsRoute: typeof ApiListingsRoute
@@ -1484,6 +1497,13 @@ declare module '@tanstack/react-router' {
       path: '/api/build'
       fullPath: '/api/build'
       preLoaderRoute: typeof ApiBuildRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/csp-report': {
+      id: '/api/csp-report'
+      path: '/api/csp-report'
+      fullPath: '/api/csp-report'
+      preLoaderRoute: typeof ApiCspReportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/github': {
@@ -2273,6 +2293,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAiRoute: ApiAiRoute,
   ApiAppsDeployRoute: ApiAppsDeployRoute,
   ApiBuildRoute: ApiBuildRoute,
+  ApiCspReportRoute: ApiCspReportRoute,
   ApiGithubRoute: ApiGithubRouteWithChildren,
   ApiHackathonsRoute: ApiHackathonsRoute,
   ApiListingsRoute: ApiListingsRoute,
