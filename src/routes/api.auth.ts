@@ -1,0 +1,354 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { grantedOwner } from "@/lib/accounts.server";
+import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { codeMessage, mailConfigured, sendMail } from "@/lib/mail.server";
+import {
+  CODE_RESEND_MS,
+  SESSION_TTL_MS,
+  afterFailedLogin,
+  afterGoodLogin,
+  applyProfile,
+  checkCode,
+  emptyProfile,
+  isLocked,
+  normaliseEmail,
+  passwordProblem,
+  profileSchema,
+  publicView,
+  registerSchema,
+  selfView,
+  validEmail,
+  type CodePurpose,
+  type User,
+} from "@/lib/users/model";
+import { dummyHash, hashPassword, verifyPassword } from "@/lib/users/password.server";
+import {
+  clearSessionCookie,
+  currentUser,
+  readSessionToken,
+  sessionCookie,
+} from "@/lib/users/session.server";
+import {
+  EmailTakenError,
+  codesMatch,
+  hashCode,
+  newCode,
+  newUserId,
+  userStore,
+  type UserStore,
+} from "@/lib/users/store.server";
+
+// Accounts for DevStation Hackathons (lib/users has the rules).
+//
+// GET  /api/auth             -> { user, mailReady }   the signed-in person
+// GET  /api/auth?user=<id>   -> { profile }           anyone's public profile
+// POST /api/auth { action }  register | verify | resend | login | logout |
+//                            forgot | reset | profile | link-wallet |
+//                            unlink-wallet
+//
+// Registration is a name, an email and a password; the email is proved with
+// a six-digit code before the account can do anything. A wallet is optional:
+// linking one (proved by the wallet sign-in at /api/access) lets prizes be
+// paid to it and deploys be credited to it.
+
+const HOUR = 60 * 60_000;
+
+const actionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("register") }).passthrough(),
+  z.object({ action: z.literal("verify"), email: z.string().max(254), code: z.string().max(12) }),
+  z.object({
+    action: z.literal("resend"),
+    email: z.string().max(254),
+    purpose: z.enum(["verify", "reset"]).default("verify"),
+  }),
+  z.object({
+    action: z.literal("login"),
+    email: z.string().max(254),
+    password: z.string().max(300),
+  }),
+  z.object({ action: z.literal("logout") }),
+  z.object({ action: z.literal("forgot"), email: z.string().max(254) }),
+  z.object({
+    action: z.literal("reset"),
+    email: z.string().max(254),
+    code: z.string().max(12),
+    password: z.string().max(300),
+  }),
+  z.object({ action: z.literal("profile"), profile: z.unknown() }),
+  z.object({ action: z.literal("link-wallet") }),
+  z.object({ action: z.literal("unlink-wallet") }),
+]);
+
+const fail = (status: number, error: string, extra: Record<string, unknown> = {}) =>
+  Response.json({ error, ...extra }, { status });
+
+function signedIn(user: User, token: string, body: Record<string, unknown> = {}): Response {
+  return Response.json(
+    { user: selfView(user), ...body },
+    { headers: { "set-cookie": sessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)) } },
+  );
+}
+
+async function sendCode(
+  store: UserStore,
+  user: User,
+  purpose: CodePurpose,
+  now: number,
+): Promise<Response | null> {
+  const existing = await store.code(user.email);
+  if (existing && existing.purpose === purpose && now - existing.sentAt < CODE_RESEND_MS) {
+    return null; // a code went out moment ago: that one still works
+  }
+  const code = newCode();
+  await store.putCode(user.email, purpose, code, now);
+  const sent = await sendMail({ to: user.email, ...codeMessage(code, purpose, user.name) });
+  if (!sent.ok) {
+    return fail(
+      503,
+      sent.reason === "not_configured"
+        ? "Email isn't set up on this deployment yet, so codes can't be sent."
+        : "The code could not be sent just now. Try again in a minute.",
+    );
+  }
+  return null;
+}
+
+async function checkAndSpend(
+  store: UserStore,
+  email: string,
+  purpose: CodePurpose,
+  code: string,
+  now: number,
+): Promise<Response | null> {
+  const challenge = await store.code(email);
+  const matches =
+    !!challenge &&
+    /^\d{6}$/.test(code) &&
+    codesMatch(challenge.codeHash, hashCode(purpose, email, code));
+  const result = checkCode(challenge, purpose, matches, now);
+  if (result === "ok") {
+    await store.clearCode(email);
+    return null;
+  }
+  if (result === "wrong") await store.countAttempt(email);
+  return fail(
+    400,
+    {
+      none: "Ask for a new code first.",
+      expired: "That code has expired. Ask for a new one.",
+      too_many: "Too many wrong codes. Ask for a new one.",
+      wrong: "That code isn't right.",
+    }[result],
+  );
+}
+
+export const Route = createFileRoute("/api/auth")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const url = new URL(request.url);
+        const id = url.searchParams.get("user");
+        if (id) {
+          const store = await userStore();
+          const user = store ? await store.byId(id) : null;
+          if (!user || !user.emailVerified) return fail(404, "No such person.");
+          return Response.json({ profile: publicView(user) });
+        }
+        const user = await currentUser(request);
+        return Response.json(
+          { user: user ? selfView(user) : null, mailReady: mailConfigured() },
+          { headers: { "cache-control": "no-store" } },
+        );
+      },
+
+      POST: async ({ request }) => {
+        const store = await userStore();
+        if (!store) return fail(503, "Accounts are not available on this deployment.");
+        const ip = clientKeyFromRequest(request);
+        if (!checkRateLimit(`auth:${ip}`, 60, 15 * 60_000)) {
+          return fail(429, "Too many attempts. Wait a few minutes and try again.");
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return fail(400, "Send JSON.");
+        }
+        const parsed = actionSchema.safeParse(body);
+        if (!parsed.success) return fail(400, "That request could not be read.");
+        const now = Date.now();
+        const input = parsed.data;
+
+        switch (input.action) {
+          case "register": {
+            if (!checkRateLimit(`auth-register:${ip}`, 10, HOUR)) {
+              return fail(429, "Too many sign-ups from here. Try again later.");
+            }
+            const r = registerSchema.safeParse(body);
+            if (!r.success) return fail(400, r.error.issues[0]?.message ?? "Check the form.");
+            const email = normaliseEmail(r.data.email);
+            if (!validEmail(email)) return fail(400, "Enter a valid email address.");
+            const problem = passwordProblem(r.data.password, email);
+            if (problem) return fail(400, problem);
+            const passwordHash = await hashPassword(r.data.password);
+            const existing = await store.byEmail(email);
+            let user: User;
+            if (existing?.emailVerified) {
+              return fail(409, "An account with this email already exists. Sign in instead.");
+            } else if (existing) {
+              // Never confirmed: whoever proves the address now owns it.
+              user = await store.update(existing.id, (u) => ({
+                ...u,
+                name: r.data.name,
+                passwordHash,
+                updatedAt: now,
+                sessionEpoch: u.sessionEpoch + 1,
+              }));
+            } else {
+              try {
+                user = await store.create({
+                  id: newUserId(),
+                  email,
+                  emailVerified: false,
+                  name: r.data.name,
+                  passwordHash,
+                  createdAt: now,
+                  updatedAt: now,
+                  profile: emptyProfile(),
+                  sessionEpoch: 1,
+                });
+              } catch (error) {
+                if (error instanceof EmailTakenError) {
+                  return fail(409, "An account with this email already exists. Sign in instead.");
+                }
+                throw error;
+              }
+            }
+            const problemSending = await sendCode(store, user, "verify", now);
+            if (problemSending) return problemSending;
+            return Response.json({ needsVerification: true, email });
+          }
+
+          case "verify": {
+            const email = normaliseEmail(input.email);
+            const user = await store.byEmail(email);
+            if (!user) return fail(400, "Ask for a new code first.");
+            const problem = await checkAndSpend(store, email, "verify", input.code.trim(), now);
+            if (problem) return problem;
+            const verified = await store.update(user.id, (u) => ({
+              ...u,
+              emailVerified: true,
+              updatedAt: now,
+            }));
+            return signedIn(verified, await store.startSession(verified, now));
+          }
+
+          case "resend": {
+            if (!checkRateLimit(`auth-resend:${ip}`, 10, HOUR)) {
+              return fail(429, "Too many codes requested. Try again later.");
+            }
+            const user = await store.byEmail(input.email);
+            // Same answer whether or not there is an account.
+            if (user && (input.purpose === "reset" || !user.emailVerified)) {
+              const problem = await sendCode(store, user, input.purpose, now);
+              if (problem) return problem;
+            }
+            return Response.json({ ok: true });
+          }
+
+          case "login": {
+            const email = normaliseEmail(input.email);
+            if (!checkRateLimit(`auth-login:${email}`, 20, HOUR)) {
+              return fail(429, "Too many sign-in attempts for this account. Try again later.");
+            }
+            const user = await store.byEmail(email);
+            if (!user) {
+              await verifyPassword(input.password, await dummyHash());
+              return fail(401, "Email or password is wrong.");
+            }
+            if (isLocked(user, now)) {
+              return fail(429, "Too many wrong passwords. Try again in 15 minutes, or reset it.");
+            }
+            if (!(await verifyPassword(input.password, user.passwordHash))) {
+              await store.update(user.id, (u) => afterFailedLogin(u, now));
+              return fail(401, "Email or password is wrong.");
+            }
+            const fresh = await store.update(user.id, afterGoodLogin);
+            if (!fresh.emailVerified) {
+              const problem = await sendCode(store, fresh, "verify", now);
+              if (problem) return problem;
+              return Response.json({ needsVerification: true, email });
+            }
+            return signedIn(fresh, await store.startSession(fresh, now));
+          }
+
+          case "logout": {
+            const token = readSessionToken(request);
+            if (token) await store.endSession(token);
+            return Response.json({ ok: true }, { headers: { "set-cookie": clearSessionCookie() } });
+          }
+
+          case "forgot": {
+            if (!checkRateLimit(`auth-forgot:${ip}`, 10, HOUR)) {
+              return fail(429, "Too many requests. Try again later.");
+            }
+            const user = await store.byEmail(input.email);
+            if (user) {
+              const problem = await sendCode(store, user, "reset", now);
+              if (problem) return problem;
+            }
+            // Same answer either way: this does not say who has an account.
+            return Response.json({ ok: true });
+          }
+
+          case "reset": {
+            const email = normaliseEmail(input.email);
+            const user = await store.byEmail(email);
+            if (!user) return fail(400, "Ask for a new code first.");
+            const pwProblem = passwordProblem(input.password, email);
+            if (pwProblem) return fail(400, pwProblem);
+            const problem = await checkAndSpend(store, email, "reset", input.code.trim(), now);
+            if (problem) return problem;
+            const passwordHash = await hashPassword(input.password);
+            // The code arrived by email, so the address is proved too; every
+            // older session ends.
+            const updated = await store.update(user.id, (u) => ({
+              ...afterGoodLogin(u),
+              passwordHash,
+              emailVerified: true,
+              updatedAt: now,
+              sessionEpoch: u.sessionEpoch + 1,
+            }));
+            return signedIn(updated, await store.startSession(updated, now));
+          }
+        }
+
+        // Everything below needs a signed-in, verified account.
+        const me = await currentUser(request, now);
+        if (!me || !me.emailVerified) return fail(401, "Sign in first.");
+
+        switch (input.action) {
+          case "profile": {
+            const p = profileSchema.safeParse(input.profile);
+            if (!p.success) return fail(400, p.error.issues[0]?.message ?? "Check the form.");
+            const updated = await store.update(me.id, (u) => applyProfile(u, p.data, now));
+            return Response.json({ user: selfView(updated) });
+          }
+          case "link-wallet": {
+            const wallet = grantedOwner(request);
+            if (!wallet) return fail(401, "Sign in with the wallet first.");
+            const updated = await store.linkWallet(me.id, wallet.toLowerCase(), now);
+            if (!updated) return fail(409, "That wallet is linked to another account.");
+            return Response.json({ user: selfView(updated) });
+          }
+          case "unlink-wallet": {
+            const updated = await store.unlinkWallet(me.id);
+            return Response.json({ user: selfView(updated) });
+          }
+        }
+        return fail(400, "Unknown action.");
+      },
+    },
+  },
+});
