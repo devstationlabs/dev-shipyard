@@ -11,7 +11,7 @@ import {
   sealSession,
   stateValid,
 } from "@/lib/github-oauth.server";
-import { githubUser, grantedOwner, toAccounts } from "@/lib/accounts.server";
+import { githubUser, grantedOwner, linkGithub, toAccounts } from "@/lib/accounts.server";
 import { clientKeyFromRequest } from "@/lib/rateLimit.server";
 
 // Where GitHub sends the user back. Exchanges the code for a token, stores it
@@ -77,16 +77,16 @@ export const Route = createFileRoute("/api/github/callback")({
         if (!owner) return back("connect_wallet");
         const user = await githubUser(body.access_token);
         if (!user) return back("no_account");
-        const linked = await toAccounts(
+        const linked = await linkGithub(owner, { id: user.id, login: user.login });
+        if (!linked.ok) return back(linked.error);
+        // Keep the runner's copy in step for the tools that read it there;
+        // the console's own record is the one that counts.
+        void toAccounts(
           "/account/github",
           { method: "POST", body: JSON.stringify({ id: user.id, login: user.login }) },
           owner,
           clientKeyFromRequest(request),
-        );
-        if (!linked) return back("unreachable");
-        // Refused: no session cookie either, so the browser is not left signed
-        // in to an account this wallet may not use.
-        if (!linked.ok) return back(String(linked.body.error ?? "link_failed"));
+        ).catch(() => undefined);
 
         return new Response(null, {
           status: 302,
