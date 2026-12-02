@@ -34,6 +34,7 @@
 //     deletionBlocker), so its builders are never left without an organiser
 //   - judges' scores they gave on other people's entries
 
+import { forgetNotifications } from "./notifications.server";
 import { UNCHANGED, type DocStore } from "@/lib/records/doc-store.server";
 import { featuredById } from "./featured";
 import type { HostRequest } from "./hosting";
@@ -262,6 +263,7 @@ export async function deleteAccountData(
   }
 
   await forgetHosting(store, me);
+  await forgetNotifications(store, me).catch(() => undefined);
   for (const key of [`projects-by/${me}`, `projects-invites/${me}`, `events-by/${me}`])
     await store.updateIf<{ ids: string[] }>(key, (cur) =>
       cur?.ids.length ? { ids: [] } : UNCHANGED,
