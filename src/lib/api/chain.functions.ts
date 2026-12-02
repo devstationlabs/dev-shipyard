@@ -9,7 +9,8 @@ import {
   isContractConfigured,
 } from "@/lib/contracts";
 import { explorerTxList } from "@/lib/api/explorer-txlist.server";
-import { registryIndex, type IndexedDeployment } from "@/lib/api/registry-index.server";
+import { registryIndex } from "@/lib/api/registry-index.server";
+import { deploymentRows, type EcosystemDeployment } from "@/lib/api/deployment-feed.server";
 import { registrations, type ExplorerTx } from "@/lib/api/registry-history";
 import { TtlCache } from "@/lib/api/ttl-cache";
 import { withDeadline } from "@/lib/deadline";
@@ -374,60 +375,7 @@ export const getTemplateDeployCounts = createServerFn({ method: "GET" })
 
 // Every contract deployed through DevStation on this chain, decoded from the
 // registry's successful recordDeployment transactions. Newest first.
-export interface EcosystemDeployment {
-  contractAddress: string;
-  templateId: string;
-  projectName: string;
-  deployer: string;
-  txHash: string;
-  timestamp: number; // epoch seconds
-  chainId?: number; // set by the combined query so a row knows its network
-}
-
-/** Registry entries as rows, newest first, one per contract (its first
- *  registration). */
-function deploymentRows(txs: ExplorerTx[], registry: string, chainId?: number) {
-  const rows: EcosystemDeployment[] = [];
-  const seen = new Set<string>();
-  const oldestFirst = registrations(txs, registry).sort(
-    (a, b) => Number(a.tx.timeStamp ?? 0) - Number(b.tx.timeStamp ?? 0),
-  );
-  for (const { tx, args } of oldestFirst) {
-    const key = args.contractAddress.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    rows.push({
-      contractAddress: args.contractAddress,
-      templateId: args.templateId,
-      projectName: args.projectName,
-      deployer: tx.from,
-      txHash: tx.hash ?? "",
-      timestamp: Number(tx.timeStamp ?? 0),
-      ...(chainId !== undefined ? { chainId } : {}),
-    });
-  }
-  return rows.reverse();
-}
-
-/** Event-index rows in the same shape, one per contract (first record). */
-function indexedRows(rows: IndexedDeployment[], chainId: number): EcosystemDeployment[] {
-  const seen = new Set<string>();
-  const out: EcosystemDeployment[] = [];
-  for (const r of [...rows].sort((a, b) => a.block - b.block)) {
-    if (seen.has(r.contractAddress)) continue;
-    seen.add(r.contractAddress);
-    out.push({
-      contractAddress: r.contractAddress,
-      templateId: r.templateId,
-      projectName: r.projectName,
-      deployer: r.deployer,
-      txHash: r.txHash,
-      timestamp: r.timestamp,
-      chainId,
-    });
-  }
-  return out.reverse();
-}
+export type { EcosystemDeployment };
 
 export const getAllDeployments = createServerFn({ method: "GET" })
   .inputValidator(templateStatsInput)
@@ -440,25 +388,6 @@ export const getAllDeployments = createServerFn({ method: "GET" })
       /** The explorer cap cut off the oldest deploys, or it did not answer. */
       partial: list === null || list.partial,
     };
-  });
-
-// Every contract deployed through DevStation across BOTH networks, tagged with
-// the chainId of the chain it came from, merged newest-first. Powers the unified
-// Activity page so it reflects total ecosystem activity, not one chain at a time.
-export const getAllDeploymentsCombined = createServerFn({ method: "GET" })
-  .inputValidator(combinedStatsInput)
-  .handler(async ({ data }) => {
-    const perChain = await Promise.all(
-      data.chains.map(async ({ chainId, registry }) => {
-        const txs = await registryTxs(chainId, registry).catch(() => null);
-        if (txs) return deploymentRows(txs, registry, chainId);
-        const idx = await registryIndex(chainId, registry).catch(() => null);
-        return indexedRows(idx?.rows ?? [], chainId);
-      }),
-    );
-    const all = perChain.flat();
-    all.sort((a, b) => b.timestamp - a.timestamp);
-    return { deployments: all };
   });
 
 // Every contract label, as the ContractLabelRegistry holds it, with whether
