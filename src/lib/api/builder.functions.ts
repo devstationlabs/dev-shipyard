@@ -41,7 +41,9 @@ import { appUrl } from "@/lib/site-hosts";
 // Nothing here is self-reported. Deployments come from ProjectRegistry, sales
 // and tips from DevStationMarketplace events, labels from ContractLabelRegistry
 // transactions, balances and activity from the chain and its explorer, and
-// published apps from the runner that hosts them.
+// published apps from DevStation's own site store. Which published apps are
+// shown depends on who is asking: the wallet itself (by its signed grant)
+// sees all of its sites; anyone else sees only those it put on the showcase.
 
 const input = z.object({ address: z.string().regex(/^0x[a-fA-F0-9]{40}$/) });
 
@@ -390,11 +392,31 @@ async function readWallet(chainId: number, address: string): Promise<BuilderChai
   };
 }
 
-async function readSites(address: string): Promise<BuilderOverview["sites"]> {
+/**
+ * A builder's published sites, as `viewer` may see them: all of them when the
+ * viewer is the builder (the wallet in the request's signed grant), else only
+ * the ones the builder chose to list on the showcase. An address is public; a
+ * site published but never linked anywhere is not, and this overview is
+ * readable by anyone.
+ */
+export async function builderSites(
+  address: string,
+  viewer: string | null,
+): Promise<BuilderOverview["sites"]> {
   const { siteStore, sitesFor } = await import("@/lib/publish/sites.server");
   const store = await siteStore();
   if (!store) return null;
-  return (await sitesFor(store, address)).map((s) => ({
+  let sites = await sitesFor(store, address);
+  if (viewer?.toLowerCase() !== address.toLowerCase()) {
+    const { appsOf } = await import("@/lib/records/apps.server");
+    const shown = new Set(
+      ((await appsOf(address)) ?? [])
+        .filter((a) => a.showcase && a.siteId.startsWith("site-"))
+        .map((a) => a.siteId.slice("site-".length)),
+    );
+    sites = sites.filter((s) => shown.has(s.slug));
+  }
+  return sites.map((s) => ({
     slug: s.slug,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
@@ -427,14 +449,50 @@ async function bounded<T>(work: Promise<T>, ms = READ_MS): Promise<T> {
 }
 
 /** Dashboards are reread at most every 30 s per wallet: one load fans out to
- *  every network's contracts and explorer, and a refresh need not repeat it. */
-const overviews = new TtlCache<BuilderOverview>(30_000, 200);
+ *  every network's contracts and explorer, and a refresh need not repeat it.
+ *  Holds the chain part only: which sites are shown depends on the viewer. */
+const overviews = new TtlCache<Omit<BuilderOverview, "sites">>(30_000, 200);
 
-export function readBuilderOverview(address: string): Promise<BuilderOverview> {
-  return overviews.getOrLoad(address.toLowerCase(), () => buildOverview(address));
+/** Per caller, per hour: overviews of any kind, and ones not in the cache
+ *  (each of which fans out to every network's RPC and explorer). Anyone can
+ *  ask for any wallet, so a loop over addresses must not become a way to
+ *  spend DevStation's RPC and explorer allowance. */
+export const OVERVIEW_LIMITS = { all: 600, uncached: 60 };
+const HOUR_MS = 60 * 60 * 1000;
+
+export class OverviewRateLimited extends Error {
+  constructor() {
+    super("Too many dashboards loaded from here. Wait a few minutes and try again.");
+  }
 }
 
-async function buildOverview(address: string): Promise<BuilderOverview> {
+/** Whether `caller` may load one more overview: one already cached costs
+ *  only the first allowance, one not cached costs both. */
+export async function overviewAllowed(caller: string, cached: boolean): Promise<boolean> {
+  const { checkRateLimit } = await import("@/lib/rateLimit.server");
+  if (!checkRateLimit(`builder-overview:${caller}`, OVERVIEW_LIMITS.all, HOUR_MS)) return false;
+  return (
+    cached || checkRateLimit(`builder-overview:new:${caller}`, OVERVIEW_LIMITS.uncached, HOUR_MS)
+  );
+}
+
+export async function readBuilderOverview(
+  address: string,
+  viewer: string | null = null,
+  caller?: string,
+): Promise<BuilderOverview> {
+  const key = address.toLowerCase();
+  if (caller !== undefined && !(await overviewAllowed(caller, overviews.get(key) !== undefined)))
+    throw new OverviewRateLimited();
+  const settle = <T>(p: Promise<T>) => withDeadline(p, SECTION_MS, null).catch(() => null);
+  const [chainPart, sites] = await Promise.all([
+    overviews.getOrLoad(key, () => buildOverview(address)),
+    settle(builderSites(address, viewer)),
+  ]);
+  return { ...chainPart, sites };
+}
+
+async function buildOverview(address: string): Promise<Omit<BuilderOverview, "sites">> {
   const settle = <T>(p: Promise<T>) => withDeadline(p, SECTION_MS, null).catch(() => null);
   const chains = await Promise.all(
     builderChains().map(async (chain): Promise<BuilderChain> => {
@@ -457,15 +515,26 @@ async function buildOverview(address: string): Promise<BuilderOverview> {
       };
     }),
   );
-  const sites = await settle(readSites(address));
   // Mainnet first: it is where a builder's real standing is.
   chains.sort((a, b) => Number(a.testnet) - Number(b.testnet));
-  return { address: address.toLowerCase(), chains, sites, readAt: Date.now() };
+  return { address: address.toLowerCase(), chains, readAt: Date.now() };
 }
 
 export const getBuilderOverview = createServerFn({ method: "GET" })
   .inputValidator(input)
-  .handler(({ data }) => readBuilderOverview(data.address));
+  .handler(async ({ data }) => {
+    // Server-only modules, loaded here so none of them reaches the browser.
+    const [server, limits, claims] = await Promise.all([
+      import("@tanstack/react-start/server"),
+      import("@/lib/rateLimit.server"),
+      import("@/lib/agent-access/claims.server"),
+    ]);
+    const viewer = claims.ownerOf(
+      claims.openClaims(claims.readCookie(server.getRequestHeader("cookie"), claims.CLAIM_COOKIE)),
+    );
+    const caller = limits.clientKeyFromRequest(server.getRequest());
+    return readBuilderOverview(data.address, viewer, caller);
+  });
 
 // templateCredit stays exported from profile.functions for callers that only
 // want the legacy registry numbers.
