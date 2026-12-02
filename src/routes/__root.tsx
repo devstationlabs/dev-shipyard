@@ -20,6 +20,7 @@ import { SplashScreen } from "@/components/pwa/SplashScreen";
 import { useTheme } from "@/lib/theme";
 import { crossHostTarget } from "@/lib/site-hosts";
 import { currentHost } from "@/lib/current-host";
+import { installChunkReload } from "@/lib/chunk-reload";
 import { PUBLIC_SITE_URL } from "@/lib/site-hosts";
 
 function NotFoundComponent() {
@@ -191,6 +192,9 @@ function RootComponent() {
   useEffect(() => {
     hydrateTheme();
   }, [hydrateTheme]);
+
+  // A chunk of a build that a deploy replaced: reload once onto the new one.
+  useEffect(() => installChunkReload(), []);
 
   // Register the service worker so the app is installable ("Add to Home Screen").
   useEffect(() => {
