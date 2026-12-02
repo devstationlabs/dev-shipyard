@@ -26,11 +26,12 @@ export const EVENT_FEEDS_READ = 20;
 /** Who liked, remembered per like notification so likes are not repeated. */
 const LIKERS_MAX = 50;
 
+/** Every kind here is sent somewhere (a test checks). Joining a team is always
+ *  the joiner's own act, so the captain hears of it as "team-joined". */
 export const NOTE_KINDS = [
   "new-hackathon",
   "team-invite",
   "team-joined",
-  "team-accepted",
   "shortlisted",
   "won",
   "comment",

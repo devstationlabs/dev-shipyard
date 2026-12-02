@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, setSystemTime } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { QIE_HACKATHON_3 } from "./featured";
 import { participantsLabel } from "./format";
 import { listItem, summarise, type HackEvent } from "./model";
 import {
   NOTES_MAX,
+  NOTE_KINDS,
   addLike,
   addNote,
   isUnread,
@@ -619,5 +620,26 @@ describe("comment emails", () => {
     } finally {
       console.info = realInfo;
     }
+  });
+});
+
+describe("notification kinds", () => {
+  it("every kind is one something actually sends (no dead kinds in the bell)", () => {
+    const root = join(import.meta.dir, "..", "..");
+    const sources: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+          sources.push(readFileSync(p, "utf8"));
+      }
+    };
+    walk(join(root, "routes"));
+    walk(join(root, "lib"));
+    const all = sources.join("\n");
+    const unsent = NOTE_KINDS.filter((k) => !all.includes(`kind: "${k}"`));
+    expect(unsent).toEqual([]);
+    expect(NOTE_KINDS as readonly string[]).not.toContain("team-accepted");
   });
 });
