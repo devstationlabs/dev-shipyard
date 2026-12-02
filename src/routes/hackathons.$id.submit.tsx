@@ -3,29 +3,48 @@ import { useEffect, useState } from "react";
 import { useAccount } from "wagmi";
 import { toast } from "sonner";
 import { Send, Trash2 } from "lucide-react";
-import { PageHeader } from "@/components/shared/PageHeader";
+import { z } from "zod";
+import { FolderGit2 } from "lucide-react";
+import { PageIntro } from "@/components/hackathon-app/summit";
+import { card } from "@/components/hackathon-app/summit-styles";
+import { cn } from "@/lib/utils";
 import { useMe } from "@/lib/users/client";
 import { Person } from "@/components/hackathon-app/Person";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
 import { when } from "@/lib/hackathons/format";
-import { hackathonAction, useHackathon, useRefreshHackathon } from "@/lib/hackathons/client";
-import { submissionInputSchema, type EventView } from "@/lib/hackathons/model";
+import {
+  hackathonAction,
+  useHackathon,
+  useMyProjects,
+  useRefreshHackathon,
+  useRefreshProjects,
+  type ProjectView,
+} from "@/lib/hackathons/client";
+import { PROJECT_ID, submissionInputSchema, type EventView } from "@/lib/hackathons/model";
 import { carrySearch } from "@/lib/hackathons/carry";
 import { storage } from "@/lib/storage";
 
 export const Route = createFileRoute("/hackathons/$id/submit")({
   head: () => ({ meta: [{ title: "Submit: DevStation" }] }),
   // A deploy screen's "Submit to a hackathon" fills the form in (carry.ts).
-  validateSearch: carrySearch,
+  // "Submit to a hackathon" on a project page names the project.
+  validateSearch: carrySearch.extend({
+    project: z.string().regex(PROJECT_ID).optional().catch(undefined),
+  }),
   component: SubmitPage,
 });
 
 function SubmitPage() {
   const { id } = Route.useParams();
   const q = useHackathon(id);
-  if (q.isLoading) return <p className="p-8 font-mono text-xs text-meta">Loading…</p>;
+  if (q.isLoading)
+    return <p className="mx-auto max-w-3xl px-4 py-14 text-sm text-meta">Loading…</p>;
   if (q.isError || !q.data)
-    return <p className="p-8 font-mono text-xs text-danger">{(q.error as Error)?.message}</p>;
+    return (
+      <p className="mx-auto max-w-3xl px-4 py-14 text-sm text-danger">
+        {(q.error as Error)?.message}
+      </p>
+    );
   return <SubmitForm event={q.data.event} />;
 }
 
@@ -62,8 +81,38 @@ function SubmitForm({ event: e }: { event: EventView }) {
     videoUrl: mine?.videoUrl ?? "",
     team: e.myTeam?.name ?? "",
     members: (e.myTeam?.invited ?? []).join("\n"),
+    projectId: mine?.projectId ?? "",
   });
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  // Start from one of your projects: its details fill the form.
+  const refreshProjects = useRefreshProjects();
+  const myProjects = useMyProjects(!!me.data?.user);
+  const fromProject = (p: ProjectView) =>
+    setForm((f) => ({
+      ...f,
+      projectId: p.id,
+      title: p.title,
+      tagline: p.tagline,
+      description: p.description || f.description,
+      appUrl: p.appUrl || f.appUrl,
+      repoUrl: p.repoUrl || f.repoUrl,
+      videoUrl: p.videoUrl || f.videoUrl,
+      ...(p.chainId && (e.chains as number[]).includes(p.chainId) && p.contract
+        ? { chainId: p.chainId as 1983 | 1990, contract: p.contract }
+        : {}),
+    }));
+  const [applied, setApplied] = useState(false);
+  useEffect(() => {
+    if (applied || mine || !s.project) return;
+    const p = myProjects.data?.projects.find((x) => x.id === s.project);
+    if (p) {
+      fromProject(p);
+      setApplied(true);
+    }
+    // fromProject only reads the form's setter and the event's networks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applied, mine, s.project, myProjects.data]);
 
   // Your deployments, to pick from instead of pasting an address.
   const [deployments, setDeployments] = useState<
@@ -102,6 +151,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
       await hackathonAction({ action: "submit", id: e.id, submission: parsed.data });
       toast.success(mine ? "Entry updated" : "Submitted");
       refresh(e.id);
+      refreshProjects(parsed.data.projectId || undefined);
       void navigate({ to: "/hackathons/$id", params: { id: e.id } });
     } catch (err) {
       setError((err as Error).message);
@@ -127,181 +177,214 @@ function SubmitForm({ event: e }: { event: EventView }) {
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={["DevStation", "Hackathons", e.title, "Submit"]}
-        title={
-          mine ? "Edit your entry" : e.kind === "bounty" ? "Submit a claim" : "Submit a project"
-        }
-        subtitle={`${e.title} · deadline ${when(e.deadline)}`}
-      />
-      <div className="max-w-2xl space-y-4 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
-        {onTeam && (
-          <p className="rounded border border-info/40 px-3 py-2 font-mono text-xs text-info">
-            You are on <Person address={onTeam} />
-            &apos;s team; they submit for the team. To enter on your own, leave that team on the
-            event page first.
-          </p>
-        )}
-        {!open && (
-          <p className="rounded border border-warning/40 px-3 py-2 font-mono text-xs text-warning">
-            Submissions are {e.phase === "upcoming" ? "not open yet" : "closed"} for this event.
-          </p>
-        )}
-        <Field label="Project name">
-          <input
-            className={inputCls}
-            value={form.title}
-            onChange={(v) => set("title")(v.target.value)}
-            maxLength={120}
-          />
-        </Field>
-        <Field label="One line">
-          <input
-            className={inputCls}
-            value={form.tagline}
-            onChange={(v) => set("tagline")(v.target.value)}
-            maxLength={200}
-          />
-        </Field>
-        <Field label="What it does" hint="What you built, who it is for, and how it uses QIE.">
-          <textarea
-            className={`${inputCls} min-h-[120px]`}
-            value={form.description}
-            onChange={(v) => set("description")(v.target.value)}
-            maxLength={5000}
-          />
-        </Field>
-        {e.tracks.length > 0 && (
-          <Field label="Track">
-            <select
-              className={inputCls}
-              value={form.track}
-              onChange={(v) => set("track")(v.target.value)}
-            >
-              <option value="">No track</option>
-              {e.tracks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
-          <Field label="Network">
-            <select
-              className={inputCls}
-              value={form.chainId}
-              onChange={(v) =>
-                setForm((f) => ({ ...f, chainId: Number(v.target.value) as 1983 | 1990 }))
-              }
-            >
-              {e.chains.map((c) => (
-                <option key={c} value={c}>
-                  {c === 1990 ? "QIE Mainnet" : "QIE Testnet"}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            label="Contract address"
-            hint="The deployed contract judges will check: verified source and real use count."
-          >
-            <input
-              className={inputCls}
-              value={form.contract}
-              onChange={(v) => set("contract")(v.target.value.trim())}
-              placeholder="0x…"
-              list="my-deployments"
-            />
-            <datalist id="my-deployments">
-              {deployments
-                .filter((d) => d.chainId === form.chainId)
-                .map((d) => (
-                  <option key={d.address} value={d.address}>
-                    {d.name}
+      <div className="mx-auto max-w-3xl px-4 pb-20 sm:px-6">
+        <PageIntro
+          eyebrow={e.title}
+          title={
+            mine ? "Edit your entry" : e.kind === "bounty" ? "Submit a claim" : "Submit a project"
+          }
+        >
+          Deadline {when(e.deadline)}. You can edit your entry until then.
+        </PageIntro>
+        <div className={cn(card, "space-y-5 p-6 sm:p-8")}>
+          {myProjects.data && myProjects.data.projects.length > 0 && (
+            <div className="rounded-xl bg-surface-2/70 p-4">
+              <label
+                className="flex items-center gap-2 text-sm font-medium text-foreground"
+                htmlFor="from-project"
+              >
+                <FolderGit2 className="h-4 w-4 text-primary" /> Start from one of your projects
+              </label>
+              <select
+                id="from-project"
+                className={cn(inputCls, "mt-2")}
+                value={form.projectId}
+                onChange={(v) => {
+                  const p = myProjects.data!.projects.find((x) => x.id === v.target.value);
+                  if (p) fromProject(p);
+                  else setForm((f) => ({ ...f, projectId: "" }));
+                }}
+              >
+                <option value="">Don't link a project</option>
+                {myProjects.data.projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                    {p.published ? "" : " (draft)"}
                   </option>
                 ))}
-            </datalist>
-          </Field>
-        </div>
-        <Field label="Live app (optional)">
-          <input
-            className={inputCls}
-            value={form.appUrl}
-            onChange={(v) => set("appUrl")(v.target.value)}
-            placeholder="https://…"
-          />
-        </Field>
-        <Field label="Code repository (optional)">
-          <input
-            className={inputCls}
-            value={form.repoUrl}
-            onChange={(v) => set("repoUrl")(v.target.value)}
-            placeholder="https://github.com/…"
-          />
-        </Field>
-        <Field label="Demo video (optional)">
-          <input
-            className={inputCls}
-            value={form.videoUrl}
-            onChange={(v) => set("videoUrl")(v.target.value)}
-            placeholder="https://…"
-          />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Team name (optional)">
+              </select>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                The entry is a copy of the project as it is now, linked from the project's page.
+              </p>
+            </div>
+          )}
+          {onTeam && (
+            <p className="rounded-xl border border-info/30 bg-info/5 px-4 py-3 text-sm text-info">
+              You are on <Person address={onTeam} />
+              &apos;s team; they submit for the team. To enter on your own, leave that team on the
+              event page first.
+            </p>
+          )}
+          {!open && (
+            <p className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-warning">
+              Submissions are {e.phase === "upcoming" ? "not open yet" : "closed"} for this event.
+            </p>
+          )}
+          <Field label="Project name">
             <input
               className={inputCls}
-              value={form.team}
-              onChange={(v) => set("team")(v.target.value)}
-              maxLength={80}
+              value={form.title}
+              onChange={(v) => set("title")(v.target.value)}
+              maxLength={120}
             />
           </Field>
-          <Field
-            label="Invite teammates (optional)"
-            hint="Teammates' emails, one per line. Each joins by accepting on the event page while signed in; only those count as your team. Prizes are paid to your linked wallet."
-          >
+          <Field label="One line">
+            <input
+              className={inputCls}
+              value={form.tagline}
+              onChange={(v) => set("tagline")(v.target.value)}
+              maxLength={200}
+            />
+          </Field>
+          <Field label="What it does" hint="What you built, who it is for, and how it uses QIE.">
             <textarea
-              className={`${inputCls} min-h-[38px]`}
-              value={form.members}
-              onChange={(v) => set("members")(v.target.value)}
+              className={`${inputCls} min-h-[120px]`}
+              value={form.description}
+              onChange={(v) => set("description")(v.target.value)}
+              maxLength={5000}
             />
           </Field>
-        </div>
-        {e.myTeam && e.myTeam.invited.length > 0 && (
-          <ul className="space-y-0.5 font-mono text-[10.5px] text-muted-foreground">
-            {e.myTeam.invited.map((m) => (
-              <li key={m}>
-                <Person address={m} />:{" "}
-                {e.myTeam!.accepted.includes(m) ? (
-                  <span className="text-success">on your team</span>
-                ) : (
-                  <span className="text-meta">invited, not accepted yet</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {error && <p className="font-mono text-xs text-danger">{error}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button onClick={save} disabled={busy || !open || !!onTeam} className={buttonCls}>
-            <Send className="h-3.5 w-3.5" />{" "}
-            {me.data?.user ? (mine ? "Save changes" : "Submit") : "Sign in to submit"}
-          </button>
-          <Link to="/hackathons/$id" params={{ id: e.id }} className={ghostCls}>
-            Cancel
-          </Link>
-          {mine && open && (
-            <button onClick={remove} disabled={busy} className={`${ghostCls} text-danger`}>
-              <Trash2 className="h-3.5 w-3.5" /> Withdraw
-            </button>
+          {e.tracks.length > 0 && (
+            <Field label="Track">
+              <select
+                className={inputCls}
+                value={form.track}
+                onChange={(v) => set("track")(v.target.value)}
+              >
+                <option value="">No track</option>
+                {e.tracks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
           )}
+          <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
+            <Field label="Network">
+              <select
+                className={inputCls}
+                value={form.chainId}
+                onChange={(v) =>
+                  setForm((f) => ({ ...f, chainId: Number(v.target.value) as 1983 | 1990 }))
+                }
+              >
+                {e.chains.map((c) => (
+                  <option key={c} value={c}>
+                    {c === 1990 ? "QIE Mainnet" : "QIE Testnet"}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              label="Contract address"
+              hint="The deployed contract judges will check: verified source and real use count."
+            >
+              <input
+                className={inputCls}
+                value={form.contract}
+                onChange={(v) => set("contract")(v.target.value.trim())}
+                placeholder="0x…"
+                list="my-deployments"
+              />
+              <datalist id="my-deployments">
+                {deployments
+                  .filter((d) => d.chainId === form.chainId)
+                  .map((d) => (
+                    <option key={d.address} value={d.address}>
+                      {d.name}
+                    </option>
+                  ))}
+              </datalist>
+            </Field>
+          </div>
+          <Field label="Live app (optional)">
+            <input
+              className={inputCls}
+              value={form.appUrl}
+              onChange={(v) => set("appUrl")(v.target.value)}
+              placeholder="https://…"
+            />
+          </Field>
+          <Field label="Code repository (optional)">
+            <input
+              className={inputCls}
+              value={form.repoUrl}
+              onChange={(v) => set("repoUrl")(v.target.value)}
+              placeholder="https://github.com/…"
+            />
+          </Field>
+          <Field label="Demo video (optional)">
+            <input
+              className={inputCls}
+              value={form.videoUrl}
+              onChange={(v) => set("videoUrl")(v.target.value)}
+              placeholder="https://…"
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Team name (optional)">
+              <input
+                className={inputCls}
+                value={form.team}
+                onChange={(v) => set("team")(v.target.value)}
+                maxLength={80}
+              />
+            </Field>
+            <Field
+              label="Invite teammates (optional)"
+              hint="Teammates' emails, one per line. Each joins by accepting on the event page while signed in; only those count as your team. Prizes are paid to your linked wallet."
+            >
+              <textarea
+                className={`${inputCls} min-h-[38px]`}
+                value={form.members}
+                onChange={(v) => set("members")(v.target.value)}
+              />
+            </Field>
+          </div>
+          {e.myTeam && e.myTeam.invited.length > 0 && (
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              {e.myTeam.invited.map((m) => (
+                <li key={m}>
+                  <Person address={m} />:{" "}
+                  {e.myTeam!.accepted.includes(m) ? (
+                    <span className="text-success">on your team</span>
+                  ) : (
+                    <span className="text-meta">invited, not accepted yet</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && <p className="text-sm text-danger">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button onClick={save} disabled={busy || !open || !!onTeam} className={buttonCls}>
+              <Send className="h-3.5 w-3.5" />{" "}
+              {me.data?.user ? (mine ? "Save changes" : "Submit") : "Sign in to submit"}
+            </button>
+            <Link to="/hackathons/$id" params={{ id: e.id }} className={ghostCls}>
+              Cancel
+            </Link>
+            {mine && open && (
+              <button onClick={remove} disabled={busy} className={`${ghostCls} text-danger`}>
+                <Trash2 className="h-3.5 w-3.5" /> Withdraw
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-meta">
+            Your entry is visible to judges now and to everyone when submissions close.
+          </p>
         </div>
-        <p className="font-mono text-[10px] text-meta">
-          Signing in costs no gas. Your entry is visible to judges now and to everyone when
-          submissions close.
-        </p>
       </div>
     </div>
   );

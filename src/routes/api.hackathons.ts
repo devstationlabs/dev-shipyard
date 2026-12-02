@@ -4,6 +4,7 @@ import type { Hex } from "viem";
 import { currentUser } from "@/lib/users/session.server";
 import type { User } from "@/lib/users/model";
 import { userStore } from "@/lib/users/store.server";
+import { resolvePeople } from "@/lib/hackathons/people.server";
 import { adminList, isAdmin } from "@/lib/hackathons/hosting";
 import { isApprovedHost } from "@/lib/hackathons/hosting.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
@@ -44,6 +45,10 @@ import {
   viewFor,
   winnersInputSchema,
   withdraw,
+  setSeeking,
+  postUpdate,
+  deleteUpdate,
+  updateInputSchema,
   type Entries,
   type Entry,
   type HackEvent,
@@ -64,6 +69,8 @@ import {
   updateEntry,
 } from "@/lib/hackathons/store.server";
 import type { DocStore } from "@/lib/records/doc-store.server";
+import { linkSubmission, maySubmit, unlinkSubmission } from "@/lib/hackathons/projects";
+import { changeProject, eventsOf, noteEvent, readProject } from "@/lib/hackathons/projects.server";
 
 // Hackathons and bounties (lib/hackathons/model.ts has the rules).
 //
@@ -117,6 +124,18 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("register"), id: z.string(), registration: z.unknown().optional() }),
   z.object({ action: z.literal("submit"), id: z.string(), submission: z.unknown() }),
   z.object({ action: z.literal("withdraw"), id: z.string() }),
+  z.object({
+    action: z.literal("seeking"),
+    id: z.string(),
+    seeking: z.boolean(),
+    pitch: z.string().trim().max(280).optional(),
+  }),
+  z.object({ action: z.literal("post-update"), id: z.string(), update: z.unknown() }),
+  z.object({
+    action: z.literal("delete-update"),
+    id: z.string(),
+    updateId: z.string().max(80),
+  }),
   z.object({ action: z.literal("join-team"), id: z.string(), captain: participant }),
   z.object({ action: z.literal("leave-team"), id: z.string(), captain: participant.optional() }),
   z.object({ action: z.literal("score"), id: z.string(), score: z.unknown() }),
@@ -154,35 +173,6 @@ function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
     );
   }
   return r.data;
-}
-
-/**
- * People named in a request (judges, organisers, teammates) may be given by
- * email, account id or linked wallet; everything is stored as account ids,
- * the identity sessions carry. Anyone named must have a confirmed account.
- */
-async function resolvePeople(list: unknown, what: string): Promise<unknown> {
-  if (!Array.isArray(list)) return list;
-  const users = await userStore();
-  const out: string[] = [];
-  for (const raw of list) {
-    if (typeof raw !== "string") return list; // the schema says what is wrong
-    const v = raw.trim().toLowerCase();
-    if (!v) continue;
-    let user: User | null = null;
-    if (/^u_[a-z0-9]{4,40}$/.test(v)) user = (await users?.byId(v)) ?? null;
-    else if (v.includes("@")) user = (await users?.byEmail(v)) ?? null;
-    else if (isWallet(v)) user = (await users?.byWallet(v)) ?? null;
-    else throw new RuleError(400, `${what}: "${raw}" is not an email, account id or wallet.`);
-    if (!user?.emailVerified) {
-      throw new RuleError(
-        400,
-        `${what}: no DevStation Hackathons account for ${raw}. They need to sign up first${isWallet(v) ? " and link that wallet" : ""}.`,
-      );
-    }
-    out.push(user.id);
-  }
-  return [...new Set(out)];
 }
 
 async function resolveBody(body: z.output<typeof actionSchema>) {
@@ -231,6 +221,8 @@ export interface PublicProject {
   contract: string;
   submittedAt: number;
   winner: string | null;
+  /** The project page it was submitted from, if any. */
+  projectId: string;
 }
 
 const PROJECTS_TTL_MS = 60_000;
@@ -267,6 +259,7 @@ async function publicProjects(store: DocStore, now = Date.now()): Promise<Public
         contract: s.contract,
         submittedAt: s.at,
         winner: prize?.label ?? (won ? "Winner" : null),
+        projectId: s.projectId ?? "",
       });
     }
   }
@@ -331,6 +324,19 @@ export const Route = createFileRoute("/api/hackathons")({
         if (limited) return fail(429, "Too many requests. Try again later.");
 
         try {
+          if (url.searchParams.has("mine")) {
+            if (!viewer) return fail(401, "Sign in to see your hackathons.");
+            const ids = new Set(await eventsOf(store, viewer));
+            const now = Date.now();
+            const events = (await listSummaries(store))
+              .filter((e) => ids.has(e.id) || isOrganiser(e, viewer))
+              .map((e) => ({ ...listItem(e, now), organiser: isOrganiser(e, viewer) }))
+              .sort((a, b) => b.deadline - a.deadline);
+            return Response.json(
+              { ok: true, events, canCreate, viewer },
+              { headers: { "cache-control": "no-store" } },
+            );
+          }
           if (url.searchParams.has("projects")) {
             const by = url.searchParams.get("by");
             const all = await publicProjects(store);
@@ -432,11 +438,17 @@ export const Route = createFileRoute("/api/hackathons")({
                   linkWallet(register(event, cur, me, input, now, stats), myWallet),
                 ),
               );
+              await noteEvent(store, me, event.id);
               return answer(event, entries);
             }
 
             case "submit": {
               const input = parse(submissionInputSchema, body.submission);
+              if (input.projectId) {
+                const project = await readProject(store, input.projectId);
+                if (!project) throw new RuleError(404, "No such project.");
+                maySubmit(project, me);
+              }
               const ctx = { stats, memberOf: memberOfAnother(entries, me) };
               const ids = () => newId("entry");
               // Refuse early, before holding the contract.
@@ -462,6 +474,21 @@ export const Route = createFileRoute("/api/hackathons")({
                   () => undefined,
                 );
               put(me, saved);
+              await noteEvent(store, me, event.id);
+              const sub = saved?.submission;
+              if (before?.projectId && before.projectId !== input.projectId)
+                await changeProject(store, before.projectId, (p) =>
+                  unlinkSubmission(p, event.id),
+                ).catch(() => undefined);
+              if (sub && input.projectId)
+                await changeProject(store, input.projectId, (p) =>
+                  linkSubmission(p, {
+                    eventId: event.id,
+                    eventTitle: event.title,
+                    submissionId: sub.id,
+                    at: sub.at,
+                  }),
+                ).catch((err) => console.error("hackathons: project link:", err));
               return answer(event, entries);
             }
 
@@ -476,6 +503,10 @@ export const Route = createFileRoute("/api/hackathons")({
                 await releaseContract(store, event.id, before.chainId, before.contract, me).catch(
                   () => undefined,
                 );
+                if (before.projectId)
+                  await changeProject(store, before.projectId, (p) =>
+                    unlinkSubmission(p, event.id),
+                  ).catch(() => undefined);
                 if (
                   event.winners.some((w) => w.submissionId === before.id) ||
                   event.claims[before.id]
@@ -515,7 +546,33 @@ export const Route = createFileRoute("/api/hackathons")({
                 throw error;
               }
               put(me, mine);
+              await noteEvent(store, me, event.id);
               return answer(event, entries);
+            }
+
+            case "seeking": {
+              put(
+                me,
+                await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
+                  setSeeking(event, cur, body.seeking, body.pitch, now),
+                ),
+              );
+              return answer(event, entries);
+            }
+
+            case "post-update": {
+              const input = parse(updateInputSchema, body.update);
+              const saved = await changeEvent(store, event.id, (e) =>
+                postUpdate(e, me, input, newId("upd"), now),
+              );
+              return answer(saved!, entries);
+            }
+
+            case "delete-update": {
+              const saved = await changeEvent(store, event.id, (e) =>
+                deleteUpdate(e, me, body.updateId, now),
+              );
+              return answer(saved!, entries);
             }
 
             case "leave-team": {

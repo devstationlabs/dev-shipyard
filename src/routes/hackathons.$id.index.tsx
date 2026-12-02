@@ -1,5 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { z } from "zod";
+import {
+  EVENT_TABS,
+  EventTabs,
+  Participants,
+  RegisterDialog,
+  SeekingPanel,
+  Updates,
+} from "@/components/hackathon-app/EventExtras";
 import { useMe } from "@/lib/users/client";
 import { featuredById } from "@/lib/hackathons/featured";
 import { FeaturedEvent } from "@/components/hackathon-app/FeaturedEvent";
@@ -47,6 +56,7 @@ export const Route = createFileRoute("/hackathons/$id/")({
       },
     ],
   }),
+  validateSearch: z.object({ tab: z.enum(EVENT_TABS).optional().catch(undefined) }),
   component: EventPage,
 });
 
@@ -106,7 +116,15 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
       setBusy(false);
     }
   };
-  const join = () => act({ action: "register" }, `You're registered for ${e.title}`);
+  const { tab = "overview" } = Route.useSearch();
+  const [registering, setRegistering] = useState(false);
+  const join = () => {
+    if (!me.data?.user) {
+      void navigate({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}` } });
+      return;
+    }
+    setRegistering(true);
+  };
   const regOpen = e.phase === "upcoming" || e.phase === "open";
 
   const winnerOf = (s: SubmissionView) => e.winners.filter((w) => w.submissionId === s.id);
@@ -208,203 +226,241 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           ]}
         />
       </Hero>
-      <div className="mx-auto max-w-4xl space-y-12 px-4 py-14 sm:px-6">
+      <EventTabs e={e} tab={tab} />
+      <div className="mx-auto max-w-4xl space-y-12 px-4 py-12 sm:px-6">
         <SignInHint viewer={viewer} eventId={e.id} />
-
-        {e.invites.length > 0 && regOpen && (
-          <Section title="Team invitations">
-            <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
-              {e.invites.map((inv) => (
-                <li
-                  key={inv.from}
-                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
-                >
-                  <span className="text-muted-foreground">
-                    <Person address={inv.from} className="text-foreground" /> invited you to
-                    {inv.team ? ` ${inv.team}` : " their team"}
-                    {inv.title ? ` (${inv.title})` : ""}
-                  </span>
-                  <span className="flex gap-2">
-                    <button
-                      disabled={busy || !!e.mine}
-                      title={e.mine ? "Withdraw your own entry first" : undefined}
-                      onClick={() =>
-                        act({ action: "join-team", captain: inv.from }, "You joined the team")
-                      }
-                      className={buttonCls}
+        {tab === "overview" && (
+          <>
+            {e.invites.length > 0 && regOpen && (
+              <Section title="Team invitations">
+                <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
+                  {e.invites.map((inv) => (
+                    <li
+                      key={inv.from}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
                     >
-                      <Check className="h-3.5 w-3.5" /> Accept
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        act({ action: "leave-team", captain: inv.from }, "Invitation declined")
-                      }
-                      className={ghostCls}
-                    >
-                      <X className="h-3.5 w-3.5" /> Decline
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-
-        {e.memberOf && (
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
-            <Users className="h-3.5 w-3.5 text-primary" />
-            <span className="flex-1">
-              You are on <Person address={e.memberOf} className="text-foreground" />
-              &apos;s team. They submit and receive prizes for the team.
-            </span>
-            {regOpen && (
-              <button
-                disabled={busy}
-                onClick={() => act({ action: "leave-team" }, "You left the team")}
-                className={ghostCls}
-              >
-                <LogOut className="h-3.5 w-3.5" /> Leave team
-              </button>
-            )}
-          </div>
-        )}
-
-        {e.myTeam && !e.memberOf && regOpen && (
-          <TeamPanel
-            event={e}
-            busy={busy}
-            onSave={(team, invite) =>
-              act({ action: "register", registration: { team, invite } }, "Team saved")
-            }
-          />
-        )}
-
-        {e.winners.length > 0 && (
-          <Section
-            title={e.winnersPublishedAt ? "Winners" : "Winners (draft, only organisers see this)"}
-          >
-            <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
-              {e.winners.map((w) => {
-                const s = e.submissions.find((x) => x.id === w.submissionId);
-                return (
-                  <li
-                    key={w.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
-                  >
-                    <span>
-                      <span className="text-primary">{w.prize}</span> ·{" "}
-                      <span className="text-foreground">{s?.title ?? "entry"}</span>{" "}
-                      {s && (
-                        <Person address={s.wallet ?? s.entrant} className="text-muted-foreground" />
-                      )}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {money(w.amount, w.currency)}
-                      {w.payout ? (
-                        <>
-                          {" · paid "}
-                          <OutLink
-                            href={`${chainConfig(w.payout.chainId).explorerUrl.replace(/\/$/, "")}/tx/${w.payout.txHash}`}
-                          >
-                            {truncateHash(w.payout.txHash)}
-                          </OutLink>
-                        </>
-                      ) : w.currency === "USDT" ? (
-                        " · paid by QIE"
-                      ) : (
-                        " · not paid yet"
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Section>
-        )}
-
-        {e.description && (
-          <Section title="About">
-            <Prose text={e.description} />
-          </Section>
-        )}
-
-        {e.prizes.length > 0 && (
-          <Section title={e.kind === "bounty" ? "Reward" : "Prizes"}>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {e.prizes.map((p, i) => (
-                <li
-                  key={i}
-                  className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
-                >
-                  <div className="text-foreground">{p.label}</div>
-                  <div className="text-primary">
-                    {money(p.amount, p.currency)}
-                    {p.chainId && (
-                      <span className="text-meta">
-                        {" "}
-                        on {p.chainId === 1990 ? "QIE Mainnet" : "QIE Testnet"}
+                      <span className="text-muted-foreground">
+                        <Person address={inv.from} className="text-foreground" /> invited you to
+                        {inv.team ? ` ${inv.team}` : " their team"}
+                        {inv.title ? ` (${inv.title})` : ""}
                       </span>
-                    )}
-                  </div>
-                  {p.track && (
-                    <div className="text-meta">
-                      {e.tracks.find((t) => t.id === p.track)?.name ?? p.track}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {e.prizes.some((p) => p.currency === "USDT") && (
-              <p className="text-xs text-meta">USDT prizes are paid by QIE directly.</p>
+                      <span className="flex gap-2">
+                        <button
+                          disabled={busy || !!e.mine}
+                          title={e.mine ? "Withdraw your own entry first" : undefined}
+                          onClick={() =>
+                            act({ action: "join-team", captain: inv.from }, "You joined the team")
+                          }
+                          className={buttonCls}
+                        >
+                          <Check className="h-3.5 w-3.5" /> Accept
+                        </button>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            act({ action: "leave-team", captain: inv.from }, "Invitation declined")
+                          }
+                          className={ghostCls}
+                        >
+                          <X className="h-3.5 w-3.5" /> Decline
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
             )}
-          </Section>
-        )}
 
-        {e.tracks.length > 0 && (
-          <Section title="Tracks">
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {e.tracks.map((t) => (
-                <li key={t.id} className="rounded-2xl border border-border bg-surface px-4 py-3">
-                  <div className="text-[15px] font-medium text-foreground">{t.name}</div>
-                  {t.description && (
-                    <p className="mt-1 text-sm text-muted-foreground">{t.description}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
+            {e.memberOf && (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
+                <Users className="h-3.5 w-3.5 text-primary" />
+                <span className="flex-1">
+                  You are on <Person address={e.memberOf} className="text-foreground" />
+                  &apos;s team. They submit and receive prizes for the team.
+                </span>
+                {regOpen && (
+                  <button
+                    disabled={busy}
+                    onClick={() => act({ action: "leave-team" }, "You left the team")}
+                    className={ghostCls}
+                  >
+                    <LogOut className="h-3.5 w-3.5" /> Leave team
+                  </button>
+                )}
+              </div>
+            )}
 
-        {e.criteria && (
-          <Section title="Acceptance criteria">
-            <Prose text={e.criteria} />
-          </Section>
-        )}
-        {e.rules && (
-          <Section title="Rules">
-            <Prose text={e.rules} />
-          </Section>
-        )}
+            {e.myTeam && !e.memberOf && regOpen && (
+              <TeamPanel
+                event={e}
+                busy={busy}
+                onSave={(team, invite) =>
+                  act({ action: "register", registration: { team, invite } }, "Team saved")
+                }
+              />
+            )}
 
-        <Section
-          title={e.submissions.length && e.phase === "open" && !judge ? "Your entry" : "Entries"}
-        >
-          {e.submissions.length === 0 ? (
-            <p className="font-mono text-xs text-meta">
-              {e.phase === "open" || e.phase === "upcoming"
-                ? `Entries are shown here when submissions close. ${e.entryCount} so far.`
-                : "No entries."}
-            </p>
-          ) : (
-            <ul className="grid gap-3 md:grid-cols-2">
-              {e.submissions.map((s) => (
-                <EntryCard key={s.id} s={s} event={e} prizes={winnerOf(s).map((w) => w.prize)} />
-              ))}
-            </ul>
-          )}
-        </Section>
+            {e.winners.length > 0 && (
+              <Section
+                title={
+                  e.winnersPublishedAt ? "Winners" : "Winners (draft, only organisers see this)"
+                }
+              >
+                <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
+                  {e.winners.map((w) => {
+                    const s = e.submissions.find((x) => x.id === w.submissionId);
+                    return (
+                      <li
+                        key={w.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+                      >
+                        <span>
+                          <span className="text-primary">{w.prize}</span> ·{" "}
+                          <span className="text-foreground">{s?.title ?? "entry"}</span>{" "}
+                          {s && (
+                            <Person
+                              address={s.wallet ?? s.entrant}
+                              className="text-muted-foreground"
+                            />
+                          )}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {money(w.amount, w.currency)}
+                          {w.payout ? (
+                            <>
+                              {" · paid "}
+                              <OutLink
+                                href={`${chainConfig(w.payout.chainId).explorerUrl.replace(/\/$/, "")}/tx/${w.payout.txHash}`}
+                              >
+                                {truncateHash(w.payout.txHash)}
+                              </OutLink>
+                            </>
+                          ) : w.currency === "USDT" ? (
+                            " · paid by QIE"
+                          ) : (
+                            " · not paid yet"
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Section>
+            )}
+
+            {e.description && (
+              <Section title="About">
+                <Prose text={e.description} />
+              </Section>
+            )}
+
+            {e.prizes.length > 0 && (
+              <Section title={e.kind === "bounty" ? "Reward" : "Prizes"}>
+                <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {e.prizes.map((p, i) => (
+                    <li
+                      key={i}
+                      className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
+                    >
+                      <div className="text-foreground">{p.label}</div>
+                      <div className="text-primary">
+                        {money(p.amount, p.currency)}
+                        {p.chainId && (
+                          <span className="text-meta">
+                            {" "}
+                            on {p.chainId === 1990 ? "QIE Mainnet" : "QIE Testnet"}
+                          </span>
+                        )}
+                      </div>
+                      {p.track && (
+                        <div className="text-meta">
+                          {e.tracks.find((t) => t.id === p.track)?.name ?? p.track}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {e.prizes.some((p) => p.currency === "USDT") && (
+                  <p className="text-xs text-meta">USDT prizes are paid by QIE directly.</p>
+                )}
+              </Section>
+            )}
+
+            {e.tracks.length > 0 && (
+              <Section title="Tracks">
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {e.tracks.map((t) => (
+                    <li
+                      key={t.id}
+                      className="rounded-2xl border border-border bg-surface px-4 py-3"
+                    >
+                      <div className="text-[15px] font-medium text-foreground">{t.name}</div>
+                      {t.description && (
+                        <p className="mt-1 text-sm text-muted-foreground">{t.description}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+
+            {e.criteria && (
+              <Section title="Acceptance criteria">
+                <Prose text={e.criteria} />
+              </Section>
+            )}
+            {e.rules && (
+              <Section title="Rules">
+                <Prose text={e.rules} />
+              </Section>
+            )}
+            {e.registered && regOpen && !e.memberOf && e.mySeeking && (
+              <SeekingPanel event={e} busy={busy} act={act} />
+            )}
+          </>
+        )}
+        {tab === "projects" && (
+          <>
+            <Section
+              title={
+                e.submissions.length && e.phase === "open" && !judge ? "Your entry" : "Entries"
+              }
+            >
+              {e.submissions.length === 0 ? (
+                <p className="font-mono text-xs text-meta">
+                  {e.phase === "open" || e.phase === "upcoming"
+                    ? `Entries are shown here when submissions close. ${e.entryCount} so far.`
+                    : "No entries."}
+                </p>
+              ) : (
+                <ul className="grid gap-3 md:grid-cols-2">
+                  {e.submissions.map((s) => (
+                    <EntryCard
+                      key={s.id}
+                      s={s}
+                      event={e}
+                      prizes={winnerOf(s).map((w) => w.prize)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </Section>
+          </>
+        )}
+        {tab === "participants" && <Participants event={e} />}
+        {tab === "updates" && <Updates event={e} busy={busy} act={act} />}
       </div>
+      {registering && (
+        <RegisterDialog
+          event={e}
+          busy={busy}
+          onClose={() => setRegistering(false)}
+          onRegister={async (registration) => {
+            await act({ action: "register", registration }, `You're registered for ${e.title}`);
+            setRegistering(false);
+          }}
+        />
+      )}
     </div>
   );
 }

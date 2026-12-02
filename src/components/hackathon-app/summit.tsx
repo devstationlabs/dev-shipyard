@@ -285,3 +285,33 @@ export function Ticket({
     </div>
   );
 }
+
+/** The top of an inner page: eyebrow, title, a line, and actions. */
+export function PageIntro({
+  eyebrow,
+  title,
+  children,
+  actions,
+}: {
+  eyebrow: string;
+  title: ReactNode;
+  children?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-5 pb-8 pt-10 sm:flex-row sm:items-end sm:justify-between sm:pt-14">
+      <div className="min-w-0">
+        <Eyebrow>{eyebrow}</Eyebrow>
+        <h1 className="mt-2 text-balance text-3xl font-medium tracking-tight text-foreground sm:text-[40px] sm:leading-tight">
+          {title}
+        </h1>
+        {children && (
+          <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+            {children}
+          </p>
+        )}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}

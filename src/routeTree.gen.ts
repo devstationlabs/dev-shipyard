@@ -35,6 +35,7 @@ import { Route as ApiHackathonHostsRouteImport } from './routes/api.hackathon-ho
 import { Route as ApiHackathonsRouteImport } from './routes/api.hackathons'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
 import { Route as ApiPluginsRouteImport } from './routes/api.plugins'
+import { Route as ApiProjectsRouteImport } from './routes/api.projects'
 import { Route as ApiPublishRouteImport } from './routes/api.publish'
 import { Route as ApiRepoAgentRouteImport } from './routes/api.repo-agent'
 import { Route as ApiShareRouteImport } from './routes/api.share'
@@ -74,6 +75,7 @@ import { Route as HackathonsIndexRouteImport } from './routes/hackathons.index'
 import { Route as HackathonsAccountRouteImport } from './routes/hackathons.account'
 import { Route as HackathonsForgotRouteImport } from './routes/hackathons.forgot'
 import { Route as HackathonsHostRouteImport } from './routes/hackathons.host'
+import { Route as HackathonsMeRouteImport } from './routes/hackathons.me'
 import { Route as HackathonsNewRouteImport } from './routes/hackathons.new'
 import { Route as HackathonsProjectsRouteImport } from './routes/hackathons.projects'
 import { Route as HackathonsSigninRouteImport } from './routes/hackathons.signin'
@@ -113,6 +115,7 @@ import { Route as ExplorerNetworkVerifyRouteImport } from './routes/explorer.$ne
 import { Route as HackathonsIdIndexRouteImport } from './routes/hackathons.$id.index'
 import { Route as HackathonsIdJudgeRouteImport } from './routes/hackathons.$id.judge'
 import { Route as HackathonsIdSubmitRouteImport } from './routes/hackathons.$id.submit'
+import { Route as HackathonsPNewRouteImport } from './routes/hackathons.p.new'
 import { Route as HackathonsUUserIdRouteImport } from './routes/hackathons.u.$userId'
 import { Route as LaunchkitAppsIndexRouteImport } from './routes/launchkit.apps.index'
 import { Route as LaunchkitAppsIdRouteImport } from './routes/launchkit.apps.$id'
@@ -128,6 +131,8 @@ import { Route as ExplorerNetworkAddressHashRouteImport } from './routes/explore
 import { Route as ExplorerNetworkBlockHeightRouteImport } from './routes/explorer.$network.block.$height'
 import { Route as ExplorerNetworkTokenHashRouteImport } from './routes/explorer.$network.token.$hash'
 import { Route as ExplorerNetworkTxHashRouteImport } from './routes/explorer.$network.tx.$hash'
+import { Route as HackathonsPProjectIdIndexRouteImport } from './routes/hackathons.p.$projectId.index'
+import { Route as HackathonsPProjectIdEditRouteImport } from './routes/hackathons.p.$projectId.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -257,6 +262,11 @@ const ApiListingsRoute = ApiListingsRouteImport.update({
 const ApiPluginsRoute = ApiPluginsRouteImport.update({
   id: '/api/plugins',
   path: '/api/plugins',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProjectsRoute = ApiProjectsRouteImport.update({
+  id: '/api/projects',
+  path: '/api/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublishRoute = ApiPublishRouteImport.update({
@@ -454,6 +464,11 @@ const HackathonsHostRoute = HackathonsHostRouteImport.update({
   path: '/host',
   getParentRoute: () => HackathonsRoute,
 } as any)
+const HackathonsMeRoute = HackathonsMeRouteImport.update({
+  id: '/me',
+  path: '/me',
+  getParentRoute: () => HackathonsRoute,
+} as any)
 const HackathonsNewRoute = HackathonsNewRouteImport.update({
   id: '/new',
   path: '/new',
@@ -649,6 +664,11 @@ const HackathonsIdSubmitRoute = HackathonsIdSubmitRouteImport.update({
   path: '/$id/submit',
   getParentRoute: () => HackathonsRoute,
 } as any)
+const HackathonsPNewRoute = HackathonsPNewRouteImport.update({
+  id: '/p/new',
+  path: '/p/new',
+  getParentRoute: () => HackathonsRoute,
+} as any)
 const HackathonsUUserIdRoute = HackathonsUUserIdRouteImport.update({
   id: '/u/$userId',
   path: '/u/$userId',
@@ -733,6 +753,18 @@ const ExplorerNetworkTxHashRoute = ExplorerNetworkTxHashRouteImport.update({
   path: '/tx/$hash',
   getParentRoute: () => ExplorerNetworkRoute,
 } as any)
+const HackathonsPProjectIdIndexRoute =
+  HackathonsPProjectIdIndexRouteImport.update({
+    id: '/p/$projectId/',
+    path: '/p/$projectId/',
+    getParentRoute: () => HackathonsRoute,
+  } as any)
+const HackathonsPProjectIdEditRoute =
+  HackathonsPProjectIdEditRouteImport.update({
+    id: '/p/$projectId/edit',
+    path: '/p/$projectId/edit',
+    getParentRoute: () => HackathonsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -761,6 +793,7 @@ export interface FileRoutesByFullPath {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
@@ -797,6 +830,7 @@ export interface FileRoutesByFullPath {
   '/hackathons/account': typeof HackathonsAccountRoute
   '/hackathons/forgot': typeof HackathonsForgotRoute
   '/hackathons/host': typeof HackathonsHostRoute
+  '/hackathons/me': typeof HackathonsMeRoute
   '/hackathons/new': typeof HackathonsNewRoute
   '/hackathons/projects': typeof HackathonsProjectsRoute
   '/hackathons/signin': typeof HackathonsSigninRoute
@@ -836,6 +870,7 @@ export interface FileRoutesByFullPath {
   '/explorer/$network/verify': typeof ExplorerNetworkVerifyRoute
   '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
   '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
+  '/hackathons/p/new': typeof HackathonsPNewRoute
   '/hackathons/u/$userId': typeof HackathonsUUserIdRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
@@ -854,6 +889,8 @@ export interface FileRoutesByFullPath {
   '/explorer/$network/block/$height': typeof ExplorerNetworkBlockHeightRoute
   '/explorer/$network/token/$hash': typeof ExplorerNetworkTokenHashRoute
   '/explorer/$network/tx/$hash': typeof ExplorerNetworkTxHashRoute
+  '/hackathons/p/$projectId/edit': typeof HackathonsPProjectIdEditRoute
+  '/hackathons/p/$projectId/': typeof HackathonsPProjectIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -879,6 +916,7 @@ export interface FileRoutesByTo {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
@@ -914,6 +952,7 @@ export interface FileRoutesByTo {
   '/hackathons/account': typeof HackathonsAccountRoute
   '/hackathons/forgot': typeof HackathonsForgotRoute
   '/hackathons/host': typeof HackathonsHostRoute
+  '/hackathons/me': typeof HackathonsMeRoute
   '/hackathons/new': typeof HackathonsNewRoute
   '/hackathons/projects': typeof HackathonsProjectsRoute
   '/hackathons/signin': typeof HackathonsSigninRoute
@@ -952,6 +991,7 @@ export interface FileRoutesByTo {
   '/explorer/$network/verify': typeof ExplorerNetworkVerifyRoute
   '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
   '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
+  '/hackathons/p/new': typeof HackathonsPNewRoute
   '/hackathons/u/$userId': typeof HackathonsUUserIdRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
@@ -970,6 +1010,8 @@ export interface FileRoutesByTo {
   '/explorer/$network/block/$height': typeof ExplorerNetworkBlockHeightRoute
   '/explorer/$network/token/$hash': typeof ExplorerNetworkTokenHashRoute
   '/explorer/$network/tx/$hash': typeof ExplorerNetworkTxHashRoute
+  '/hackathons/p/$projectId/edit': typeof HackathonsPProjectIdEditRoute
+  '/hackathons/p/$projectId': typeof HackathonsPProjectIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -999,6 +1041,7 @@ export interface FileRoutesById {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
@@ -1035,6 +1078,7 @@ export interface FileRoutesById {
   '/hackathons/account': typeof HackathonsAccountRoute
   '/hackathons/forgot': typeof HackathonsForgotRoute
   '/hackathons/host': typeof HackathonsHostRoute
+  '/hackathons/me': typeof HackathonsMeRoute
   '/hackathons/new': typeof HackathonsNewRoute
   '/hackathons/projects': typeof HackathonsProjectsRoute
   '/hackathons/signin': typeof HackathonsSigninRoute
@@ -1074,6 +1118,7 @@ export interface FileRoutesById {
   '/explorer/$network/verify': typeof ExplorerNetworkVerifyRoute
   '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
   '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
+  '/hackathons/p/new': typeof HackathonsPNewRoute
   '/hackathons/u/$userId': typeof HackathonsUUserIdRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
@@ -1092,6 +1137,8 @@ export interface FileRoutesById {
   '/explorer/$network/block/$height': typeof ExplorerNetworkBlockHeightRoute
   '/explorer/$network/token/$hash': typeof ExplorerNetworkTokenHashRoute
   '/explorer/$network/tx/$hash': typeof ExplorerNetworkTxHashRoute
+  '/hackathons/p/$projectId/edit': typeof HackathonsPProjectIdEditRoute
+  '/hackathons/p/$projectId/': typeof HackathonsPProjectIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1122,6 +1169,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
+    | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
@@ -1158,6 +1206,7 @@ export interface FileRouteTypes {
     | '/hackathons/account'
     | '/hackathons/forgot'
     | '/hackathons/host'
+    | '/hackathons/me'
     | '/hackathons/new'
     | '/hackathons/projects'
     | '/hackathons/signin'
@@ -1197,6 +1246,7 @@ export interface FileRouteTypes {
     | '/explorer/$network/verify'
     | '/hackathons/$id/judge'
     | '/hackathons/$id/submit'
+    | '/hackathons/p/new'
     | '/hackathons/u/$userId'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
@@ -1215,6 +1265,8 @@ export interface FileRouteTypes {
     | '/explorer/$network/block/$height'
     | '/explorer/$network/token/$hash'
     | '/explorer/$network/tx/$hash'
+    | '/hackathons/p/$projectId/edit'
+    | '/hackathons/p/$projectId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1240,6 +1292,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
+    | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
@@ -1275,6 +1328,7 @@ export interface FileRouteTypes {
     | '/hackathons/account'
     | '/hackathons/forgot'
     | '/hackathons/host'
+    | '/hackathons/me'
     | '/hackathons/new'
     | '/hackathons/projects'
     | '/hackathons/signin'
@@ -1313,6 +1367,7 @@ export interface FileRouteTypes {
     | '/explorer/$network/verify'
     | '/hackathons/$id/judge'
     | '/hackathons/$id/submit'
+    | '/hackathons/p/new'
     | '/hackathons/u/$userId'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
@@ -1331,6 +1386,8 @@ export interface FileRouteTypes {
     | '/explorer/$network/block/$height'
     | '/explorer/$network/token/$hash'
     | '/explorer/$network/tx/$hash'
+    | '/hackathons/p/$projectId/edit'
+    | '/hackathons/p/$projectId'
   id:
     | '__root__'
     | '/'
@@ -1359,6 +1416,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
+    | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
     | '/api/share'
@@ -1395,6 +1453,7 @@ export interface FileRouteTypes {
     | '/hackathons/account'
     | '/hackathons/forgot'
     | '/hackathons/host'
+    | '/hackathons/me'
     | '/hackathons/new'
     | '/hackathons/projects'
     | '/hackathons/signin'
@@ -1434,6 +1493,7 @@ export interface FileRouteTypes {
     | '/explorer/$network/verify'
     | '/hackathons/$id/judge'
     | '/hackathons/$id/submit'
+    | '/hackathons/p/new'
     | '/hackathons/u/$userId'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
@@ -1452,6 +1512,8 @@ export interface FileRouteTypes {
     | '/explorer/$network/block/$height'
     | '/explorer/$network/token/$hash'
     | '/explorer/$network/tx/$hash'
+    | '/hackathons/p/$projectId/edit'
+    | '/hackathons/p/$projectId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1481,6 +1543,7 @@ export interface RootRouteChildren {
   ApiHackathonsRoute: typeof ApiHackathonsRoute
   ApiListingsRoute: typeof ApiListingsRoute
   ApiPluginsRoute: typeof ApiPluginsRoute
+  ApiProjectsRoute: typeof ApiProjectsRoute
   ApiPublishRoute: typeof ApiPublishRoute
   ApiRepoAgentRoute: typeof ApiRepoAgentRoute
   ApiShareRoute: typeof ApiShareRoute
@@ -1693,6 +1756,13 @@ declare module '@tanstack/react-router' {
       path: '/api/plugins'
       fullPath: '/api/plugins'
       preLoaderRoute: typeof ApiPluginsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/projects': {
+      id: '/api/projects'
+      path: '/api/projects'
+      fullPath: '/api/projects'
+      preLoaderRoute: typeof ApiProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/publish': {
@@ -1968,6 +2038,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HackathonsHostRouteImport
       parentRoute: typeof HackathonsRoute
     }
+    '/hackathons/me': {
+      id: '/hackathons/me'
+      path: '/me'
+      fullPath: '/hackathons/me'
+      preLoaderRoute: typeof HackathonsMeRouteImport
+      parentRoute: typeof HackathonsRoute
+    }
     '/hackathons/new': {
       id: '/hackathons/new'
       path: '/new'
@@ -2241,6 +2318,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HackathonsIdSubmitRouteImport
       parentRoute: typeof HackathonsRoute
     }
+    '/hackathons/p/new': {
+      id: '/hackathons/p/new'
+      path: '/p/new'
+      fullPath: '/hackathons/p/new'
+      preLoaderRoute: typeof HackathonsPNewRouteImport
+      parentRoute: typeof HackathonsRoute
+    }
     '/hackathons/u/$userId': {
       id: '/hackathons/u/$userId'
       path: '/u/$userId'
@@ -2345,6 +2429,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/explorer/$network/tx/$hash'
       preLoaderRoute: typeof ExplorerNetworkTxHashRouteImport
       parentRoute: typeof ExplorerNetworkRoute
+    }
+    '/hackathons/p/$projectId/': {
+      id: '/hackathons/p/$projectId/'
+      path: '/p/$projectId'
+      fullPath: '/hackathons/p/$projectId/'
+      preLoaderRoute: typeof HackathonsPProjectIdIndexRouteImport
+      parentRoute: typeof HackathonsRoute
+    }
+    '/hackathons/p/$projectId/edit': {
+      id: '/hackathons/p/$projectId/edit'
+      path: '/p/$projectId/edit'
+      fullPath: '/hackathons/p/$projectId/edit'
+      preLoaderRoute: typeof HackathonsPProjectIdEditRouteImport
+      parentRoute: typeof HackathonsRoute
     }
   }
 }
@@ -2469,6 +2567,7 @@ interface HackathonsRouteChildren {
   HackathonsAccountRoute: typeof HackathonsAccountRoute
   HackathonsForgotRoute: typeof HackathonsForgotRoute
   HackathonsHostRoute: typeof HackathonsHostRoute
+  HackathonsMeRoute: typeof HackathonsMeRoute
   HackathonsNewRoute: typeof HackathonsNewRoute
   HackathonsProjectsRoute: typeof HackathonsProjectsRoute
   HackathonsSigninRoute: typeof HackathonsSigninRoute
@@ -2478,14 +2577,18 @@ interface HackathonsRouteChildren {
   HackathonsIndexRoute: typeof HackathonsIndexRoute
   HackathonsIdJudgeRoute: typeof HackathonsIdJudgeRoute
   HackathonsIdSubmitRoute: typeof HackathonsIdSubmitRoute
+  HackathonsPNewRoute: typeof HackathonsPNewRoute
   HackathonsUUserIdRoute: typeof HackathonsUUserIdRoute
   HackathonsIdIndexRoute: typeof HackathonsIdIndexRoute
+  HackathonsPProjectIdEditRoute: typeof HackathonsPProjectIdEditRoute
+  HackathonsPProjectIdIndexRoute: typeof HackathonsPProjectIdIndexRoute
 }
 
 const HackathonsRouteChildren: HackathonsRouteChildren = {
   HackathonsAccountRoute: HackathonsAccountRoute,
   HackathonsForgotRoute: HackathonsForgotRoute,
   HackathonsHostRoute: HackathonsHostRoute,
+  HackathonsMeRoute: HackathonsMeRoute,
   HackathonsNewRoute: HackathonsNewRoute,
   HackathonsProjectsRoute: HackathonsProjectsRoute,
   HackathonsSigninRoute: HackathonsSigninRoute,
@@ -2495,8 +2598,11 @@ const HackathonsRouteChildren: HackathonsRouteChildren = {
   HackathonsIndexRoute: HackathonsIndexRoute,
   HackathonsIdJudgeRoute: HackathonsIdJudgeRoute,
   HackathonsIdSubmitRoute: HackathonsIdSubmitRoute,
+  HackathonsPNewRoute: HackathonsPNewRoute,
   HackathonsUUserIdRoute: HackathonsUUserIdRoute,
   HackathonsIdIndexRoute: HackathonsIdIndexRoute,
+  HackathonsPProjectIdEditRoute: HackathonsPProjectIdEditRoute,
+  HackathonsPProjectIdIndexRoute: HackathonsPProjectIdIndexRoute,
 }
 
 const HackathonsRouteWithChildren = HackathonsRoute._addFileChildren(
@@ -2563,6 +2669,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHackathonsRoute: ApiHackathonsRoute,
   ApiListingsRoute: ApiListingsRoute,
   ApiPluginsRoute: ApiPluginsRoute,
+  ApiProjectsRoute: ApiProjectsRoute,
   ApiPublishRoute: ApiPublishRoute,
   ApiRepoAgentRoute: ApiRepoAgentRoute,
   ApiShareRoute: ApiShareRoute,

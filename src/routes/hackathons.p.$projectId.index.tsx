@@ -1,0 +1,577 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { toast } from "sonner";
+import {
+  ArrowUpRight,
+  Check,
+  Code2,
+  Eye,
+  EyeOff,
+  Globe,
+  Heart,
+  Link2,
+  Pencil,
+  PlayCircle,
+  Send,
+  Trash2,
+  Trophy,
+  UserPlus,
+  X,
+} from "lucide-react";
+import { Person } from "@/components/hackathon-app/Person";
+import { Eyebrow } from "@/components/hackathon-app/summit";
+import { card, pill } from "@/components/hackathon-app/summit-styles";
+import { PhaseChip, inputCls } from "@/components/hackathons/bits";
+import {
+  projectAction,
+  useHackathons,
+  useProject,
+  useRefreshProjects,
+  type ProjectEntry,
+  type ProjectView,
+} from "@/lib/hackathons/client";
+import { useMe } from "@/lib/users/client";
+import { chainConfig } from "@/lib/chains";
+import { truncateAddress } from "@/lib/wallet";
+import type { Phase } from "@/lib/hackathons/model";
+import { cn } from "@/lib/utils";
+
+// A project's page (a Devpost project, a DoraHacks BUIDL): what it is, the
+// team, where to see it, the hackathons it was entered in and what it won.
+// The team edits, invites, publishes and submits it to hackathons from here.
+
+export const Route = createFileRoute("/hackathons/p/$projectId/")({
+  head: () => ({ meta: [{ title: "Project · DevStation Hackathons" }] }),
+  component: ProjectPage,
+});
+
+function ProjectPage() {
+  const { projectId } = Route.useParams();
+  const q = useProject(projectId);
+  if (q.isLoading)
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className={cn(card, "h-80 animate-pulse")} />
+      </div>
+    );
+  if (!q.data)
+    return (
+      <div className="mx-auto max-w-xl px-4 py-24 text-center">
+        <h1 className="text-3xl font-medium text-foreground">Project not found</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          It may be a draft you cannot see, or it was deleted.
+        </p>
+        <Link to="/hackathons/projects" className={cn(pill.dark, "mt-6")}>
+          Browse projects
+        </Link>
+      </div>
+    );
+  return <ProjectBody p={q.data.project} entries={q.data.entries} />;
+}
+
+function ProjectBody({ p, entries }: { p: ProjectView; entries: ProjectEntry[] }) {
+  const me = useMe();
+  const navigate = useNavigate();
+  const refresh = useRefreshProjects();
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState(0);
+  const [submitOpen, setSubmitOpen] = useState(false);
+  const team = p.role !== "viewer";
+  const owner = p.role === "owner";
+  const signedIn = !!me.data?.user;
+  const invitedMe = !team && signedIn && p.invited.length > 0;
+
+  const act = async (body: Record<string, unknown>, done: string) => {
+    if (!signedIn) {
+      void navigate({ to: "/hackathons/signin", search: { next: `/hackathons/p/${p.id}` } });
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await projectAction({ id: p.id, ...body });
+      refresh(p.id);
+      toast.success(done);
+      if (!saved) void navigate({ to: "/hackathons/me" });
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const explorer = p.chainId && p.contract ? chainConfig(p.chainId).explorerUrl : null;
+
+  return (
+    <div className="pb-20">
+      {/* Header */}
+      <div className="border-b border-border bg-surface">
+        <div className="mx-auto max-w-6xl px-4 pb-8 pt-10 sm:px-6 sm:pt-14">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Link to="/hackathons/projects" className="hover:text-foreground">
+              Projects
+            </Link>
+            <span>/</span>
+            <span className="truncate text-foreground">{p.title}</span>
+          </div>
+          <div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                {!p.published && (
+                  <span className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
+                    Draft · only your team sees this
+                  </span>
+                )}
+                {entries.some((e) => e.prize) && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                    <Trophy className="h-3.5 w-3.5" /> Winner
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-3 text-balance text-4xl font-medium tracking-tight text-foreground sm:text-5xl">
+                {p.title}
+              </h1>
+              {p.tagline && (
+                <p className="mt-3 max-w-2xl text-lg text-muted-foreground">{p.tagline}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {!team && p.published && (
+                <button
+                  onClick={() =>
+                    act({ action: "like", like: !p.liked }, p.liked ? "Unliked" : "Liked")
+                  }
+                  disabled={busy}
+                  aria-pressed={p.liked}
+                  className={cn(pill.light, p.liked && "border-primary/40 text-primary")}
+                >
+                  <Heart className={cn("h-4 w-4", p.liked && "fill-current")} />
+                  {p.likeCount}
+                </button>
+              )}
+              {team && p.likeCount > 0 && (
+                <span className={cn(pill.light, "cursor-default")}>
+                  <Heart className="h-4 w-4" /> {p.likeCount}
+                </span>
+              )}
+              <button
+                onClick={() => {
+                  void navigator.clipboard?.writeText(window.location.href);
+                  toast.success("Link copied");
+                }}
+                className={pill.light}
+              >
+                <Link2 className="h-4 w-4" /> Share
+              </button>
+              {team && (
+                <Link
+                  to="/hackathons/p/$projectId/edit"
+                  params={{ projectId: p.id }}
+                  className={pill.light}
+                >
+                  <Pencil className="h-4 w-4" /> Edit
+                </Link>
+              )}
+              {team && (
+                <button onClick={() => setSubmitOpen(true)} className={pill.primary}>
+                  <Send className="h-4 w-4" /> Submit to a hackathon
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-6xl space-y-4 px-4 pt-8 sm:px-6">
+        {invitedMe && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-5 py-4 text-sm">
+            <UserPlus className="h-4 w-4 text-primary" />
+            <span className="flex-1 text-foreground">
+              <Person address={p.owner} className="font-medium" /> invited you to join this
+              project's team.
+            </span>
+            <button
+              disabled={busy}
+              onClick={() => act({ action: "join" }, "You joined the team")}
+              className={cn(pill.primary, "py-2")}
+            >
+              <Check className="h-4 w-4" /> Accept
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => act({ action: "decline" }, "Invitation declined")}
+              className={cn(pill.light, "py-2")}
+            >
+              Decline
+            </button>
+          </div>
+        )}
+        {owner && !p.published && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-5 py-4 text-sm shadow-sm">
+            <EyeOff className="h-4 w-4 text-meta" />
+            <span className="flex-1 text-muted-foreground">
+              Publish it to show it in the gallery and on your profile. You can submit drafts to
+              hackathons too.
+            </span>
+            <button
+              disabled={busy}
+              onClick={() => act({ action: "publish", published: true }, "Published")}
+              className={cn(pill.dark, "py-2")}
+            >
+              <Eye className="h-4 w-4" /> Publish
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="mx-auto mt-6 grid max-w-6xl gap-6 px-4 sm:px-6 lg:grid-cols-[1fr_340px]">
+        <div className="min-w-0 space-y-6">
+          {p.images.length > 0 && (
+            <div className={cn(card, "overflow-hidden p-2")}>
+              <div className="aspect-video overflow-hidden rounded-xl bg-surface-2">
+                <img
+                  src={p.images[shown] ?? p.images[0]}
+                  alt={`${p.title} screenshot ${shown + 1}`}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              {p.images.length > 1 && (
+                <div className="mt-2 flex gap-2 overflow-x-auto">
+                  {p.images.map((u, i) => (
+                    <button
+                      key={u}
+                      onClick={() => setShown(i)}
+                      aria-label={`Screenshot ${i + 1}`}
+                      className={cn(
+                        "h-16 w-28 shrink-0 overflow-hidden rounded-lg ring-2 ring-offset-2 ring-offset-surface transition",
+                        i === shown
+                          ? "ring-primary"
+                          : "ring-transparent opacity-70 hover:opacity-100",
+                      )}
+                    >
+                      <img
+                        src={u}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <section className={cn(card, "p-6 sm:p-8")}>
+            <Eyebrow>About the project</Eyebrow>
+            {p.description.trim() ? (
+              <p className="mt-4 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-foreground">
+                {p.description}
+              </p>
+            ) : (
+              <p className="mt-4 text-sm text-meta">No description yet.</p>
+            )}
+            {p.builtWith.length > 0 && (
+              <>
+                <h3 className="mt-8 text-sm font-medium text-foreground">Built with</h3>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {p.builtWith.map((t) => (
+                    <span
+                      key={t}
+                      className="rounded-full bg-surface-2 px-3 py-1 text-xs text-foreground"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+
+        <aside className="space-y-4">
+          <section className={cn(card, "p-5")}>
+            <h3 className="text-sm font-medium text-foreground">Try it out</h3>
+            <ul className="mt-3 space-y-2 text-sm">
+              {[
+                [p.appUrl, Globe, "Live app"],
+                [p.repoUrl, Code2, "Source code"],
+                [p.videoUrl, PlayCircle, "Demo video"],
+              ]
+                .filter(([u]) => u)
+                .map(([u, Icon, label]) => {
+                  const I = Icon as typeof Globe;
+                  return (
+                    <li key={label as string}>
+                      <a
+                        href={u as string}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow ugc"
+                        className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-foreground hover:bg-surface-2"
+                      >
+                        <I className="h-4 w-4 text-meta" />
+                        <span className="flex-1">{label as string}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 text-meta" />
+                      </a>
+                    </li>
+                  );
+                })}
+              {!p.appUrl && !p.repoUrl && !p.videoUrl && (
+                <li className="text-meta">No links yet.</li>
+              )}
+            </ul>
+            {explorer && (
+              <div className="mt-4 border-t border-border pt-4 text-sm">
+                <div className="text-xs text-meta">
+                  {p.chainId === 1990 ? "QIE Mainnet" : "QIE Testnet"} contract
+                </div>
+                <a
+                  href={`${explorer.replace(/\/$/, "")}/address/${p.contract}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 font-mono text-sm text-primary hover:underline"
+                >
+                  {truncateAddress(p.contract)} <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            )}
+          </section>
+
+          <TeamCard p={p} busy={busy} act={act} />
+
+          <section className={cn(card, "p-5")}>
+            <h3 className="text-sm font-medium text-foreground">Hackathons</h3>
+            {entries.length === 0 ? (
+              <p className="mt-2 text-sm text-meta">Not entered in a hackathon yet.</p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {entries.map((e) => (
+                  <li key={e.eventId}>
+                    <Link
+                      to="/hackathons/$id"
+                      params={{ id: e.eventId }}
+                      className="text-sm font-medium text-foreground hover:text-primary"
+                    >
+                      {e.eventTitle}
+                    </Link>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      {e.phase && <PhaseChip phase={e.phase as Phase} />}
+                      {e.prize && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                          <Trophy className="h-3 w-3" /> {e.prize}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {owner && (
+            <section className="flex flex-wrap gap-2 px-1">
+              {p.published && (
+                <button
+                  disabled={busy}
+                  onClick={() => act({ action: "publish", published: false }, "Back to draft")}
+                  className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <EyeOff className="h-3.5 w-3.5" /> Unpublish
+                </button>
+              )}
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Delete this project? Hackathon entries made from it stay with those hackathons.",
+                    )
+                  )
+                    void act({ action: "delete" }, "Project deleted");
+                }}
+                className="ml-auto inline-flex items-center gap-1.5 text-xs text-danger hover:underline"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete project
+              </button>
+            </section>
+          )}
+        </aside>
+      </div>
+
+      {submitOpen && <SubmitDialog projectId={p.id} onClose={() => setSubmitOpen(false)} />}
+    </div>
+  );
+}
+
+function TeamCard({
+  p,
+  busy,
+  act,
+}: {
+  p: ProjectView;
+  busy: boolean;
+  act: (body: Record<string, unknown>, done: string) => Promise<void>;
+}) {
+  const owner = p.role === "owner";
+  const [editing, setEditing] = useState(false);
+  const [people, setPeople] = useState("");
+  const pending = p.invited.filter((m) => !p.members.includes(m));
+  return (
+    <section className={cn(card, "p-5")}>
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium text-foreground">Team</h3>
+        {owner && !editing && (
+          <button
+            onClick={() => setEditing(true)}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            <UserPlus className="h-3.5 w-3.5" /> Invite
+          </button>
+        )}
+      </div>
+      <ul className="mt-3 space-y-2 text-sm">
+        <li className="flex items-center justify-between gap-2">
+          <Person address={p.owner} className="text-foreground" />
+          <span className="text-xs text-meta">Owner</span>
+        </li>
+        {p.members.map((m) => (
+          <li key={m} className="flex items-center justify-between gap-2">
+            <Person address={m} className="text-foreground" />
+            {owner ? (
+              <button
+                disabled={busy}
+                onClick={() =>
+                  act(
+                    { action: "invite", people: p.invited.filter((x) => x !== m) },
+                    "Teammate removed",
+                  )
+                }
+                aria-label="Remove from team"
+                className="rounded-full p-1 text-meta hover:bg-surface-2 hover:text-danger"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <span className="text-xs text-meta">Member</span>
+            )}
+          </li>
+        ))}
+        {p.role !== "viewer" &&
+          pending.map((m) => (
+            <li key={m} className="flex items-center justify-between gap-2 text-meta">
+              <Person address={m} />
+              <span className="text-xs">Invited</span>
+            </li>
+          ))}
+      </ul>
+      {p.role === "member" && (
+        <button
+          disabled={busy}
+          onClick={() => act({ action: "leave" }, "You left the team")}
+          className="mt-4 text-xs text-muted-foreground hover:text-danger"
+        >
+          Leave this team
+        </button>
+      )}
+      {editing && (
+        <div className="mt-4 space-y-2 border-t border-border pt-4">
+          <label className="block text-xs text-muted-foreground" htmlFor="invite-people">
+            Emails of teammates to invite, one per line. They need a DevStation Hackathons account
+            and accept from this page.
+          </label>
+          <textarea
+            id="invite-people"
+            className={cn(inputCls, "min-h-[80px]")}
+            value={people}
+            onChange={(e) => setPeople(e.target.value)}
+            placeholder="teammate@example.com"
+          />
+          <div className="flex gap-2">
+            <button
+              disabled={busy}
+              onClick={async () => {
+                const add = people
+                  .split(/[\s,]+/)
+                  .map((x) => x.trim())
+                  .filter(Boolean);
+                await act({ action: "invite", people: [...p.invited, ...add] }, "Invitations sent");
+                setPeople("");
+                setEditing(false);
+              }}
+              className={cn(pill.primary, "px-4 py-2")}
+            >
+              Invite
+            </button>
+            <button onClick={() => setEditing(false)} className={cn(pill.light, "px-4 py-2")}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Choosing an open hackathon to enter the project in. */
+function SubmitDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const list = useHackathons();
+  const open = (list.data?.events ?? []).filter((e) => e.phase === "open");
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 backdrop-blur-sm sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Submit to a hackathon"
+      onClick={onClose}
+    >
+      <div className={cn(card, "w-full max-w-lg p-6")} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-medium text-foreground">Submit to a hackathon</h2>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-full p-1.5 text-meta hover:bg-surface-2"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          The entry form opens with your project filled in. Review it against the hackathon's rules,
+          then submit.
+        </p>
+        <div className="mt-5 max-h-[50vh] space-y-2 overflow-y-auto">
+          {list.isLoading ? (
+            <p className="text-sm text-meta">Loading…</p>
+          ) : open.length === 0 ? (
+            <p className="rounded-xl bg-surface-2 p-4 text-sm text-muted-foreground">
+              No hackathon on DevStation is taking submissions right now.{" "}
+              <Link to="/hackathons" className="font-medium text-primary hover:underline">
+                See what's coming up
+              </Link>
+              .
+            </p>
+          ) : (
+            open.map((e) => (
+              <Link
+                key={e.id}
+                to="/hackathons/$id/submit"
+                params={{ id: e.id }}
+                search={{ project: projectId }}
+                className="flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 hover:border-primary/50 hover:bg-surface-2/50"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-foreground">
+                    {e.title}
+                  </span>
+                  <span className="text-xs text-muted-foreground">by {e.host}</span>
+                </span>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-meta" />
+              </Link>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -395,46 +395,35 @@ export function ResetForm({ initialEmail }: { initialEmail?: string }) {
   );
 }
 
-/** The one door in: Sign in, with Create account beside it, on one card. */
+/** The one door in: the sign-in form, with "New here? Create an account"
+ *  under it (and the way back from sign-up). */
 export function AuthTabs({ mode, next }: { mode: "signin" | "signup"; next?: string }) {
-  const tab = (to: "/hackathons/signin" | "/hackathons/signup", label: string, on: boolean) => (
-    <Link
-      to={to}
-      search={{ next }}
-      replace
-      role="tab"
-      aria-selected={on}
-      className={
-        on
-          ? "flex-1 rounded-full bg-surface px-3 py-2 text-center text-sm font-semibold text-foreground shadow-sm"
-          : "flex-1 rounded-full px-3 py-2 text-center text-sm font-medium text-muted-foreground hover:text-foreground"
-      }
-    >
-      {label}
-    </Link>
-  );
+  const signin = mode === "signin";
   return (
     <div className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
       <div className="rounded-3xl border border-border bg-surface p-6 shadow-[0_8px_30px_-12px_rgba(11,11,14,0.15)] sm:p-8">
-        <h1 className="text-xl font-bold text-foreground">
-          {mode === "signin" ? "Welcome back" : "Create your account"}
+        <h1 className="text-2xl font-medium tracking-tight text-foreground">
+          {signin ? "Welcome back" : "Create your account"}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {mode === "signin"
+          {signin
             ? "Sign in to register for hackathons, form a team and submit."
             : "One free account for every DevStation hackathon."}
         </p>
-        <div
-          role="tablist"
-          aria-label="Sign in or create an account"
-          className="mt-6 flex gap-1 rounded-full bg-surface-2 p-1"
-        >
-          {tab("/hackathons/signin", "Sign in", mode === "signin")}
-          {tab("/hackathons/signup", "Create account", mode === "signup")}
-        </div>
         <div className="mt-6">
-          {mode === "signin" ? <SignInForm next={next} /> : <SignUpForm next={next} />}
+          {signin ? <SignInForm next={next} /> : <SignUpForm next={next} />}
         </div>
+        <p className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
+          {signin ? "New here? " : "Already have an account? "}
+          <Link
+            to={signin ? "/hackathons/signup" : "/hackathons/signin"}
+            search={{ next }}
+            replace
+            className="font-semibold text-primary hover:underline"
+          >
+            {signin ? "Create an account" : "Sign in"}
+          </Link>
+        </p>
       </div>
     </div>
   );

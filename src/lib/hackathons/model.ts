@@ -229,9 +229,18 @@ const inviteList = z
   .max(MAX_TEAM, `Invite at most ${MAX_TEAM} teammates`)
   .default([]);
 
+/** Project ids (projects.ts): "p-" and a slug. */
+export const PROJECT_ID = /^p-[a-z0-9-]{3,70}$/;
+
 export const registrationInputSchema = z.object({
-  team: text(80).default(""),
-  invite: inviteList,
+  /** Leave both out to keep the team as it is (changing only the fields
+   *  below). An empty team with no invites is entering solo. */
+  team: text(80).optional(),
+  invite: inviteList.optional(),
+  /** Looking for teammates, shown on the participants list. */
+  seeking: z.boolean().optional(),
+  /** A line about yourself for people looking for teammates. */
+  pitch: text(280).optional(),
 });
 export type RegistrationInput = z.output<typeof registrationInputSchema>;
 
@@ -248,6 +257,8 @@ export const submissionInputSchema = z.object({
   /** Team name and teammates to invite, saved with the entry. */
   team: text(80).default(""),
   members: inviteList,
+  /** The builder's project this entry was made from (projects.ts), if any. */
+  projectId: z.union([z.string().regex(PROJECT_ID), z.literal("")]).default(""),
 });
 export type SubmissionInput = z.output<typeof submissionInputSchema>;
 
@@ -297,6 +308,8 @@ export interface Submission {
   appUrl?: string;
   repoUrl?: string;
   videoUrl?: string;
+  /** The project page it was submitted from, if any. */
+  projectId?: string;
   /** The participant who entered. */
   entrant: string;
   at: number;
@@ -324,6 +337,9 @@ export interface Entry {
   submission: Submission | null;
   /** Judges' scores for the current submission; cleared when it changes. */
   scores: Score[];
+  /** Looking for teammates, and a line about themselves. */
+  seeking?: boolean;
+  pitch?: string;
 }
 
 export type Entries = Record<string, Entry>;
@@ -370,6 +386,8 @@ export interface HackEvent extends EventInput {
   prizes: Array<Prize & { id: string }>;
   winners: Winner[];
   winnersPublishedAt?: number;
+  /** Organisers' announcements, newest first. */
+  updates?: EventUpdate[];
   /** Bounty claim reviews by submission id. */
   claims: Record<string, ClaimReview>;
 }
@@ -698,10 +716,68 @@ export function register(
   registrationOpen(e, now);
   roomFor(e, current, stats);
   const w = pid(by);
-  if (current?.memberOf && input.invite.length)
+  if (current?.memberOf && input.invite?.length)
     throw new RuleError(409, "You are on another entrant's team. Leave it to start your own.");
   const base = current ?? blankEntry(w, now);
-  return { ...base, team: withInvites(base.team, input.team, input.invite, w) };
+  const keepTeam = input.team === undefined && input.invite === undefined;
+  return {
+    ...base,
+    team: keepTeam
+      ? base.team
+      : withInvites(base.team, input.team ?? base.team.name, input.invite ?? [], w),
+    ...(input.seeking !== undefined ? { seeking: input.seeking } : {}),
+    ...(input.pitch !== undefined ? { pitch: input.pitch } : {}),
+  };
+}
+
+/** Changing only "looking for teammates" and the pitch: allowed while the
+ *  event takes registrations, for anyone registered. */
+export function setSeeking(
+  e: HackEvent,
+  current: Entry | null,
+  seeking: boolean,
+  pitch: string | undefined,
+  now: number,
+): Entry {
+  registrationOpen(e, now);
+  if (!current) throw new RuleError(404, "Register for this event first.");
+  return { ...current, seeking, ...(pitch !== undefined ? { pitch } : {}) };
+}
+
+// --- updates: organisers' announcements ------------------------------------------
+
+export const UPDATES_MAX = 50;
+export const updateInputSchema = z.object({
+  title: text(120).min(3, "Give the update a title"),
+  body: text(4000).min(1, "Write the update"),
+});
+export type UpdateInput = z.output<typeof updateInputSchema>;
+
+export interface EventUpdate {
+  id: string;
+  title: string;
+  body: string;
+  by: string;
+  at: number;
+}
+
+export function postUpdate(
+  e: HackEvent,
+  by: string,
+  input: UpdateInput,
+  id: string,
+  now: number,
+): HackEvent {
+  if (!isOrganiser(e, by)) throw new RuleError(403, "Only this event's organisers post updates.");
+  const updates = [{ id, ...input, by: pid(by), at: now }, ...(e.updates ?? [])];
+  if (updates.length > UPDATES_MAX)
+    throw new RuleError(409, `An event keeps at most ${UPDATES_MAX} updates. Delete an old one.`);
+  return { ...e, updates, updatedAt: now };
+}
+
+export function deleteUpdate(e: HackEvent, by: string, updateId: string, now: number): HackEvent {
+  if (!isOrganiser(e, by)) throw new RuleError(403, "Only this event's organisers delete updates.");
+  return { ...e, updates: (e.updates ?? []).filter((u) => u.id !== updateId), updatedAt: now };
 }
 
 /** Context the API reads from the other entries before a submission. */
@@ -1156,6 +1232,22 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
         }))
       : [],
     participantCount: list.length,
+    /** Who is taking part, for finding teammates: no wallets or emails. */
+    participants: list
+      .filter((x) => !x.memberOf)
+      .map((x) => ({
+        id: x.id,
+        team: x.team.name,
+        teamSize: 1 + x.team.accepted.length,
+        members: x.team.accepted,
+        seeking: !!x.seeking,
+        pitch: x.pitch ?? "",
+        submitted: !!x.submission,
+        at: x.registeredAt,
+      }))
+      .sort((a, b) => Number(b.seeking) - Number(a.seeking) || b.at - a.at)
+      .slice(0, 500),
+    mySeeking: myEntry ? { seeking: !!myEntry.seeking, pitch: myEntry.pitch ?? "" } : null,
     scores: judge ? withSubs.flatMap((x) => x.scores) : [],
     summaries: judge
       ? Object.fromEntries(withSubs.map((x) => [x.submission!.id, scoreSummary(x.scores)]))
@@ -1181,5 +1273,6 @@ export function normaliseEvent(raw: HackEvent): HackEvent {
     multipleWinners: raw.multipleWinners ?? false,
     winners: (raw.winners ?? []).filter((w) => typeof w.id === "string"),
     claims: raw.claims ?? {},
+    updates: raw.updates ?? [],
   };
 }

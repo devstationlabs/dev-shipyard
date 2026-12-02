@@ -1,6 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { LogOut, Menu, Trophy, User as UserIcon, X } from "lucide-react";
+import { FolderGit2, LogOut, Menu, Plus, Trophy, User as UserIcon, X } from "lucide-react";
 import { LogoMark } from "@/components/shared/Logo";
 import { authAction, initials, useMe, useRefreshMe } from "@/lib/users/client";
 import { consoleHref, docsHref } from "@/lib/site-hosts";
@@ -63,6 +63,22 @@ function AccountMenu() {
             <div className="truncate text-xs text-meta">{user.email}</div>
           </div>
           <Link
+            to="/hackathons/me"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-surface-2"
+            role="menuitem"
+          >
+            <FolderGit2 className="h-4 w-4 text-meta" /> Your projects and hackathons
+          </Link>
+          <Link
+            to="/hackathons/p/new"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-surface-2"
+            role="menuitem"
+          >
+            <Plus className="h-4 w-4 text-meta" /> New project
+          </Link>
+          <Link
             to="/hackathons/u/$userId"
             params={{ userId: user.id }}
             onClick={() => setOpen(false)}
@@ -99,7 +115,7 @@ function AccountMenu() {
 
 const NAV = [
   { to: "/hackathons", label: "Hackathons", exact: true },
-  { to: "/hackathons/projects", label: "Projects", exact: false },
+  { to: "/hackathons/projects", label: "Gallery", exact: false },
   { to: "/hackathons/host", label: "Host a hackathon", exact: false },
 ] as const;
 
@@ -108,7 +124,9 @@ const NOT_EVENTS = new Set([
   "account",
   "forgot",
   "host",
+  "me",
   "new",
+  "p",
   "projects",
   "signin",
   "signup",
@@ -248,7 +266,8 @@ function Footer() {
       title: "Hackathons",
       links: [
         { label: "Browse", to: "/hackathons" },
-        { label: "Projects", to: "/hackathons/projects" },
+        { label: "Gallery", to: "/hackathons/projects" },
+        { label: "Your projects", to: "/hackathons/me" },
         { label: "Host a hackathon", to: "/hackathons/host" },
       ],
     },

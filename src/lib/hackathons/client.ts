@@ -6,6 +6,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EventView, ListItem } from "./model";
 import type { EntryProof } from "./proof.server";
+import type { ProjectSummary, ProjectView } from "./projects";
 
 export interface ListAnswer {
   events: ListItem[];
@@ -129,6 +130,7 @@ export interface PublicProject {
   contract: string;
   submittedAt: number;
   winner: string | null;
+  projectId: string;
 }
 
 /** Projects anyone may see (events in judging or ended), optionally by one
@@ -144,4 +146,108 @@ export function useProjects(by?: string) {
     },
     staleTime: 60_000,
   });
+}
+
+// --- projects (api/projects) ------------------------------------------------------
+
+export type { ProjectSummary, ProjectView } from "./projects";
+export interface ProjectEntry {
+  eventId: string;
+  eventTitle: string;
+  submissionId: string;
+  at: number;
+  phase: string | null;
+  prize: string | null;
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { credentials: "same-origin" });
+  const body = (await res.json().catch(() => null)) as (T & { message?: string }) | null;
+  if (!res.ok || !body) throw new Error(body?.message ?? "Could not load that.");
+  return body;
+}
+
+/** Published projects, for the gallery (or one person's). */
+export function useGallery(by?: string) {
+  return useQuery({
+    queryKey: ["project-gallery", by ?? ""],
+    staleTime: 30_000,
+    queryFn: async () =>
+      (
+        await getJson<{ projects: ProjectSummary[] }>(
+          by ? `/api/projects?by=${encodeURIComponent(by)}` : "/api/projects",
+        )
+      ).projects,
+  });
+}
+
+export function useProject(id: string) {
+  return useQuery({
+    queryKey: ["project", id],
+    enabled: !!id,
+    staleTime: 15_000,
+    queryFn: () =>
+      getJson<{ project: ProjectView; entries: ProjectEntry[] }>(
+        `/api/projects?id=${encodeURIComponent(id)}`,
+      ),
+  });
+}
+
+export function useMyProjects(enabled = true) {
+  return useQuery({
+    queryKey: ["my-projects"],
+    enabled,
+    staleTime: 10_000,
+    queryFn: () =>
+      getJson<{
+        projects: ProjectView[];
+        invites: Array<ProjectSummary & { published: boolean }>;
+      }>("/api/projects?mine=1"),
+  });
+}
+
+export function useMyHackathons(enabled = true) {
+  return useQuery({
+    queryKey: ["my-hackathons"],
+    enabled,
+    staleTime: 10_000,
+    queryFn: async () =>
+      (
+        await getJson<{ events: Array<ListItem & { organiser: boolean }> }>(
+          "/api/hackathons?mine=1",
+        )
+      ).events,
+  });
+}
+
+/** Send a change to a project. Resolves with the project as you now see it
+ *  (null once deleted). */
+export async function projectAction(body: Record<string, unknown>): Promise<ProjectView | null> {
+  const res = await fetch("/api/projects", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const answer = (await res.json().catch(() => null)) as {
+    project?: ProjectView | null;
+    message?: string;
+  } | null;
+  if (!res.ok || !answer) {
+    throw new Error(
+      res.status === 401
+        ? "Sign in to DevStation Hackathons to continue."
+        : (answer?.message ?? "Could not save that. Try again."),
+    );
+  }
+  return answer.project ?? null;
+}
+
+export function useRefreshProjects() {
+  const qc = useQueryClient();
+  return (id?: string) => {
+    void qc.invalidateQueries({ queryKey: ["my-projects"] });
+    void qc.invalidateQueries({ queryKey: ["project-gallery"] });
+    if (id) void qc.invalidateQueries({ queryKey: ["project", id] });
+  };
 }

@@ -1,7 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Github, Globe, GraduationCap, MapPin } from "lucide-react";
 import { usePublicProfile, useMe } from "@/lib/users/client";
-import { useProjects } from "@/lib/hackathons/client";
+import { useGallery, useProjects } from "@/lib/hackathons/client";
+import { Cover } from "@/components/hackathon-app/Cover";
+import { card } from "@/components/hackathon-app/summit-styles";
+import { Heart } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/hackathon-app/AppFrame";
 import { ProjectCard } from "@/components/hackathon-app/ProjectCard";
 import { WalletText } from "@/components/builder/BuilderName";
@@ -15,6 +19,8 @@ function Profile() {
   const { userId } = Route.useParams();
   const profile = usePublicProfile(userId);
   const projects = useProjects(userId);
+  const pages = useGallery(userId);
+  const entries = (projects.data ?? []).filter((p) => !p.projectId);
   const me = useMe();
   if (profile.isLoading)
     return <p className="px-6 py-16 text-center text-sm text-meta">Loading…</p>;
@@ -94,12 +100,37 @@ function Profile() {
           )}
         </div>
       </div>
-      <h2 className="mt-10 text-lg font-semibold text-foreground">Projects</h2>
-      {(projects.data ?? []).length === 0 ? (
+      <h2 className="mt-10 text-lg font-medium text-foreground">Projects</h2>
+      {(pages.data ?? []).length === 0 && entries.length === 0 ? (
         <p className="mt-2 text-sm text-meta">No public projects yet.</p>
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {projects.data!.map((proj) => (
+          {(pages.data ?? []).map((p) => (
+            <Link
+              key={p.id}
+              to="/hackathons/p/$projectId"
+              params={{ projectId: p.id }}
+              className={cn(card, "group block overflow-hidden transition hover:-translate-y-0.5")}
+            >
+              <Cover image={p.image} title={p.title} />
+              <div className="flex items-start justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-foreground group-hover:text-primary">
+                    {p.title}
+                  </div>
+                  {p.tagline && (
+                    <div className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
+                      {p.tagline}
+                    </div>
+                  )}
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs text-meta">
+                  <Heart className="h-3.5 w-3.5" /> {p.likeCount}
+                </span>
+              </div>
+            </Link>
+          ))}
+          {entries.map((proj) => (
             <ProjectCard key={`${proj.eventId}:${proj.id}`} p={proj} />
           ))}
         </div>
