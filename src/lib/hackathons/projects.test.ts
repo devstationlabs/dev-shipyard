@@ -363,3 +363,55 @@ describe("project comments and images", () => {
     expect(r2.body.comments).toEqual([]);
   });
 });
+
+describe("project details", () => {
+  it("keeps handles as bare names, whatever form they are typed in", async () => {
+    const { projectInputSchema } = await import("./projects");
+    const ok = projectInputSchema.parse({
+      title: "Handles",
+      projectX: "https://x.com/orbitpay",
+      contact: { name: "Ana", telegram: "@ana_builds", discord: "ana.dev", x: "twitter.com/ana_c" },
+    });
+    expect(ok.projectX).toBe("orbitpay");
+    expect(ok.contact).toEqual({
+      name: "Ana",
+      telegram: "ana_builds",
+      discord: "ana.dev",
+      x: "ana_c",
+    });
+    // Nothing that could become a link somewhere else.
+    expect(
+      projectInputSchema.safeParse({ title: "Bad", projectX: "javascript:alert(1)" }).success,
+    ).toBe(false);
+    expect(
+      projectInputSchema.safeParse({ title: "Bad", contact: { telegram: "evil.com/x" } }).success,
+    ).toBe(false);
+  });
+
+  it("plays YouTube and Vimeo links, and nothing else", async () => {
+    const { videoEmbed } = await import("./projects");
+    const yt = "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0";
+    expect(videoEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(yt);
+    expect(videoEmbed("https://youtu.be/dQw4w9WgXcQ?t=10")).toBe(yt);
+    expect(videoEmbed("https://youtube.com/shorts/dQw4w9WgXcQ")).toBe(yt);
+    expect(videoEmbed("https://m.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(yt);
+    expect(videoEmbed("https://vimeo.com/123456789")).toBe(
+      "https://player.vimeo.com/video/123456789?dnt=1",
+    );
+    expect(videoEmbed("http://youtube.com/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(videoEmbed("https://evil.example/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(videoEmbed("https://youtube.com/watch?v=<script>")).toBeNull();
+  });
+
+  it("shows feedback to the team only", async () => {
+    const r = await P("ana", {
+      action: "create",
+      project: { ...draft, feedback: "The faucet was slow." },
+    });
+    const id = r.body.project.id;
+    expect(r.body.project.feedback).toBe("The faucet was slow.");
+    await P("ana", { action: "publish", id, published: true });
+    expect((await P(null, undefined, `?id=${id}`)).body.project.feedback).toBe("");
+    expect((await P("cai", undefined, `?id=${id}`)).body.project.feedback).toBe("");
+  });
+});

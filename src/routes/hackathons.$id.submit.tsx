@@ -82,6 +82,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
     team: e.myTeam?.name ?? "",
     members: (e.myTeam?.invited ?? []).join("\n"),
     projectId: mine?.projectId ?? "",
+    feedback: mine?.feedback ?? "",
   });
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -98,6 +99,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
       appUrl: p.appUrl || f.appUrl,
       repoUrl: p.repoUrl || f.repoUrl,
       videoUrl: p.videoUrl || f.videoUrl,
+      feedback: p.feedback || f.feedback,
       ...(p.chainId && (e.chains as number[]).includes(p.chainId) && p.contract
         ? { chainId: p.chainId as 1983 | 1990, contract: p.contract }
         : {}),
@@ -238,7 +240,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
               maxLength={120}
             />
           </Field>
-          <Field label="One line">
+          <Field label="Short description">
             <input
               className={inputCls}
               value={form.tagline}
@@ -246,12 +248,15 @@ function SubmitForm({ event: e }: { event: EventView }) {
               maxLength={200}
             />
           </Field>
-          <Field label="What it does" hint="What you built, who it is for, and how it uses QIE.">
+          <Field
+            label="Description"
+            hint="What you built, who it is for, and how it uses QIE. Markdown works."
+          >
             <textarea
               className={`${inputCls} min-h-[120px]`}
               value={form.description}
               onChange={(v) => set("description")(v.target.value)}
-              maxLength={5000}
+              maxLength={20000}
             />
           </Field>
           {e.tracks.length > 0 && (
@@ -330,6 +335,17 @@ function SubmitForm({ event: e }: { event: EventView }) {
               value={form.videoUrl}
               onChange={(v) => set("videoUrl")(v.target.value)}
               placeholder="https://…"
+            />
+          </Field>
+          <Field
+            label="Feedback (optional)"
+            hint="For the organisers: what worked and what didn't. Only they, the judges and your team see it."
+          >
+            <textarea
+              className={`${inputCls} min-h-[90px]`}
+              value={form.feedback}
+              onChange={(v) => set("feedback")(v.target.value)}
+              maxLength={3000}
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">

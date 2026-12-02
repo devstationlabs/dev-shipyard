@@ -29,10 +29,59 @@ const httpsUrl = z
   .refine((u) => u.startsWith("https://"), "Links must start with https://");
 const optionalUrl = z.union([httpsUrl, z.literal("")]).default("");
 
+/** A social handle typed as "@name", "name" or a profile link: kept as the
+ *  bare handle so it can only ever link to the network's own site. */
+const handle = (pattern: RegExp, hosts: string[], what: string) =>
+  z
+    .string()
+    .trim()
+    .max(120)
+    .transform((raw) => {
+      let v = raw.trim();
+      for (const h of hosts) {
+        const m = v.match(
+          new RegExp(`^(?:https?://)?(?:www\\.)?${h.replace(".", "\\.")}/(.+?)/?$`, "i"),
+        );
+        if (m) v = m[1];
+      }
+      return v.replace(/^@/, "");
+    })
+    .refine((v) => v === "" || pattern.test(v), `Not a valid ${what} handle`)
+    .default("");
+
+export const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
+export const TELEGRAM_HANDLE = /^[A-Za-z0-9_]{5,32}$/;
+export const DISCORD_HANDLE = /^[a-z0-9_.]{2,32}$/;
+const xHandle = handle(X_HANDLE, ["x.com", "twitter.com"], "X");
+const telegramHandle = handle(TELEGRAM_HANDLE, ["t.me", "telegram.me"], "Telegram");
+const discordHandle = handle(DISCORD_HANDLE, [], "Discord");
+
+/** How to reach the builder, shown on the project page. */
+export const contactSchema = z
+  .object({
+    name: text(80).default(""),
+    telegram: telegramHandle,
+    discord: discordHandle,
+    x: xHandle,
+  })
+  .default({ name: "", telegram: "", discord: "", x: "" });
+export type BuilderContact = z.output<typeof contactSchema>;
+
+export const PROJECT_DESCRIPTION_MAX = 20_000;
+
 export const projectInputSchema = z.object({
   title: text(120).min(3, "Give the project a name"),
+  /** The short description: one line shown on cards and under the title. */
   tagline: text(200).default(""),
-  description: text(8000).default(""),
+  /** The full description, in Markdown (GitHub flavour). Rendered without
+   *  raw HTML, so nothing typed here can run as script. */
+  description: text(PROJECT_DESCRIPTION_MAX).default(""),
+  /** The project's own X account. */
+  projectX: xHandle,
+  contact: contactSchema,
+  /** Feedback for the organisers and DevStation: the team and the organisers
+   *  of hackathons it is entered in see it, nobody else. */
+  feedback: text(3000).default(""),
   /** Technologies, e.g. Solidity, React, QIEDEX. */
   builtWith: z.array(text(30).min(1)).max(12, "At most 12 technologies").default([]),
   appUrl: optionalUrl,
@@ -85,6 +134,10 @@ export function viewProject(p: Project, viewer: string | null) {
     // Pending invitations: the team sees them; an invitee sees their own.
     invited: owner || member ? p.invited : me && p.invited.includes(me) ? [me] : [],
     role: owner ? ("owner" as const) : member ? ("member" as const) : ("viewer" as const),
+    // Private to the team.
+    feedback: owner || member ? (p.feedback ?? "") : "",
+    contact: p.contact ?? { name: "", telegram: "", discord: "", x: "" },
+    projectX: p.projectX ?? "",
   };
 }
 export type ProjectView = NonNullable<ReturnType<typeof viewProject>>;
@@ -108,6 +161,34 @@ export function projectSummary(p: Project) {
 export type ProjectSummary = ReturnType<typeof projectSummary>;
 
 const canEdit = (p: Project, by: string) => p.owner === pid(by) || p.members.includes(pid(by));
+
+/** A YouTube or Vimeo link as a privacy-friendly embed address, or null. */
+export function videoEmbed(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const host = u.hostname.replace(/^(www|m)\./, "");
+  const id = (s: string | null | undefined) => (s && /^[A-Za-z0-9_-]{6,20}$/.test(s) ? s : null);
+  let yt: string | null = null;
+  if (host === "youtu.be") yt = id(u.pathname.slice(1).split("/")[0]);
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (u.pathname === "/watch") yt = id(u.searchParams.get("v"));
+    else {
+      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([^/?#]+)/);
+      yt = id(m?.[1]);
+    }
+  }
+  if (yt) return `https://www.youtube-nocookie.com/embed/${yt}?rel=0`;
+  if (host === "vimeo.com") {
+    const m = u.pathname.match(/^\/(\d{5,12})/);
+    if (m) return `https://player.vimeo.com/video/${m[1]}?dnt=1`;
+  }
+  return null;
+}
 
 export function createProject(input: ProjectInput, by: string, id: string, now: number): Project {
   return {

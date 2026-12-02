@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ImagePlus, Loader2, Plus, UploadCloud, X } from "lucide-react";
+import { ImagePlus, Loader2, Plus, UploadCloud, User, Users, X } from "lucide-react";
+import { useMe } from "@/lib/users/client";
+import { MarkdownEditor } from "./MarkdownEditor";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
 import {
   projectAction,
@@ -9,7 +11,12 @@ import {
   useRefreshProjects,
   type ProjectView,
 } from "@/lib/hackathons/client";
-import { IMAGE_MAX_BYTES, PROJECT_IMAGES_MAX, projectInputSchema } from "@/lib/hackathons/projects";
+import {
+  IMAGE_MAX_BYTES,
+  PROJECT_DESCRIPTION_MAX,
+  PROJECT_IMAGES_MAX,
+  projectInputSchema,
+} from "@/lib/hackathons/projects";
 import { card } from "./summit-styles";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +24,7 @@ import { cn } from "@/lib/utils";
 // it, screenshots and the contract. Saved as a draft until published.
 
 export function ProjectEditor({ project }: { project?: ProjectView }) {
+  const me = useMe();
   const navigate = useNavigate();
   const refresh = useRefreshProjects();
   const [busy, setBusy] = useState(false);
@@ -32,7 +40,21 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
     images: project?.images ?? [],
     chainId: (project?.chainId ?? 0) as 0 | 1983 | 1990,
     contract: project?.contract ?? "",
+    projectX: project?.projectX ?? "",
+    contact: project?.contact ?? {
+      name: me.data?.user?.name ?? "",
+      telegram: "",
+      discord: "",
+      x: "",
+    },
+    feedback: project?.feedback ?? "",
   });
+  // Solo or a team, chosen when the project is created (managed on the
+  // project page afterwards).
+  const [teamMode, setTeamMode] = useState<"solo" | "team">("solo");
+  const [teamEmails, setTeamEmails] = useState("");
+  const setContact = (k: keyof typeof form.contact) => (v: string) =>
+    setForm((f) => ({ ...f, contact: { ...f.contact, [k]: v } }));
   const [tag, setTag] = useState("");
   const [image, setImage] = useState("");
   const set =
@@ -107,6 +129,15 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
           ? { action: "update", id: project.id, project: parsed.data }
           : { action: "create", project: parsed.data },
       );
+      const people = teamEmails
+        .split(/[\s,]+/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+      if (!project && saved && teamMode === "team" && people.length) {
+        await projectAction({ action: "invite", id: saved.id, people }).catch((err) =>
+          toast.error(`Project created, but the invitations failed: ${(err as Error).message}`),
+        );
+      }
       refresh(saved?.id);
       toast.success(project ? "Project saved" : "Project created as a draft");
       if (saved) void navigate({ to: "/hackathons/p/$projectId", params: { projectId: saved.id } });
@@ -130,7 +161,7 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
             placeholder="Orbit Pay"
           />
         </Field>
-        <Field label="Tagline" hint="One line: what it does, for whom.">
+        <Field label="Short description" hint="One line shown on cards: what it does, for whom.">
           <input
             className={inputCls}
             value={form.tagline}
@@ -140,14 +171,16 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
           />
         </Field>
         <Field
-          label="About the project"
-          hint="The problem, what you built, how it works, what's next. At least a couple of sentences to publish."
+          label="Description"
+          hint="The problem, what you built, how it works, what's next. Headings, lists, tables, code, links and images all work. At least a couple of sentences to publish."
+          group
         >
-          <textarea
-            className={cn(inputCls, "min-h-[180px] leading-relaxed")}
+          <MarkdownEditor
             value={form.description}
-            onChange={(e) => set("description")(e.target.value)}
-            maxLength={8000}
+            onChange={set("description")}
+            maxLength={PROJECT_DESCRIPTION_MAX}
+            projectId={project?.id}
+            placeholder={"## The problem\n\n## What we built\n\n## How it works\n\n## What's next"}
           />
         </Field>
         <Field label="Built with" hint="Press Enter after each one." group>
@@ -206,12 +239,20 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
               placeholder="https://github.com/…"
             />
           </Field>
-          <Field label="Demo video">
+          <Field label="Demo video" hint="YouTube and Vimeo links play on the project page.">
             <input
               className={inputCls}
               value={form.videoUrl}
               onChange={(e) => set("videoUrl")(e.target.value)}
               placeholder="https://youtube.com/…"
+            />
+          </Field>
+          <Field label="Project X (Twitter)">
+            <input
+              className={inputCls}
+              value={form.projectX}
+              onChange={(e) => set("projectX")(e.target.value)}
+              placeholder="@orbitpay"
             />
           </Field>
         </div>
@@ -351,6 +392,117 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
             />
           </Field>
         </div>
+      </section>
+
+      {!project && (
+        <section className={cn(card, "space-y-4 p-6")}>
+          <h2 className="text-lg font-medium text-foreground">Team</h2>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {(
+              [
+                ["solo", User, "Just me", "You can add teammates later."],
+                ["team", Users, "A team", "Invite teammates by email now."],
+              ] as const
+            ).map(([mode, Icon, title, body]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setTeamMode(mode)}
+                aria-pressed={teamMode === mode}
+                className={cn(
+                  "flex flex-1 items-start gap-3 rounded-2xl border p-4 text-left transition",
+                  teamMode === mode
+                    ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                    : "border-border hover:bg-surface-2/50",
+                )}
+              >
+                <Icon
+                  className={cn("mt-0.5 h-5 w-5", teamMode === mode ? "text-primary" : "text-meta")}
+                />
+                <span>
+                  <span className="block text-[15px] font-medium text-foreground">{title}</span>
+                  <span className="block text-xs text-muted-foreground">{body}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          {teamMode === "team" && (
+            <Field
+              label="Teammates' emails"
+              hint="One per line. Each needs a DevStation Hackathons account and accepts on the project page."
+            >
+              <textarea
+                className={cn(inputCls, "min-h-[90px]")}
+                value={teamEmails}
+                onChange={(e) => setTeamEmails(e.target.value)}
+                placeholder="teammate@example.com"
+              />
+            </Field>
+          )}
+        </section>
+      )}
+
+      <section className={cn(card, "space-y-5 p-6")}>
+        <div>
+          <h2 className="text-lg font-medium text-foreground">Builder contact</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Shown on the project page so judges, sponsors and other builders can reach you.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Builder name">
+            <input
+              className={inputCls}
+              value={form.contact.name}
+              onChange={(e) => setContact("name")(e.target.value)}
+              maxLength={80}
+              placeholder="Your name or alias"
+            />
+          </Field>
+          <Field label="Telegram">
+            <input
+              className={inputCls}
+              value={form.contact.telegram}
+              onChange={(e) => setContact("telegram")(e.target.value)}
+              placeholder="@username"
+            />
+          </Field>
+          <Field label="Discord">
+            <input
+              className={inputCls}
+              value={form.contact.discord}
+              onChange={(e) => setContact("discord")(e.target.value)}
+              placeholder="username"
+            />
+          </Field>
+          <Field label="X (Twitter)">
+            <input
+              className={inputCls}
+              value={form.contact.x}
+              onChange={(e) => setContact("x")(e.target.value)}
+              placeholder="@handle"
+            />
+          </Field>
+        </div>
+      </section>
+
+      <section className={cn(card, "space-y-3 p-6")}>
+        <div>
+          <h2 className="text-lg font-medium text-foreground">
+            Feedback <span className="text-sm font-normal text-meta">(optional)</span>
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            What worked and what didn't while building on QIE and DevStation. Only your team, and
+            the organisers of hackathons you enter, see it.
+          </p>
+        </div>
+        <textarea
+          className={cn(inputCls, "min-h-[110px]")}
+          value={form.feedback}
+          onChange={(e) => set("feedback")(e.target.value)}
+          maxLength={3000}
+          aria-label="Feedback"
+        />
       </section>
 
       {error && <p className="text-sm text-danger">{error}</p>}

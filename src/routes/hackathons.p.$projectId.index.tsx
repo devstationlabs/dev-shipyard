@@ -3,7 +3,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
+  AtSign,
   Check,
+  MessageCircle,
+  Send as TelegramIcon,
   Code2,
   Eye,
   EyeOff,
@@ -20,6 +23,8 @@ import {
 } from "lucide-react";
 import { Person } from "@/components/hackathon-app/Person";
 import { Comments } from "@/components/hackathon-app/Comments";
+import { Markdown } from "@/components/hackathon-app/Markdown";
+import { videoEmbed } from "@/lib/hackathons/projects";
 import { Eyebrow } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { PhaseChip, inputCls } from "@/components/hackathons/bits";
@@ -112,6 +117,7 @@ function ProjectBody({
   };
 
   const explorer = p.chainId && p.contract ? chainConfig(p.chainId).explorerUrl : null;
+  const video = p.videoUrl ? videoEmbed(p.videoUrl) : null;
 
   return (
     <div className="pb-20">
@@ -237,6 +243,21 @@ function ProjectBody({
 
       <div className="mx-auto mt-6 grid max-w-6xl gap-6 px-4 sm:px-6 lg:grid-cols-[1fr_340px]">
         <div className="min-w-0 space-y-6">
+          {video && (
+            <div className={cn(card, "overflow-hidden p-2")}>
+              <div className="aspect-video overflow-hidden rounded-xl bg-black">
+                <iframe
+                  src={video}
+                  title={`${p.title} demo video`}
+                  className="h-full w-full"
+                  allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  loading="lazy"
+                />
+              </div>
+            </div>
+          )}
           {p.images.length > 0 && (
             <div className={cn(card, "overflow-hidden p-2")}>
               <div className="aspect-video overflow-hidden rounded-xl bg-surface-2">
@@ -276,11 +297,9 @@ function ProjectBody({
           )}
 
           <section className={cn(card, "p-6 sm:p-8")}>
-            <Eyebrow>About the project</Eyebrow>
+            <Eyebrow>Description</Eyebrow>
             {p.description.trim() ? (
-              <p className="mt-4 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-foreground">
-                {p.description}
-              </p>
+              <Markdown text={p.description} className="mt-4" />
             ) : (
               <p className="mt-4 text-sm text-meta">No description yet.</p>
             )}
@@ -311,6 +330,7 @@ function ProjectBody({
                 [p.appUrl, Globe, "Live app"],
                 [p.repoUrl, Code2, "Source code"],
                 [p.videoUrl, PlayCircle, "Demo video"],
+                [p.projectX ? `https://x.com/${p.projectX}` : "", AtSign, `@${p.projectX} on X`],
               ]
                 .filter(([u]) => u)
                 .map(([u, Icon, label]) => {
@@ -330,7 +350,7 @@ function ProjectBody({
                     </li>
                   );
                 })}
-              {!p.appUrl && !p.repoUrl && !p.videoUrl && (
+              {!p.appUrl && !p.repoUrl && !p.videoUrl && !p.projectX && (
                 <li className="text-meta">No links yet.</li>
               )}
             </ul>
@@ -351,7 +371,19 @@ function ProjectBody({
             )}
           </section>
 
+          <ContactCard p={p} />
           <TeamCard p={p} busy={busy} act={act} />
+          {team && p.feedback.trim() && (
+            <section className={cn(card, "p-5")}>
+              <h3 className="text-sm font-medium text-foreground">Your feedback</h3>
+              <p className="mt-1 text-xs text-meta">
+                Only your team and the organisers of hackathons you enter see this.
+              </p>
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm text-foreground">
+                {p.feedback}
+              </p>
+            </section>
+          )}
 
           <section className={cn(card, "p-5")}>
             <h3 className="text-sm font-medium text-foreground">Hackathons</h3>
@@ -586,5 +618,50 @@ function SubmitDialog({ projectId, onClose }: { projectId: string; onClose: () =
         </div>
       </div>
     </div>
+  );
+}
+
+/** How to reach the builder: name and handles, each linking only to the
+ *  network's own site. */
+function ContactCard({ p }: { p: ProjectView }) {
+  const c = p.contact;
+  const rows = [
+    c.telegram && {
+      label: "Telegram",
+      value: `@${c.telegram}`,
+      href: `https://t.me/${c.telegram}`,
+      Icon: TelegramIcon,
+    },
+    c.x && { label: "X", value: `@${c.x}`, href: `https://x.com/${c.x}`, Icon: AtSign },
+    c.discord && { label: "Discord", value: c.discord, href: "", Icon: MessageCircle },
+  ].filter(Boolean) as Array<{ label: string; value: string; href: string; Icon: typeof AtSign }>;
+  if (!c.name && rows.length === 0) return null;
+  return (
+    <section className={cn(card, "p-5")}>
+      <h3 className="text-sm font-medium text-foreground">Builder</h3>
+      {c.name && <div className="mt-2 text-[15px] font-medium text-foreground">{c.name}</div>}
+      {rows.length > 0 && (
+        <ul className="mt-3 space-y-1.5 text-sm">
+          {rows.map((r) => (
+            <li key={r.label} className="flex items-center gap-2.5">
+              <r.Icon className="h-4 w-4 shrink-0 text-meta" />
+              <span className="w-16 shrink-0 text-xs text-meta">{r.label}</span>
+              {r.href ? (
+                <a
+                  href={r.href}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="truncate text-primary hover:underline"
+                >
+                  {r.value}
+                </a>
+              ) : (
+                <span className="truncate text-foreground">{r.value}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

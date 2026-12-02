@@ -247,7 +247,7 @@ export type RegistrationInput = z.output<typeof registrationInputSchema>;
 export const submissionInputSchema = z.object({
   title: text(120).min(3),
   tagline: text(200).default(""),
-  description: text(5000).min(20, "Say what it does in at least a sentence or two"),
+  description: text(20_000).min(20, "Say what it does in at least a sentence or two"),
   track: text(60).default(""),
   chainId: chain,
   contract: wallet,
@@ -259,6 +259,8 @@ export const submissionInputSchema = z.object({
   members: inviteList,
   /** The builder's project this entry was made from (projects.ts), if any. */
   projectId: z.union([z.string().regex(PROJECT_ID), z.literal("")]).default(""),
+  /** Feedback for the organisers: they, the judges and the team see it. */
+  feedback: text(3000).default(""),
 });
 export type SubmissionInput = z.output<typeof submissionInputSchema>;
 
@@ -310,6 +312,8 @@ export interface Submission {
   videoUrl?: string;
   /** The project page it was submitted from, if any. */
   projectId?: string;
+  /** Feedback for the organisers (private to them, judges and the team). */
+  feedback?: string;
   /** The participant who entered. */
   entrant: string;
   at: number;
@@ -1161,6 +1165,7 @@ function viewSubmission(e: HackEvent, entry: Entry, full: boolean): SubmissionVi
   const review = e.kind === "bounty" ? claimStatus(e, s) : null;
   return {
     ...s,
+    feedback: full ? (s.feedback ?? "") : undefined,
     wallet: entry.wallet,
     team: entry.team.name,
     members: entry.team.accepted,
