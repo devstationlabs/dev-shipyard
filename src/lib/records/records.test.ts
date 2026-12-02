@@ -16,9 +16,10 @@ import {
   takeQuota,
   usageToday,
 } from "./usage.server";
-import { applyShowcase, upsertApp } from "./apps.server";
+import { applyShowcase, isHostedRecord, removeApp, upsertApp } from "./apps.server";
 import { addCount, markSeen, mergeCounts } from "./activity.server";
-import { assessStatus, type StatusInput } from "./status.server";
+import { assessStatus, hostingReady, type StatusInput } from "./status.server";
+import { resetAddressCheck } from "@/lib/publish/app-host.server";
 
 let dir: string;
 beforeAll(() => {
@@ -41,6 +42,22 @@ describe("doc store", () => {
     const store = diskDocStore(dir);
     await expect(store.update("../x", () => 1)).rejects.toThrow();
     expect(await store.get("missing/doc")).toBeNull();
+  });
+
+  it("sets, lists by prefix and deletes", async () => {
+    const store = diskDocStore(dir);
+    await Promise.all([
+      store.set("files/a/1", { body: "one" }),
+      store.set("files/a/2", { body: "two" }),
+      store.set("files/b/1", { body: "other" }),
+    ]);
+    expect((await store.list("files/a/")).sort()).toEqual(["files/a/1", "files/a/2"]);
+    expect(await store.list("nothing/here/")).toEqual([]);
+    await store.delete("files/a/1");
+    // Deleting what is already gone is not an error.
+    await store.delete("files/a/1");
+    expect(await store.get("files/a/1")).toBeNull();
+    expect(await store.list("files/")).toHaveLength(2);
   });
 });
 
@@ -168,6 +185,19 @@ describe("published apps", () => {
     expect(r.result).toBe("ok");
     expect(r.doc.apps[0]).toMatchObject({ showcase: true, tagline: "Tips for creators" });
   });
+
+  it("records from the retired /api/apps-deploy are not counted and are dropped on write", () => {
+    const legacy = [
+      // A Netlify site id on the operator's account, and one on the owner's.
+      { ...app, siteId: "6f1c2a64-1b2c-4d5e-8f90-123456789abc", hosted: "devstation" as const },
+      { ...app, siteId: "site-own-account", hosted: "own" as const },
+    ].map((a) => ({ ...a, publishedAt: 1, updatedAt: 1, showcase: true }));
+    expect(legacy.map(isHostedRecord)).toEqual([false, false]);
+    expect(isHostedRecord(app)).toBe(true);
+    const doc = upsertApp({ apps: legacy }, app, 2);
+    expect(doc.apps.map((a) => a.siteId)).toEqual([app.siteId]);
+    expect(removeApp({ apps: legacy }, "x", "0xaaa").apps).toEqual([]);
+  });
 });
 
 describe("marketplace activity", () => {
@@ -218,5 +248,20 @@ describe("status", () => {
     expect(r.services.ai.health).toBe("exhausted");
     expect(r.services.testnet.health).toBe("down");
     expect(assessStatus({ ...base, usage: null }).services.records.health).toBe("down");
+  });
+
+  it("publishing is reported off on Netlify when app addresses cannot be registered", async () => {
+    expect(await hostingReady()).toBe(true);
+    expect(assessStatus({ ...base, hostingConfigured: false }).services.publish.health).toBe("off");
+    process.env.AWS_LAMBDA_FUNCTION_NAME = "server";
+    resetAddressCheck();
+    try {
+      // On Netlify with no NETLIFY_SITE_TOKEN: files would be stored, but
+      // no address would ever open.
+      expect(await hostingReady()).toBe(false);
+    } finally {
+      delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+      resetAddressCheck();
+    }
   });
 });

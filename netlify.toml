@@ -9,6 +9,8 @@
 [build]
   command = "bun run build"
   publish = "dist"
+  # The default, stated: see the edge function note below.
+  edge_functions = "netlify/edge-functions"
 
 [build.environment]
   # This app's dependency graph (wagmi + walletconnect + reown/appkit + coinbase
@@ -33,6 +35,16 @@
   directory = ".netlify/functions-internal"
   # The Nitro server bundle ships its own deps; don't let Netlify re-bundle.
   node_bundler = "none"
+
+# Published apps (<name>.devstation.online) are served by the server function,
+# but Netlify answers from dist/ first on every host, so the console's own
+# files (sw.js, icons, /_ds/*) would answer on an app's host too. The edge
+# function netlify/edge-functions/app-hosts.ts runs before them and sends an
+# app host's every path to the server; other hosts pass through. Netlify picks
+# it up from [build] edge_functions and routes it by the `config` it exports,
+# so it needs no [[edge_functions]] entry here. It
+# reads VITE_APPS_DOMAIN / VITE_ROOT_DOMAIN at run time: give those variables
+# the Functions scope (or "All") in Netlify, or it assumes devstation.online.
 
 # Long-cache the console's hashed build files. They live under /_ds/ (see
 # vite.config.ts), not /assets/: published apps are served by this same site,

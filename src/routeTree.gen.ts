@@ -25,7 +25,6 @@ import { Route as StatusRouteImport } from './routes/status'
 import { Route as ApiAccessRouteImport } from './routes/api.access'
 import { Route as ApiAccountRouteImport } from './routes/api.account'
 import { Route as ApiAiRouteImport } from './routes/api.ai'
-import { Route as ApiAppsDeployRouteImport } from './routes/api.apps-deploy'
 import { Route as ApiAuthRouteImport } from './routes/api.auth'
 import { Route as ApiCspReportRouteImport } from './routes/api.csp-report'
 import { Route as ApiFeaturedBuildsRouteImport } from './routes/api.featured-builds'
@@ -216,11 +215,6 @@ const ApiAccountRoute = ApiAccountRouteImport.update({
 const ApiAiRoute = ApiAiRouteImport.update({
   id: '/api/ai',
   path: '/api/ai',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAppsDeployRoute = ApiAppsDeployRouteImport.update({
-  id: '/api/apps-deploy',
-  path: '/api/apps-deploy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthRoute = ApiAuthRouteImport.update({
@@ -807,7 +801,6 @@ export interface FileRoutesByFullPath {
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/ai': typeof ApiAiRoute
-  '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/featured-builds': typeof ApiFeaturedBuildsRoute
@@ -934,7 +927,6 @@ export interface FileRoutesByTo {
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/ai': typeof ApiAiRoute
-  '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/featured-builds': typeof ApiFeaturedBuildsRoute
@@ -1063,7 +1055,6 @@ export interface FileRoutesById {
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/ai': typeof ApiAiRoute
-  '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/featured-builds': typeof ApiFeaturedBuildsRoute
@@ -1195,7 +1186,6 @@ export interface FileRouteTypes {
     | '/api/access'
     | '/api/account'
     | '/api/ai'
-    | '/api/apps-deploy'
     | '/api/auth'
     | '/api/csp-report'
     | '/api/featured-builds'
@@ -1322,7 +1312,6 @@ export interface FileRouteTypes {
     | '/api/access'
     | '/api/account'
     | '/api/ai'
-    | '/api/apps-deploy'
     | '/api/auth'
     | '/api/csp-report'
     | '/api/featured-builds'
@@ -1450,7 +1439,6 @@ export interface FileRouteTypes {
     | '/api/access'
     | '/api/account'
     | '/api/ai'
-    | '/api/apps-deploy'
     | '/api/auth'
     | '/api/csp-report'
     | '/api/featured-builds'
@@ -1581,7 +1569,6 @@ export interface RootRouteChildren {
   ApiAccessRoute: typeof ApiAccessRoute
   ApiAccountRoute: typeof ApiAccountRoute
   ApiAiRoute: typeof ApiAiRoute
-  ApiAppsDeployRoute: typeof ApiAppsDeployRoute
   ApiAuthRoute: typeof ApiAuthRoute
   ApiCspReportRoute: typeof ApiCspReportRoute
   ApiFeaturedBuildsRoute: typeof ApiFeaturedBuildsRoute
@@ -1735,13 +1722,6 @@ declare module '@tanstack/react-router' {
       path: '/api/ai'
       fullPath: '/api/ai'
       preLoaderRoute: typeof ApiAiRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/apps-deploy': {
-      id: '/api/apps-deploy'
-      path: '/api/apps-deploy'
-      fullPath: '/api/apps-deploy'
-      preLoaderRoute: typeof ApiAppsDeployRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth': {
@@ -2742,7 +2722,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAccessRoute: ApiAccessRoute,
   ApiAccountRoute: ApiAccountRoute,
   ApiAiRoute: ApiAiRoute,
-  ApiAppsDeployRoute: ApiAppsDeployRoute,
   ApiAuthRoute: ApiAuthRoute,
   ApiCspReportRoute: ApiCspReportRoute,
   ApiFeaturedBuildsRoute: ApiFeaturedBuildsRoute,

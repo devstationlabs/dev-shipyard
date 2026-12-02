@@ -193,6 +193,19 @@ async function balanceOf(
   }
 }
 
+/** Whether publishing works end to end: the site store is there, and on
+ *  Netlify, the token can register app addresses (without it an app is
+ *  stored but its address never opens). */
+export async function hostingReady(): Promise<boolean> {
+  const [{ siteStore }, hosts] = await Promise.all([
+    import("@/lib/publish/sites.server"),
+    import("@/lib/publish/app-host.server"),
+  ]);
+  if (!(await siteStore().catch(() => null))) return false;
+  if (!hosts.onNetlify()) return true;
+  return (await withDeadline(hosts.addressCheck(), 12_000, "no_access" as const)) === "ready";
+}
+
 /** Gather everything and assess it. */
 export async function readStatus(): Promise<StatusReport> {
   const [{ faucetClients, faucetConfig }, { sponsorClients, isSponsorConfigured }] =
@@ -202,21 +215,23 @@ export async function readStatus(): Promise<StatusReport> {
     ]);
   const faucet = faucetClients();
   const sponsor = sponsorClients(qieMainnet.id);
-  const [testnet, mainnet, faucetBal, sponsorBal, usage, qieFaucetReady] = await Promise.all([
-    block(qieTestnet),
-    block(qieMainnet),
-    balanceOf(faucet?.publicClient, faucet?.address),
-    balanceOf(sponsor?.publicClient, sponsor?.address),
-    withDeadline(usageToday(), 8_000, null).catch(() => null),
-    import("@/lib/sponsor/qie-faucet.server").then((m) => m.qieFaucetReady()),
-  ]);
+  const [testnet, mainnet, faucetBal, sponsorBal, usage, qieFaucetReady, hosting] =
+    await Promise.all([
+      block(qieTestnet),
+      block(qieMainnet),
+      balanceOf(faucet?.publicClient, faucet?.address),
+      balanceOf(sponsor?.publicClient, sponsor?.address),
+      withDeadline(usageToday(), 8_000, null).catch(() => null),
+      import("@/lib/sponsor/qie-faucet.server").then((m) => m.qieFaucetReady()),
+      hostingReady().catch(() => false),
+    ]);
   const env = process.env;
   return assessStatus({
     aiConfigured: !!(env.FORTYTWO_API_KEY ?? "").trim(),
     faucet: { configured: !!faucet, balanceWei: faucetBal, dripWei: faucetConfig().dripWei },
     qieFaucetReady,
     sponsor: { configured: isSponsorConfigured(qieMainnet.id), balanceWei: sponsorBal },
-    hostingConfigured: true,
+    hostingConfigured: hosting,
     usage,
     blocks: { testnet, mainnet },
   });

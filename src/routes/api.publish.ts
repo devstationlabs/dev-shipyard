@@ -6,6 +6,7 @@ import { recordPublished, recordUnpublished } from "@/lib/records/apps.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
 import {
   publishSite,
+  readSite,
   sitesFor,
   siteStore,
   slugStatus,
@@ -14,7 +15,11 @@ import {
 import {
   addAppHost,
   addressCheck,
+  capacityFor,
+  claimAppHost,
+  maxAppAliases,
   registersHosts,
+  releaseAppHost,
   removeAppHost,
 } from "@/lib/publish/app-host.server";
 import { normaliseSlug } from "@/lib/publish/sites";
@@ -22,19 +27,20 @@ import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 // Publishes a built app to <name>.devstation.online.
 //
-// A thin proxy in front of the runner's /publish, for the same reason the other
-// runner-backed routes here are proxies: the runner's token must never reach a
-// browser.
-//
-// Apps are hosted on the runner host rather than on Netlify because a subdomain
-// there costs a site from a limited plan, while here it is a directory. See
-// services/runner/src/publish.ts for the ownership and path-safety rules: a
+// The files go into the console's own store (lib/publish/sites.server.ts) and
+// are served by host from this same deployment (lib/publish/serve.server.ts);
+// on Netlify each app's hostname is also added to the site's domain aliases
+// (lib/publish/app-host.server.ts), which is what makes the address open. A
 // published app is arbitrary user content on a DevStation hostname, so the
 // wallet that first claims a name is the only one that can overwrite it.
+//
+// An app is recorded for the leaderboard and the showcase only once its
+// address is live: a publish whose address could not be registered is saved,
+// answered with live: false and the reason, and is not counted.
 
 const PER_IP_LIMIT = 20;
 /** Availability checks are typed one keystroke at a time, so this is far
- *  higher than the publish limits: it costs a file-system stat. */
+ *  higher than the publish limits: it costs one store read. */
 const CHECK_LIMIT = 300;
 const PER_WALLET_LIMIT = 10;
 const WINDOW_MS = 60 * 60 * 1000;
@@ -97,7 +103,7 @@ export const Route = createFileRoute("/api/publish")({
         if (!owner) {
           return Response.json({
             configured: !!(await siteStore()),
-            addresses: await addressCheck(fetch, process.env, APPS_DOMAIN),
+            addresses: await addressCheck(fetch, process.env),
           });
         }
         if (!ADDRESS.test(owner)) return fail("bad_owner", "Unknown wallet.", 400);
@@ -144,15 +150,22 @@ export const Route = createFileRoute("/api/publish")({
           return fail("rate_limited", "Too many publishes from this wallet.", 429);
         }
 
+        const store = await siteStore();
+        if (!store) return fail("unavailable", "Publishing is unavailable.", 503);
+
+        // Netlify caps the addresses one site can have. A new app past the
+        // cap is refused here, before today's quota is spent on it.
+        const hosting = registersHosts();
+        const limit = maxAppAliases();
+        if (hosting) {
+          const room = await capacityFor(store, parsed.data.slug, limit).catch(() => null);
+          if (room && !room.ok) return fail("full", room.message, 503);
+        }
+
         const who = { wallet: owner, ip };
         const quota = await takeQuota("publish", who);
         if (!quota.ok) return fail("rate_limited", quota.message, 429);
 
-        const store = await siteStore();
-        if (!store) {
-          await refundQuota("publish", who);
-          return fail("unavailable", "Publishing is unavailable.", 503);
-        }
         const result = await publishSite(
           store,
           {
@@ -166,37 +179,62 @@ export const Route = createFileRoute("/api/publish")({
           console.error("publish:", err);
           return { ok: false, message: "The publish failed. Try again." } as const;
         });
+        if (!result.ok || !result.slug || !result.url) {
+          await refundQuota("publish", who);
+          return Response.json(result, { status: 400 });
+        }
+        const slug = result.slug;
+
         let address: { live: boolean; note?: string } = { live: true };
-        if (result.ok && result.slug && registersHosts()) {
+        if (hosting) {
           // Netlify routes a hostname only once the site lists it.
-          const host = await addAppHost(`${result.slug}.${APPS_DOMAIN}`);
+          const host = await addAppHost(store, slug, APPS_DOMAIN).catch(
+            (err): { ok: false; message: string; full?: boolean } => {
+              console.error("publish: address step failed:", err);
+              return { ok: false, message: "The address could not be registered." };
+            },
+          );
+          if (!host.ok && host.full) {
+            // The last place went to another app between the check above and
+            // now. A new app never had an address: take it down again (never
+            // an app that was already there, which a republish replaced).
+            const site = await readSite(store, slug).catch(() => null);
+            if (site && site.createdAt === site.updatedAt)
+              await unpublishSite(store, slug, owner).catch(() => undefined);
+            await refundQuota("publish", who);
+            return fail("full", host.message, 503);
+          }
           if (!host.ok) {
             console.error("publish: address not registered:", host.message);
             address = { live: false, note: host.message };
           }
+        } else {
+          // No Netlify here (local, tests): still keep the list of apps that
+          // should have an address, so a Netlify deployment starts from it.
+          await claimAppHost(store, slug, Number.POSITIVE_INFINITY).catch(() => undefined);
         }
-        if (result.ok && result.url) {
+
+        if (address.live) {
           // DevStation's own record of it: the leaderboard and the showcase.
+          // Only for an app people can actually open.
           await recordPublished({
-            siteId: `site-${result.slug}`,
+            siteId: `site-${slug}`,
             url: result.url,
-            name: result.slug ?? parsed.data.slug,
+            name: slug,
             owner,
             hosted: "devstation",
           });
         } else {
+          // Nothing went live, so this does not count against today's
+          // allowance: publishing again retries the address.
           await refundQuota("publish", who);
         }
-        return Response.json(
-          result.ok ? { ...result, live: address.live, note: address.note } : result,
-          { status: result.ok ? 200 : 400 },
-        );
+        return Response.json({ ...result, live: address.live, note: address.note });
       },
 
       DELETE: async ({ request }) => {
-        // Taking a site down is the owner's decision. The runner enforces the
-        // same rule from the header this sends; both check, because either one
-        // alone is a single point of failure for somebody else's site.
+        // Taking a site down is the owner's decision: the wallet that signed
+        // the grant must be the one in the site's manifest (unpublishSite).
         const granted = grantedOwner(request);
         if (!granted) return fail(...NO_GRANT);
 
@@ -211,9 +249,16 @@ export const Route = createFileRoute("/api/publish")({
         if (!store) return fail("unavailable", "Publishing is unavailable.", 503);
         const gone = await unpublishSite(store, parsed.data.slug, owner);
         const slug = normaliseSlug(parsed.data.slug);
-        if (gone && slug) await recordUnpublished(`site-${slug}`, owner);
-        if (gone && slug && registersHosts())
-          await removeAppHost(`${slug}.${APPS_DOMAIN}`).catch(() => undefined);
+        if (gone && slug) {
+          await recordUnpublished(`site-${slug}`, owner);
+          // Its address goes too, which frees a place for another app.
+          if (registersHosts()) {
+            const host = await removeAppHost(store, slug, APPS_DOMAIN).catch(() => null);
+            if (!host?.ok) console.error("unpublish: address not removed:", host?.message);
+          } else {
+            await releaseAppHost(store, slug).catch(() => undefined);
+          }
+        }
         return Response.json({ ok: gone }, { status: gone ? 200 : 404 });
       },
     },
