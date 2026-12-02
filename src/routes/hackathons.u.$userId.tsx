@@ -39,6 +39,7 @@ function Profile() {
             {mine && (
               <Link
                 to="/hackathons/account"
+                search={{ edit: true }}
                 className="rounded border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface-2"
               >
                 Edit profile

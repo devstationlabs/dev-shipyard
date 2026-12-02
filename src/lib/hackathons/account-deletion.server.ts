@@ -40,6 +40,7 @@
 //   - judges' scores they gave on other people's entries
 
 import { forgetNotifications } from "./notifications.server";
+import { forgetDrafts } from "./submission-drafts.server";
 import { forgetTeams, teamsOf } from "./teams.server";
 import { UNCHANGED, type DocStore } from "@/lib/records/doc-store.server";
 import { featuredById } from "./featured";
@@ -283,6 +284,7 @@ export async function deleteAccountData(
   await forgetHosting(store, me);
   await forgetTeams(store, me, now);
   await forgetNotifications(store, me).catch(() => undefined);
+  await forgetDrafts(store, me);
   for (const key of [`projects-by/${me}`, `projects-invites/${me}`, `events-by/${me}`])
     await store.updateIf<{ ids: string[] }>(key, (cur) =>
       cur?.ids.length ? { ids: [] } : UNCHANGED,

@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import { toast } from "sonner";
-import { Send, Trash2 } from "lucide-react";
+import { Check, Loader2, Save, Send, Trash2 } from "lucide-react";
 import { z } from "zod";
 import { FolderGit2 } from "lucide-react";
 import { PageIntro } from "@/components/hackathon-app/summit";
@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { useMe } from "@/lib/users/client";
 import { Person } from "@/components/hackathon-app/Person";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
-import { when } from "@/lib/hackathons/format";
+import { relative, when } from "@/lib/hackathons/format";
+import type { SubmissionDraft } from "@/lib/hackathons/submission-drafts";
 import {
   hackathonAction,
   useHackathon,
@@ -86,6 +87,107 @@ function SubmitForm({ event: e }: { event: EventView }) {
   });
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
+  // Saved progress (lib/hackathons/submission-drafts.ts): before there is an
+  // entry, the form can be saved as a private draft and picked up later, on
+  // any device. Saved on request and a few seconds after each change.
+  const signedIn = !!me.data?.user;
+  const draftsOn = signedIn && !mine && (e.phase === "open" || e.phase === "upcoming");
+  const [draftAt, setDraftAt] = useState<number | null>(null);
+  const [draftState, setDraftState] = useState<"idle" | "saving" | "error">("idle");
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const dirty = useRef(false);
+  // The form as last saved (or loaded): autosave skips an unchanged form.
+  const lastSaved = useRef(JSON.stringify(form));
+  const formRef = useRef(form);
+  formRef.current = form;
+  useEffect(() => {
+    if (!draftsOn || draftLoaded) return;
+    let stop = false;
+    void loadDraft(e.id)
+      .then((saved) => {
+        if (stop || !saved) return;
+        // What a deploy screen carried here wins over the draft's contract and
+        // links, as it does over a saved entry.
+        const f = formRef.current;
+        const merged = {
+          ...f,
+          ...saved.draft,
+          chainId: s.contract && carriedChain ? f.chainId : (saved.draft.chainId ?? f.chainId),
+          contract: s.contract ?? saved.draft.contract,
+          appUrl: s.app ?? saved.draft.appUrl,
+          repoUrl: s.repo ?? saved.draft.repoUrl,
+        };
+        lastSaved.current = JSON.stringify(merged);
+        setForm(merged);
+        setDraftAt(saved.savedAt);
+      })
+      .catch(() => undefined)
+      .finally(() => !stop && setDraftLoaded(true));
+    return () => {
+      stop = true;
+    };
+    // Loaded once per event, when drafts apply.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftsOn, draftLoaded, e.id]);
+  const saveDraft = async (quiet: boolean) => {
+    if (!draftsOn) return;
+    dirty.current = false;
+    setDraftState("saving");
+    try {
+      const f = formRef.current;
+      lastSaved.current = JSON.stringify(f);
+      const savedAt = await postDraft({
+        action: "save",
+        id: e.id,
+        draft: { ...f, chainId: Number(f.chainId) as 1983 | 1990 },
+      });
+      setDraftAt(savedAt);
+      setDraftState("idle");
+      if (!quiet) toast.success("Draft saved. Come back any time to finish it.");
+    } catch (err) {
+      dirty.current = true;
+      setDraftState("error");
+      if (!quiet) toast.error((err as Error).message);
+    }
+  };
+  useEffect(() => {
+    if (!draftsOn || !draftLoaded) return;
+    if (JSON.stringify(form) === lastSaved.current) return;
+    dirty.current = true;
+    const t = setTimeout(() => {
+      if (dirty.current) void saveDraft(true);
+    }, 4000);
+    return () => clearTimeout(t);
+    // Autosave a few seconds after the last change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form]);
+  const discard = async () => {
+    if (!confirm("Discard your saved draft? The form will be cleared.")) return;
+    try {
+      await postDraft({ action: "discard", id: e.id });
+      dirty.current = false;
+      setDraftAt(null);
+      setForm((f) => ({
+        ...f,
+        title: "",
+        tagline: "",
+        description: "",
+        track: "",
+        contract: "",
+        appUrl: "",
+        repoUrl: "",
+        videoUrl: "",
+        team: "",
+        members: "",
+        projectId: "",
+        feedback: "",
+      }));
+      toast.success("Draft discarded");
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
   // Start from one of your projects: its details fill the form.
   const refreshProjects = useRefreshProjects();
   const myProjects = useMyProjects(!!me.data?.user);
@@ -154,6 +256,9 @@ function SubmitForm({ event: e }: { event: EventView }) {
     try {
       await hackathonAction({ action: "submit", id: e.id, submission: parsed.data });
       toast.success(mine ? "Entry updated" : "Submitted");
+      // The entry is saved now: its draft is no longer needed.
+      dirty.current = false;
+      if (draftsOn) void postDraft({ action: "discard", id: e.id }).catch(() => undefined);
       refresh(e.id);
       refreshProjects(parsed.data.projectId || undefined);
       void navigate({ to: "/hackathons/$id", params: { id: e.id } });
@@ -191,6 +296,21 @@ function SubmitForm({ event: e }: { event: EventView }) {
           Deadline {when(e.deadline)}. You can edit your entry until then.
         </PageIntro>
         <div className={cn(card, "space-y-5 p-6 sm:p-8")}>
+          {draftsOn && draftAt && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-info/30 bg-info/5 px-4 py-3 text-sm text-info">
+              <span>
+                You're continuing a saved draft (saved {relative(draftAt)}). It isn't submitted yet:
+                only you can see it.
+              </span>
+              <button
+                type="button"
+                onClick={discard}
+                className="text-xs font-medium underline hover:no-underline"
+              >
+                Discard draft
+              </button>
+            </div>
+          )}
           {myProjects.data && myProjects.data.projects.length > 0 && (
             <div className="rounded-xl bg-surface-2/70 p-4">
               <label
@@ -416,8 +536,23 @@ function SubmitForm({ event: e }: { event: EventView }) {
               <Send className="h-3.5 w-3.5" />{" "}
               {me.data?.user ? (mine ? "Save changes" : "Submit") : "Sign in to submit"}
             </button>
+            {draftsOn && (
+              <button
+                type="button"
+                onClick={() => void saveDraft(false)}
+                disabled={busy || draftState === "saving"}
+                className={ghostCls}
+              >
+                {draftState === "saving" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}{" "}
+                Save draft
+              </button>
+            )}
             <Link to="/hackathons/$id" params={{ id: e.id }} className={ghostCls}>
-              Cancel
+              {draftsOn ? "Finish later" : "Cancel"}
             </Link>
             {mine && open && (
               <button onClick={remove} disabled={busy} className={`${ghostCls} text-danger`}>
@@ -425,6 +560,26 @@ function SubmitForm({ event: e }: { event: EventView }) {
               </button>
             )}
           </div>
+          {draftsOn && (
+            <p className="flex items-center gap-1.5 text-xs text-meta" aria-live="polite">
+              {draftState === "saving" ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" /> Saving draft…
+                </>
+              ) : draftState === "error" ? (
+                <span className="text-danger">
+                  The draft couldn't be saved. Check your connection and press Save draft.
+                </span>
+              ) : draftAt ? (
+                <>
+                  <Check className="h-3 w-3 text-success" /> Draft saved {relative(draftAt)}. Your
+                  progress is kept as you type; come back any time to finish and submit.
+                </>
+              ) : (
+                <>Your progress is saved as a draft as you type, so you can finish later.</>
+              )}
+            </p>
+          )}
           <p className="text-xs text-meta">
             Your entry is visible to judges now, and to everyone once the organisers make the builds
             public.
@@ -433,4 +588,34 @@ function SubmitForm({ event: e }: { event: EventView }) {
       </div>
     </div>
   );
+}
+
+async function loadDraft(id: string): Promise<{ draft: SubmissionDraft; savedAt: number } | null> {
+  const res = await fetch(`/api/submission-drafts?id=${encodeURIComponent(id)}`, {
+    credentials: "same-origin",
+  });
+  const body = (await res.json().catch(() => null)) as {
+    draft?: SubmissionDraft | null;
+    savedAt?: number | null;
+    message?: string;
+  } | null;
+  if (!res.ok) throw new Error(body?.message ?? "Could not load your draft.");
+  return body?.draft && body.savedAt ? { draft: body.draft, savedAt: body.savedAt } : null;
+}
+
+async function postDraft(
+  body: { action: "save"; id: string; draft: SubmissionDraft } | { action: "discard"; id: string },
+): Promise<number | null> {
+  const res = await fetch("/api/submission-drafts", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const out = (await res.json().catch(() => null)) as {
+    savedAt?: number | null;
+    message?: string;
+  } | null;
+  if (!res.ok) throw new Error(out?.message ?? "Could not save your draft.");
+  return out?.savedAt ?? null;
 }

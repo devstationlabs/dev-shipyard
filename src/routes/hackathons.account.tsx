@@ -3,15 +3,29 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAccount } from "wagmi";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Trash2, Unlink, Wallet } from "lucide-react";
+import {
+  Github,
+  Globe,
+  GraduationCap,
+  Loader2,
+  MapPin,
+  Pencil,
+  Trash2,
+  Unlink,
+  Wallet,
+} from "lucide-react";
 import { ME_KEY, authAction, useMe, useRefreshMe } from "@/lib/users/client";
 import type { SelfView } from "@/lib/users/model";
 import { ensureGrant } from "@/lib/agent-access/grant";
 import { ConnectModal } from "@/components/web3/ConnectModal";
 import { WalletText } from "@/components/builder/BuilderName";
+import { Avatar } from "@/components/hackathon-app/AppFrame";
 
 export const Route = createFileRoute("/hackathons/account")({
   head: () => ({ meta: [{ title: "Your account · DevStation Hackathons" }] }),
+  // ?edit=1 opens the profile editor (the public profile's "Edit profile").
+  validateSearch: (s: Record<string, unknown>): { edit?: boolean } =>
+    s.edit === 1 || s.edit === "1" || s.edit === true ? { edit: true } : {},
   component: AccountPage,
 });
 
@@ -22,6 +36,7 @@ function AccountPage() {
   const me = useMe();
   const navigate = useNavigate();
   const user = me.data?.user;
+  const { edit } = Route.useSearch();
   useEffect(() => {
     if (me.data && !user)
       navigate({ to: "/hackathons/signin", search: { next: "/hackathons/account" } });
@@ -42,7 +57,7 @@ function AccountPage() {
           </Link>
         </p>
       </div>
-      <ProfileForm user={user} />
+      <ProfileSection user={user} startEditing={!!edit} />
       <WalletCard user={user} />
       <DeleteAccount />
     </div>
@@ -148,7 +163,103 @@ function DeleteAccount() {
   );
 }
 
-function ProfileForm({ user }: { user: SelfView }) {
+/** The profile as others see it, with an Edit button; the form only opens on
+ *  request, so the page reads as an account page, not a blank form. */
+function ProfileSection({ user, startEditing }: { user: SelfView; startEditing: boolean }) {
+  const [editing, setEditing] = useState(startEditing);
+  if (editing) return <ProfileForm user={user} onDone={() => setEditing(false)} />;
+  const p = user.profile;
+  const empty =
+    !p.headline && !p.location && !p.github && !p.website && !p.bio && p.skills.length === 0;
+  return (
+    <section
+      aria-labelledby="profile-heading"
+      className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm"
+    >
+      <div className="h-20 bg-gradient-to-r from-primary/80 via-primary/50 to-primary/20" />
+      <div className="px-5 pb-5">
+        <div className="-mt-10 flex flex-wrap items-end justify-between gap-3">
+          <Avatar name={user.name} className="h-20 w-20 text-2xl ring-4 ring-surface" />
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-medium text-foreground hover:bg-surface-2"
+          >
+            <Pencil className="h-3.5 w-3.5" /> Edit profile
+          </button>
+        </div>
+        <h2 id="profile-heading" className="mt-3 text-xl font-semibold text-foreground">
+          {user.name}
+        </h2>
+        {p.headline && <p className="mt-0.5 text-sm text-muted-foreground">{p.headline}</p>}
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-meta">
+          {p.location && (
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-4 w-4" /> {p.location}
+            </span>
+          )}
+          {p.student && (
+            <span className="inline-flex items-center gap-1.5">
+              <GraduationCap className="h-4 w-4" /> Student
+            </span>
+          )}
+          {p.github && (
+            <a
+              href={`https://github.com/${p.github}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 hover:text-foreground"
+            >
+              <Github className="h-4 w-4" /> {p.github}
+            </a>
+          )}
+          {p.website && (
+            <a
+              href={p.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 hover:text-foreground"
+            >
+              <Globe className="h-4 w-4" />{" "}
+              {p.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+            </a>
+          )}
+        </div>
+        {p.bio && (
+          <div className="mt-5">
+            <h3 className="text-xs font-medium uppercase tracking-wide text-meta">About</h3>
+            <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-foreground">
+              {p.bio}
+            </p>
+          </div>
+        )}
+        {p.skills.length > 0 && (
+          <div className="mt-5">
+            <h3 className="text-xs font-medium uppercase tracking-wide text-meta">Skills</h3>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {p.skills.map((s) => (
+                <span
+                  key={s}
+                  className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs text-foreground"
+                >
+                  {s}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {empty && (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Your profile is empty. Add a headline, skills and a short bio so teams and organisers
+            know who you are.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ProfileForm({ user, onDone }: { user: SelfView; onDone: () => void }) {
   const refresh = useRefreshMe();
   const [form, setForm] = useState({
     name: user.name,
@@ -178,6 +289,7 @@ function ProfileForm({ user }: { user: SelfView }) {
       });
       await refresh();
       toast.success("Profile saved");
+      onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save");
     } finally {
@@ -205,7 +317,7 @@ function ProfileForm({ user }: { user: SelfView }) {
       onSubmit={save}
       className="space-y-4 rounded-2xl border border-border bg-surface shadow-sm p-5"
     >
-      <h2 className="font-semibold text-foreground">Profile</h2>
+      <h2 className="font-semibold text-foreground">Edit profile</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {field("name", "Full name", { autoComplete: "name", required: true })}
         {field("headline", "Headline", { placeholder: "Solidity developer, founder…" })}
@@ -240,6 +352,14 @@ function ProfileForm({ user }: { user: SelfView }) {
         className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
       >
         {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save profile
+      </button>
+      <button
+        type="button"
+        onClick={onDone}
+        disabled={busy}
+        className="ml-2 rounded-full px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+      >
+        Cancel
       </button>
     </form>
   );
