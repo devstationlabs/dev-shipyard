@@ -100,7 +100,10 @@ function ProfileForm({ user }: { user: SelfView }) {
   );
 
   return (
-    <form onSubmit={save} className="space-y-4 rounded-xl border border-border bg-surface p-5">
+    <form
+      onSubmit={save}
+      className="space-y-4 rounded-2xl border border-border bg-surface shadow-sm p-5"
+    >
       <h2 className="font-semibold text-foreground">Profile</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {field("name", "Full name", { autoComplete: "name", required: true })}
@@ -133,7 +136,7 @@ function ProfileForm({ user }: { user: SelfView }) {
       <button
         type="submit"
         disabled={busy}
-        className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
+        className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
       >
         {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save profile
       </button>
@@ -168,7 +171,7 @@ function WalletCard({ user }: { user: SelfView }) {
   };
 
   return (
-    <section className="space-y-3 rounded-xl border border-border bg-surface p-5">
+    <section className="space-y-3 rounded-2xl border border-border bg-surface shadow-sm p-5">
       <h2 className="flex items-center gap-2 font-semibold text-foreground">
         <Wallet className="h-4 w-4 text-primary" /> Payout wallet
       </h2>
@@ -204,7 +207,7 @@ function WalletCard({ user }: { user: SelfView }) {
         <button
           onClick={link}
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {isConnected ? "Link this wallet" : "Connect a wallet"}

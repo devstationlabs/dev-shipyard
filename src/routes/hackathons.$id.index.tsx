@@ -4,14 +4,28 @@ import { useMe } from "@/lib/users/client";
 import { featuredById } from "@/lib/hackathons/featured";
 import { FeaturedEvent } from "@/components/hackathon-app/FeaturedEvent";
 import { toast } from "sonner";
-import { Check, CheckCircle2, Gavel, LogOut, Pencil, Send, UserPlus, Users, X } from "lucide-react";
-import { PageHeader } from "@/components/shared/PageHeader";
+import {
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Gavel,
+  Globe,
+  LogOut,
+  Pencil,
+  Send,
+  Trophy,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import { Hero, HeroBadge, HeroMeta } from "@/components/hackathon-app/summit";
+import { pill } from "@/components/hackathon-app/summit-styles";
+import { cn } from "@/lib/utils";
 import { SignInHint } from "@/components/hackathons/SignIn";
 import { Person } from "@/components/hackathon-app/Person";
 import {
   Field,
   OutLink,
-  PhaseChip,
   Prose,
   Section,
   buttonCls,
@@ -20,7 +34,7 @@ import {
 } from "@/components/hackathons/bits";
 import { money, relative, utc, when } from "@/lib/hackathons/format";
 import { hackathonAction, useHackathon, useRefreshHackathon } from "@/lib/hackathons/client";
-import { MAX_TEAM, type EventView, type SubmissionView } from "@/lib/hackathons/model";
+import { MAX_TEAM, PHASE_LABEL, type EventView, type SubmissionView } from "@/lib/hackathons/model";
 import { slugForChainId } from "@/lib/explorer/network";
 import { chainConfig } from "@/lib/chains";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
@@ -45,15 +59,25 @@ function EventPage() {
 
 function HostedEvent({ id }: { id: string }) {
   const q = useHackathon(id);
-  if (q.isLoading) return <p className="p-8 font-mono text-xs text-meta">Loading…</p>;
+  if (q.isLoading)
+    return (
+      <Hero>
+        <div className="mx-auto h-64 max-w-3xl animate-pulse rounded-3xl bg-white/5" />
+      </Hero>
+    );
   if (q.isError || !q.data)
     return (
-      <div className="p-8 font-mono text-xs">
-        <p className="text-danger">{(q.error as Error)?.message ?? "Not found."}</p>
-        <Link to="/hackathons" className="mt-2 inline-block text-primary hover:underline">
-          All hackathons
-        </Link>
-      </div>
+      <Hero>
+        <div className="mx-auto max-w-xl pb-16 text-center">
+          <h1 className="text-4xl font-medium tracking-tight">Not found</h1>
+          <p className="mt-3 text-white/70">
+            {(q.error as Error)?.message ?? "This event does not exist."}
+          </p>
+          <Link to="/hackathons" className={cn(pill.glass, "mt-8")}>
+            All hackathons
+          </Link>
+        </div>
+      </Hero>
     );
   return <EventBody event={q.data.event} viewer={q.data.viewer} />;
 }
@@ -89,94 +113,111 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={["DevStation", "Hackathons", e.title]}
-        title={e.title}
-        subtitle={e.tagline || `${e.kind === "bounty" ? "Bounty" : "Hackathon"} by ${e.host}`}
-      />
-      <div className="space-y-8 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
-        <SignInHint viewer={viewer} eventId={e.id} />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs">
-          <PhaseChip phase={e.phase} />
-          <span className="text-muted-foreground">
-            by{" "}
+      <Hero>
+        <div className="mx-auto max-w-4xl text-center">
+          <HeroBadge>
+            <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0b0b0e]">
+              {PHASE_LABEL[e.phase]}
+            </span>
+            {e.kind === "bounty" ? "Bounty" : "Hackathon"} by{" "}
             {e.hostUrl ? (
-              <OutLink href={e.hostUrl}>{e.host}</OutLink>
+              <a
+                href={e.hostUrl}
+                target="_blank"
+                rel="noopener noreferrer nofollow ugc"
+                className="underline"
+              >
+                {e.host}
+              </a>
             ) : (
-              <span className="text-foreground">{e.host}</span>
+              e.host
             )}
-          </span>
-          <span className="text-muted-foreground" title={utc(e.startsAt)}>
-            Opens <span className="text-foreground">{when(e.startsAt)}</span>
-          </span>
-          <span className="text-muted-foreground" title={utc(e.deadline)}>
-            Deadline <span className="text-foreground">{when(e.deadline)}</span> (
-            {relative(e.deadline)})
-          </span>
-          {e.resultsBy && (
-            <span className="text-muted-foreground">
-              Results by <span className="text-foreground">{when(e.resultsBy)}</span>
-            </span>
+          </HeroBadge>
+          <h1 className="mt-7 text-balance text-[40px] font-medium leading-[1.04] tracking-[-0.03em] sm:text-6xl lg:text-7xl">
+            {e.title}
+          </h1>
+          {e.tagline && (
+            <p className="mx-auto mt-5 max-w-xl text-pretty text-base leading-relaxed text-white/75 sm:text-lg">
+              {e.tagline}
+            </p>
           )}
-          <span className="text-muted-foreground">
-            {e.participantCount} joined · {e.entryCount} {e.entryCount === 1 ? "entry" : "entries"}
-          </span>
-          <span className="text-muted-foreground">
-            {e.chains.map((c) => (c === 1990 ? "QIE Mainnet" : "QIE Testnet")).join(" or ")}
-          </span>
+          <div className="mt-9 flex flex-wrap justify-center gap-3">
+            {canJoin && (
+              <button
+                onClick={join}
+                disabled={busy}
+                className={cn(pill.primary, "disabled:opacity-60")}
+              >
+                <UserPlus className="h-4 w-4" />
+                {e.kind === "bounty" ? "Take on this bounty" : "Register for this hackathon"}
+              </button>
+            )}
+            {!regOpen && !e.registered && e.kind !== "bounty" && (
+              <span className={cn(pill.glass, "cursor-default opacity-70 hover:bg-white/15")}>
+                Registration closed
+              </span>
+            )}
+            {e.registered && e.phase !== "ended" && (
+              <span className={cn(pill.glass, "cursor-default")}>
+                <CheckCircle2 className="h-4 w-4 text-success" /> You're registered
+              </span>
+            )}
+            {e.phase === "open" && !e.memberOf && (
+              <Link to="/hackathons/$id/submit" params={{ id: e.id }} className={pill.primary}>
+                <Send className="h-4 w-4" />{" "}
+                {e.mine
+                  ? "Edit your entry"
+                  : e.kind === "bounty"
+                    ? "Submit a claim"
+                    : "Submit a project"}
+              </Link>
+            )}
+            {judge && (
+              <Link to="/hackathons/$id/judge" params={{ id: e.id }} className={pill.glass}>
+                <Gavel className="h-4 w-4" /> {e.role === "organiser" ? "Judge and award" : "Judge"}
+              </Link>
+            )}
+            {e.role === "organiser" && !e.winnersPublishedAt && (
+              <Link to="/hackathons/new" search={{ edit: e.id }} className={pill.glass}>
+                <Pencil className="h-4 w-4" /> Edit event
+              </Link>
+            )}
+          </div>
         </div>
-
-        <div className="flex flex-wrap gap-2">
-          {canJoin && (
-            <button
-              onClick={join}
-              disabled={busy}
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
-            >
-              <UserPlus className="h-4 w-4" />
-              {e.kind === "bounty" ? "Take on this bounty" : "Register for this hackathon"}
-            </button>
-          )}
-          {!regOpen && !e.registered && e.kind !== "bounty" && (
-            <span className="inline-flex items-center rounded-md border border-border px-4 py-2 text-sm text-meta">
-              Registration closed
-            </span>
-          )}
-          {e.registered && e.phase !== "ended" && (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-success/10 px-3 py-2 text-sm font-medium text-success">
-              <CheckCircle2 className="h-4 w-4" /> You're registered
-            </span>
-          )}
-          {e.phase === "open" && !e.memberOf && (
-            <Link to="/hackathons/$id/submit" params={{ id: e.id }} className={buttonCls}>
-              <Send className="h-3.5 w-3.5" />{" "}
-              {e.mine
-                ? "Edit your entry"
-                : e.kind === "bounty"
-                  ? "Submit a claim"
-                  : "Submit a project"}
-            </Link>
-          )}
-          {judge && (
-            <Link to="/hackathons/$id/judge" params={{ id: e.id }} className={ghostCls}>
-              <Gavel className="h-3.5 w-3.5" />{" "}
-              {e.role === "organiser" ? "Judge and award" : "Judge"}
-            </Link>
-          )}
-          {e.role === "organiser" && !e.winnersPublishedAt && (
-            <Link to="/hackathons/new" search={{ edit: e.id }} className={ghostCls}>
-              <Pencil className="h-3.5 w-3.5" /> Edit event
-            </Link>
-          )}
-        </div>
+        <HeroMeta
+          items={[
+            {
+              icon: <CalendarDays />,
+              text: (
+                <span title={utc(e.deadline)}>
+                  {e.phase === "upcoming"
+                    ? `Opens ${when(e.startsAt)}`
+                    : `Deadline ${when(e.deadline)} (${relative(e.deadline)})`}
+                </span>
+              ),
+            },
+            {
+              icon: <Globe />,
+              text: e.chains.map((c) => (c === 1990 ? "QIE Mainnet" : "QIE Testnet")).join(" or "),
+            },
+            {
+              icon: <Users />,
+              text: `${e.participantCount} joined · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`,
+            },
+            ...(e.resultsBy ? [{ icon: <Trophy />, text: `Results by ${when(e.resultsBy)}` }] : []),
+          ]}
+        />
+      </Hero>
+      <div className="mx-auto max-w-4xl space-y-12 px-4 py-14 sm:px-6">
+        <SignInHint viewer={viewer} eventId={e.id} />
 
         {e.invites.length > 0 && regOpen && (
           <Section title="Team invitations">
-            <ul className="divide-y divide-border rounded border border-border">
+            <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
               {e.invites.map((inv) => (
                 <li
                   key={inv.from}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 font-mono text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
                 >
                   <span className="text-muted-foreground">
                     <Person address={inv.from} className="text-foreground" /> invited you to
@@ -211,7 +252,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
         )}
 
         {e.memberOf && (
-          <div className="flex flex-wrap items-center gap-2 rounded border border-border bg-surface px-3 py-2 font-mono text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
             <Users className="h-3.5 w-3.5 text-primary" />
             <span className="flex-1">
               You are on <Person address={e.memberOf} className="text-foreground" />
@@ -243,13 +284,13 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           <Section
             title={e.winnersPublishedAt ? "Winners" : "Winners (draft, only organisers see this)"}
           >
-            <ul className="divide-y divide-border rounded border border-border">
+            <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
               {e.winners.map((w) => {
                 const s = e.submissions.find((x) => x.id === w.submissionId);
                 return (
                   <li
                     key={w.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 font-mono text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
                   >
                     <span>
                       <span className="text-primary">{w.prize}</span> ·{" "}
@@ -294,7 +335,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
               {e.prizes.map((p, i) => (
                 <li
                   key={i}
-                  className="rounded border border-border bg-surface px-3 py-2 font-mono text-xs"
+                  className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
                 >
                   <div className="text-foreground">{p.label}</div>
                   <div className="text-primary">
@@ -315,9 +356,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
               ))}
             </ul>
             {e.prizes.some((p) => p.currency === "USDT") && (
-              <p className="font-mono text-[10px] text-meta">
-                USDT prizes are paid by QIE directly.
-              </p>
+              <p className="text-xs text-meta">USDT prizes are paid by QIE directly.</p>
             )}
           </Section>
         )}
@@ -326,8 +365,8 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           <Section title="Tracks">
             <ul className="grid gap-2 sm:grid-cols-2">
               {e.tracks.map((t) => (
-                <li key={t.id} className="rounded border border-border px-3 py-2">
-                  <div className="font-mono text-xs text-foreground">{t.name}</div>
+                <li key={t.id} className="rounded-2xl border border-border bg-surface px-4 py-3">
+                  <div className="text-[15px] font-medium text-foreground">{t.name}</div>
                   {t.description && (
                     <p className="mt-1 text-sm text-muted-foreground">{t.description}</p>
                   )}

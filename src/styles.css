@@ -228,6 +228,105 @@ html.light {
   --sidebar-foreground: oklch(0.28 0.02 260);
 }
 
+/*
+ * DevStation Hackathons (hackathon.devstation.online) has its own look: a
+ * warm, light event site with Albert Sans, DM Mono labels and an orange
+ * accent, whatever the console's theme. AppFrame puts `summit-app` on <html>
+ * while a hackathon page is open, so dialogs and menus pick it up too.
+ */
+html.summit-app {
+  --font-sans: "Albert Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "DM Mono", "JetBrains Mono", ui-monospace, monospace;
+
+  --background: #f4f4f1;
+  --surface: #ffffff;
+  --surface-2: #ebebe6;
+  --border: #e1e1db;
+  --input: #ffffff;
+  --ring: #ff6a3d;
+
+  --foreground: #0b0b0e;
+  --muted: #ebebe6;
+  --muted-foreground: #55555c;
+  --meta: #7c7c84;
+
+  --card: #ffffff;
+  --card-foreground: #0b0b0e;
+  --popover: #ffffff;
+  --popover-foreground: #0b0b0e;
+
+  --primary: #f25a2c;
+  --primary-foreground: #ffffff;
+  --primary-hover: #e14a1c;
+  --secondary: #ebebe6;
+  --secondary-foreground: #0b0b0e;
+  --accent: #f25a2c;
+  --accent-foreground: #ffffff;
+
+  --success: #0f9f6e;
+  --warning: #c27a06;
+  --danger: #dc3b2f;
+  --info: #0b84c6;
+
+  /* Track tints, in fixed order. */
+  --tint-1: #ede9fe;
+  --tint-1-ink: #6d3fd9;
+  --tint-2: #fce7f3;
+  --tint-2-ink: #c02679;
+  --tint-3: #e0f2fe;
+  --tint-3-ink: #0a76b5;
+  --tint-4: #dcfce7;
+  --tint-4-ink: #0b8a5a;
+  --tint-5: #fef3c7;
+  --tint-5-ink: #b45309;
+
+  color-scheme: light;
+}
+
+html.summit-app body {
+  letter-spacing: -0.005em;
+}
+
+/* The dark gradient behind hero and closing sections. */
+.summit-mesh {
+  background-color: #0b0b0e;
+  background-image:
+    radial-gradient(60% 70% at 82% 70%, rgba(242, 90, 44, 0.75), transparent 60%),
+    radial-gradient(45% 55% at 12% 85%, rgba(242, 90, 44, 0.45), transparent 65%),
+    radial-gradient(70% 80% at 30% 15%, rgba(96, 104, 140, 0.85), transparent 70%),
+    radial-gradient(50% 60% at 65% 20%, rgba(180, 182, 196, 0.35), transparent 70%);
+}
+.summit-mesh::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  backdrop-filter: blur(40px);
+  background: rgba(11, 11, 14, 0.25);
+}
+
+/* A ticket's perforation: a dashed rule with a notch cut at each edge. */
+.ticket-cut {
+  position: relative;
+  border-top: 1.5px dashed var(--color-border);
+}
+.ticket-cut::before,
+.ticket-cut::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--color-background);
+}
+.ticket-cut::before {
+  left: -10px;
+}
+.ticket-cut::after {
+  right: -10px;
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

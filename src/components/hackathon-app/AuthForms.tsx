@@ -8,9 +8,9 @@ import { PASSWORD_MIN } from "@/lib/users/model";
 // Hackathons. Plain forms with labels; errors are the server's own words.
 
 const input =
-  "w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-meta focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary";
+  "w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-meta focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15";
 const primary =
-  "inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60";
+  "inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60";
 
 export function AuthCard({
   title,
@@ -25,7 +25,7 @@ export function AuthCard({
 }) {
   return (
     <div className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
-      <div className="rounded-xl border border-border bg-surface p-6 shadow-sm sm:p-8">
+      <div className="rounded-3xl border border-border bg-surface p-6 shadow-[0_8px_30px_-12px_rgba(11,11,14,0.15)] sm:p-8">
         <h1 className="text-xl font-bold text-foreground">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
         <div className="mt-6">{children}</div>
@@ -406,8 +406,8 @@ export function AuthTabs({ mode, next }: { mode: "signin" | "signup"; next?: str
       aria-selected={on}
       className={
         on
-          ? "flex-1 rounded-md bg-surface-2 px-3 py-2 text-center text-sm font-semibold text-foreground shadow-sm"
-          : "flex-1 rounded-md px-3 py-2 text-center text-sm font-medium text-muted-foreground hover:text-foreground"
+          ? "flex-1 rounded-full bg-surface px-3 py-2 text-center text-sm font-semibold text-foreground shadow-sm"
+          : "flex-1 rounded-full px-3 py-2 text-center text-sm font-medium text-muted-foreground hover:text-foreground"
       }
     >
       {label}
@@ -415,7 +415,7 @@ export function AuthTabs({ mode, next }: { mode: "signin" | "signup"; next?: str
   );
   return (
     <div className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
-      <div className="rounded-xl border border-border bg-surface p-6 shadow-sm sm:p-8">
+      <div className="rounded-3xl border border-border bg-surface p-6 shadow-[0_8px_30px_-12px_rgba(11,11,14,0.15)] sm:p-8">
         <h1 className="text-xl font-bold text-foreground">
           {mode === "signin" ? "Welcome back" : "Create your account"}
         </h1>
@@ -427,7 +427,7 @@ export function AuthTabs({ mode, next }: { mode: "signin" | "signup"; next?: str
         <div
           role="tablist"
           aria-label="Sign in or create an account"
-          className="mt-6 flex gap-1 rounded-lg border border-border bg-background p-1"
+          className="mt-6 flex gap-1 rounded-full bg-surface-2 p-1"
         >
           {tab("/hackathons/signin", "Sign in", mode === "signin")}
           {tab("/hackathons/signup", "Create account", mode === "signup")}

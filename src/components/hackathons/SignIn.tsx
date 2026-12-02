@@ -11,7 +11,7 @@ export function SignInHint({ eventId }: { viewer?: string | null; eventId?: stri
   const next = eventId ? `/hackathons/${eventId}` : "/hackathons";
   if (!user) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-5 py-3.5 text-sm text-muted-foreground shadow-sm">
         <span className="flex-1">
           Sign in to register, form a team and submit. New here? You can create a free account from
           there.
@@ -19,7 +19,7 @@ export function SignInHint({ eventId }: { viewer?: string | null; eventId?: stri
         <Link
           to="/hackathons/signin"
           search={{ next }}
-          className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 font-semibold text-primary-foreground hover:bg-primary-hover"
+          className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground hover:bg-primary-hover"
         >
           <LogIn className="h-3.5 w-3.5" /> Sign in
         </Link>
@@ -28,14 +28,14 @@ export function SignInHint({ eventId }: { viewer?: string | null; eventId?: stri
   }
   if (!user.wallet) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-5 py-3.5 text-sm text-muted-foreground shadow-sm">
         <Wallet className="h-4 w-4 text-primary" />
         <span className="flex-1">
           Link a payout wallet to receive prizes and have your deploys checked.
         </span>
         <Link
           to="/hackathons/account"
-          className="rounded-md border border-border px-3 py-1.5 text-foreground hover:bg-surface-2"
+          className="rounded-full border border-border px-4 py-2 font-medium text-foreground hover:bg-surface-2"
         >
           Link a wallet
         </Link>

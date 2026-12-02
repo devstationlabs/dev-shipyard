@@ -6,7 +6,7 @@ import { Person } from "./Person";
 /** A project in the gallery: what it is, who built it, where to see it. */
 export function ProjectCard({ p }: { p: PublicProject }) {
   return (
-    <article className="flex flex-col rounded-xl border border-border bg-surface p-4 transition-colors hover:border-primary/50">
+    <article className="flex flex-col rounded-2xl border border-border bg-surface shadow-sm p-4 transition-colors hover:border-primary/50">
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-semibold text-foreground">{p.title}</h3>
         {p.winner && (
@@ -25,7 +25,9 @@ export function ProjectCard({ p }: { p: PublicProject }) {
           {p.eventTitle}
         </Link>
         {p.track && (
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary">{p.track}</span>
+          <span className="rounded-full-full bg-primary/10 px-2 py-0.5 text-primary">
+            {p.track}
+          </span>
         )}
       </div>
       <div className="mt-3 text-xs text-meta">

@@ -73,7 +73,7 @@ function HostPage() {
         {me.isLoading || (user && hosting.isLoading) ? (
           <p className="text-sm text-meta">Loading…</p>
         ) : !user ? (
-          <div className="rounded-xl border border-border bg-surface p-6">
+          <div className="rounded-2xl border border-border bg-surface shadow-sm p-6">
             <p className="text-sm text-foreground">
               Sign in to apply. Hosting is reviewed by DevStation so that every prize pool listed
               here is real.
@@ -81,7 +81,7 @@ function HostPage() {
             <Link
               to="/hackathons/signin"
               search={{ next: "/hackathons/host" }}
-              className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+              className="mt-4 inline-flex rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
             >
               Sign in
             </Link>
@@ -98,7 +98,7 @@ function HostPage() {
             </p>
             <Link
               to="/hackathons/new"
-              className="mt-4 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
             >
               <Plus className="h-4 w-4" /> Create a hackathon
             </Link>
@@ -207,7 +207,10 @@ function ApplyForm({ defaultEmail }: { defaultEmail: string }) {
   );
 
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-xl border border-border bg-surface p-6">
+    <form
+      onSubmit={submit}
+      className="space-y-5 rounded-2xl border border-border bg-surface shadow-sm p-6"
+    >
       <div>
         <h2 className="font-semibold text-foreground">Apply to host</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -270,7 +273,7 @@ function ApplyForm({ defaultEmail }: { defaultEmail: string }) {
       <button
         type="submit"
         disabled={busy}
-        className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
+        className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
       >
         {busy && <Loader2 className="h-4 w-4 animate-spin" />} Send application
       </button>
@@ -306,7 +309,7 @@ function Review({ requests }: { requests: HostRequest[] }) {
       ) : (
         <ul className="mt-4 space-y-3">
           {[...pending, ...done].map((r) => (
-            <li key={r.id} className="rounded-xl border border-border bg-surface p-5">
+            <li key={r.id} className="rounded-2xl border border-border bg-surface shadow-sm p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="font-semibold text-foreground">
@@ -362,7 +365,7 @@ function Review({ requests }: { requests: HostRequest[] }) {
                   <button
                     onClick={() => decide(r.id, true)}
                     disabled={busy === r.id}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
                   >
                     <CheckCircle2 className="h-4 w-4" /> Approve
                   </button>
