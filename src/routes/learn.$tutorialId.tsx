@@ -226,6 +226,32 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
             onAnswer={(choice) => store.answer(tutorial.id, step.id, choice)}
           />
 
+          {!stepDone && (codeOk || answer !== undefined) && (
+            // Next unlocks when the code passes every check AND the question
+            // is answered correctly: say which one is still missing, so a
+            // greyed-out button never looks like a bug.
+            <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11.5px] leading-relaxed text-foreground">
+              {!codeOk ? (
+                <>
+                  <span className="font-semibold">Still to do:</span>{" "}
+                  {checks
+                    .filter((c) => !c.ok)
+                    .map((c) => todoOf(c.label))
+                    .join(", ")}
+                  .{" "}
+                  {step.check.kind === "compile"
+                    ? "Edit Lesson.sol (it compiles on its own), or use Show solution."
+                    : "Finish the deploy on the right."}
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold">Almost there:</span> answer the quick check
+                  correctly to unlock the next step.
+                </>
+              )}
+            </p>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {!codeOk && step.check.kind === "compile" && (
               <button
@@ -239,6 +265,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
               <button
                 onClick={() => setIndex(index + 1)}
                 disabled={!stepDone}
+                title={stepDone ? undefined : "Finish this step's task and quick check first"}
                 className="ml-auto inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 font-mono text-[10.5px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
               >
                 Next step <ArrowRight className="h-3 w-3" />
@@ -596,4 +623,15 @@ function Explainer({ code, onGoto }: { code: string; onGoto: (line: number) => v
       )}
     </div>
   );
+}
+
+/** A check's label as something to do: "Has setMessage()" becomes
+ *  "add setMessage() to Lesson.sol". */
+function todoOf(label: string): string {
+  if (label === "Compiles without errors") return "make Lesson.sol compile without errors";
+  if (label.startsWith("Has ")) return `add ${label.slice(4)} to Lesson.sol`;
+  if (label.startsWith("Emits ")) return `add the event ${label.slice(6)} to Lesson.sol`;
+  if (label.startsWith("Deployed ")) return `deploy ${label.slice(9)}`;
+  if (label === "Compile the code") return "compile Lesson.sol";
+  return label.charAt(0).toLowerCase() + label.slice(1);
 }
