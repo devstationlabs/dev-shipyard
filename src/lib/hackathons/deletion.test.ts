@@ -421,3 +421,57 @@ describe("deleting an account", () => {
     ]);
   });
 });
+
+describe("a deletion that runs out of time", () => {
+  it("stops after a chunk of events, keeps what it did, and carries on when asked again", async () => {
+    const { hackathonStore, readEntries } = await import("./store.server");
+    const { DeletionPaused, deleteAccountData } = await import("./account-deletion.server");
+    const store = (await hackathonStore())!;
+    const events: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const r = await H("host", {
+        action: "create",
+        event: {
+          kind: "hackathon",
+          title: `Slow Cup ${i} ${T}`,
+          host: "Test host",
+          startsAt: Date.now() - 1000,
+          deadline: Date.now() + 30 * DAY,
+          published: true,
+        },
+      });
+      expect(r.status).toBe(200);
+      events.push(r.body.event.id);
+    }
+    const registered = events.slice(0, 9);
+    for (const id of registered)
+      expect((await H("cai", { action: "register", id })).status).toBe(200);
+    // Only invited (so not in Cai's list of events): found by the scan.
+    const invited = events[9];
+    const reg = await H("ben", {
+      action: "register",
+      id: invited,
+      registration: { team: "Ben's slow team", invite: [email("cai")] },
+    });
+    expect(reg.status).toBe(200);
+    expect((await readEntries(store, invited))[ids.ben].team.invited).toContain(ids.cai);
+
+    // A clock that moves a second each look: time for one chunk, no more.
+    let t = 0;
+    const clock = () => (t += 1000);
+    await expect(
+      deleteAccountData(store, ids.cai, Date.now(), { budgetMs: 1500, clock }),
+    ).rejects.toBeInstanceOf(DeletionPaused);
+    const progress = await store.get<{ done: string[] }>(`account-deletion/${ids.cai}`);
+    expect(progress?.done).toHaveLength(8);
+    const left: string[] = [];
+    for (const id of registered) if ((await readEntries(store, id))[ids.cai]) left.push(id);
+    expect(left).toHaveLength(1);
+
+    // Asked again: it carries on from there and finishes.
+    await deleteAccountData(store, ids.cai, Date.now());
+    for (const id of registered) expect((await readEntries(store, id))[ids.cai]).toBeUndefined();
+    expect((await readEntries(store, invited))[ids.ben].team.invited).not.toContain(ids.cai);
+    expect((await store.get<{ done: string[] }>(`account-deletion/${ids.cai}`))?.done).toEqual([]);
+  });
+});

@@ -207,6 +207,8 @@ describe("hosted events: the organisers decide who sees the builds", () => {
     expect(myList.body.events.find((e: { id: string }) => e.id === id).myStatus).toBe(
       "shortlisted",
     );
+    // Capped at the newest MINE_MAX; `more` says whether any were left out.
+    expect(myList.body.more).toBe(false);
     // In public, only shortlisted builds show, with their status.
     await H("admin", { action: "entries-visibility", id, public: true });
     const subs = (await H(null, undefined, `?id=${id}`)).body.event.submissions as Array<{

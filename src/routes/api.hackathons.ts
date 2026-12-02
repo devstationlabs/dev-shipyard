@@ -75,6 +75,7 @@ import {
 } from "@/lib/hackathons/store.server";
 import type { DocStore } from "@/lib/records/doc-store.server";
 import { invalidatePublicBuilds } from "@/lib/hackathons/public-builds.server";
+import { inChunks } from "@/lib/hackathons/retry.server";
 import { linkSubmission, maySubmit, unlinkSubmission } from "@/lib/hackathons/projects";
 import { changeProject, eventsOf, noteEvent, readProject } from "@/lib/hackathons/projects.server";
 import { broadcast, notify, postToEvent } from "@/lib/hackathons/notifications.server";
@@ -255,6 +256,8 @@ async function imagesOf(store: DocStore, ids: string[]): Promise<Map<string, str
 }
 
 const PROJECTS_TTL_MS = 30_000;
+/** At most this many of someone's events in "My hackathons", newest first. */
+export const MINE_MAX = 100;
 let projectsCache: { at: number; list: PublicProject[] } | null = null;
 
 /** Which builds the public sees changed here (a status, the visibility, the
@@ -272,11 +275,15 @@ async function publicProjects(store: DocStore, now = Date.now()): Promise<Public
     .filter((e) => phaseOf(e, now) !== "draft" && (e.entriesPublic || e.winnersPublishedAt))
     .sort((a, b) => b.deadline - a.deadline)
     .slice(0, 50);
-  const list: PublicProject[] = [];
-  for (const summary of events) {
+  const read = await inChunks(events, 8, async (summary) => {
     const event = await readEvent(store, summary.id);
-    if (!event) continue;
-    const view = viewFor(event, await readEntries(store, event.id), null, now);
+    return event ? { event, entries: await readEntries(store, event.id) } : null;
+  });
+  const list: PublicProject[] = [];
+  for (const got of read) {
+    if (!got) continue;
+    const { event } = got;
+    const view = viewFor(event, got.entries, null, now);
     if (!view) continue;
     const images = await imagesOf(
       store,
@@ -425,20 +432,20 @@ export const Route = createFileRoute("/api/hackathons")({
             if (!viewer) return fail(401, "Sign in to see your hackathons.");
             const ids = new Set(await eventsOf(store, viewer));
             const now = Date.now();
-            const events = await Promise.all(
-              (await listSummaries(store))
-                .filter((e) => ids.has(e.id) || isOrganiser(e, viewer))
-                .sort((a, b) => b.deadline - a.deadline)
-                .map(async (e) => ({
-                  ...listItem(e, now),
-                  organiser: isOrganiser(e, viewer),
-                  ...(ids.has(e.id)
-                    ? await myPart(store, e.id, viewer)
-                    : { registered: false, myStatus: null }),
-                })),
-            );
+            // The newest MINE_MAX, their entries read a few at a time (each
+            // is two reads), not all at once.
+            const all = (await listSummaries(store))
+              .filter((e) => ids.has(e.id) || isOrganiser(e, viewer))
+              .sort((a, b) => b.deadline - a.deadline);
+            const events = await inChunks(all.slice(0, MINE_MAX), 8, async (e) => ({
+              ...listItem(e, now),
+              organiser: isOrganiser(e, viewer),
+              ...(ids.has(e.id)
+                ? await myPart(store, e.id, viewer)
+                : { registered: false, myStatus: null }),
+            }));
             return Response.json(
-              { ok: true, events, canCreate, viewer },
+              { ok: true, events, more: all.length > MINE_MAX, canCreate, viewer },
               { headers: { "cache-control": "no-store" } },
             );
           }
