@@ -24,6 +24,7 @@ import {
 import { Person } from "@/components/hackathon-app/Person";
 import { Comments } from "@/components/hackathon-app/Comments";
 import { Markdown } from "@/components/hackathon-app/Markdown";
+import { MediaCarousel } from "@/components/hackathon-app/MediaCarousel";
 import { videoEmbed } from "@/lib/hackathons/projects";
 import { Eyebrow } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
@@ -91,7 +92,6 @@ function ProjectBody({
   const navigate = useNavigate();
   const refresh = useRefreshProjects();
   const [busy, setBusy] = useState(false);
-  const [shown, setShown] = useState(0);
   const [submitOpen, setSubmitOpen] = useState(false);
   const team = p.role !== "viewer";
   const owner = p.role === "owner";
@@ -243,58 +243,7 @@ function ProjectBody({
 
       <div className="mx-auto mt-6 grid max-w-6xl gap-6 px-4 sm:px-6 lg:grid-cols-[1fr_340px]">
         <div className="min-w-0 space-y-6">
-          {video && (
-            <div className={cn(card, "overflow-hidden p-2")}>
-              <div className="aspect-video overflow-hidden rounded-xl bg-black">
-                <iframe
-                  src={video}
-                  title={`${p.title} demo video`}
-                  className="h-full w-full"
-                  allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  loading="lazy"
-                />
-              </div>
-            </div>
-          )}
-          {p.images.length > 0 && (
-            <div className={cn(card, "overflow-hidden p-2")}>
-              <div className="aspect-video overflow-hidden rounded-xl bg-surface-2">
-                <img
-                  src={p.images[shown] ?? p.images[0]}
-                  alt={`${p.title} screenshot ${shown + 1}`}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              {p.images.length > 1 && (
-                <div className="mt-2 flex gap-2 overflow-x-auto">
-                  {p.images.map((u, i) => (
-                    <button
-                      key={u}
-                      onClick={() => setShown(i)}
-                      aria-label={`Screenshot ${i + 1}`}
-                      className={cn(
-                        "h-16 w-28 shrink-0 overflow-hidden rounded-lg ring-2 ring-offset-2 ring-offset-surface transition",
-                        i === shown
-                          ? "ring-primary"
-                          : "ring-transparent opacity-70 hover:opacity-100",
-                      )}
-                    >
-                      <img
-                        src={u}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <MediaCarousel title={p.title} video={video} images={p.images} />
 
           <section className={cn(card, "p-6 sm:p-8")}>
             <Eyebrow>Description</Eyebrow>

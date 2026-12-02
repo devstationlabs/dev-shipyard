@@ -255,11 +255,12 @@ function shelf(): Promise<Shelf | null> {
     }
     try {
       const { getStore } = await import("@netlify/blobs");
-      const store = getStore({ name: "qie-names" });
+      // Fresh per call: the Blobs token a handle copies expires.
+      const store = () => getStore({ name: "qie-names" });
       return {
-        get: async (key) => (await store.get(key, { type: "text" })) ?? null,
+        get: async (key) => (await store().get(key, { type: "text" })) ?? null,
         set: async (key, value) => {
-          await store.set(key, value);
+          await store().set(key, value);
         },
       };
     } catch {

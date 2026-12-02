@@ -41,13 +41,16 @@ function checkKey(key: string) {
 
 async function blobDocStore(name: string): Promise<DocStore> {
   const { getStore } = await import("@netlify/blobs");
-  const store = getStore({ name, consistency: "strong" });
+  // A fresh handle per operation: getStore() copies the request's Blobs token,
+  // which expires, and a warm function outlives it ("Token expired", 401).
+  const blobs = () => getStore({ name, consistency: "strong" });
   const updateIf = async <T>(
     key: string,
     change: (current: T | null) => T | typeof UNCHANGED,
   ): Promise<T | null> => {
     checkKey(key);
     for (let i = 0; i < MAX_TRIES; i++) {
+      const store = blobs();
       const current = await store.getWithMetadata(key, { type: "json" });
       const data = (current?.data as T | undefined) ?? null;
       const next = change(data);
@@ -64,7 +67,7 @@ async function blobDocStore(name: string): Promise<DocStore> {
   return {
     async get<T>(key: string) {
       checkKey(key);
-      return ((await store.get(key, { type: "json" })) as T | null) ?? null;
+      return ((await blobs().get(key, { type: "json" })) as T | null) ?? null;
     },
     updateIf,
     update: async <T>(key: string, change: (current: T | null) => T) =>

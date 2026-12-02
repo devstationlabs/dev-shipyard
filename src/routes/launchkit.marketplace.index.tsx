@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { ArrowRight, Coins, LayoutGrid, List, Search, Sparkles, Star, Store } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  Coins,
+  LayoutGrid,
+  List,
+  Search,
+  Sparkles,
+  Star,
+  Store,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { KINDS, type ListingKind } from "@/lib/marketplace/listing";
 import {
@@ -91,6 +101,8 @@ function Browse() {
   const [currency, setCurrency] = useState<CurrencyFilter>("all");
   const [sort, setSort] = useState<Sort>("popular");
   const [layout, setLayout] = useBrowseLayout();
+  // Four to start, then ten at a time: the list reads as a shortlist first.
+  const [limit, setLimit] = useState(FIRST_PAGE);
 
   const setKind = (next: ListingKind | undefined) =>
     void navigate({
@@ -144,6 +156,10 @@ function Browse() {
     });
     return list;
   }, [items, kind, network, price, currency, query, sort]);
+  const filterKey = `${query}|${kind ?? ""}|${network}|${price}|${currency}|${sort}`;
+  useEffect(() => setLimit(FIRST_PAGE), [filterKey]);
+  const shown = filtered.slice(0, limit);
+  const more = filtered.length - shown.length;
 
   const countOf = (k: ListingKind) => items.filter((i) => i.kind === k).length;
 
@@ -330,16 +346,29 @@ function Browse() {
             <div className="overflow-hidden rounded-lg border border-border bg-surface">
               <ListingListHeader />
               <div className="divide-y divide-border">
-                {filtered.map((item) => (
+                {shown.map((item) => (
                   <ListingRow key={item.id} item={item} />
                 ))}
               </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
-              {filtered.map((item) => (
+              {shown.map((item) => (
                 <ListingCard key={item.id} item={item} />
               ))}
+            </div>
+          )}
+          {more > 0 && (
+            <div className="mt-4 flex flex-col items-center gap-1.5">
+              <button
+                onClick={() => setLimit((n) => (n < PAGE ? PAGE : n + PAGE))}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground transition hover:border-primary/50 hover:text-primary"
+              >
+                Show more <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+              <span className="font-mono text-[10.5px] text-meta">
+                Showing {shown.length} of {filtered.length}
+              </span>
             </div>
           )}
         </section>
@@ -347,6 +376,9 @@ function Browse() {
     </div>
   );
 }
+
+const FIRST_PAGE = 4;
+const PAGE = 10;
 
 function Segmented<T extends string>({
   value,

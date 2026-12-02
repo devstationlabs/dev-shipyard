@@ -33,14 +33,16 @@ async function blobStore(name = BLOB_STORE): Promise<ListingStore> {
   const { getStore } = await import("@netlify/blobs");
   // Strong consistency: a buyer who pays a second after the creator uploads
   // must see the files, not an edge cache's "not uploaded yet".
-  const store = getStore({ name, consistency: "strong" });
+  // A fresh handle per operation: the Blobs token it copies expires, and a
+  // warm function outlives it.
+  const store = () => getStore({ name, consistency: "strong" });
   return {
     async read(key) {
-      const value = await store.get(key, { type: "text" });
+      const value = await store().get(key, { type: "text" });
       return value ?? null;
     },
     async write(key, value) {
-      await store.set(key, value);
+      await store().set(key, value);
     },
   };
 }
