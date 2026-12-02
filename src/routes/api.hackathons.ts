@@ -78,7 +78,7 @@ import type { DocStore } from "@/lib/records/doc-store.server";
 import { linkSubmission, maySubmit, unlinkSubmission } from "@/lib/hackathons/projects";
 import { changeProject, eventsOf, noteEvent, readProject } from "@/lib/hackathons/projects.server";
 import { broadcast, notify, postToEvent } from "@/lib/hackathons/notifications.server";
-import { inviteText, teamLabel, wonText } from "@/lib/hackathons/notifications";
+import { inviteText, shortlistedText, teamLabel, wonText } from "@/lib/hackathons/notifications";
 
 // Hackathons and bounties (lib/hackathons/model.ts has the rules).
 //
@@ -761,7 +761,7 @@ export const Route = createFileRoute("/api/hackathons")({
               if (owner && was && input.status === "shortlisted" && wasStatus !== "shortlisted")
                 await notify(store, teamOf(entries[owner]), {
                   kind: "shortlisted",
-                  text: `Your build ${was.title} was shortlisted in ${event.title}`,
+                  text: shortlistedText(was.title, event.title),
                   link: { to: "event", id: event.id, tab: "projects" },
                   actor: me,
                 });

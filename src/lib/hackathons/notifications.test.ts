@@ -12,6 +12,7 @@ import {
   isUnread,
   markRead,
   mergeNotes,
+  shortlistedText,
   wonText,
   type Note,
   type NoteBox,
@@ -202,8 +203,12 @@ describe("notification rules", () => {
   });
 
   it("words wins and participant counts plainly", () => {
-    expect(wonText("1st place", "Orbit", "Winter Build")).toBe("You won 1st place in Winter Build");
-    expect(wonText("Winner", "Orbit", "Winter Build")).toBe("Your build Orbit won in Winter Build");
+    expect(wonText("1st place", "Orbit", "Winter Build")).toBe(
+      "Orbit won 1st place in Winter Build. Well done to the whole team!",
+    );
+    expect(wonText("Winner", "Orbit", "Winter Build")).toBe(
+      "Orbit is a winner of Winter Build. Well done to the whole team!",
+    );
     expect(participantsLabel(1)).toBe("1 participant");
     expect(participantsLabel(0)).toBe("0 participants");
     expect(participantsLabel(1280)).toBe("1,280 participants");
@@ -369,11 +374,11 @@ describe("notifications from what happens", () => {
       status: { submissionId: sub.body.event.mine.id, status: "shortlisted" },
     });
     expect(r.status).toBe(200);
-    const line = `Your build Orbit Pay was shortlisted in ${title}`;
+    const line = shortlistedText("Orbit Pay", title);
     for (const who of ["ana", "ben", "cai"])
-      expect(await about(who, "shortlisted")).toEqual([line]);
-    expect(await about("admin", "shortlisted")).toEqual([]);
-    expect(await about("eve", "shortlisted")).toEqual([]);
+      expect(await about(who, "made the shortlist")).toEqual([line]);
+    expect(await about("admin", "made the shortlist")).toEqual([]);
+    expect(await about("eve", "made the shortlist")).toEqual([]);
   });
 
   it("brings an event's updates to the people registered for it", async () => {
@@ -407,8 +412,8 @@ describe("notifications from what happens", () => {
     });
     expect(r.status).toBe(200);
     for (const who of ["ana", "ben", "cai"])
-      expect(await about(who, "You won")).toEqual([`You won 1st place in ${title}`]);
-    expect(await about("eve", "You won")).toEqual([]);
+      expect(await about(who, "won 1st place")).toEqual([wonText("1st place", "Orbit Pay", title)]);
+    expect(await about("eve", "won 1st place")).toEqual([]);
   });
 
   it("tells project invitees, the owner when they join, and the team about comments", async () => {
@@ -484,14 +489,14 @@ describe("notifications from what happens", () => {
       B("admin", { action: "status", id: QIE_HACKATHON_3.id, projectId, status });
     expect((await set("shortlisted")).status).toBe(200);
     expect((await set("shortlisted")).status).toBe(200);
-    const short = `Your build ${projectTitle} was shortlisted in ${QIE_HACKATHON_3.title}`;
-    expect(await about("dee", "was shortlisted")).toEqual([short]);
+    const short = shortlistedText(projectTitle, QIE_HACKATHON_3.title);
+    expect(await about("dee", "made the shortlist")).toEqual([short]);
     expect(await about("ana", projectTitle)).toContain(short);
     tick();
     expect((await set("winner")).status).toBe(200);
-    const won = `Your build ${projectTitle} won in ${QIE_HACKATHON_3.title}`;
-    expect(await about("dee", " won in ")).toEqual([won]);
-    expect(await about("ana", " won in ")).toEqual([won]);
+    const won = wonText("", projectTitle, QIE_HACKATHON_3.title);
+    expect(await about("dee", " is a winner of ")).toEqual([won]);
+    expect(await about("ana", " is a winner of ")).toEqual([won]);
     expect(await about("admin", projectTitle)).toEqual([]);
   });
 

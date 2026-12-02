@@ -217,6 +217,25 @@ export function teamLabel(team: string, eventTitle: string): string {
 export function wonText(prize: string, buildTitle: string, eventTitle: string): string {
   const p = prize.trim();
   return p && !/^winners?$/i.test(p)
-    ? `You won ${p} in ${eventTitle}`
-    : `Your build ${buildTitle} won in ${eventTitle}`;
+    ? `${buildTitle} won ${p} in ${eventTitle}. Well done to the whole team!`
+    : `${buildTitle} is a winner of ${eventTitle}. Well done to the whole team!`;
 }
+
+/** The line for a build that made the shortlist. */
+export function shortlistedText(buildTitle: string, eventTitle: string): string {
+  return `${buildTitle} made the shortlist for ${eventTitle}. The judges are now choosing the winners. Good luck!`;
+}
+
+/** The heading a notification shows above its line, by kind. Results lead
+ *  with congratulations; the rest name what happened. */
+export const NOTE_TITLES: Record<NoteKind, string> = {
+  "new-hackathon": "New hackathon",
+  "team-invite": "Team invitation",
+  "team-joined": "New teammate",
+  shortlisted: "Congratulations! 🎉 You made the shortlist",
+  won: "Congratulations! 🏆 You're a winner",
+  comment: "New comment",
+  reply: "New reply",
+  like: "New like",
+  "event-update": "Update from the organisers",
+};

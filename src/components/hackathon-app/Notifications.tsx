@@ -22,11 +22,13 @@ import {
   type NoteView,
 } from "@/lib/hackathons/notifications-client";
 import { relative } from "@/lib/hackathons/format";
+import { NOTE_TITLES } from "@/lib/hackathons/notifications";
 import { cn } from "@/lib/utils";
 
 // The bell in the hackathon app's header: invitations, teammates joining,
 // shortlists, wins, comments, likes, new hackathons and updates from events
-// you joined. A dropdown on wider screens, a sheet from the bottom on phones.
+// you joined. A dropdown under the bell on wider screens; on phones a panel
+// that drops down from the top, under the header, as in most mobile apps.
 
 const ICON: Record<NoteKind, ReactNode> = {
   "new-hackathon": <Flag />,
@@ -126,17 +128,16 @@ export function NotificationsBell({ clear }: { clear: boolean }) {
           >
             {panel}
           </div>
-          {/* Phones: a sheet from the bottom, outside the header (its
+          {/* Phones: a panel dropping down under the header, outside it (its
               backdrop blur would otherwise hold a fixed overlay inside it). */}
           {createPortal(
-            <div className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-sm sm:hidden">
+            <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] sm:hidden">
               <div
                 ref={sheet}
                 role="dialog"
                 aria-label="Notifications"
-                className="flex max-h-[80vh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface pb-[env(safe-area-inset-bottom)] text-foreground"
+                className="absolute inset-x-2 top-[calc(4rem+env(safe-area-inset-top))] flex max-h-[calc(100dvh-5.5rem)] flex-col overflow-hidden rounded-2xl border border-border bg-surface text-foreground shadow-2xl animate-in fade-in slide-in-from-top-2 duration-200"
               >
-                <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" aria-hidden />
                 {panel}
               </div>
             </div>,
@@ -245,8 +246,16 @@ function NoteLinkRow({ note, onOpen }: { note: NoteView; onOpen: () => void }) {
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            "line-clamp-2 text-sm",
-            note.unread ? "font-medium text-foreground" : "text-foreground/80",
+            "block text-sm",
+            note.unread ? "font-semibold text-foreground" : "font-medium text-foreground/90",
+          )}
+        >
+          {NOTE_TITLES[note.kind] ?? "Notification"}
+        </span>
+        <span
+          className={cn(
+            "mt-0.5 line-clamp-3 text-[13px] leading-snug",
+            note.unread ? "text-foreground/85" : "text-muted-foreground",
           )}
           title={note.text}
         >

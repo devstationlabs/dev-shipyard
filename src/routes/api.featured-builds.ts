@@ -25,7 +25,7 @@ import { linkSubmission, unlinkSubmission } from "@/lib/hackathons/projects";
 import { changeProject, readProject } from "@/lib/hackathons/projects.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
 import { notify } from "@/lib/hackathons/notifications.server";
-import { wonText } from "@/lib/hackathons/notifications";
+import { shortlistedText, wonText } from "@/lib/hackathons/notifications";
 
 // Builds for a featured hackathon (lib/hackathons/featured-builds.ts).
 //
@@ -132,7 +132,7 @@ export const Route = createFileRoute("/api/featured-builds")({
                   text:
                     body.status === "winner"
                       ? wonText("", p.title, h.title)
-                      : `Your build ${p.title} was shortlisted in ${h.title}`,
+                      : shortlistedText(p.title, h.title),
                   link: { to: "event", id: h.id },
                   actor: me,
                 });
