@@ -1106,6 +1106,9 @@ export interface EventSummary {
   entries: number;
   organisers: string[];
   createdBy: string;
+  /** Networks it accepts (absent on summaries written before this). */
+  chains?: number[];
+  createdAt?: number;
 }
 
 export function summarise(
@@ -1127,6 +1130,8 @@ export function summarise(
     entries: counts.entries,
     organisers: e.organisers,
     createdBy: e.createdBy,
+    chains: [...e.chains],
+    createdAt: e.createdAt,
   };
 }
 
@@ -1144,6 +1149,8 @@ export function listItem(s: EventSummary, now = Date.now()) {
     prizePool: s.prizePool,
     participants: s.participants,
     entries: s.entries,
+    chains: s.chains ?? [],
+    createdAt: s.createdAt ?? s.startsAt,
   };
 }
 export type ListItem = ReturnType<typeof listItem>;

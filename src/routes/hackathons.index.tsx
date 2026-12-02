@@ -1,301 +1,299 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import {
   ArrowRight,
-  Award,
   CalendarDays,
   Coins,
   Flag,
   Plus,
-  Rocket,
   Search,
   Send,
+  SlidersHorizontal,
   Trophy,
-  UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { PhaseChip } from "@/components/hackathons/bits";
-import {
-  Band,
-  Closing,
-  Faq,
-  Hero,
-  HeroBadge,
-  HeroMeta,
-  SectionHead,
-  Stats,
-  Ticket,
-} from "@/components/hackathon-app/summit";
-import { card, pill, tint } from "@/components/hackathon-app/summit-styles";
+import { Cover } from "@/components/hackathon-app/Cover";
+import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { money, relative } from "@/lib/hackathons/format";
 import { useHackathons } from "@/lib/hackathons/client";
 import { SignInHint } from "@/components/hackathons/SignIn";
-import type { EventKind, ListItem } from "@/lib/hackathons/model";
+import type { EventKind, Phase } from "@/lib/hackathons/model";
 import { carryParams, carrySearch, type Carry } from "@/lib/hackathons/carry";
-import {
-  FEATURED_HACKATHONS,
-  featuredPhase,
-  type FeaturedHackathon,
-} from "@/lib/hackathons/featured";
-import { consoleHref } from "@/lib/site-hosts";
+import { FEATURED_HACKATHONS, featuredPhase } from "@/lib/hackathons/featured";
 import { truncateAddress } from "@/lib/wallet";
 import { cn } from "@/lib/utils";
 
-// DevStation Hackathons' home (hackathon.devstation.online), laid out like an
-// event site: a dark hero, why it exists with the figures, how it works, the
-// featured hackathon, every hackathon and bounty (filterable), hosting, FAQ
-// and a closing call with a countdown.
+// DevStation Hackathons' home (hackathon.devstation.online): every hackathon
+// and bounty, like Devpost's and DoraHacks' lists. Featured events on top,
+// then search, filters and sort beside the results. QIE Hackathon 3.0 and
+// other events run elsewhere are listed with the rest and open their own
+// pages.
 //
 // Opened from a deploy screen ("Submit to a hackathon"), it carries the
 // contract along and each open event offers "Submit here" with it filled in.
 
+const STATUSES = ["open", "upcoming", "judging", "ended"] as const;
+type Status = (typeof STATUSES)[number];
+const SORTS = ["ending", "newest", "popular"] as const;
+type Sort = (typeof SORTS)[number];
+
 const search = carrySearch.extend({
   kind: z.enum(["hackathon", "bounty"]).optional().catch(undefined),
+  q: z.string().max(100).optional().catch(undefined),
+  status: z.enum(STATUSES).optional().catch(undefined),
+  sort: z.enum(SORTS).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/hackathons/")({
   head: () => ({
     meta: [
-      { title: "DevStation Hackathons: build on QIE, ship, get paid" },
+      { title: "Hackathons · DevStation" },
       {
         name: "description",
         content:
-          "Hackathons and bounties on the QIE blockchain. Register, form a team, submit what you deployed and get paid.",
+          "Hackathons and bounties on the QIE blockchain. Find one, form a team, submit what you deployed and get paid.",
       },
     ],
   }),
   validateSearch: search,
-  component: HackathonsHome,
+  component: Browse,
 });
 
-type StatusFilter = "all" | "open" | "upcoming" | "judging" | "ended";
-const STATUS: Array<[StatusFilter, string]> = [
-  ["all", "All"],
-  ["open", "Open"],
-  ["upcoming", "Upcoming"],
-  ["judging", "Judging"],
-  ["ended", "Ended"],
-];
+const STATUS_LABEL: Record<Status, string> = {
+  open: "Open",
+  upcoming: "Upcoming",
+  judging: "Judging",
+  ended: "Ended",
+};
+const SORT_LABEL: Record<Sort, string> = {
+  ending: "Ending soon",
+  newest: "Newest",
+  popular: "Most participants",
+};
 
-const STEPS = [
-  {
-    icon: UserPlus,
-    title: "Register",
-    body: "One free account with your email for every hackathon, team and payout.",
-  },
-  {
-    icon: Users,
-    title: "Team up",
-    body: "Enter solo or invite teammates by email. Captains manage the team and the entry.",
-  },
-  {
-    icon: Rocket,
-    title: "Build on QIE",
-    body: "Templates, an AI pair, Remix and one-click deploys to QIE in the DevStation console.",
-  },
-  {
-    icon: Trophy,
-    title: "Submit and get paid",
-    body: "Submit the contract you shipped. Judges score it, and prizes are paid on chain.",
-  },
-];
+/** One line of the list: a hackathon on DevStation or one run elsewhere. */
+interface Row {
+  id: string;
+  kind: EventKind;
+  title: string;
+  tagline: string;
+  host: string;
+  phase: Phase;
+  startsAt: number;
+  deadline: number;
+  prize: string;
+  participants: number | null;
+  entries: number | null;
+  chains: number[];
+  /** Run on the organiser's own platform. */
+  external: boolean;
+  createdAt: number;
+  tracks: string[];
+}
 
-const FAQ = [
-  {
-    question: "Who can take part?",
-    answer:
-      "Anyone with an account. Each hackathon sets its own rules, such as team size, the networks it accepts and who may win, on its page.",
-  },
-  {
-    question: "Do I need a wallet to register?",
-    answer:
-      "No. You register with your email. Link a wallet from your account when you want to receive prizes or have your deploys checked.",
-  },
-  {
-    question: "How are submissions judged?",
-    answer:
-      "Each event names its judges and criteria. Judges score every entry against them, and DevStation checks that a submitted contract was really deployed by the team.",
-  },
-  {
-    question: "How are prizes paid?",
-    answer:
-      "On chain, to the winner's linked wallet, by the host. Each payout shows its transaction once it is sent.",
-  },
-  {
-    question: "Can I host my own hackathon or bounty?",
-    answer: (
-      <>
-        Yes. Apply from{" "}
-        <Link to="/hackathons/host" className="font-medium text-primary hover:underline">
-          Host a hackathon
-        </Link>
-        . Once DevStation approves you, you can create events, invite judges and pay winners.
-      </>
-    ),
-  },
-];
-
-function HackathonsHome() {
-  const s = Route.useSearch();
-  const [kind, setKind] = useState<EventKind>(s.kind ?? "hackathon");
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [q, setQ] = useState("");
+function useRows(): { rows: Row[]; loading: boolean; error: string | null; canCreate: boolean } {
   const list = useHackathons();
-  const { kind: _kind, ...carry } = s;
-  const carrying: Carry | null = s.contract && s.chainId ? carryParams(carry) : null;
-  const needle = q.trim().toLowerCase();
-  const order = ["open", "upcoming", "judging", "ended", "draft"];
-  const allEvents = list.data?.events ?? [];
-  const events = allEvents
-    .filter((e) => e.kind === kind)
-    .filter((e) => status === "all" || e.phase === status)
-    .filter(
-      (e) => !needle || [e.title, e.tagline, e.host].some((v) => v?.toLowerCase().includes(needle)),
-    )
-    .sort((a, b) => order.indexOf(a.phase) - order.indexOf(b.phase) || a.deadline - b.deadline);
-  const featured = FEATURED_HACKATHONS[0];
+  const rows = useMemo(() => {
+    const now = Date.now();
+    const featured: Row[] = FEATURED_HACKATHONS.map((h) => ({
+      id: h.id,
+      kind: "hackathon",
+      title: h.title,
+      tagline: h.tagline,
+      host: h.organiser.name,
+      phase: featuredPhase(h, now),
+      startsAt: Date.parse(h.dates.registrationOpens),
+      deadline: Date.parse(h.dates.submissionDeadline),
+      prize: `${h.prizePool.total} ${h.prizePool.currency}`,
+      participants: null,
+      entries: null,
+      chains: h.network === "mainnet" ? [1990] : [1983],
+      external: true,
+      createdAt: Date.parse(h.dates.registrationOpens),
+      tracks: h.tracks.map((t) => t.name),
+    }));
+    const hosted: Row[] = (list.data?.events ?? []).map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      title: e.title,
+      tagline: e.tagline,
+      host: e.host,
+      phase: e.phase,
+      startsAt: e.startsAt,
+      deadline: e.deadline,
+      prize: e.prizePool.length
+        ? e.prizePool.map((p) => money(p.amount, p.currency)).join(" + ")
+        : "",
+      participants: e.participants,
+      entries: e.entries,
+      chains: e.chains,
+      external: false,
+      createdAt: e.createdAt,
+      tracks: [],
+    }));
+    return [...featured, ...hosted];
+  }, [list.data]);
+  return {
+    rows,
+    loading: list.isLoading,
+    error: list.isError ? (list.error as Error).message : null,
+    canCreate: !!list.data?.canCreate,
+  };
+}
 
-  const hackathonCount = allEvents.filter((e) => e.kind === "hackathon").length;
-  const projectCount = allEvents.reduce((n, e) => n + e.entries, 0);
-  const builderCount = allEvents.reduce((n, e) => n + e.participants, 0);
-  const now = Date.now();
-  const nextFeatured = featured?.timeline.find((m) => Date.parse(m.end) > now);
-  const nextDeadline = allEvents
-    .filter((e) => e.phase === "open" && e.deadline > now)
-    .sort((a, b) => a.deadline - b.deadline)[0];
-  const countdown = nextFeatured
-    ? { to: Date.parse(nextFeatured.end), label: `${featured.title}: ${nextFeatured.label}` }
-    : nextDeadline
-      ? { to: nextDeadline.deadline, label: `${nextDeadline.title}: submissions close` }
-      : undefined;
+function Browse() {
+  const s = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const { rows, loading, error, canCreate } = useRows();
+  const [q, setQ] = useState(s.q ?? "");
+  const [statuses, setStatuses] = useState<Status[]>(s.status ? [s.status] : []);
+  const [kinds, setKinds] = useState<EventKind[]>(s.kind ? [s.kind] : []);
+  const [nets, setNets] = useState<number[]>([]);
+  const [sort, setSort] = useState<Sort>(s.sort ?? "ending");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const { kind: _k, q: _q, status: _s, sort: _so, ...carry } = s;
+  const carrying: Carry | null = s.contract && s.chainId ? carryParams(carry) : null;
+
+  const needle = q.trim().toLowerCase();
+  const order: Record<Phase, number> = { open: 0, upcoming: 1, judging: 2, ended: 3, draft: 4 };
+  const shown = rows
+    .filter((r) => !statuses.length || statuses.includes(r.phase as Status))
+    .filter((r) => !kinds.length || kinds.includes(r.kind))
+    .filter((r) => !nets.length || !r.chains.length || r.chains.some((c) => nets.includes(c)))
+    .filter(
+      (r) =>
+        !needle ||
+        [r.title, r.tagline, r.host, ...r.tracks].some((v) => v.toLowerCase().includes(needle)),
+    )
+    .sort((a, b) =>
+      sort === "newest"
+        ? b.createdAt - a.createdAt
+        : sort === "popular"
+          ? (b.participants ?? 0) - (a.participants ?? 0)
+          : order[a.phase] - order[b.phase] ||
+            (a.phase === "ended" ? b.deadline - a.deadline : a.deadline - b.deadline),
+    );
+  const count = (f: (r: Row) => boolean) => rows.filter(f).length;
+  const featured = rows
+    .filter((r) => r.external || r.phase === "open")
+    .sort((a, b) => Number(b.external) - Number(a.external) || a.deadline - b.deadline)
+    .slice(0, 3);
+  const activeFilters = statuses.length + kinds.length + nets.length;
+  const toggle = <T,>(list: T[], v: T, set: (x: T[]) => void) =>
+    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const clear = () => {
+    setStatuses([]);
+    setKinds([]);
+    setNets([]);
+    setQ("");
+  };
+
+  const filters = (
+    <div className="space-y-6">
+      <FilterGroup title="Status">
+        {STATUSES.map((st) => (
+          <Check
+            key={st}
+            label={STATUS_LABEL[st]}
+            count={count((r) => r.phase === st)}
+            on={statuses.includes(st)}
+            onChange={() => toggle(statuses, st, setStatuses)}
+          />
+        ))}
+      </FilterGroup>
+      <FilterGroup title="Type">
+        {(["hackathon", "bounty"] as const).map((k) => (
+          <Check
+            key={k}
+            label={k === "hackathon" ? "Hackathons" : "Bounties"}
+            count={count((r) => r.kind === k)}
+            on={kinds.includes(k)}
+            onChange={() => toggle(kinds, k, setKinds)}
+          />
+        ))}
+      </FilterGroup>
+      <FilterGroup title="Network">
+        {(
+          [
+            [1990, "QIE Mainnet"],
+            [1983, "QIE Testnet"],
+          ] as const
+        ).map(([c, label]) => (
+          <Check
+            key={c}
+            label={label}
+            count={count((r) => r.chains.includes(c))}
+            on={nets.includes(c)}
+            onChange={() => toggle(nets, c, setNets)}
+          />
+        ))}
+      </FilterGroup>
+      {activeFilters > 0 && (
+        <button onClick={clear} className="text-sm font-medium text-primary hover:underline">
+          Clear filters
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div>
-      <Hero>
-        <div className="mx-auto max-w-4xl text-center">
-          {featured && (
-            <Link to="/hackathons/$id" params={{ id: featured.id }}>
-              <HeroBadge>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0b0b0e]">
-                  Live
-                </span>
-                {featured.title} · {featured.prizePool.total} in prizes
-                <ArrowRight className="h-3.5 w-3.5" />
-              </HeroBadge>
-            </Link>
-          )}
-          <h1 className="mt-7 text-balance text-[44px] font-medium leading-[1.02] tracking-[-0.03em] sm:text-7xl lg:text-[88px]">
-            Hackathons for people who ship <span className="text-white/55">on QIE.</span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-xl text-pretty text-base leading-relaxed text-white/75 sm:text-lg">
-            Find a hackathon or bounty, form a team, build with DevStation and submit the contract
-            you deployed. Judged on what you ship, paid on chain.
+      {/* Header band */}
+      <section className="summit-mesh relative isolate overflow-hidden text-white">
+        <div className="relative z-10 mx-auto max-w-6xl px-4 pb-10 pt-28 sm:px-6 sm:pb-12 sm:pt-32">
+          <h1 className="text-4xl font-medium tracking-tight sm:text-5xl">Hackathons</h1>
+          <p className="mt-2 max-w-xl text-white/75">
+            Build on QIE, submit what you ship, get paid on chain.
           </p>
-          <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <a href="#browse" className={pill.primary}>
-              Browse hackathons <ArrowRight className="h-4 w-4" />
-            </a>
-            <Link to="/hackathons/host" className={pill.glass}>
-              Host a hackathon
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <label className="relative flex-1 sm:max-w-xl">
+              <span className="sr-only">Search hackathons</span>
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-meta" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter")
+                    void navigate({ search: (p) => ({ ...p, q: q || undefined }), replace: true });
+                }}
+                placeholder="Search by name, host or track"
+                className="w-full rounded-full bg-white py-3 pl-11 pr-4 text-sm text-[#0b0b0e] shadow-lg placeholder:text-[#7c7c84] focus:outline-none focus:ring-4 focus:ring-white/20"
+              />
+            </label>
+            <Link
+              to={canCreate ? "/hackathons/new" : "/hackathons/host"}
+              className={cn(pill.glass, "py-3")}
+            >
+              <Plus className="h-4 w-4" /> {canCreate ? "Create a hackathon" : "Host a hackathon"}
             </Link>
           </div>
+          <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/70">
+            <span>
+              <span className="font-medium text-white">{count((r) => r.phase === "open")}</span>{" "}
+              open now
+            </span>
+            <span>
+              <span className="font-medium text-white">{count((r) => r.phase === "upcoming")}</span>{" "}
+              upcoming
+            </span>
+            <span>
+              <span className="font-medium text-white">{rows.length}</span> in total
+            </span>
+          </div>
         </div>
-        <HeroMeta
-          items={[
-            {
-              icon: <Coins />,
-              text: featured
-                ? `${featured.prizePool.total} live prize pool`
-                : "Prizes paid on chain",
-            },
-            {
-              icon: <Flag />,
-              text: plural(hackathonCount + FEATURED_HACKATHONS.length, "hackathon"),
-            },
-            { icon: <Rocket />, text: "Built on QIE Mainnet and Testnet" },
-          ]}
-        />
-      </Hero>
+      </section>
 
-      {/* Why */}
-      <Band>
-        <SectionHead
-          eyebrow="Why DevStation Hackathons"
-          title="Judged on what you ship, not on the slides."
-        >
-          Every entry is a contract deployed on QIE, checked against the team that submitted it.
-          Registration is one email account, building happens in the browser, and prizes go straight
-          to the winner's wallet.
-        </SectionHead>
-        <div className="mt-14">
-          <Stats
-            items={[
-              {
-                value: featured ? featured.prizePool.total.replace(",000", "K") : "—",
-                label: "In live prizes",
-              },
-              { value: hackathonCount + FEATURED_HACKATHONS.length, label: "Hackathons listed" },
-              ...(projectCount > 0
-                ? [
-                    { value: projectCount, label: "Projects submitted" },
-                    { value: builderCount, label: "Builders taking part" },
-                  ]
-                : [
-                    { value: "$0", label: "To enter, always" },
-                    { value: 2, label: "QIE networks supported" },
-                  ]),
-            ]}
-          />
-        </div>
-      </Band>
-
-      {/* How it works */}
-      <Band white>
-        <SectionHead eyebrow="How it works" title="From sign-up to payout in four steps.">
-          Everything a team needs lives in one place, and each step links to the next.
-        </SectionHead>
-        <div className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map((step, i) => {
-            const t = tint(i);
-            const Icon = step.icon;
-            return (
-              <div key={step.title} className="rounded-2xl p-5" style={{ background: t.bg }}>
-                <div className="flex items-center justify-between">
-                  <span
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-white"
-                    style={{ background: t.ink }}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <span className="font-mono text-xs" style={{ color: t.ink }}>
-                    0{i + 1}
-                  </span>
-                </div>
-                <h3 className="mt-8 text-lg font-medium text-foreground">{step.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
-              </div>
-            );
-          })}
-        </div>
-      </Band>
-
-      {/* Featured */}
-      {featured && <FeaturedSpotlight h={featured} />}
-
-      {/* Browse */}
-      <Band id="browse">
-        <SectionHead eyebrow="Hackathons and bounties" title="Pick one and start building.">
-          Open events take entries now. Upcoming ones open soon; ended ones show their winners.
-        </SectionHead>
-
-        <div className="mx-auto mt-10 max-w-4xl space-y-4">
+      <div className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
+        <div className="space-y-3 pt-6">
           <SignInHint />
           {carrying && (
             <div className="flex items-start gap-2 rounded-2xl border border-primary/30 bg-primary/5 px-5 py-3.5 text-sm text-foreground">
               <Send className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <span>
-                Choose an event to submit{" "}
+                Choose an open event to submit{" "}
                 <span className="font-mono text-primary">
                   {truncateAddress(carrying.contract ?? "")}
                 </span>{" "}
@@ -305,323 +303,348 @@ function HackathonsHome() {
           )}
         </div>
 
-        <div className="mt-8 flex flex-col items-center gap-4">
-          <div
-            className="inline-flex rounded-full bg-surface-2 p-1 ring-1 ring-inset ring-border"
-            role="tablist"
-          >
-            {(["hackathon", "bounty"] as const).map((k) => (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={kind === k}
-                onClick={() => setKind(k)}
-                className={cn(
-                  "rounded-full px-5 py-1.5 text-sm font-medium transition",
-                  kind === k
-                    ? "bg-surface text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {k === "hackathon" ? "Hackathons" : "Bounties"}
-              </button>
-            ))}
-          </div>
-          <div className="flex w-full flex-wrap items-center justify-center gap-2">
-            <label className="relative w-full sm:w-72">
-              <span className="sr-only">Search events</span>
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-meta" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search by name or host"
-                className="w-full rounded-full border border-border bg-surface py-2 pl-10 pr-4 text-sm text-foreground shadow-sm placeholder:text-meta focus:border-primary focus:outline-none"
-              />
-            </label>
-            <div className="flex flex-wrap justify-center gap-1.5" role="group" aria-label="Status">
-              {STATUS.map(([v, label]) => (
-                <button
-                  key={v}
-                  onClick={() => setStatus(v)}
-                  aria-pressed={status === v}
-                  className={cn(
-                    "rounded-full px-3.5 py-1.5 text-xs font-medium transition",
-                    status === v
-                      ? "bg-foreground text-background"
-                      : "bg-surface text-muted-foreground ring-1 ring-inset ring-border hover:text-foreground",
-                  )}
-                >
-                  {label}
-                </button>
+        {/* Featured */}
+        {featured.length > 0 && !needle && !activeFilters && (
+          <section className="pt-8">
+            <h2 className="text-sm font-medium text-muted-foreground">Featured</h2>
+            <div className="-mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+              {featured.map((r) => (
+                <FeaturedCard key={r.id} r={r} />
               ))}
             </div>
-          </div>
-        </div>
+          </section>
+        )}
 
-        <div className="mt-10">
-          {list.isLoading ? (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className={cn(card, "h-64 animate-pulse")} />
-              ))}
+        {/* Results */}
+        <div className="mt-10 grid gap-8 lg:grid-cols-[220px_1fr]">
+          <aside className="hidden lg:block">
+            <div className="sticky top-24">{filters}</div>
+          </aside>
+
+          <section className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-medium text-foreground">
+                {loading
+                  ? "Loading…"
+                  : `${shown.length} ${shown.length === 1 ? "result" : "results"}`}
+              </h2>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setFiltersOpen(true)}
+                  className={cn(pill.light, "px-4 py-2 lg:hidden")}
+                >
+                  <SlidersHorizontal className="h-4 w-4" /> Filters
+                  {activeFilters > 0 && (
+                    <span className="rounded-full bg-primary px-1.5 text-[11px] text-white">
+                      {activeFilters}
+                    </span>
+                  )}
+                </button>
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span className="hidden sm:inline">Sort</span>
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as Sort)}
+                    className="rounded-full border border-border bg-surface px-3 py-2 text-sm text-foreground shadow-sm focus:border-primary focus:outline-none"
+                  >
+                    {SORTS.map((o) => (
+                      <option key={o} value={o}>
+                        {SORT_LABEL[o]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             </div>
-          ) : list.isError ? (
-            <p className="text-center text-sm text-danger">{(list.error as Error).message}</p>
-          ) : events.length === 0 ? (
-            <div className={cn(card, "mx-auto max-w-xl p-10 text-center")}>
-              {kind === "hackathon" ? (
-                <Flag className="mx-auto h-6 w-6 text-meta" />
+
+            {activeFilters > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {[
+                  ...statuses.map(
+                    (v) => [STATUS_LABEL[v], () => toggle(statuses, v, setStatuses)] as const,
+                  ),
+                  ...kinds.map(
+                    (v) =>
+                      [
+                        v === "hackathon" ? "Hackathons" : "Bounties",
+                        () => toggle(kinds, v, setKinds),
+                      ] as const,
+                  ),
+                  ...nets.map(
+                    (v) =>
+                      [
+                        v === 1990 ? "QIE Mainnet" : "QIE Testnet",
+                        () => toggle(nets, v, setNets),
+                      ] as const,
+                  ),
+                ].map(([label, remove]) => (
+                  <button
+                    key={label}
+                    onClick={remove}
+                    className="inline-flex items-center gap-1 rounded-full bg-foreground px-3 py-1 text-xs font-medium text-background"
+                  >
+                    {label} <X className="h-3 w-3" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-5">
+              {loading ? (
+                <div className="space-y-3">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className={cn(card, "h-36 animate-pulse")} />
+                  ))}
+                </div>
+              ) : error ? (
+                <p className="text-sm text-danger">{error}</p>
+              ) : shown.length === 0 ? (
+                <div className={cn(card, "p-10 text-center")}>
+                  <Flag className="mx-auto h-6 w-6 text-meta" />
+                  <p className="mt-3 text-[15px] font-medium text-foreground">
+                    {needle || activeFilters ? "Nothing matches that." : "No hackathons yet."}
+                  </p>
+                  {(needle || activeFilters > 0) && (
+                    <button onClick={clear} className={cn(pill.light, "mt-5")}>
+                      Clear search and filters
+                    </button>
+                  )}
+                </div>
               ) : (
-                <Award className="mx-auto h-6 w-6 text-meta" />
+                <ul className="space-y-3">
+                  {shown.map((r) => (
+                    <ResultRow key={r.id} r={r} carrying={carrying} />
+                  ))}
+                </ul>
               )}
-              <p className="mt-3 text-[15px] font-medium text-foreground">
-                {needle || status !== "all"
-                  ? "Nothing matches those filters."
-                  : kind === "hackathon"
-                    ? "No other hackathons yet."
-                    : "No bounties yet."}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Hosts approved by DevStation publish them here.
-              </p>
-              <Link to="/hackathons/host" className={cn(pill.dark, "mt-5")}>
-                Host one <ArrowRight className="h-4 w-4" />
+            </div>
+
+            <div
+              className={cn(
+                card,
+                "mt-10 flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center",
+              )}
+            >
+              <div className="flex-1">
+                <div className="text-[15px] font-medium text-foreground">
+                  Run your own hackathon
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Approved hosts publish hackathons and bounties, invite judges and pay winners on
+                  chain.
+                </p>
+              </div>
+              <Link to={canCreate ? "/hackathons/new" : "/hackathons/host"} className={pill.dark}>
+                {canCreate ? "Create a hackathon" : "Apply to host"}{" "}
+                <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
-          ) : (
-            <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {events.map((e, i) => (
-                <EventTicket key={e.id} event={e} n={i + 1} carrying={carrying} />
-              ))}
-            </ul>
-          )}
+          </section>
         </div>
-      </Band>
+      </div>
 
-      {/* Hosts */}
-      <Band white>
-        <SectionHead eyebrow="For hosts" title="Run your hackathon where QIE builders already are.">
-          Approved hosts create hackathons and bounties, invite judges by email, score entries in
-          one place and pay winners on chain.
-        </SectionHead>
-        <div className="mx-auto mt-12 grid max-w-4xl border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
-          {[
-            [
-              "Apply once",
-              "Tell us about your organisation and event. We review every application.",
-            ],
-            [
-              "Publish and judge",
-              "Tracks, prizes, judges and deadlines; entries arrive with their contracts.",
-            ],
-            [
-              "Pay on chain",
-              "Pay each winner from your wallet. The transaction is shown on the event.",
-            ],
-          ].map(([t, d]) => (
-            <div key={t} className="px-6 py-8 text-center">
-              <div className="text-[15px] font-medium text-foreground">{t}</div>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{d}</p>
-            </div>
-          ))}
-        </div>
-        <div className="mt-10 text-center">
-          <Link
-            to={list.data?.canCreate ? "/hackathons/new" : "/hackathons/host"}
-            className={pill.light}
+      {/* Filters on phones */}
+      {filtersOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-sm lg:hidden"
+          onClick={() => setFiltersOpen(false)}
+        >
+          <div
+            className="max-h-[80vh] w-full overflow-y-auto rounded-t-3xl bg-surface p-6"
+            onClick={(e) => e.stopPropagation()}
           >
-            <Plus className="h-4 w-4" />
-            {list.data?.canCreate ? "Create a hackathon" : "Apply to host"}
-          </Link>
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-lg font-medium text-foreground">Filters</h2>
+              <button
+                onClick={() => setFiltersOpen(false)}
+                aria-label="Close"
+                className="rounded-full p-1.5 text-meta hover:bg-surface-2"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {filters}
+            <button
+              onClick={() => setFiltersOpen(false)}
+              className={cn(pill.primary, "mt-6 w-full")}
+            >
+              Show {shown.length} {shown.length === 1 ? "result" : "results"}
+            </button>
+          </div>
         </div>
-      </Band>
-
-      {/* FAQ */}
-      <Band>
-        <SectionHead eyebrow="FAQ" title="Questions, answered." />
-        <div className="mt-10">
-          <Faq items={FAQ} />
-        </div>
-      </Band>
-
-      <Closing
-        eyebrow={featured ? `${featured.title} · ${featured.edition}` : "DevStation Hackathons"}
-        title="Ship something real."
-        actions={
-          <>
-            <a href="#browse" className={pill.primary}>
-              Find a hackathon <ArrowRight className="h-4 w-4" />
-            </a>
-            <a href={consoleHref("/overview")} className={pill.glass}>
-              Open the console
-            </a>
-          </>
-        }
-        countdown={countdown}
-      >
-        Register with your email, build on QIE in the browser and submit what you deploy.
-      </Closing>
+      )}
     </div>
   );
 }
 
-function plural(n: number, word: string) {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
-function FeaturedSpotlight({ h }: { h: FeaturedHackathon }) {
-  const phase = featuredPhase(h);
-  const status =
-    phase === "open"
-      ? "Accepting submissions"
-      : phase === "judging"
-        ? "Judging now"
-        : phase === "upcoming"
-          ? "Opens soon"
-          : "Ended";
-  const winners = new Date(h.dates.winnersAnnounced).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
+function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Band>
-      <SectionHead eyebrow="Featured" title={h.title}>
-        {h.summary}
-      </SectionHead>
-      <Link
-        to="/hackathons/$id"
-        params={{ id: h.id }}
-        className="group mt-12 block overflow-hidden rounded-3xl text-white shadow-2xl transition-transform hover:-translate-y-0.5"
-        style={{
-          background:
-            "radial-gradient(90% 120% at 100% 0%, rgba(242,90,44,0.5), transparent 55%), radial-gradient(70% 90% at 0% 100%, rgba(96,104,140,0.65), transparent 60%), #0b0b0e",
-        }}
-      >
-        <div className="grid gap-10 p-7 sm:p-10 lg:grid-cols-[1.4fr_1fr]">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 ring-1 ring-inset ring-white/15">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary" /> {status}
-              </span>
-              <span className="text-white/60">
-                {h.edition} · by {h.organiser.name}
-              </span>
-            </div>
-            <h3 className="mt-6 text-3xl font-medium tracking-tight sm:text-5xl">{h.tagline}</h3>
-            <div className="mt-6 flex flex-wrap gap-1.5">
-              {h.tracks.map((t, i) => (
-                <span
-                  key={t.name}
-                  className="rounded-full px-3 py-1 text-xs font-medium"
-                  style={{ background: tint(i).bg, color: tint(i).ink }}
-                >
-                  {t.name}
-                </span>
-              ))}
-            </div>
-            <span className={cn(pill.primary, "mt-8")}>
-              See the hackathon
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-            </span>
-          </div>
-          <div className="grid grid-cols-2 content-end gap-3">
-            {[
-              ["Prize pool", h.prizePool.total],
-              ["Tracks", String(h.tracks.length)],
-              ["Network", h.chains.join(", ")],
-              ["Winners", winners],
-            ].map(([k, v]) => (
-              <div
-                key={k}
-                className="rounded-2xl bg-white/[0.06] p-4 ring-1 ring-inset ring-white/10"
-              >
-                <div className="font-mono text-[10.5px] uppercase tracking-wider text-white/50">
-                  {k}
-                </div>
-                <div className="mt-2 text-xl font-medium sm:text-2xl">{v}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Link>
-    </Band>
+    <fieldset>
+      <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-meta">
+        {title}
+      </legend>
+      <div className="space-y-1">{children}</div>
+    </fieldset>
   );
 }
 
-function EventTicket({
-  event: e,
-  n,
-  carrying,
+function Check({
+  label,
+  count,
+  on,
+  onChange,
 }: {
-  event: ListItem;
-  n: number;
-  carrying: Carry | null;
+  label: string;
+  count: number;
+  on: boolean;
+  onChange: () => void;
 }) {
-  const prize = e.prizePool.length
-    ? e.prizePool.map((p) => money(p.amount, p.currency)).join(" + ")
-    : "No cash prize";
   return (
-    <li className="list-none">
-      <Ticket
-        top={`${e.host} · ${e.kind}`}
-        number={String(n).padStart(3, "0")}
-        className="h-full transition-transform hover:-translate-y-0.5"
-        details={
-          <>
-            <dl className="space-y-2 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="inline-flex items-center gap-2 text-muted-foreground">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  {e.phase === "upcoming" ? "Opens" : "Deadline"}
-                </dt>
-                <dd className="font-medium text-foreground">
-                  {relative(e.phase === "upcoming" ? e.startsAt : e.deadline)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="inline-flex items-center gap-2 text-muted-foreground">
-                  <Users className="h-3.5 w-3.5" /> Taking part
-                </dt>
-                <dd className="font-medium text-foreground">
-                  {e.participants} · {e.entries} {e.entries === 1 ? "entry" : "entries"}
-                </dd>
-              </div>
-            </dl>
-            <div className="mt-auto flex gap-2 pt-5">
-              <Link
-                to="/hackathons/$id"
-                params={{ id: e.id }}
-                className={cn(pill.dark, "flex-1 py-2")}
-              >
-                View {e.kind} <ArrowRight className="h-4 w-4" />
-              </Link>
-              {carrying && e.phase === "open" && (
-                <Link
-                  to="/hackathons/$id/submit"
-                  params={{ id: e.id }}
-                  search={carrying}
-                  className={cn(pill.primary, "py-2")}
-                >
-                  <Send className="h-3.5 w-3.5" /> Submit here
-                </Link>
-              )}
-            </div>
-          </>
-        }
-      >
-        <PhaseChip phase={e.phase} />
+    <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-foreground hover:bg-surface-2/60">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={onChange}
+        className="h-4 w-4 rounded accent-[var(--color-primary)]"
+      />
+      <span className="flex-1">{label}</span>
+      <span className="text-xs tabular-nums text-meta">{count}</span>
+    </label>
+  );
+}
+
+function FeaturedCard({ r }: { r: Row }) {
+  return (
+    <Link
+      to="/hackathons/$id"
+      params={{ id: r.id }}
+      className="group flex w-[85%] shrink-0 snap-start flex-col overflow-hidden rounded-2xl text-white shadow-lg transition hover:-translate-y-0.5 sm:w-auto"
+      style={{
+        background:
+          "radial-gradient(90% 120% at 100% 0%, rgba(242,90,44,0.5), transparent 55%), radial-gradient(70% 90% at 0% 100%, rgba(96,104,140,0.65), transparent 60%), #0b0b0e",
+      }}
+    >
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-inset ring-white/15">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+            {STATUS_LABEL[r.phase as Status] ?? r.phase}
+          </span>
+          <span className="truncate text-white/60">{r.host}</span>
+        </div>
+        <h3 className="mt-5 text-xl font-medium tracking-tight">{r.title}</h3>
+        {r.tagline && <p className="mt-1 line-clamp-2 text-sm text-white/70">{r.tagline}</p>}
+        <div className="mt-auto flex items-end justify-between gap-3 pt-6">
+          <div>
+            <div className="text-[11px] uppercase tracking-wider text-white/50">Prizes</div>
+            <div className="text-lg font-medium">{r.prize || "—"}</div>
+          </div>
+          <ArrowRight className="h-5 w-5 text-white/70 transition group-hover:translate-x-0.5 group-hover:text-white" />
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+function ResultRow({ r, carrying }: { r: Row; carrying: Carry | null }) {
+  const upcoming = r.phase === "upcoming";
+  return (
+    <li className={cn(card, "group overflow-hidden transition hover:-translate-y-0.5")}>
+      <div className="flex flex-col sm:flex-row">
         <Link
           to="/hackathons/$id"
-          params={{ id: e.id }}
-          className="mt-3 block text-xl font-medium tracking-tight text-foreground hover:text-primary"
+          params={{ id: r.id }}
+          className="relative block sm:w-48 sm:shrink-0"
+          tabIndex={-1}
+          aria-hidden
         >
-          {e.title}
+          <div className="h-28 overflow-hidden sm:h-full [&>div]:h-full [&>div]:aspect-auto">
+            <Cover title={r.title} />
+          </div>
         </Link>
-        {e.tagline && (
-          <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">{e.tagline}</p>
-        )}
-        <div className="mt-4 text-2xl font-medium tracking-tight text-foreground">{prize}</div>
-      </Ticket>
+        <div className="flex min-w-0 flex-1 flex-col gap-4 p-5 md:flex-row">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <PhaseChip phase={r.phase} />
+              {r.kind === "bounty" && (
+                <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-foreground">
+                  Bounty
+                </span>
+              )}
+              {r.external && (
+                <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-foreground">
+                  Featured
+                </span>
+              )}
+            </div>
+            <Link
+              to="/hackathons/$id"
+              params={{ id: r.id }}
+              className="mt-2.5 block text-lg font-medium tracking-tight text-foreground group-hover:text-primary"
+            >
+              {r.title}
+            </Link>
+            <div className="mt-0.5 text-sm text-muted-foreground">by {r.host}</div>
+            {r.tagline && (
+              <p className="mt-2 line-clamp-2 text-sm text-foreground/80">{r.tagline}</p>
+            )}
+            {r.chains.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {r.chains.map((c) => (
+                  <span
+                    key={c}
+                    className="rounded-full border border-border px-2.5 py-0.5 text-[11px] text-muted-foreground"
+                  >
+                    {c === 1990 ? "QIE Mainnet" : "QIE Testnet"}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <dl className="grid shrink-0 grid-cols-3 gap-3 text-sm md:w-44 md:grid-cols-1 md:gap-2.5 md:border-l md:border-border md:pl-5">
+            <div>
+              <dt className="flex items-center gap-1.5 text-xs text-meta">
+                <Coins className="h-3.5 w-3.5" /> Prizes
+              </dt>
+              <dd className="mt-0.5 truncate font-medium text-foreground">{r.prize || "—"}</dd>
+            </div>
+            <div>
+              <dt className="flex items-center gap-1.5 text-xs text-meta">
+                <CalendarDays className="h-3.5 w-3.5" />{" "}
+                {upcoming ? "Opens" : r.phase === "open" ? "Closes" : "Closed"}
+              </dt>
+              <dd className="mt-0.5 font-medium text-foreground">
+                {relative(upcoming ? r.startsAt : r.deadline)}
+              </dd>
+            </div>
+            <div>
+              <dt className="flex items-center gap-1.5 text-xs text-meta">
+                {r.participants === null ? (
+                  <Trophy className="h-3.5 w-3.5" />
+                ) : (
+                  <Users className="h-3.5 w-3.5" />
+                )}
+                {r.participants === null ? "Hosted by" : "Taking part"}
+              </dt>
+              <dd className="mt-0.5 truncate font-medium text-foreground">
+                {r.participants === null ? r.host : r.participants}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+      {carrying && r.phase === "open" && !r.external && (
+        <div className="border-t border-border px-5 py-3">
+          <Link
+            to="/hackathons/$id/submit"
+            params={{ id: r.id }}
+            search={carrying}
+            className={cn(pill.primary, "py-2")}
+          >
+            <Send className="h-3.5 w-3.5" /> Submit here
+          </Link>
+        </div>
+      )}
     </li>
   );
 }
