@@ -6,6 +6,7 @@ import { useMe } from "@/lib/users/client";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
 import {
+  deleteProjectImage,
   projectAction,
   uploadProjectImage,
   useRefreshProjects,
@@ -106,6 +107,13 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
         setUploading((n) => n - 1);
       }
     }
+  };
+  // Taking a screenshot off: one uploaded in this session and never saved is
+  // deleted now (nothing else uses it), best-effort; one the saved project
+  // has is deleted by the server when the project is saved without it.
+  const removeImage = (url: string) => {
+    set("images")(form.images.filter((x) => x !== url));
+    if (!project?.images.includes(url)) void deleteProjectImage(url).catch(() => undefined);
   };
   const move = (from: number, to: number) =>
     setForm((f) => {
@@ -295,7 +303,7 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
                 <button
                   type="button"
                   aria-label="Remove image"
-                  onClick={() => set("images")(form.images.filter((x) => x !== u))}
+                  onClick={() => removeImage(u)}
                   className="absolute right-2 top-2 rounded-full bg-white/90 p-1 text-foreground shadow hover:bg-white"
                 >
                   <X className="h-3.5 w-3.5" />

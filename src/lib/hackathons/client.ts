@@ -296,6 +296,22 @@ export async function uploadProjectImage(file: File, projectId?: string): Promis
   return answer.url;
 }
 
+/** Delete an uploaded image (its uploader or the project's team). */
+export async function deleteProjectImage(url: string): Promise<void> {
+  const id = /[?&]id=(img-[a-z0-9]{16,40})$/.exec(url)?.[1];
+  if (!id) return;
+  const res = await fetch("/api/project-images", {
+    method: "DELETE",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  if (!res.ok) {
+    const answer = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(answer?.message ?? "Could not delete that image.");
+  }
+}
+
 // --- builds for a featured hackathon (api/featured-builds) ----------------------------
 
 export type { FeaturedBuild, FeaturedBuildsView } from "./featured-builds";

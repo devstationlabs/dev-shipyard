@@ -32,9 +32,10 @@ import {
   viewProject,
   type Project,
 } from "@/lib/hackathons/projects";
+import { deleteProjectImages } from "@/lib/hackathons/project-images.server";
+import { removeProject } from "@/lib/hackathons/project-removal.server";
 import {
   changeProject,
-  deleteProject,
   dropInvite,
   gallery,
   insertProject,
@@ -266,9 +267,16 @@ export const Route = createFileRoute("/api/projects")({
             }
             case "update": {
               const input = parse(projectInputSchema, body.project);
-              return answer(
-                await changeProject(store, body.id, (p) => editProject(p, me, input, now)),
-              );
+              let before: string[] = [];
+              const saved = await changeProject(store, body.id, (p) => {
+                before = p.images;
+                return editProject(p, me, input, now);
+              });
+              // Screenshots taken off the project are deleted (those this
+              // person may delete: see project-images.server.ts).
+              const dropped = before.filter((u) => !saved.images.includes(u));
+              if (dropped.length) await deleteProjectImages(saved, dropped, me, now);
+              return answer(saved);
             }
             case "publish":
               return answer(
@@ -325,8 +333,7 @@ export const Route = createFileRoute("/api/projects")({
               const p = await readProject(store, body.id);
               if (!p) throw new RuleError(404, "No such project.");
               mayDelete(p, me);
-              await deleteProject(store, p);
-              for (const m of p.invited) await dropInvite(store, m, p.id);
+              await removeProject(store, p, me, now);
               return Response.json({ ok: true, project: null });
             }
           }

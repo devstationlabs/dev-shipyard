@@ -7,6 +7,10 @@
 //   code/<sha256(email)>   the pending verification or reset code, hashed
 //   session/<sha256(tok)>  a sign-in; the browser holds only the token
 //
+// A deleted account leaves a tombstone at user/<id> ({ id, deletedAt }: no
+// email, name, profile or password hash). byId() treats it as no account, so
+// every session for it stops working at once, and the address is freed.
+//
 // Codes are hashed with a server secret, so a copy of the store reveals no
 // usable code; session tokens are stored only as hashes, so it reveals no
 // usable session either.
@@ -28,6 +32,14 @@ import {
 
 export class EmailTakenError extends Error {}
 class Missing extends Error {}
+
+/** What a deleted account leaves behind (the store cannot remove a key). */
+interface UserTombstone {
+  id: string;
+  deletedAt: number;
+}
+const liveUser = (raw: User | UserTombstone | null): User | null =>
+  raw && !("deletedAt" in raw) && "email" in raw ? raw : null;
 
 export interface Session {
   userId: string;
@@ -86,14 +98,16 @@ export function newUserId(): string {
 export class UserStore {
   constructor(private readonly docs: DocStore) {}
 
-  byId(id: string): Promise<User | null> {
-    if (!/^u_[a-z0-9]{4,40}$/.test(id)) return Promise.resolve(null);
-    return this.docs.get<User>(`user/${id}`);
+  async byId(id: string): Promise<User | null> {
+    if (!/^u_[a-z0-9]{4,40}$/.test(id)) return null;
+    return liveUser(await this.docs.get<User | UserTombstone>(`user/${id}`));
   }
 
   async byEmail(email: string): Promise<User | null> {
-    const ref = await this.docs.get<{ userId: string }>(`email/${sha(normaliseEmail(email))}`);
-    if (!ref) return null;
+    const ref = await this.docs.get<{ userId: string | null }>(
+      `email/${sha(normaliseEmail(email))}`,
+    );
+    if (!ref?.userId) return null;
     const user = await this.byId(ref.userId);
     return user && user.email === normaliseEmail(email) ? user : null;
   }
@@ -103,9 +117,9 @@ export class UserStore {
     const emailKey = `email/${sha(user.email)}`;
     // Claim the address first. An index entry pointing at an account that was
     // never written (a failed earlier attempt) does not hold the address.
-    const existing = await this.docs.get<{ userId: string }>(emailKey);
-    if (existing && (await this.byId(existing.userId))) throw new EmailTakenError();
-    await this.docs.update<{ userId: string }>(emailKey, (current) => {
+    const existing = await this.docs.get<{ userId: string | null }>(emailKey);
+    if (existing?.userId && (await this.byId(existing.userId))) throw new EmailTakenError();
+    await this.docs.update<{ userId: string | null }>(emailKey, (current) => {
       if (current && current.userId !== existing?.userId) throw new EmailTakenError();
       return { userId: user.id };
     });
@@ -113,11 +127,32 @@ export class UserStore {
     return user;
   }
 
-  update(id: string, change: (u: User) => User): Promise<User> {
-    return this.docs.update<User>(`user/${id}`, (current) => {
-      if (!current) throw new Error("No such account");
-      return change(current);
-    });
+  async update(id: string, change: (u: User) => User): Promise<User> {
+    return (await this.docs.update<User | UserTombstone>(`user/${id}`, (current) => {
+      const live = liveUser(current);
+      // A deleted account stays deleted: a sign-in that read it a moment
+      // before the deletion cannot write it back.
+      if (!live) throw new Error("No such account");
+      return change(live);
+    })) as User;
+  }
+
+  /**
+   * Delete an account: the record becomes a tombstone with nothing personal
+   * in it, the address and the wallet are freed, and any pending code is
+   * spent. Every session dies with it (userForToken needs a live account).
+   * The account's hackathon data is removed first, by the caller
+   * (account-deletion.server.ts).
+   */
+  async remove(id: string, now: number): Promise<void> {
+    const me = await this.byId(id);
+    if (!me) return;
+    await this.docs.update<User | UserTombstone>(`user/${id}`, () => ({ id, deletedAt: now }));
+    const free = (current: { userId: string | null } | null) =>
+      current?.userId === id ? { userId: null } : UNCHANGED;
+    await this.docs.updateIf<{ userId: string | null }>(`email/${sha(me.email)}`, free);
+    if (me.wallet) await this.docs.updateIf(`wallet/${me.wallet.address}`, free);
+    await this.patch<CodeChallenge>(`code/${sha(me.email)}`, (c) => ({ ...c, expiresAt: 0 }));
   }
 
   /** Link a wallet to an account: one account per wallet. Null when the

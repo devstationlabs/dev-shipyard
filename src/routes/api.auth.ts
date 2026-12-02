@@ -28,6 +28,8 @@ import {
   readSessionToken,
   sessionCookie,
 } from "@/lib/users/session.server";
+import { deleteAccountData, deletionBlocker } from "@/lib/hackathons/account-deletion.server";
+import { hackathonStore } from "@/lib/hackathons/store.server";
 import {
   EmailTakenError,
   newCode,
@@ -42,7 +44,15 @@ import {
 // GET  /api/auth?user=<id>   -> { profile }           anyone's public profile
 // POST /api/auth { action }  register | verify | resend | login | logout |
 //                            forgot | reset | profile | link-wallet |
-//                            unlink-wallet
+//                            unlink-wallet | delete-account
+//
+// { action: "delete-account", password, confirm: "DELETE" } -> { ok, deleted }
+//   signed in; the current password is needed too, so a stolen session
+//   cannot wipe the account. Removes the account's hackathon data
+//   (lib/hackathons/account-deletion.server.ts says what goes and what is
+//   kept), tombstones the account, frees its email and wallet, ends its
+//   sessions and clears the cookie. 409 when the person is the only
+//   organiser of a published event.
 //
 // Registration is a name, an email and a password; the email is proved with
 // a six-digit code before the account can do anything. A wallet is optional:
@@ -82,6 +92,11 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("profile"), profile: z.unknown() }),
   z.object({ action: z.literal("link-wallet") }),
   z.object({ action: z.literal("unlink-wallet") }),
+  z.object({
+    action: z.literal("delete-account"),
+    password: z.string().max(300),
+    confirm: z.string().max(20),
+  }),
 ]);
 
 const fail = (status: number, error: string, extra: Record<string, unknown> = {}) =>
@@ -365,6 +380,46 @@ export const Route = createFileRoute("/api/auth")({
           case "unlink-wallet": {
             const updated = await store.unlinkWallet(me.id);
             return Response.json({ user: selfView(updated) });
+          }
+          case "delete-account": {
+            if (
+              !checkRateLimit(`auth-delete:${me.id}`, 5, HOUR) ||
+              !checkRateLimit(`auth-delete-ip:${ip}`, 10, HOUR)
+            ) {
+              return fail(429, "Too many attempts. Try again later.");
+            }
+            if (input.confirm !== "DELETE") return fail(400, "Type DELETE to confirm.");
+            if (isLocked(me, now)) {
+              return fail(429, "Too many wrong passwords. Try again in 15 minutes.");
+            }
+            // The password as well as the session: a stolen cookie alone
+            // cannot delete anyone. Wrong guesses count like sign-in ones.
+            if (!(await verifyPassword(input.password, me.passwordHash))) {
+              await store.update(me.id, (u) => afterFailedLogin(u, now));
+              return fail(401, "That password isn't right.", { reason: "wrong_password" });
+            }
+            const hack = await hackathonStore();
+            // Without the hackathon records the account's projects and
+            // entries could not be removed: refuse rather than leave them.
+            if (!hack) return fail(503, "Account deletion is not available on this deployment.");
+            const blocker = await deletionBlocker(hack, me.id);
+            if (blocker) return fail(409, blocker);
+            try {
+              await deleteAccountData(hack, me.id, now);
+            } catch (error) {
+              console.error("auth: account deletion stopped part-way:", error);
+              return fail(
+                500,
+                "Your account could not be fully deleted just now. It is still there; try again.",
+              );
+            }
+            await store.remove(me.id, now);
+            const token = readSessionToken(request);
+            if (token) await store.endSession(token);
+            return Response.json(
+              { ok: true, deleted: true },
+              { headers: { "set-cookie": clearSessionCookie(), "cache-control": "no-store" } },
+            );
           }
         }
         return fail(400, "Unknown action.");

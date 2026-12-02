@@ -2,8 +2,9 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAccount } from "wagmi";
 import { toast } from "sonner";
-import { Loader2, Unlink, Wallet } from "lucide-react";
-import { authAction, useMe, useRefreshMe } from "@/lib/users/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, Trash2, Unlink, Wallet } from "lucide-react";
+import { ME_KEY, authAction, useMe, useRefreshMe } from "@/lib/users/client";
 import type { SelfView } from "@/lib/users/model";
 import { ensureGrant } from "@/lib/agent-access/grant";
 import { ConnectModal } from "@/components/web3/ConnectModal";
@@ -43,7 +44,107 @@ function AccountPage() {
       </div>
       <ProfileForm user={user} />
       <WalletCard user={user} />
+      <DeleteAccount />
     </div>
+  );
+}
+
+/** Deleting the account: the password again (a session alone is not enough)
+ *  and DELETE typed out, then signed out and sent home. */
+function DeleteAccount() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ready = password.length > 0 && confirm === "DELETE";
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await authAction("delete-account", { password, confirm });
+      // Home first: this page sends signed-out visitors to the sign-in page.
+      await navigate({ to: "/hackathons" });
+      qc.setQueryData(ME_KEY, { user: null, mailReady: true });
+      void qc.invalidateQueries();
+      toast.success("Your account has been deleted.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the account.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={submit}
+      className="space-y-4 rounded-2xl border border-danger/40 bg-danger/5 p-5 shadow-sm"
+    >
+      <h2 className="flex items-center gap-2 font-semibold text-danger">
+        <Trash2 className="h-4 w-4" /> Delete account
+      </h2>
+      <div className="space-y-2 text-sm text-muted-foreground">
+        <p>
+          This can't be undone. Your profile, email and password are erased, and you are signed out
+          everywhere. You can sign up again with the same email later, as a new account.
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Projects you own are deleted with their screenshots and builds; you leave the teams of
+            other people's projects.
+          </li>
+          <li>
+            Hackathon entries are withdrawn where the event still allows it. Entries that have been
+            judged (after the deadline, or a winner) stay for the record, under "Deleted user".
+          </li>
+          <li>Your comments stay, shown as written by "Deleted user".</li>
+        </ul>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="del-password" className="mb-1 block text-xs font-medium text-foreground">
+            Your password
+          </label>
+          <input
+            id="del-password"
+            type="password"
+            autoComplete="current-password"
+            className={input}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+        <div>
+          <label htmlFor="del-confirm" className="mb-1 block text-xs font-medium text-foreground">
+            Type DELETE to confirm
+          </label>
+          <input
+            id="del-confirm"
+            autoComplete="off"
+            spellCheck={false}
+            className={input}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            placeholder="DELETE"
+          />
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={!ready || busy}
+        className="inline-flex items-center gap-2 rounded-full bg-danger px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+      >
+        {busy && <Loader2 className="h-4 w-4 animate-spin" />} Delete my account
+      </button>
+    </form>
   );
 }
 
