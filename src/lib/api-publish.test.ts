@@ -3,6 +3,7 @@ import { CLAIM_COOKIE, sealClaims, withOwner } from "@/lib/agent-access/claims.s
 import { Route } from "@/routes/api.publish";
 import { publishedAppSlug, servePublishedApp } from "@/lib/publish/serve.server";
 import { cleanPath, requestedFile, slugFromHost } from "@/lib/publish/sites";
+import { appsOf, publishedCounts } from "@/lib/records/apps.server";
 
 // Publishing apps to <name>.devstation.online from the console's own store:
 // only the signed wallet publishes under itself, nobody overwrites another
@@ -161,6 +162,9 @@ describe("serving <name>.devstation.online", () => {
     ).toBe(200);
     const gone = await servePublishedApp(visit(`${NAME}.devstation.online`), NAME);
     expect(gone.status).toBe(404);
+    // And it no longer counts for the leaderboard or the owner's list.
+    expect((await appsOf(ME))?.some((x) => x.siteId === `site-${NAME}`)).toBe(false);
+    expect((await publishedCounts())?.[ME.toLowerCase()] ?? 0).toBe(0);
   });
 });
 

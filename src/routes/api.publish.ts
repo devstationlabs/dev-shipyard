@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { refundQuota, takeQuota } from "@/lib/records/usage.server";
-import { recordPublished } from "@/lib/records/apps.server";
+import { recordPublished, recordUnpublished } from "@/lib/records/apps.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
 import {
   publishSite,
@@ -211,6 +211,7 @@ export const Route = createFileRoute("/api/publish")({
         if (!store) return fail("unavailable", "Publishing is unavailable.", 503);
         const gone = await unpublishSite(store, parsed.data.slug, owner);
         const slug = normaliseSlug(parsed.data.slug);
+        if (gone && slug) await recordUnpublished(`site-${slug}`, owner);
         if (gone && slug && registersHosts())
           await removeAppHost(`${slug}.${APPS_DOMAIN}`).catch(() => undefined);
         return Response.json({ ok: gone }, { status: gone ? 200 : 404 });

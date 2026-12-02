@@ -83,13 +83,14 @@ export async function recordPublished(input: {
         Date.now(),
       ),
     );
+    refreshApps();
   } catch (err) {
     // A failed record must not fail the publish the person just made.
     console.error("[devstation] could not record a published app:", err);
   }
 }
 
-async function allApps(): Promise<PublishedApp[] | null> {
+async function recordedApps(): Promise<PublishedApp[] | null> {
   const store = await docStore("records");
   if (!store) return null;
   try {
@@ -97,6 +98,56 @@ async function allApps(): Promise<PublishedApp[] | null> {
   } catch {
     return null;
   }
+}
+
+/** Pure: drop one app's record, only for the wallet that published it. */
+export function removeApp(doc: AppsDoc | null, siteId: string, owner: string): AppsDoc {
+  const o = owner.toLowerCase();
+  return { apps: (doc?.apps ?? []).filter((a) => !(a.siteId === siteId && a.owner === o)) };
+}
+
+/** A site taken down no longer counts: not on the leaderboard, not in the
+ *  showcase, not in the owner's list. */
+export async function recordUnpublished(siteId: string, owner: string): Promise<void> {
+  const store = await docStore("records");
+  if (!store) return;
+  try {
+    await store.update<AppsDoc>(KEY, (doc) => removeApp(doc, siteId, owner));
+    refreshApps();
+  } catch (err) {
+    console.error("[devstation] could not remove a published app's record:", err);
+  }
+}
+
+const SITE_PREFIX = "site-";
+let liveCache: { at: number; apps: PublishedApp[] } | null = null;
+
+/** The recorded apps that are still published. An app on DevStation's own
+ *  hosting whose site was taken down is left out (records made before
+ *  unpublishing removed them, and any a failed removal left behind). */
+async function allApps(): Promise<PublishedApp[] | null> {
+  if (liveCache && Date.now() - liveCache.at < 30_000) return liveCache.apps;
+  const apps = await recordedApps();
+  if (!apps) return null;
+  const { siteStore, readSite } = await import("@/lib/publish/sites.server");
+  const sites = await siteStore();
+  if (!sites) return apps;
+  const ours = apps.filter((a) => a.hosted === "devstation" && a.siteId.startsWith(SITE_PREFIX));
+  const gone = new Set<string>();
+  await Promise.all(
+    ours.map(async (a) => {
+      const site = await readSite(sites, a.siteId.slice(SITE_PREFIX.length)).catch(() => undefined);
+      if (site === null || (site && site.owner.toLowerCase() !== a.owner)) gone.add(a.siteId);
+    }),
+  );
+  const live = apps.filter((a) => !gone.has(a.siteId));
+  liveCache = { at: Date.now(), apps: live };
+  return live;
+}
+
+/** Forget the cached list, after a publish or unpublish. */
+export function refreshApps(): void {
+  liveCache = null;
 }
 
 /** Apps per wallet, for the leaderboard; optionally only those first
@@ -187,5 +238,6 @@ export async function setShowcase(
     result = r.result;
     return r.doc;
   });
+  refreshApps();
   return result;
 }
