@@ -105,6 +105,7 @@ html.light .pill.accent { color:var(--accent-2); }
 .avatar { border-radius:50%; flex-shrink:0; box-shadow:inset 0 0 0 1px rgba(255,255,255,.18); }
 .tok { display:inline-grid; place-items:center; border-radius:50%; flex-shrink:0; color:#fff; font-weight:700;
   letter-spacing:-.02em; box-shadow:inset 0 0 0 1px rgba(255,255,255,.2), 0 1px 2px rgba(0,0,0,.25); text-transform:uppercase; }
+.tok-img { display:inline-block; object-fit:contain; background:#0d0b1a; padding:1px; box-shadow:0 0 0 1px rgba(255,255,255,.12), 0 1px 2px rgba(0,0,0,.25); }
 .tok-pair { display:inline-flex; }
 .tok-pair .tok + .tok { margin-left:-8px; box-shadow:0 0 0 2px var(--surface), inset 0 0 0 1px rgba(255,255,255,.2); }
 
@@ -326,10 +327,31 @@ function hashOf(str) { var x = 2166136261; str = String(str || ""); for (var i =
 var TOKEN_COLORS = { QIE: ["#f59e0b", "#ea580c"], WQIE: ["#f59e0b", "#c2410c"], QUSDC: ["#3b82f6", "#1d4ed8"],
   USDC: ["#3b82f6", "#1d4ed8"], USDT: ["#10b981", "#047857"], WBNB: ["#facc15", "#ca8a04"], WETH: ["#818cf8", "#4f46e5"] };
 var TOKEN_LABELS = { QIE: "Q", WQIE: "Q", QUSDC: "$", USDC: "$", USDT: "₮", WBNB: "B", WETH: "Ξ" };
+// Real logos for the tokens QIE publishes them for (QIE's own artwork, from
+// github.com/qieadmin/qie-logo, as listed by the QIE explorer), served by
+// DevStation from /tokens/. Anything else, or a logo that fails to load,
+// gets a lettered badge.
+var TOKEN_LOGOS = { QIE: "wqie", WQIE: "wqie", QUSDC: "qusdc", USDC: "wusdc", USDT: "wusdt",
+  WBNB: "wbnb", WETH: "weth", QIEDEX: "qiedex", BROQ: "broq" };
+function tokenLogoUrl(key) {
+  var name = TOKEN_LOGOS[key];
+  if (!name) return null;
+  try { return new URL("/tokens/" + name + ".png", document.baseURI).href; } catch (e) { return null; }
+}
 function tokenBadge(symbol, size) {
   size = size || 28;
   var s = String(symbol || "?");
   var key = s.toUpperCase().replace(/\.ETH$/, "").replace(/^W(USD[CT])$/, "$1");
+  var logo = tokenLogoUrl(key);
+  if (logo) {
+    var img = h("img", { className: "tok tok-img", alt: s, title: s, src: logo, width: size, height: size,
+      style: "width:" + size + "px;height:" + size + "px" });
+    img.onerror = function () { if (img.parentNode) img.parentNode.replaceChild(letterBadge(s, key, size), img); };
+    return img;
+  }
+  return letterBadge(s, key, size);
+}
+function letterBadge(s, key, size) {
   var c = TOKEN_COLORS[key];
   if (!c) { var hue = hashOf(s) % 360; c = ["hsl(" + hue + " 70% 55%)", "hsl(" + ((hue + 40) % 360) + " 70% 40%)"]; }
   var label = TOKEN_LABELS[key] || s.replace(/^[wq](?=[A-Z])/, "").replace(/[^A-Za-z0-9]/g, "").slice(0, 2) || "?";
