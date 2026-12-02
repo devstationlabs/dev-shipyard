@@ -1,16 +1,28 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { ArrowRight, Coins, Search, Sparkles, Star, Store } from "lucide-react";
+import { ArrowRight, Coins, LayoutGrid, List, Search, Sparkles, Star, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { KINDS, type ListingKind } from "@/lib/marketplace/listing";
+import {
+  BROWSE_LAYOUT_KEY,
+  matchesNetwork,
+  NETWORK_FILTERS,
+  parseBrowseLayout,
+  type BrowseLayout,
+  type NetworkFilter,
+} from "@/lib/marketplace/networks";
 import { useCatalog, type CatalogItem } from "@/components/marketplace/catalog";
 import {
   CardSkeleton,
   EmptyState,
+  FeaturedChip,
   KIND_STYLE,
   ListingCard,
+  ListingListHeader,
+  ListingRow,
   MarketNav,
+  RowSkeleton,
   StatTile,
 } from "@/components/marketplace/ui";
 
@@ -19,6 +31,8 @@ const kinds = ["template", "app", "skill", "ui-kit"] as const;
 const search = z.object({
   kind: z.enum(kinds).optional(),
   q: z.string().max(100).optional(),
+  /** Which network's listings to show; all of them when absent. */
+  network: z.enum(["mainnet", "testnet"]).optional(),
 });
 
 export const Route = createFileRoute("/launchkit/marketplace/")({
@@ -44,15 +58,39 @@ function popularity(item: CatalogItem) {
   return item.sales * 3 + item.tips * 2 + item.deploys + item.clones + item.downloads;
 }
 
+/** The list or the grid, remembered in this browser. Read after the first
+ *  render, so the server and the client's first paint agree (both: the list). */
+function useBrowseLayout(): [BrowseLayout, (next: BrowseLayout) => void] {
+  const [layout, setLayout] = useState<BrowseLayout>("list");
+  useEffect(() => {
+    try {
+      setLayout(parseBrowseLayout(localStorage.getItem(BROWSE_LAYOUT_KEY)));
+    } catch {
+      // Blocked storage: the list it is.
+    }
+  }, []);
+  const choose = (next: BrowseLayout) => {
+    setLayout(next);
+    try {
+      localStorage.setItem(BROWSE_LAYOUT_KEY, next);
+    } catch {
+      // Not remembered, but still switched.
+    }
+  };
+  return [layout, choose];
+}
+
 function Browse() {
-  const { kind, q } = Route.useSearch();
+  const { kind, q, network: networkParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/launchkit/marketplace/" });
   const { items, stats, loading, marketLive } = useCatalog();
+  const network: NetworkFilter = networkParam ?? "all";
 
   const [query, setQuery] = useState(q ?? "");
   const [price, setPrice] = useState<PriceFilter>("all");
   const [currency, setCurrency] = useState<CurrencyFilter>("all");
   const [sort, setSort] = useState<Sort>("popular");
+  const [layout, setLayout] = useBrowseLayout();
 
   const setKind = (next: ListingKind | undefined) =>
     void navigate({
@@ -60,12 +98,26 @@ function Browse() {
       replace: true,
     });
 
-  const featured = useMemo(() => items.filter((i) => i.featured), [items]);
+  // In the address, so a link to "Testnet listings" can be shared.
+  const setNetwork = (next: NetworkFilter) =>
+    void navigate({
+      search: (prev: z.infer<typeof search>) => ({
+        ...prev,
+        network: next === "all" ? undefined : next,
+      }),
+      replace: true,
+    });
+
+  const featured = useMemo(
+    () => items.filter((i) => i.featured && matchesNetwork(i.chainId, network)),
+    [items, network],
+  );
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase();
     let list = items.filter((item) => {
       if (kind && item.kind !== kind) return false;
+      if (!matchesNetwork(item.chainId, network)) return false;
       if (price === "free" && item.price !== 0n) return false;
       if (price === "paid" && item.price === 0n) return false;
       if (currency !== "all" && (item.price === 0n || item.currency !== currency)) return false;
@@ -91,7 +143,7 @@ function Browse() {
       }
     });
     return list;
-  }, [items, kind, price, currency, query, sort]);
+  }, [items, kind, network, price, currency, query, sort]);
 
   const countOf = (k: ListingKind) => items.filter((i) => i.kind === k).length;
 
@@ -137,15 +189,15 @@ function Browse() {
       <MarketNav active="browse" />
 
       <div className="space-y-8 px-5 py-6 sm:px-8 lg:px-12">
-        {/* Featured */}
+        {/* Featured: a compact strip, so the list stays the page. */}
         {featured.length > 0 && !kind && !query && (
           <section>
-            <h2 className="mb-3 flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-foreground">
+            <h2 className="mb-2.5 flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-foreground">
               <Star className="h-3.5 w-3.5 text-primary" /> Featured
             </h2>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
-              {featured.slice(0, 3).map((item) => (
-                <ListingCard key={item.id} item={item} />
+            <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:px-0">
+              {featured.slice(0, 6).map((item) => (
+                <FeaturedChip key={item.id} item={item} />
               ))}
             </div>
           </section>
@@ -196,6 +248,7 @@ function Browse() {
               className="w-full rounded border border-border bg-background py-2 pl-8 pr-3 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
             />
           </div>
+          <Segmented value={network} onChange={setNetwork} options={NETWORK_FILTERS} />
           <Segmented
             value={price}
             onChange={setPrice}
@@ -224,23 +277,41 @@ function Browse() {
             <option value="price-low">Price: low to high</option>
             <option value="price-high">Price: high to low</option>
           </select>
+          <Segmented
+            value={layout}
+            onChange={setLayout}
+            label="Layout"
+            options={[
+              ["list", <List key="list" className="h-3.5 w-3.5" aria-label="List" />],
+              ["grid", <LayoutGrid key="grid" className="h-3.5 w-3.5" aria-label="Grid" />],
+            ]}
+          />
         </section>
 
-        {/* Grid */}
+        {/* Listings */}
         <section>
           <div className="mb-3 flex items-center justify-between font-mono text-[10.5px] text-meta">
             <span>
               {filtered.length} {filtered.length === 1 ? "listing" : "listings"}
               {kind ? ` in ${KINDS.find((k) => k.kind === kind)?.label}` : ""}
+              {network !== "all" ? ` on ${network === "mainnet" ? "Mainnet" : "Testnet"}` : ""}
             </span>
-            {!marketLive && <span>Community listings: QIE Mainnet</span>}
+            {!marketLive && <span>Community listings are not available</span>}
           </div>
           {loading && items.length === 0 ? (
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
-              {Array.from({ length: 6 }, (_, i) => (
-                <CardSkeleton key={i} />
-              ))}
-            </div>
+            layout === "list" ? (
+              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <RowSkeleton key={i} />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <CardSkeleton key={i} />
+                ))}
+              </div>
+            )
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={Store}
@@ -255,6 +326,15 @@ function Browse() {
                 </Link>
               }
             />
+          ) : layout === "list" ? (
+            <div className="overflow-hidden rounded-lg border border-border bg-surface">
+              <ListingListHeader />
+              <div className="divide-y divide-border">
+                {filtered.map((item) => (
+                  <ListingRow key={item.id} item={item} />
+                ))}
+              </div>
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
               {filtered.map((item) => (
@@ -272,17 +352,26 @@ function Segmented<T extends string>({
   value,
   onChange,
   options,
+  label,
 }: {
   value: T;
   onChange: (value: T) => void;
-  options: ReadonlyArray<readonly [T, string]>;
+  options: ReadonlyArray<readonly [T, React.ReactNode]>;
+  /** Names the group for screen readers when the options are icons. */
+  label?: string;
 }) {
   return (
-    <div className="flex rounded border border-border bg-background p-0.5">
-      {options.map(([key, label]) => (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex rounded border border-border bg-background p-0.5"
+    >
+      {options.map(([key, text]) => (
         <button
           key={key}
           onClick={() => onChange(key)}
+          aria-pressed={value === key}
+          title={label ? `${key[0].toUpperCase()}${key.slice(1)} view` : undefined}
           className={cn(
             "rounded px-2.5 py-1.5 font-mono text-[10.5px] transition",
             value === key
@@ -290,7 +379,7 @@ function Segmented<T extends string>({
               : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {label}
+          {text}
         </button>
       ))}
     </div>

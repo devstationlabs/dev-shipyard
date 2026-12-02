@@ -193,7 +193,7 @@ export function summarize(data: BuilderOverview): Model {
                     : `Bought ${listing}`,
           detail: [amount, c.testnet ? c.name : ""].filter(Boolean).join(" · "),
           counterparty: e.type === "listing" ? undefined : e.counterparty,
-          href: `/launchkit/marketplace/${listingId("market", e.listingId)}`,
+          href: `/launchkit/marketplace/${listingId("market", e.listingId, c.chainId)}`,
           chainId: c.chainId,
           key: `${e.txHash}:${e.type}`,
         });

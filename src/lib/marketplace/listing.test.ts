@@ -48,13 +48,39 @@ describe("ids", () => {
       key: "simple-erc20",
     });
     expect(parseListingId(listingId("legacy", 3))).toEqual({ source: "legacy", key: 3 });
-    expect(parseListingId(listingId("market", 12))).toEqual({ source: "market", key: 12 });
+    expect(parseListingId(listingId("market", 12))).toEqual({
+      source: "market",
+      key: 12,
+      chainId: 1990,
+    });
+    expect(parseListingId(listingId("market", 12, 1983))).toEqual({
+      source: "market",
+      key: 12,
+      chainId: 1983,
+    });
+  });
+
+  it("names the network in a market id, except Mainnet's short form", () => {
+    // Listing numbers repeat across networks: the two ids must differ.
+    expect(listingId("market", 3, 1990)).toBe("m-3");
+    expect(listingId("market", 3, 1983)).toBe("m-1983-3");
+    // Old links, and anything that never named a network, mean Mainnet.
+    expect(parseListingId("m-3")).toEqual({ source: "market", key: 3, chainId: 1990 });
+    expect(parseListingId("m-1990-3")).toEqual({ source: "market", key: 3, chainId: 1990 });
+    // Built-ins and legacy listings have no network in their id.
+    expect(listingId("builtin", "simple-erc20", 1983)).toBe("b-simple-erc20");
+    expect(listingId("legacy", 4, 1983)).toBe("t-4");
   });
 
   it("rejects anything else", () => {
     expect(parseListingId("x-1")).toBeNull();
     expect(parseListingId("m-abc")).toBeNull();
     expect(parseListingId("b-../../etc")).toBeNull();
+    // A network DevStation does not know is not read at all.
+    expect(parseListingId("m-1-3")).toBeNull();
+    expect(parseListingId("m-1983-")).toBeNull();
+    expect(parseListingId("m-1983-3-4")).toBeNull();
+    expect(parseListingId("t-1983-3")).toBeNull();
   });
 
   it("maps kinds to the contract's codes", () => {

@@ -188,7 +188,7 @@ function SellPage() {
       void market.refetchSummaries();
       void navigate({
         to: "/launchkit/marketplace/$listingId",
-        params: { listingId: listingId("market", id) },
+        params: { listingId: listingId("market", id, market.chainId) },
       });
     } catch (e) {
       if (e instanceof UploadPendingError) {
@@ -197,7 +197,7 @@ function SellPage() {
         void market.refetchSummaries();
         void navigate({
           to: "/launchkit/marketplace/$listingId",
-          params: { listingId: listingId("market", e.listingId) },
+          params: { listingId: listingId("market", e.listingId, market.chainId) },
         });
         return;
       }

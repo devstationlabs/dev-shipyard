@@ -1,5 +1,6 @@
 import { formatUnits, parseUnits } from "viem";
 import { z } from "zod";
+import { qieMainnet, SUPPORTED_CHAINS } from "../chains";
 
 // The vocabulary of the marketplace, shared by every page and by the hook
 // that talks to DevStationMarketplace. The numeric codes mirror the contract's
@@ -127,26 +128,55 @@ export function formatAmount(amount: bigint, currency: Currency): string {
 // --- ids --------------------------------------------------------------------
 //
 // One detail page serves three sources, so an id says which it came from:
-// b-<slug>  a built-in template that ships with DevStation
-// t-<n>     a listing in the older TemplateRegistry (source on-chain)
-// m-<n>     a listing in DevStationMarketplace
+// b-<slug>          a built-in template that ships with DevStation
+// t-<n>             a listing in the older TemplateRegistry (source on-chain)
+// m-<n>             a listing in DevStationMarketplace on QIE Mainnet
+// m-<chain>-<n>     a listing in DevStationMarketplace on another network
+//
+// Marketplace listing numbers start at 0 on every network, so m-3 on Mainnet
+// and m-3 on Testnet are different listings: the id carries the network. A
+// Mainnet listing keeps the short m-<n> form because that is what every link,
+// activity counter and paid built-in (paid.ts) already uses; old links
+// therefore keep opening the Mainnet listing they always meant. m-1990-<n>
+// is accepted as well and means the same listing.
 
 export type ListingSource = "builtin" | "legacy" | "market";
 
-export function listingId(source: ListingSource, key: string | number): string {
+/** The network a marketplace id without a chain refers to. */
+export const DEFAULT_MARKET_CHAIN_ID = qieMainnet.id;
+
+export function listingId(source: ListingSource, key: string | number, chainId?: number): string {
   const prefix = source === "builtin" ? "b" : source === "legacy" ? "t" : "m";
+  if (source === "market" && chainId !== undefined && chainId !== DEFAULT_MARKET_CHAIN_ID) {
+    return `m-${chainId}-${key}`;
+  }
   return `${prefix}-${key}`;
 }
 
-export function parseListingId(
-  id: string,
-): { source: "builtin"; key: string } | { source: "legacy" | "market"; key: number } | null {
+export type ParsedListingId =
+  | { source: "builtin"; key: string }
+  | { source: "legacy"; key: number }
+  | { source: "market"; key: number; chainId: number };
+
+export function parseListingId(id: string): ParsedListingId | null {
   const match = /^([btm])-(.+)$/.exec(id);
   if (!match) return null;
   const [, prefix, key] = match;
   if (prefix === "b") return /^[a-z0-9-]{1,80}$/.test(key) ? { source: "builtin", key } : null;
+  if (prefix === "m") {
+    const chained = /^(\d{1,9})-(\d{1,9})$/.exec(key);
+    if (chained) {
+      // Only a network DevStation knows: anything else would read a contract
+      // address that is not there, or one the page cannot vouch for.
+      const chainId = Number(chained[1]);
+      if (!SUPPORTED_CHAINS.some((c) => c.id === chainId)) return null;
+      return { source: "market", key: Number(chained[2]), chainId };
+    }
+    if (!/^\d{1,9}$/.test(key)) return null;
+    return { source: "market", key: Number(key), chainId: DEFAULT_MARKET_CHAIN_ID };
+  }
   if (!/^\d{1,9}$/.test(key)) return null;
-  return { source: prefix === "t" ? "legacy" : "market", key: Number(key) };
+  return { source: "legacy", key: Number(key) };
 }
 
 // --- metadata ---------------------------------------------------------------

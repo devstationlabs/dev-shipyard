@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { CodeBlock } from "@/components/shared/CodeBlock";
-import { EmptyState, KindBadge, PriceTag } from "@/components/marketplace/ui";
+import { EmptyState, KindBadge, NetworkBadge, PriceTag } from "@/components/marketplace/ui";
 import { getTemplate, templateLabel } from "@/lib/data/templates";
 import { paidListingFor } from "@/lib/marketplace/paid";
 import { applyTerminology } from "@/lib/terminology";
@@ -51,6 +51,7 @@ import { getOfficialListing, type OfficialListing } from "@/lib/data/marketplace
 import { officialFiles } from "@/lib/data/marketplace/official-files";
 import { downloadZip } from "@/lib/appgen/zip";
 import { txErrorMessage } from "@/lib/web3/tx-error";
+import { networkFullName, switchLabel } from "@/lib/marketplace/networks";
 
 export const Route = createFileRoute("/launchkit/marketplace/$listingId")({
   head: () => ({ meta: [{ title: "Listing: DevStation Marketplace" }] }),
@@ -96,7 +97,10 @@ function ListingPage() {
     return <BuiltinListing slug={parsed.key} />;
   }
   if (parsed.source === "legacy") return <LegacyListing id={parsed.key} />;
-  return <MarketListingPage id={parsed.key} />;
+  // The id names the listing's network (m-<n> is Mainnet, as every older link
+  // meant): it is read, bought and tipped there, whatever network the console
+  // is showing.
+  return <MarketListingPage id={parsed.key} chainId={parsed.chainId} />;
 }
 
 function Shell({
@@ -159,9 +163,18 @@ function MetaRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /** Tips, clones and downloads for one listing. A dash means the source did
- *  not answer, which is not the same as nobody having done it. */
-function StatRows({ id, tippable = false }: { id: string; tippable?: boolean }) {
-  const { data } = useMarketplaceStats();
+ *  not answer, which is not the same as nobody having done it. Tips are read
+ *  from the listing's own network when it has one. */
+function StatRows({
+  id,
+  tippable = false,
+  chainId,
+}: {
+  id: string;
+  tippable?: boolean;
+  chainId?: number;
+}) {
+  const { data } = useMarketplaceStats(chainId);
   const show = (n: number | undefined, available: boolean | undefined) =>
     !data ? "…" : available ? (n ?? 0) : "–";
   const s = data?.listings[id];
@@ -523,8 +536,9 @@ function LegacyListing({ id }: { id: number }) {
 
 // --- DevStationMarketplace --------------------------------------------------
 
-function MarketListingPage({ id }: { id: number }) {
-  const market = useMarketplace();
+function MarketListingPage({ id, chainId }: { id: number; chainId: number }) {
+  // Reads go to the listing's network through that network's public client.
+  const market = useMarketplace(chainId);
   const {
     data: listing,
     isLoading,
@@ -538,7 +552,11 @@ function MarketListingPage({ id }: { id: number }) {
   if (!market.configured) {
     return (
       <Shell title="Listing">
-        <EmptyState icon={Store} title="Switch to QIE Mainnet" action={<BackLink />} />
+        <EmptyState
+          icon={Store}
+          title={`${networkFullName(chainId)} has no marketplace yet`}
+          action={<BackLink />}
+        />
       </Shell>
     );
   }
@@ -565,7 +583,12 @@ function MarketListingView({
   listing: MarketListing;
   onChange: () => void;
 }) {
-  const market = useMarketplace();
+  // Every payment on this page (buy, pay per deploy, tip) goes to the
+  // listing's own network: the hook switches the wallet there first when it
+  // is elsewhere. Opening the files in the Editor or the App Builder does not
+  // touch the network at all, so a template bought on Mainnet deploys to
+  // whichever network the person picks at deploy time, Testnet included.
+  const market = useMarketplace(listing.chainId);
   const navigate = useNavigate();
   const setPending = useEditorIntake((s) => s.setPending);
   const projects = useProjects();
@@ -574,7 +597,12 @@ function MarketListingView({
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [tipInput, setTipInput] = useState("");
   const record = useRecordActivity();
-  const statId = listingId("market", listing.id);
+  const statId = listingId("market", listing.id, listing.chainId);
+  const networkName = networkFullName(listing.chainId);
+  /** "Buy for 5 QUSDC", or "Switch to QIE Mainnet to buy" while the wallet
+   *  is on another network. The click does both: switch, then send. */
+  const payLabel = (action: string, normal: string) =>
+    market.needsSwitch ? switchLabel(listing.chainId, action) : normal;
 
   const isCreator =
     !!market.address && market.address.toLowerCase() === listing.creator.toLowerCase();
@@ -678,12 +706,13 @@ function MarketListingView({
         title={listing.name}
         subtitle={listing.description}
       />
-      {market.networkProblem && (
+      {market.needsSwitch && listing.price > 0n && (
         <p
-          role="alert"
+          role="status"
           className="mx-5 mt-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning sm:mx-8 lg:mx-12"
         >
-          {market.networkProblem}
+          This listing is sold on {networkName}. Your wallet is on another network: paying asks it
+          to switch to {networkName} first, and nothing is sent until it has.
         </p>
       )}
       <div className="grid gap-6 px-5 py-6 sm:px-8 lg:grid-cols-3 lg:px-12">
@@ -691,6 +720,7 @@ function MarketListingView({
           <Panel>
             <div className="flex flex-wrap items-center gap-2">
               <KindBadge kind={listing.kind} />
+              <NetworkBadge chainId={listing.chainId} />
               {listing.metadata.category && (
                 <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
                   {listing.metadata.category}
@@ -893,11 +923,14 @@ function MarketListingView({
                 </p>
               ) : perDeploy && !isCreator ? (
                 <ActionButton primary busy={busy === "deploy"} onClick={deployPerUse} icon={Rocket}>
-                  Pay {formatPrice(listing.price, listing.currency)} and deploy
+                  {payLabel(
+                    "pay and deploy",
+                    `Pay ${formatPrice(listing.price, listing.currency)} and deploy`,
+                  )}
                 </ActionButton>
               ) : !unlocked ? (
                 <ActionButton primary busy={busy === "buy"} onClick={buy} icon={ShoppingBag}>
-                  Buy for {formatPrice(listing.price, listing.currency)}
+                  {payLabel("buy", `Buy for ${formatPrice(listing.price, listing.currency)}`)}
                 </ActionButton>
               ) : listing.kind === "template" ? (
                 <ActionButton primary busy={busy === "open"} onClick={openTemplate} icon={Code2}>
@@ -924,16 +957,23 @@ function MarketListingView({
                   <Check className="h-3 w-3" /> In your library
                 </p>
               )}
+              {listing.kind === "template" && (
+                <p className="text-center font-mono text-[10px] leading-relaxed text-meta">
+                  {listing.price > 0n ? `Paid on ${networkName}. ` : ""}Deploy it to Mainnet or
+                  Testnet: you pick the network at deploy.
+                </p>
+              )}
               <ShareButton />
             </div>
 
             <div className="mt-4 border-t border-border pt-3">
               <MetaRow label="Creator" value={<BuilderName address={listing.creator} />} />
+              <MetaRow label="Sold on" value={networkName} />
               {listing.price > 0n && listing.sales > 0 && (
                 <MetaRow label="Sold" value={listing.sales} />
               )}
               {perDeploy && <MetaRow label="Deploys" value={listing.deploys} />}
-              <StatRows id={statId} tippable />
+              <StatRows id={statId} tippable chainId={listing.chainId} />
               {listing.price > 0n && (
                 <MetaRow
                   label="Creator receives"
@@ -952,7 +992,7 @@ function MarketListingView({
               <div className="flex items-center gap-2 font-mono text-xs font-bold text-foreground">
                 <Gift className="h-3.5 w-3.5 text-primary" /> Tip the creator
               </div>
-              <div className="mt-3 flex gap-2">
+              <div className={market.needsSwitch ? "mt-3 grid gap-2" : "mt-3 flex gap-2"}>
                 <input
                   value={tipInput}
                   onChange={(e) => setTipInput(e.target.value)}
@@ -963,14 +1003,14 @@ function MarketListingView({
                 <button
                   onClick={sendTip}
                   disabled={busy === "tip"}
-                  className="inline-flex items-center gap-1.5 rounded border border-border px-3 py-2 font-mono text-xs text-foreground hover:border-primary hover:text-primary disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 rounded border border-border px-3 py-2 font-mono text-xs text-foreground hover:border-primary hover:text-primary disabled:opacity-50"
                 >
                   {busy === "tip" ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Copy className="hidden h-3.5 w-3.5" />
                   )}
-                  Tip
+                  {payLabel("tip", "Tip")}
                 </button>
               </div>
             </Panel>

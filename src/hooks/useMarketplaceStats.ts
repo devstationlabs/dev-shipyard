@@ -10,8 +10,13 @@ import { useNetworkPref } from "@/lib/active-chain";
 // and clones and downloads counted by DevStation. Sales and deploys come with
 // the listings themselves (useMarketplace, useTemplateDeploys).
 
-export function useMarketplaceStats() {
-  const chainId = useNetworkPref((s) => s.preferredChainId);
+/** Stats for one network's listings: the selected network unless one is named.
+ *  Tips are read per network (each answer keys them by that network's listing
+ *  ids, m-<n> or m-<chain>-<n>); clones and downloads are the same in every
+ *  answer, keyed by listing id. */
+export function useMarketplaceStats(chainOverride?: number) {
+  const preferredChainId = useNetworkPref((s) => s.preferredChainId);
+  const chainId = chainOverride ?? preferredChainId;
   return useQuery({
     queryKey: ["marketplace", "stats", chainId],
     staleTime: 60_000,
@@ -19,7 +24,7 @@ export function useMarketplaceStats() {
   });
 }
 
-/** Records a clone or download of a listing (b-…, m-…, t-…). Fire and forget:
+/** Records a clone or download of a listing (b-…, m-…, m-<chain>-…, t-…). Fire and forget:
  *  counting must never get in the way of the person getting what they asked for. */
 export function useRecordActivity() {
   const queryClient = useQueryClient();
