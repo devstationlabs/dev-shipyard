@@ -186,7 +186,7 @@ describe("the credentials file", () => {
   });
 
   it("never shows a whole key", () => {
-    expect(maskKey("sk-or-v1-0123456789abcdef")).toBe("sk-o…cdef");
+    expect(maskKey(["sk", "or", "v1", "0123456789abcdef"].join("-"))).toBe("sk-o…cdef");
     expect(maskKey("short")).toBe("set");
     expect(maskKey(null)).toBe("none");
   });

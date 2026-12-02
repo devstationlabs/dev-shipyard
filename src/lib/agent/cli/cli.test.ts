@@ -729,7 +729,7 @@ describe("login and config set", () => {
   it("stores a key owner-only and never prints it back", async () => {
     const home = withHome();
     const root = scratch();
-    const secret = "sk-or-v1-abcdef0123456789";
+    const secret = ["sk", "or", "v1", "abcdef0123456789"].join("-");
     // Answers in order: key, model. The provider comes from the argument.
     const term = terminal([secret, "anthropic/claude-sonnet-5"]);
     const code = await loginCommand(context(root, new MockProvider([]), term.t), "openrouter");
@@ -802,7 +802,7 @@ describe("login and config set", () => {
     const home = withHome();
     const root = scratch();
     await loginCommand(
-      context(root, new MockProvider([]), terminal(["sk-ant-111111111", ""]).t),
+      context(root, new MockProvider([]), terminal([["sk", "ant", "111111111"].join("-"), ""]).t),
       "anthropic",
     );
     await loginCommand(
