@@ -1,30 +1,36 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Check, Crown, LogOut, Mail, Pencil, Trash2, UserMinus, UserPlus, X } from "lucide-react";
+import {
+  Check,
+  Crown,
+  LogOut,
+  Mail,
+  Pencil,
+  Plus,
+  Trash2,
+  UserMinus,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { Eyebrow } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { Person } from "@/components/hackathon-app/Person";
-import { TeamAvatar, TeamForm } from "@/components/hackathon-app/Teams";
-import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
+import { RoleChip, RolePicker, TeamAvatar, TeamForm } from "@/components/hackathon-app/Teams";
+import { buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
 import { teamAction, useRefreshTeams, useTeam, type TeamView } from "@/lib/hackathons/client";
-import { TEAM_SIZE_MAX } from "@/lib/hackathons/teams";
+import { OWNER_ROLE, TEAM_ROLES, TEAM_SIZE_MAX, teamRoleSchema } from "@/lib/hackathons/teams";
 import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
 
-// A standing team's page: who is on it, invitations (the team's eyes only),
-// inviting by email, leaving, and the owner's controls.
+// A standing team's page: who is on it and their roles, invitations (the
+// team's eyes only), inviting by email with a role each, leaving, and the
+// owner's controls.
 
 export const Route = createFileRoute("/hackathons/teams/$teamId")({
   head: () => ({ meta: [{ title: "Team · DevStation Hackathons" }] }),
   component: TeamPage,
 });
-
-const splitPeople = (raw: string) =>
-  raw
-    .split(/[\s,;]+/)
-    .map((w) => w.trim())
-    .filter(Boolean);
 
 function TeamPage() {
   const { teamId } = Route.useParams();
@@ -50,18 +56,19 @@ function TeamPage() {
   return <TeamBody team={q.data} />;
 }
 
+type Act = (body: Record<string, unknown>, done: string, after?: () => void) => Promise<void>;
+
 function TeamBody({ team: t }: { team: TeamView }) {
   const me = useMe();
   const navigate = useNavigate();
   const refresh = useRefreshTeams();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [emails, setEmails] = useState("");
   const owner = t.role === "owner";
   const inside = owner || t.role === "member";
   const room = TEAM_SIZE_MAX - t.members.length - t.invited.length;
 
-  const act = async (body: Record<string, unknown>, done: string, after?: () => void) => {
+  const act: Act = async (body, done, after) => {
     if (!me.data?.user) {
       void navigate({
         to: "/hackathons/signin",
@@ -83,6 +90,7 @@ function TeamBody({ team: t }: { team: TeamView }) {
   };
 
   const label = (id: string) => (t.emails[id] ? ` (${t.emails[id]})` : "");
+  const myRole = t.role === "invited" ? t.roles[t.invited[0]] : "";
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20 sm:px-6">
@@ -91,7 +99,7 @@ function TeamBody({ team: t }: { team: TeamView }) {
           ← Your teams
         </Link>
         <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-center">
-          <TeamAvatar name={t.name} color={t.color} className="h-16 w-16 text-lg" />
+          <TeamAvatar name={t.name} color={t.color} logo={t.logo} className="h-20 w-20 text-xl" />
           <div className="min-w-0 flex-1">
             <Eyebrow>Team</Eyebrow>
             <h1 className="mt-1 break-words text-3xl font-medium tracking-tight text-foreground sm:text-[40px] sm:leading-tight">
@@ -111,7 +119,14 @@ function TeamBody({ team: t }: { team: TeamView }) {
         <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
           <Mail className="h-4 w-4 text-primary" />
           <span className="flex-1 text-foreground">
-            <Person address={t.owner} className="font-medium" /> invited you to join this team.
+            <Person address={t.owner} className="font-medium" /> invited you to join this team
+            {myRole ? (
+              <>
+                {" "}
+                as <span className="font-medium">{myRole}</span>
+              </>
+            ) : null}
+            .
           </span>
           <button
             disabled={busy}
@@ -148,17 +163,22 @@ function TeamBody({ team: t }: { team: TeamView }) {
         </div>
         <ul className="mt-3 divide-y divide-border">
           {[t.owner, ...t.members].map((m) => (
-            <li key={m} className="flex flex-wrap items-center gap-2 py-3 text-sm">
-              <span className="min-w-0 flex-1">
-                <Person address={m} className="font-medium text-foreground" />
-                {inside && <span className="text-meta">{label(m)}</span>}
-              </span>
-              {m === t.owner ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                  <Crown className="h-3 w-3" /> Owner
-                </span>
-              ) : (
-                owner && (
+            <PersonRow
+              key={m}
+              id={m}
+              team={t}
+              busy={busy}
+              act={act}
+              detail={inside ? label(m) : ""}
+              badge={
+                m === t.owner ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                    <Crown className="h-3 w-3" /> Owner
+                  </span>
+                ) : null
+              }
+              action={
+                m !== t.owner && owner ? (
                   <button
                     disabled={busy}
                     onClick={() => {
@@ -169,9 +189,9 @@ function TeamBody({ team: t }: { team: TeamView }) {
                   >
                     <UserMinus className="h-3.5 w-3.5" /> Remove
                   </button>
-                )
-              )}
-            </li>
+                ) : null
+              }
+            />
           ))}
         </ul>
         {inside && t.invited.length > 0 && (
@@ -179,59 +199,36 @@ function TeamBody({ team: t }: { team: TeamView }) {
             <h3 className="mt-5 text-sm font-medium text-foreground">Invited</h3>
             <ul className="mt-1 divide-y divide-border">
               {t.invited.map((m) => (
-                <li key={m} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
-                  <span className="min-w-0 flex-1">
-                    <Person address={m} className="text-foreground" />
-                    <span className="text-meta">{label(m)}</span>
-                  </span>
-                  <span className="text-xs text-meta">Not accepted yet</span>
-                  {owner && (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        act({ action: "remove-member", member: m }, "Invitation cancelled")
-                      }
-                      className={cn(ghostCls, "px-3 py-1 text-xs")}
-                    >
-                      <X className="h-3.5 w-3.5" /> Cancel
-                    </button>
-                  )}
-                </li>
+                <PersonRow
+                  key={m}
+                  id={m}
+                  team={t}
+                  busy={busy}
+                  act={act}
+                  pending
+                  detail={label(m)}
+                  badge={<span className="text-xs text-meta">Not accepted yet</span>}
+                  action={
+                    owner ? (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          act({ action: "remove-member", member: m }, "Invitation cancelled")
+                        }
+                        className={cn(ghostCls, "px-3 py-1 text-xs")}
+                      >
+                        <X className="h-3.5 w-3.5" /> Cancel
+                      </button>
+                    ) : null
+                  }
+                />
               ))}
             </ul>
           </>
         )}
       </section>
 
-      {owner && (
-        <section className={cn(card, "mt-6 space-y-3 p-5 sm:p-6")}>
-          <h2 className="flex items-center gap-2 text-lg font-medium text-foreground">
-            <UserPlus className="h-4 w-4 text-primary" /> Invite people
-          </h2>
-          <Field
-            label="Emails"
-            hint={`One per line. Each needs a DevStation Hackathons account and accepts the invitation while signed in. Room for ${Math.max(0, room)} more.`}
-          >
-            <textarea
-              className={cn(inputCls, "min-h-[80px]")}
-              value={emails}
-              onChange={(v) => setEmails(v.target.value)}
-              placeholder="teammate@example.com"
-            />
-          </Field>
-          <button
-            disabled={busy || !splitPeople(emails).length || room <= 0}
-            onClick={() =>
-              act({ action: "invite", people: splitPeople(emails) }, "Invitations sent", () =>
-                setEmails(""),
-              )
-            }
-            className={buttonCls}
-          >
-            <Mail className="h-3.5 w-3.5" /> Send invitations
-          </button>
-        </section>
-      )}
+      {owner && <InviteSection busy={busy} room={room} act={act} />}
 
       {inside && (
         <section className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-5 py-4 text-sm">
@@ -269,5 +266,202 @@ function TeamBody({ team: t }: { team: TeamView }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** Someone on the team or invited to it: who, their role (the owner changes
+ *  it here), and the owner's controls. */
+function PersonRow({
+  id,
+  team: t,
+  busy,
+  act,
+  detail,
+  badge,
+  action,
+  pending,
+}: {
+  id: string;
+  team: TeamView;
+  busy: boolean;
+  act: Act;
+  detail: string;
+  badge: ReactNode;
+  action: ReactNode;
+  pending?: boolean;
+}) {
+  const role = t.roles[id] ?? "";
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(role);
+  const canEdit = t.role === "owner";
+  const save = () => {
+    const parsed = teamRoleSchema.safeParse(draft);
+    if (!parsed.success) return toast.error(parsed.error.issues[0].message);
+    void act({ action: "set-role", member: id, role: parsed.data }, "Role saved", () =>
+      setEditing(false),
+    );
+  };
+  return (
+    <li className={cn("flex flex-wrap items-center gap-2 text-sm", pending ? "py-2.5" : "py-3")}>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0">
+          <Person address={id} className={cn("text-foreground", !pending && "font-medium")} />
+          {detail && <span className="text-meta">{detail}</span>}
+        </span>
+        {!editing && <RoleChip role={role} />}
+        {canEdit && !editing && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setDraft(role);
+              setEditing(true);
+            }}
+            aria-label="Change role"
+            title="Change role"
+            className="rounded-full p-1 text-meta transition hover:bg-surface-2 hover:text-foreground"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </span>
+      {badge}
+      {action}
+      {editing && (
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+          <RolePicker
+            value={draft}
+            onChange={setDraft}
+            options={id === t.owner ? [OWNER_ROLE, ...TEAM_ROLES] : TEAM_ROLES}
+            autoFocus
+          />
+          <span className="flex shrink-0 gap-2">
+            <button type="button" disabled={busy} onClick={save} className={buttonCls}>
+              <Check className="h-3.5 w-3.5" /> Save role
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setEditing(false)}
+              className={ghostCls}
+            >
+              Cancel
+            </button>
+          </span>
+        </div>
+      )}
+    </li>
+  );
+}
+
+interface InviteRow {
+  key: number;
+  email: string;
+  role: string;
+}
+let rowKey = 0;
+const blankRow = (): InviteRow => ({ key: ++rowKey, email: "", role: "" });
+
+/** The owner invites people: an email and a role per row. */
+function InviteSection({ busy, room, act }: { busy: boolean; room: number; act: Act }) {
+  const [rows, setRows] = useState<InviteRow[]>(() => [blankRow()]);
+  const [error, setError] = useState<string | null>(null);
+  const filled = rows.filter((r) => r.email.trim());
+  const setRow = (key: number, patch: Partial<InviteRow>) =>
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+
+  const send = () => {
+    setError(null);
+    const invites: { email: string; role: string }[] = [];
+    for (const r of filled) {
+      const role = teamRoleSchema.safeParse(r.role);
+      if (!role.success) return setError(`${r.email.trim()}: ${role.error.issues[0].message}`);
+      invites.push({ email: r.email.trim(), role: role.data });
+    }
+    if (invites.length > room)
+      return setError(`There is room for ${Math.max(0, room)} more on this team.`);
+    void act({ action: "invite", invites }, "Invitations sent", () => setRows([blankRow()]));
+  };
+
+  return (
+    <section className={cn(card, "mt-6 space-y-4 p-5 sm:p-6")}>
+      <div>
+        <h2 className="flex items-center gap-2 text-lg font-medium text-foreground">
+          <UserPlus className="h-4 w-4 text-primary" /> Invite people
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          An email and a role for each person. Each needs a DevStation Hackathons account and
+          accepts the invitation while signed in. Room for {Math.max(0, room)} more.
+        </p>
+      </div>
+      <ul className="space-y-3">
+        {rows.map((r, i) => {
+          const removeRow = (cls: string) =>
+            rows.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                aria-label={`Remove row ${i + 1}`}
+                className={cn(
+                  "rounded-full p-1.5 text-meta transition hover:bg-surface-2 hover:text-foreground",
+                  cls,
+                )}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            );
+          return (
+            <li
+              key={r.key}
+              className={cn(
+                "flex flex-col gap-2 sm:flex-row sm:items-start",
+                rows.length > 1 && "rounded-2xl border border-border p-3 sm:border-0 sm:p-0",
+              )}
+            >
+              {rows.length > 1 && (
+                <div className="flex items-center justify-between sm:hidden">
+                  <span className="text-xs font-medium text-meta">Person {i + 1}</span>
+                  {removeRow("-my-1")}
+                </div>
+              )}
+              <input
+                className={cn(inputCls, "sm:w-[44%] sm:shrink-0")}
+                type="email"
+                value={r.email}
+                onChange={(e) => setRow(r.key, { email: e.target.value })}
+                placeholder="teammate@example.com"
+                aria-label={`Email ${i + 1}`}
+                maxLength={200}
+              />
+              <RolePicker
+                value={r.role}
+                onChange={(role) => setRow(r.key, { role })}
+                label={`Role ${i + 1}`}
+              />
+              {removeRow("hidden sm:mt-1.5 sm:inline-flex")}
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p className="text-sm text-danger">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={rows.length >= Math.max(1, room)}
+          onClick={() => setRows((rs) => [...rs, blankRow()])}
+          className={ghostCls}
+        >
+          <Plus className="h-3.5 w-3.5" /> Add another
+        </button>
+        <button
+          type="button"
+          disabled={busy || !filled.length || room <= 0}
+          onClick={send}
+          className={buttonCls}
+        >
+          <Mail className="h-3.5 w-3.5" /> Send invitations
+        </button>
+      </div>
+    </section>
   );
 }

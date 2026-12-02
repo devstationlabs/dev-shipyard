@@ -21,6 +21,7 @@ import {
   projectInputSchema,
 } from "@/lib/hackathons/projects";
 import { card } from "./summit-styles";
+import { TeamAvatar } from "./Teams";
 import { cn } from "@/lib/utils";
 
 // Creating or editing a project: what it is, how it was built, where to see
@@ -60,6 +61,7 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
   const myTeams = useMyTeams(!project && !!me.data?.user);
   const standingTeams = myTeams.data?.teams ?? [];
   const [fromTeam, setFromTeam] = useState("");
+  const chosenTeam = standingTeams.find((x) => x.id === fromTeam);
   const pickTeam = (id: string) => {
     setFromTeam(id);
     const t = standingTeams.find((x) => x.id === id);
@@ -457,18 +459,28 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
               label="Start from one of your teams (optional)"
               hint="Fills the emails in with everyone on that team. Each still accepts on the project page."
             >
-              <select
-                className={inputCls}
-                value={fromTeam}
-                onChange={(e) => pickTeam(e.target.value)}
-              >
-                <option value="">Choose a team</option>
-                {standingTeams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+              <span className="flex items-center gap-3">
+                {chosenTeam && (
+                  <TeamAvatar
+                    name={chosenTeam.name}
+                    color={chosenTeam.color}
+                    logo={chosenTeam.logo}
+                    className="h-10 w-10 text-xs"
+                  />
+                )}
+                <select
+                  className={inputCls}
+                  value={fromTeam}
+                  onChange={(e) => pickTeam(e.target.value)}
+                >
+                  <option value="">Choose a team</option>
+                  {standingTeams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </span>
             </Field>
           )}
           {teamMode === "team" && (

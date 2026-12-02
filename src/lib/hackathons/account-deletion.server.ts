@@ -7,8 +7,9 @@
 //   - projects the account owns (tombstoned, as "delete project" does), with
 //     their uploaded screenshots, their builds in featured hackathons and
 //     their open invitations
-//   - every image the account uploaded (tombstoned: GET answers 404); an
-//     image of theirs on a teammate's project is also taken off that project
+//   - every image the account uploaded (tombstoned: GET answers 404),
+//     standing-team logos included; an image of theirs on a teammate's
+//     project is also taken off that project
 //   - its place on other people's projects (as a member or an invitee)
 //   - its hosted-hackathon entries, where the event's rules would let the
 //     person withdraw: see below
@@ -39,7 +40,7 @@
 //   - judges' scores they gave on other people's entries
 
 import { forgetNotifications } from "./notifications.server";
-import { forgetTeams } from "./teams.server";
+import { forgetTeams, teamsOf } from "./teams.server";
 import { UNCHANGED, type DocStore } from "@/lib/records/doc-store.server";
 import { featuredById } from "./featured";
 import type { HostRequest } from "./hosting";
@@ -168,10 +169,21 @@ async function leaveProjects(store: DocStore, me: string, now: number): Promise<
 }
 
 /** Tombstone every image `me` uploaded that can be found: from their upload
- *  list and from projects they own or are on. One on someone else's project
- *  is also taken off it. */
-async function deleteUploads(store: DocStore, me: string, projects: Project[], now: number) {
+ *  list, from projects they own or are on, and the logos of standing teams
+ *  they own or are on (`logos`). One on someone else's project is also taken
+ *  off it. */
+async function deleteUploads(
+  store: DocStore,
+  me: string,
+  projects: Project[],
+  logos: string[],
+  now: number,
+) {
   const ids = new Set(await uploadsOf(store, me));
+  for (const url of logos) {
+    const id = imageIdOf(url);
+    if (id) ids.add(id);
+  }
   const where = new Map<string, Project>();
   for (const p of projects)
     for (const url of p.images) {
@@ -260,7 +272,8 @@ export async function deleteAccountData(
   // Projects: leave other people's, then delete owned ones with what hangs
   // off them. Uploads are found while the projects are still readable.
   const all = await projectsOf(store, me);
-  await deleteUploads(store, me, all, now);
+  const logos = (await teamsOf(store, me)).map((t) => t.logo ?? "").filter(Boolean);
+  await deleteUploads(store, me, all, logos, now);
   const owned = await leaveProjects(store, me, now);
   for (const p of owned) {
     const fresh = await readProject(store, p.id);

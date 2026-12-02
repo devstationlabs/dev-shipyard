@@ -81,7 +81,12 @@ function MyTeams() {
                 key={t.id}
                 className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
               >
-                <TeamAvatar name={t.name} color={t.color} className="h-9 w-9 text-xs" />
+                <TeamAvatar
+                  name={t.name}
+                  color={t.color}
+                  logo={t.logo}
+                  className="h-9 w-9 text-xs"
+                />
                 <span className="min-w-0 flex-1 text-foreground">
                   <Person address={t.owner} className="font-medium" /> invited you to join{" "}
                   <Link
@@ -91,6 +96,12 @@ function MyTeams() {
                   >
                     {t.name}
                   </Link>
+                  {t.roles[t.invited[0]] && (
+                    <>
+                      {" "}
+                      as <span className="font-medium">{t.roles[t.invited[0]]}</span>
+                    </>
+                  )}
                 </span>
                 <span className="flex gap-2">
                   <button
@@ -138,7 +149,7 @@ function MyTeams() {
                 )}
               >
                 <div className="flex items-start gap-3">
-                  <TeamAvatar name={t.name} color={t.color} />
+                  <TeamAvatar name={t.name} color={t.color} logo={t.logo} />
                   <div className="min-w-0 flex-1">
                     <h3 className="truncate text-lg font-medium text-foreground group-hover:text-primary">
                       {t.name}

@@ -6,6 +6,7 @@ import { userStore } from "@/lib/users/store.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { RuleError, pid } from "@/lib/hackathons/model";
 import {
+  DEFAULT_ROLE,
   TEAM_ID,
   createTeam,
   declineTeam,
@@ -16,9 +17,13 @@ import {
   mayDeleteTeam,
   newTeamId,
   removeFromTeam,
+  roleOf,
+  setTeamRole,
   teamInputSchema,
+  teamRoleSchema,
   viewTeam,
   type StandingTeam,
+  type TeamInvite,
 } from "@/lib/hackathons/teams";
 import {
   changeTeam,
@@ -31,6 +36,7 @@ import {
 import { hackathonStore } from "@/lib/hackathons/store.server";
 import { resolvePeople } from "@/lib/hackathons/people.server";
 import { notify } from "@/lib/hackathons/notifications.server";
+import { deleteTeamLogo } from "@/lib/hackathons/project-images.server";
 
 // Standing teams (lib/hackathons/teams.ts has the rules).
 //
@@ -39,9 +45,19 @@ import { notify } from "@/lib/hackathons/notifications.server";
 // GET  /api/teams?id=…            -> { team }  anyone; invitations and emails
 //                                    only for the team (and an invitee's own)
 // POST /api/teams { action, … }   -> { team }  signed in
-//   create { team }   update { id, team }   invite { id, people }
+//   create { team }   update { id, team }
+//     team: { name, bio?, color?, logo? }; logo is an uploaded image's
+//     address (api/project-images) or "" for none; left out, it is kept
+//   invite { id, invites: [{ email, role }] }  (owner only; `email` may also
+//     be an account id or linked wallet. The older { people: [email] } is
+//     still taken, each with the role "Member")
+//   set-role { id, member, role }  (owner only; anyone on the team or
+//     invited, the owner too)
 //   join { id }   decline { id }   leave { id }
 //   remove-member { id, member }   delete { id }  (owner only)
+//
+// A logo that is replaced or removed, or whose team is deleted, is deleted
+// too when the person doing it uploaded it (best-effort).
 //
 // The actor is the signed-in account (session cookie), never one named in the
 // body. Cross-site POSTs are refused before this runs (server.ts,
@@ -49,19 +65,27 @@ import { notify } from "@/lib/hackathons/notifications.server";
 
 const HOUR = 60 * 60 * 1000;
 const id = z.string().regex(TEAM_ID);
+const member = z.string().regex(/^[A-Za-z0-9_:.-]{3,80}$/);
+const person = z.string().trim().min(1, "Enter an email").max(200);
+const INVITES_MAX = 20;
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("create"), team: z.unknown() }),
   z.object({ action: z.literal("update"), id, team: z.unknown() }),
-  z.object({ action: z.literal("invite"), id, people: z.array(z.string().max(200)).max(20) }),
+  z.object({
+    action: z.literal("invite"),
+    id,
+    invites: z
+      .array(z.object({ email: person, role: teamRoleSchema }))
+      .max(INVITES_MAX)
+      .optional(),
+    people: z.array(z.string().max(200)).max(INVITES_MAX).optional(),
+  }),
+  z.object({ action: z.literal("set-role"), id, member, role: teamRoleSchema }),
   z.object({ action: z.literal("join"), id }),
   z.object({ action: z.literal("decline"), id }),
   z.object({ action: z.literal("leave"), id }),
-  z.object({
-    action: z.literal("remove-member"),
-    id,
-    member: z.string().regex(/^[A-Za-z0-9_:.-]{3,80}$/),
-  }),
+  z.object({ action: z.literal("remove-member"), id, member }),
   z.object({ action: z.literal("delete"), id }),
 ]);
 
@@ -176,27 +200,52 @@ export const Route = createFileRoute("/api/teams")({
             }
             case "update": {
               const input = parse(teamInputSchema, body.team);
-              const { after } = await changeTeam(store, body.id, (t) =>
+              const { before, after } = await changeTeam(store, body.id, (t) =>
                 editTeam(t, me, input, now),
               );
+              if (before.logo && before.logo !== after.logo)
+                await deleteTeamLogo(before.logo, me, now);
               return answer(after);
             }
             case "invite": {
               if (!checkRateLimit(`teams:invite:${me}`, 60, HOUR))
                 throw new RuleError(429, "You are sending a lot of invitations. Try again later.");
-              const people = (await resolvePeople(body.people, "people")) as string[];
+              const asked = [
+                ...(body.invites ?? []),
+                ...(body.people ?? [])
+                  .filter((p) => p.trim())
+                  .map((email) => ({ email, role: DEFAULT_ROLE })),
+              ];
+              if (!asked.length) throw new RuleError(400, "invites: name someone to invite.");
+              if (asked.length > INVITES_MAX)
+                throw new RuleError(400, `invites: at most ${INVITES_MAX} at a time.`);
+              // One at a time, so each role stays with its person.
+              const invites: TeamInvite[] = [];
+              for (const { email, role } of asked) {
+                const [who] = (await resolvePeople([email], "invites")) as string[];
+                if (who) invites.push({ id: who, role });
+              }
               const { before, after } = await changeTeam(store, body.id, (t) =>
-                inviteToTeam(t, me, people, now),
+                inviteToTeam(t, me, invites, now),
               );
-              await notify(
-                store,
-                after.invited.filter((m) => !before.invited.includes(m)),
-                {
+              // Each person hears which role they are invited for.
+              const byRole = new Map<string, string[]>();
+              for (const m of after.invited.filter((x) => !before.invited.includes(x))) {
+                const role = roleOf(after, m);
+                byRole.set(role, [...(byRole.get(role) ?? []), m]);
+              }
+              for (const [role, people] of byRole)
+                await notify(store, people, {
                   kind: "team-invite",
-                  text: `${actor.name} invited you to join the team ${after.name}`,
+                  text: `${actor.name} invited you to join the team ${after.name} as ${role}`,
                   link: link(after.id),
                   actor: me,
-                },
+                });
+              return answer(after);
+            }
+            case "set-role": {
+              const { after } = await changeTeam(store, body.id, (t) =>
+                setTeamRole(t, me, body.member, body.role, now),
               );
               return answer(after);
             }
@@ -241,6 +290,7 @@ export const Route = createFileRoute("/api/teams")({
               if (!t) throw new RuleError(404, "No such team.");
               mayDeleteTeam(t, me);
               await deleteTeam(store, t, now);
+              if (t.logo) await deleteTeamLogo(t.logo, me, now);
               return answer(null);
             }
           }
