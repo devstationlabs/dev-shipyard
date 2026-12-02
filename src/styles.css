@@ -98,6 +98,14 @@
      contrast on this surface (dataviz palette, dark steps). */
   --series-1990: #338ced;
   --series-1983: #e76624;
+  /* Categorical slots, fixed order (dataviz palette, dark steps). */
+  --cat-1: #338ced;
+  --cat-2: #e76624;
+  --cat-3: #00a888;
+  --cat-4: #d28e05;
+  --cat-5: #e24d8b;
+  --cat-6: #0aac23;
+  --cat-other: #6b7280;
   --radius: 4px;
 
   --background: oklch(0.165 0.013 240); /* #0a0e13 */
@@ -162,6 +170,13 @@
 html.light {
   --series-1990: #257de0;
   --series-1983: #f47230;
+  --cat-1: #257de0;
+  --cat-2: #f47230;
+  --cat-3: #00b894;
+  --cat-4: #f2a600;
+  --cat-5: #ee7fac;
+  --cat-6: #008a17;
+  --cat-other: #9ca3af;
   color-scheme: light;
 
   --background: oklch(0.97 0.004 80); /* soft warm off-white page, not stark white */
