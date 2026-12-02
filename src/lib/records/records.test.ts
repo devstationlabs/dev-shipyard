@@ -93,8 +93,8 @@ describe("daily usage", () => {
 });
 
 describe("shared quotas under load", () => {
-  it("value-moving services fail closed and keep one exact counter", () => {
-    expect([...FAIL_CLOSED].sort()).toEqual(["drip", "qiefaucet", "sponsor"]);
+  it("value-moving services and email fail closed and keep one exact counter", () => {
+    expect([...FAIL_CLOSED].sort()).toEqual(["drip", "mail", "qiefaucet", "sponsor"]);
     for (const s of FAIL_CLOSED) expect(SHARDS[s]).toBe(1);
   });
 

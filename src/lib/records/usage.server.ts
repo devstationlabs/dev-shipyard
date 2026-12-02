@@ -1,5 +1,5 @@
 // Daily capacity for what DevStation pays for: the AI, the testnet drip, gas
-// sponsorship and hosting published apps.
+// sponsorship, hosting published apps and the email it sends.
 //
 // The in-memory limiter (rateLimit.server.ts) stops a tight loop on one
 // function instance, but every instance has its own count, so it cannot bound
@@ -11,10 +11,13 @@
 // Caps can be changed without a deploy through environment variables:
 // USAGE_CAP_<SERVICE>_<GLOBAL|WALLET|IP>, e.g. USAGE_CAP_AI_GLOBAL=5000.
 //
-// IP addresses are stored hashed.
+// IP addresses are stored hashed. So are email addresses: "mail" counts each
+// recipient under the hash of its address, in the per-address slot
+// (takeMailQuota), and its per-recipient cap is USAGE_CAP_MAIL_RECIPIENT.
 //
 // Services that give away value (the testnet drip, QIE's faucet fallback and
-// mainnet gas sponsorship) FAIL CLOSED: when no store exists, or a write keeps
+// mainnet gas sponsorship), and email (a flood of it would get DevStation's
+// sending domain blocked), FAIL CLOSED: when no store exists, or a write keeps
 // losing the compare-and-swap race, the request is refused rather than let
 // through uncounted. The AI and publishing fail open, logged: an outage of the
 // counter must not take them down, and their other limits still apply.
@@ -25,7 +28,7 @@
 // rarely race for one document. Value-moving services keep a single shard:
 // their volume is low and their caps must be exact.
 
-import { docStore, UNCHANGED, utcDay } from "./doc-store.server";
+import { docStore, UNCHANGED, utcDay, type DocStore } from "./doc-store.server";
 
 export type Service =
   | "ai"
@@ -35,7 +38,8 @@ export type Service =
   | "qiefaucet"
   | "build"
   | "share"
-  | "plugins";
+  | "plugins"
+  | "mail";
 export const SERVICES: readonly Service[] = [
   "ai",
   "drip",
@@ -45,10 +49,11 @@ export const SERVICES: readonly Service[] = [
   "build",
   "share",
   "plugins",
+  "mail",
 ];
 
 /** Services whose quota must hold even when the counter is unavailable. */
-export const FAIL_CLOSED: ReadonlySet<Service> = new Set(["drip", "sponsor", "qiefaucet"]);
+export const FAIL_CLOSED: ReadonlySet<Service> = new Set(["drip", "sponsor", "qiefaucet", "mail"]);
 
 /** Documents a service's day is split across. Per-wallet caps stay exact
  *  (a wallet always maps to one shard); the global cap is divided between
@@ -62,6 +67,7 @@ export const SHARDS: Record<Service, number> = {
   build: 2,
   share: 2,
   plugins: 1,
+  mail: 1,
 };
 
 export interface Caps {
@@ -87,6 +93,11 @@ export const DEFAULT_CAPS: Record<Service, Caps> = {
   build: { global: 600, perWallet: 60, perIp: 40 },
   share: { global: 2000, perWallet: 100, perIp: 60 },
   plugins: { global: 100, perWallet: 10, perIp: 5 },
+  // Every email the hackathon app sends (sign-in codes, notices, comment
+  // mails): everyone together, and one recipient (perIp holds the
+  // recipient's cap, see takeMailQuota). A recipient also gets at most 10
+  // codes a day (users/model.ts).
+  mail: { global: 2000, perWallet: 25, perIp: 25 },
 };
 
 export function capsFor(service: Service, env: NodeJS.ProcessEnv = process.env): Caps {
@@ -99,7 +110,7 @@ export function capsFor(service: Service, env: NodeJS.ProcessEnv = process.env):
   return {
     global: read("GLOBAL", d.global),
     perWallet: read("WALLET", d.perWallet),
-    perIp: read("IP", d.perIp),
+    perIp: read(service === "mail" ? "RECIPIENT" : "IP", d.perIp),
   };
 }
 
@@ -162,6 +173,12 @@ const MESSAGES: Record<Service, Record<"global" | "wallet" | "ip", string>> = {
     global: "Today's test QIE through QIE's faucet is used up. Try qie.digital/faucet directly.",
     wallet: "This wallet has already asked QIE's faucet today.",
     ip: "This connection has already asked QIE's faucet today.",
+  },
+  mail: {
+    global:
+      "DevStation has sent all the email it can today, so nothing was sent. Try again after 00:00 UTC.",
+    wallet: "This address has had all the email DevStation sends it in a day. Try again tomorrow.",
+    ip: "This address has had all the email DevStation sends it in a day. Try again tomorrow.",
   },
 };
 
@@ -243,9 +260,11 @@ const refusedKey = (service: Service, day: string) => `usage/${day}/${service}-r
 export async function takeQuota(
   service: Service,
   who: { wallet?: string | null; ip?: string | null },
+  /** The counters' store; looked up when left out (tests pass their own). */
+  usage?: DocStore | null,
 ): Promise<QuotaResult> {
   const failClosed = FAIL_CLOSED.has(service);
-  const store = await docStore("usage");
+  const store = usage === undefined ? await docStore("usage") : usage;
   if (!store) {
     if (failClosed) {
       console.error(`[devstation] no usage store: ${service} refused (fails closed)`);
@@ -286,8 +305,9 @@ export async function takeQuota(
 export async function refundQuota(
   service: Service,
   who: { wallet?: string | null; ip?: string | null },
+  usage?: DocStore | null,
 ): Promise<void> {
-  const store = await docStore("usage");
+  const store = usage === undefined ? await docStore("usage") : usage;
   if (!store) return;
   try {
     const hashed = { wallet: who.wallet, ip: who.ip ? await hashIp(who.ip) : null };
@@ -297,6 +317,21 @@ export async function refundQuota(
   } catch (err) {
     console.error(`[devstation] usage refund for ${service} failed:`, err);
   }
+}
+
+/** Who an email counts against: its recipient, kept only as a hash (hashIp
+ *  hashes whatever goes in the per-address slot). */
+const recipient = (to: string) => ({ ip: `mail-to:${to.trim().toLowerCase()}` });
+
+/** One email to `to` out of today's capacity: refused past the global or the
+ *  per-recipient cap, and when the counter cannot be checked (fails closed). */
+export function takeMailQuota(to: string, usage?: DocStore | null): Promise<QuotaResult> {
+  return takeQuota("mail", recipient(to), usage);
+}
+
+/** Give an email back: it was not sent after all. */
+export function refundMailQuota(to: string, usage?: DocStore | null): Promise<void> {
+  return refundQuota("mail", recipient(to), usage);
 }
 
 export interface ServiceUsage {

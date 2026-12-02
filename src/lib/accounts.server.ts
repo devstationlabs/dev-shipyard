@@ -219,7 +219,10 @@ export async function startEmail(
     };
   });
   if (refusal) return refusal;
+  // sendMail counts it against today's mail quota (records/usage.server.ts).
   const sent = await send({ to: address, ...codeMessage(code, "verify") });
+  if (!sent.ok && sent.reason === "limited")
+    return no(429, "mail_limited", sent.message ?? "Too much email today. Try again tomorrow.");
   if (!sent.ok)
     return no(
       503,
