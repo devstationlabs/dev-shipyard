@@ -1,10 +1,44 @@
 import { describe, expect, it } from "bun:test";
 import {
+  collectContracts,
   DEFAULT_EVM_VERSION,
   DEFAULT_SOLC_VERSION,
   evmVersionFor,
   SOLC_VERSIONS,
 } from "./compiler";
+
+describe("collectContracts", () => {
+  const artifact = (code: string) => ({
+    abi: [],
+    evm: { bytecode: { object: code }, deployedBytecode: { object: code } },
+  });
+
+  it("keeps both contracts when two files define the same name", () => {
+    const out = collectContracts(
+      {
+        "Token.sol": { Token: artifact("aa"), Helper: artifact("cc") },
+        "lib/Token.sol": { Token: artifact("bb") },
+      },
+      "Token.sol",
+    );
+    expect(Object.keys(out).sort()).toEqual(["Helper", "Token", "lib/Token.sol:Token"]);
+    expect(out.Token.bytecode).toBe("0xaa");
+    expect(out.Token.qualifiedName).toBe("Token.sol:Token");
+    expect(out["lib/Token.sol:Token"].bytecode).toBe("0xbb");
+  });
+
+  it("qualifies every duplicate when the main file has none of that name", () => {
+    const out = collectContracts(
+      { "A.sol": { X: artifact("01") }, "B.sol": { X: artifact("02") }, "Main.sol": {} },
+      "Main.sol",
+    );
+    expect(Object.keys(out).sort()).toEqual(["A.sol:X", "B.sol:X"]);
+  });
+
+  it("returns nothing for no output", () => {
+    expect(collectContracts(undefined, "Main.sol")).toEqual({});
+  });
+});
 
 describe("compiler defaults", () => {
   it("pins evmVersion to shanghai", () => {
