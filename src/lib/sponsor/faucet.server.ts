@@ -4,7 +4,7 @@ import { qieTestnet, rpcTransport } from "@/lib/chains";
 import { parsePrivateKey } from "./faucet-key";
 
 // DevStation's testnet faucet wallet: sends a little test QIE to a wallet that
-// asks for it ("Get 1 test QIE"), so someone can deploy with no faucet page and
+// asks for it ("Get test QIE"), so someone can deploy with no faucet page and
 // no extension (see api.testnet-drip.ts).
 //
 // QIE's own faucet (qie.digital/faucet) has no public API, so DevStation runs

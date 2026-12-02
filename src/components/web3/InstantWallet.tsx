@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 // "Start instantly": a wallet in this browser, on QIE Testnet, in one click.
 // No sign-up, no extension, no password or seed phrase to deal with first; the
 // wallet menu offers to secure it later. Free test QIE for gas is a separate
-// click ("Get 1 test QIE"), so it only goes to wallets that will use it.
+// click ("Get test QIE"), so it only goes to wallets that will use it.
 
 type Step = "idle" | "creating";
 
@@ -59,7 +59,7 @@ export function InstantWallet({ onDone }: { onDone: () => void }) {
         : "Your wallet is ready on QIE Testnet.",
       {
         description:
-          "Need gas? Press “Get 1 test QIE” in the wallet panel: it is free. Secure the wallet with a password from Settings before using it for anything of value.",
+          "Need gas? Press “Get test QIE” in the wallet panel: it is free. Secure the wallet with a password from Settings before using it for anything of value.",
         duration: 10_000,
       },
     );

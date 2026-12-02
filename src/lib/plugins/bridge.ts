@@ -15,7 +15,7 @@
 //   editor_write        add a file under plugins/<id>/           ("editor")
 //   terminal_print      print a line in the terminal             ("terminal")
 //   command_done        finish a terminal command                ("terminal")
-//   faucet_drip         1 test QIE from DevStation's faucet       ("faucet")
+//   faucet_drip         test QIE from DevStation's faucet         ("faucet")
 //
 // There is no raw signing, no raw JSON-RPC and no way to name the target of a
 // transaction as anything but a contract call the panel spells out: the

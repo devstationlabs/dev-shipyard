@@ -28,9 +28,9 @@ function Wallets() {
           <>
             <strong className="text-foreground">Free test QIE</strong>: on QIE Testnet, any
             connected wallet holding less than half a test QIE gets a{" "}
-            <strong className="text-foreground">Get 1 test QIE</strong> button in the wallet panel,
-            on the start screen and on the approval screen when gas runs short. One per wallet per
-            day; the request is a signature, not a transaction, so it costs nothing.
+            <strong className="text-foreground">Get test QIE</strong> button in the wallet panel, on
+            the start screen and on the approval screen when gas runs short. One per wallet per day;
+            the request is a signature, not a transaction, so it costs nothing.
           </>,
           <>
             <strong className="text-foreground">A browser wallet</strong>, such as QIE Wallet,

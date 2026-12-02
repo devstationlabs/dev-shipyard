@@ -300,10 +300,13 @@ export function PluginFrame({
                   }),
             );
             void queryClient.invalidateQueries({ queryKey: ["balance"] });
-            if (result.status === "funded") {
+            if (result.status === "sent") {
+              const amount = `${formatEther(BigInt(result.amountWei))} test QIE`;
               return {
                 ok: true,
-                message: `${formatEther(BigInt(result.amountWei))} test QIE is on its way to your wallet.`,
+                message: result.confirmed
+                  ? `${amount} is in your wallet.`
+                  : `${amount} sent: it shows in your wallet once the transfer is confirmed.`,
                 // Public on chain anyway: lets the panel link to the transfer.
                 txHash: result.txHash || null,
               };

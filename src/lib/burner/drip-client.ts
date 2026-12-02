@@ -1,16 +1,18 @@
 import { QIE_FAUCET_URL } from "@/lib/chains";
 import { signTestnetFundsRequest } from "./connector";
 
-// Asking DevStation for 1 free test QIE: see routes/api.testnet-drip.ts.
+// Asking DevStation for free test QIE: see routes/api.testnet-drip.ts.
 //
-// Only when someone asks (the "Get 1 test QIE" button), never on its own: a
+// Only when someone asks (the "Get test QIE" button), never on its own: a
 // drip to every new wallet spent test QIE on wallets that were never used.
 // The request is signed by the wallet being funded. The DevStation wallet
 // signs it itself; an external wallet (QIE Wallet, MetaMask) is passed in as
 // `sign` and shows its own signature prompt.
 
 export type DripResult =
-  | { status: "funded"; amountWei: string; txHash: string }
+  /** Sent; `confirmed` once its receipt arrived. amountWei is what was sent
+   *  (DevStation's drip, or what QIE's faucet said it sent). */
+  | { status: "sent"; amountWei: string; txHash: string; confirmed: boolean }
   | { status: "already-funded" }
   | { status: "unavailable"; message: string; faucetPage?: string };
 
@@ -46,13 +48,19 @@ export async function requestTestnetFunds(
     const body = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       funded?: boolean;
+      confirmed?: boolean;
       amountWei?: string;
       txHash?: string;
       message?: string;
     };
     if (res.ok && body.ok) {
       return body.funded
-        ? { status: "funded", amountWei: body.amountWei ?? "0", txHash: body.txHash ?? "" }
+        ? {
+            status: "sent",
+            amountWei: body.amountWei ?? "0",
+            txHash: body.txHash ?? "",
+            confirmed: body.confirmed === true,
+          }
         : { status: "already-funded" };
     }
     return {

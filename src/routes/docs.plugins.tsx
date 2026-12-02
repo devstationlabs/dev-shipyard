@@ -110,7 +110,7 @@ function Plugins() {
           ],
           [
             "Testnet faucet",
-            "Your test QIE, 1 test QIE from DevStation when you run low, QIE's faucet page.",
+            "Your test QIE, test QIE from DevStation when you run low, QIE's faucet page.",
             "Testnet",
           ],
         ]}
@@ -198,7 +198,7 @@ function Plugins() {
           ],
           [
             "DevStation.drip()",
-            "{ ok, message, txHash }: 1 test QIE for the connected wallet",
+            "{ ok, message, txHash }: test QIE for the connected wallet",
             "faucet",
           ],
           ["DevStation.open(url)", "Opens an https page in a new tab", ""],

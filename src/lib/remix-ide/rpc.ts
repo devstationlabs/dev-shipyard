@@ -170,7 +170,7 @@ async function requireFunds(wallet: ConnectedWallet, params: unknown) {
       -32000,
       `insufficient funds for gas * price + value: this wallet has ${qie(balance)} QIE and needs about ${qie(need)} QIE.` +
         (wallet.chainId === 1983
-          ? ' Get free test QIE with "Get 1 test QIE" in DevStation\'s wallet panel.'
+          ? ' Get free test QIE with "Get test QIE" in DevStation\'s wallet panel.'
           : ""),
     );
   } catch (error) {

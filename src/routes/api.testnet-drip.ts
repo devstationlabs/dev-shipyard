@@ -11,7 +11,7 @@ import { issuedAtProblem } from "@/lib/sponsor/request-auth";
 import { getSponsorActivityLast24h } from "@/lib/sponsor/spend.server";
 import { ledgerFor } from "@/lib/sponsor/ledger.server";
 
-// Free test QIE when someone presses "Get 1 test QIE", so they can deploy on
+// Free test QIE when someone presses "Get test QIE", so they can deploy on
 // QIE Testnet straight away: no faucet page, no extension, no sign-up.
 //
 // It sends from DevStation's own testnet wallet (lib/sponsor/faucet.server.ts)
@@ -34,7 +34,11 @@ import { ledgerFor } from "@/lib/sponsor/ledger.server";
 //        faucetAddress and its balance are public on chain anyway; shown so
 //        whoever tops the faucet up knows where to send test QIE.
 // POST { address, signature, issuedAt }
-//   → { ok: true, funded: boolean, amountWei, txHash }
+//   → { ok: true, funded: boolean, confirmed: boolean, amountWei, txHash }
+//       funded: test QIE was sent; confirmed: its receipt arrived while the
+//       request waited (a slow block leaves it false: "sent", not "in your
+//       wallet"). amountWei is what was sent: DevStation's drip, or what QIE's
+//       faucet says it sent (2 test QIE when it does not say).
 //   → { ok: false, reason, message }
 
 const bodySchema = z.object({
@@ -179,12 +183,13 @@ export const Route = createFileRoute("/api/testnet-drip")({
               claim.limited ? 429 : 502,
             );
           }
-          await publicClient
+          const receipt = await publicClient
             .waitForTransactionReceipt({ hash: claim.hash, timeout: 15_000 })
             .catch(() => null);
           return Response.json({
             ok: true,
             funded: true,
+            confirmed: receipt?.status === "success",
             amountWei: claim.amountWei.toString(),
             txHash: claim.hash,
             source: "qie",
@@ -200,7 +205,13 @@ export const Route = createFileRoute("/api/testnet-drip")({
         }
         // Already has enough to deploy: nothing to send.
         if (balance >= cfg.dripWei / 2n) {
-          return Response.json({ ok: true, funded: false, amountWei: "0", txHash: null });
+          return Response.json({
+            ok: true,
+            funded: false,
+            confirmed: false,
+            amountWei: "0",
+            txHash: null,
+          });
         }
 
         if (!clients) return viaQie();
@@ -265,13 +276,14 @@ export const Route = createFileRoute("/api/testnet-drip")({
         if (outcome instanceof Response) return outcome;
         if (outcome === "qie") return viaQie();
         // Briefly, so the wallet usually shows its balance when the page says
-        // it is ready; a slow block is still reported as sent.
-        await publicClient
+        // it is there; a slow block is reported as sent, not as arrived.
+        const receipt = await publicClient
           .waitForTransactionReceipt({ hash: outcome, timeout: 15_000 })
           .catch(() => null);
         return Response.json({
           ok: true,
           funded: true,
+          confirmed: receipt?.status === "success",
           amountWei: cfg.dripWei.toString(),
           txHash: outcome,
         });
