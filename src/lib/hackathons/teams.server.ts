@@ -6,14 +6,30 @@
 //                            the names of the ones it owns (names are unique
 //                            per owner, so a rename or create checks here)
 //   teams-invites/<account>  ids of the teams that invited the account
+//   teams-email-invites/<sha256(email)>
+//                            ids of the teams that invited an address with no
+//                            confirmed account yet (only its hash is the key)
 
+import { createHash } from "node:crypto";
 import type { DocStore } from "@/lib/records/doc-store.server";
+import { userStore } from "@/lib/users/store.server";
 import { RuleError, pid } from "./model";
-import { TEAMS_PER_OWNER, TEAM_ID, dropPerson, nameKey, type StandingTeam } from "./teams";
+import { notify } from "./notifications.server";
+import {
+  TEAMS_PER_OWNER,
+  TEAM_ID,
+  claimPendingInvite,
+  dropPerson,
+  nameKey,
+  roleOf,
+  type StandingTeam,
+} from "./teams";
 
 const key = (id: string) => `teams/${id}`;
 const byKey = (account: string) => `teams-by/${pid(account)}`;
 const invitesKey = (account: string) => `teams-invites/${pid(account)}`;
+const emailInvitesKey = (email: string) =>
+  `teams-email-invites/${createHash("sha256").update(email.trim().toLowerCase()).digest("hex")}`;
 
 interface TeamsBy {
   ids: string[];
@@ -126,6 +142,67 @@ async function syncLists(store: DocStore, before: StandingTeam | null, after: St
       })
       .catch((err) => console.error("teams: invites:", err));
   }
+  const wasWaiting = new Set((before?.pendingEmails ?? []).map((w) => w.email));
+  const isWaiting = new Set((after?.pendingEmails ?? []).map((w) => w.email));
+  for (const e of new Set([...wasWaiting, ...isWaiting])) {
+    if (wasWaiting.has(e) === isWaiting.has(e)) continue;
+    await store
+      .update<Ids>(emailInvitesKey(e), (cur) => {
+        const ids = (cur?.ids ?? []).filter((x) => x !== id);
+        return { ids: isWaiting.has(e) ? [id, ...ids].slice(0, 100) : ids };
+      })
+      .catch((err) => console.error("teams: email invites:", err));
+  }
+}
+
+/**
+ * Someone just confirmed an account with `email`: the invitations teams made
+ * to that address while it had no account become theirs (each still accepts
+ * or declines), and they are told about each. Never throws: confirming the
+ * account must not fail because of a team.
+ */
+export async function claimEmailInvites(
+  store: DocStore,
+  account: { id: string; email: string },
+  now = Date.now(),
+): Promise<StandingTeam[]> {
+  const claimed: StandingTeam[] = [];
+  try {
+    const key = emailInvitesKey(account.email);
+    const ids = (await store.get<Ids>(key))?.ids ?? [];
+    if (!ids.length) return claimed;
+    const me = pid(account.id);
+    for (const id of ids) {
+      try {
+        const { before, after } = await changeTeam(store, id, (t) =>
+          claimPendingInvite(t, account.email, me, now),
+        );
+        if (after.invited.includes(me) && !before.invited.includes(me)) claimed.push(after);
+      } catch (err) {
+        if (!(err instanceof RuleError && err.status === 404))
+          console.error("teams: claiming an invitation:", err);
+      }
+    }
+    await store.update<Ids>(key, () => ({ ids: [] }));
+    const users = await userStore();
+    for (const t of claimed) {
+      const owner = await users?.byId(t.owner).catch(() => null);
+      await notify(
+        store,
+        [me],
+        {
+          kind: "team-invite",
+          text: `${owner?.name ?? "A team owner"} invited you to join the team ${t.name} as ${roleOf(t, me)}`,
+          link: { to: "team", id: t.id },
+          actor: t.owner,
+        },
+        now,
+      );
+    }
+  } catch (err) {
+    console.error("teams: claiming invitations:", err);
+  }
+  return claimed;
 }
 
 /** Delete a team: a tombstone, off everyone's lists, its name freed. */

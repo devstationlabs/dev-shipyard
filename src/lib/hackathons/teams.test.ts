@@ -383,23 +383,39 @@ describe("/api/teams", () => {
       ],
     });
     expect(r.status).toBe(200);
-    expect(r.body.team.invited).toEqual([ids.ben, ids.cai, ids.dan]);
-    expect(r.body.team.roles).toEqual({
+    expect((await stored(orbit)).invited).toEqual([ids.ben, ids.cai, ids.dan]);
+    // Invitations by email are shown to the owner by the address typed,
+    // never by account, until they are accepted.
+    expect(r.body.team.invited).toEqual([]);
+    expect(
+      r.body.team.emailInvites.map((x: { email: string; role: string }) => [x.email, x.role]),
+    ).toEqual(
+      [
+        [email("ben"), "Designer"],
+        [email("cai"), "Smart contract engineer"],
+        [email("dan"), "Community"],
+      ].sort((a, b) => a[0].localeCompare(b[0])),
+    );
+    expect((await stored(orbit)).roles).toEqual({
       [ids.ana]: "Lead",
       [ids.ben]: "Designer",
       [ids.cai]: "Smart contract engineer",
       [ids.dan]: "Community",
     });
-    // Nobody unknown can be invited.
-    expect(
-      (
-        await Tm("ana", {
-          action: "invite",
-          id: orbit,
-          invites: [{ email: "nobody@example.com", role: "Designer" }],
-        })
-      ).status,
-    ).toBe(400);
+    // An address with no account is taken the same way, and can be cancelled.
+    const nobody = `nobody.${T}@example.com`;
+    const pending = await Tm("ana", {
+      action: "invite",
+      id: orbit,
+      invites: [{ email: nobody, role: "Designer" }],
+    });
+    expect(pending.status).toBe(200);
+    const row = pending.body.team.emailInvites.find((x: { email: string }) => x.email === nobody);
+    expect(row).toMatchObject({ email: nobody, role: "Designer" });
+    const cancel = await Tm("ana", { action: "remove-member", id: orbit, member: row.key });
+    expect(cancel.status).toBe(200);
+    expect(cancel.body.team.emailInvites).toHaveLength(3);
+    expect((await stored(orbit)).pendingEmails).toEqual([]);
     const mine = (await Tm("ben", undefined, "?mine=1")).body;
     expect(mine.invites.map((t: { id: string }) => t.id)).toEqual([orbit]);
     // The invitation card knows the role.
@@ -419,7 +435,8 @@ describe("/api/teams", () => {
       .id as string;
     const r = await Tm("ben", { action: "invite", id: old, people: [email("zed")] });
     expect(r.status).toBe(200);
-    expect(r.body.team.roles[ids.zed]).toBe("Member");
+    expect(r.body.team.emailInvites[0]).toMatchObject({ email: email("zed"), role: "Member" });
+    expect((await stored(old)).roles![ids.zed]).toBe("Member");
     expect((await notesOf("zed"))!.items[0].text).toBe(
       "Ben invited you to join the team Old Style as Member",
     );
@@ -428,10 +445,13 @@ describe("/api/teams", () => {
   });
 
   it("strangers cannot read the invitations, their roles or anyone's email", async () => {
+    // (Every invitation here was made by email: see "invites by account id"
+    // below for the rest.)
     for (const who of [null, "zed"]) {
       const t = (await Tm(who, undefined, `?id=${orbit}`)).body.team;
       expect(t.name).toBe("Orbit");
       expect(t.invited).toEqual([]);
+      expect(t.emailInvites).toEqual([]);
       expect(t.emails).toEqual({});
       expect(JSON.stringify(t)).not.toContain("@example.com");
       // Only the owner's role, as nobody has joined yet.
@@ -444,10 +464,15 @@ describe("/api/teams", () => {
     expect(asCai.invited).toEqual([ids.cai]);
     expect(asCai.emails).toEqual({});
     expect(asCai.roles).toEqual({ [ids.ana]: "Lead", [ids.cai]: "Smart contract engineer" });
-    // The owner sees everyone's.
+    expect(asCai.emailInvites).toEqual([]);
+    expect(JSON.stringify(asCai)).not.toContain("@example.com");
+    // The owner sees the addresses they typed, and nothing else.
     const asAna = (await Tm("ana", undefined, `?id=${orbit}`)).body.team;
-    expect(asAna.emails[ids.dan]).toBe(email("dan"));
-    expect(asAna.roles[ids.dan]).toBe("Community");
+    const dan = asAna.emailInvites.find((x: { email: string }) => x.email === email("dan"));
+    expect(dan.role).toBe("Community");
+    expect(asAna.roles[dan.key]).toBe("Community");
+    expect(asAna.emails).toEqual({});
+    expect(JSON.stringify(asAna)).not.toContain(email("ana"));
   });
 
   it("joins (telling the owner) with the invitation's role, declines, and refuses the uninvited", async () => {
@@ -459,10 +484,14 @@ describe("/api/teams", () => {
     const told = (await notesOf("ana"))!.items[0];
     expect(told).toMatchObject({ kind: "team-joined", link: { to: "team", id: orbit } });
     expect(told.text).toBe("Ben accepted your invite to Orbit");
-    // A member sees the team's emails.
-    expect((await Tm("ben", undefined, `?id=${orbit}`)).body.team.emails[ids.ana]).toBe(
-      email("ana"),
-    );
+    // Nobody's address is looked up: a member sees none, the owner only the
+    // one they typed to invite Ben.
+    const asBen = (await Tm("ben", undefined, `?id=${orbit}`)).body.team;
+    expect(asBen.emails).toEqual({});
+    expect(JSON.stringify(asBen)).not.toContain("@example.com");
+    expect((await Tm("ana", undefined, `?id=${orbit}`)).body.team.emails).toEqual({
+      [ids.ben]: email("ben"),
+    });
     // Cai joins too; the existing member hears about it.
     expect((await Tm("cai", { action: "join", id: orbit })).status).toBe(200);
     expect((await notesOf("ben"))!.items[0].text).toBe("Cai joined Orbit");
@@ -753,5 +782,184 @@ describe("deleting an account", () => {
     const { forgetTeams } = await import("./teams.server");
     await forgetTeams((await hackathonStore())!, ids.zed);
     expect((await Tm("dan", undefined, `?id=${theirs}`)).status).toBe(200);
+  });
+});
+
+describe("emails on standing teams", () => {
+  let crew = "";
+  beforeAll(async () => {
+    for (const who of ["eli", "fay", "gus"]) await account(who);
+    crew = (await Tm("eli", { action: "create", team: { name: "Mail Crew" } })).body.team.id;
+  });
+
+  it("an owner who invites by account id never sees that person's email; strangers see none", async () => {
+    const r = await Tm("eli", {
+      action: "invite",
+      id: crew,
+      invites: [{ email: ids.fay, role: "Designer" }],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.team.invited).toEqual([ids.fay]);
+    expect(r.body.team.emails).toEqual({});
+    expect(JSON.stringify(r.body)).not.toContain(email("fay"));
+    // Not after Fay joins either: the owner never typed her address.
+    expect((await Tm("fay", { action: "join", id: crew })).status).toBe(200);
+    for (const who of ["eli", "fay", "gus", null]) {
+      const t = (await Tm(who, undefined, `?id=${crew}`)).body.team;
+      expect(JSON.stringify(t)).not.toContain("@example.com");
+      expect(t.emails).toEqual({});
+    }
+    const mine = (await Tm("eli", undefined, "?mine=1")).body.teams;
+    expect(JSON.stringify(mine)).not.toContain(email("fay"));
+  });
+
+  it("answers an invitation by email alike whether or not the address has an account", async () => {
+    const shape = (team: Record<string, unknown>) =>
+      JSON.stringify({
+        ...team,
+        id: "",
+        name: "",
+        createdAt: 0,
+        updatedAt: 0,
+        emailInvites: (team.emailInvites as Array<Record<string, string>>).map((x) => ({
+          ...x,
+          key: "",
+          email: "",
+        })),
+        roles: Object.values(team.roles as Record<string, string>),
+      });
+    const a = (await Tm("gus", { action: "create", team: { name: "Gus A" } })).body.team.id;
+    const b = (await Tm("gus", { action: "create", team: { name: "Gus B" } })).body.team.id;
+    const known = await Tm("gus", {
+      action: "invite",
+      id: a,
+      invites: [{ email: email("eli"), role: "Frontend" }],
+    });
+    const unknown = await Tm("gus", {
+      action: "invite",
+      id: b,
+      invites: [{ email: `no.account.${T}@example.com`, role: "Frontend" }],
+    });
+    expect(known.status).toBe(200);
+    expect(unknown.status).toBe(200);
+    expect(shape(known.body.team)).toBe(shape(unknown.body.team));
+    // The account invited is told in the app; the owner cannot see it.
+    expect((await notesOf("eli"))!.items[0].text).toBe(
+      "Gus invited you to join the team Gus A as Frontend",
+    );
+  });
+
+  it("event teammates: an address without an account is left out without a word", async () => {
+    const now = Date.now();
+    const created = await H("host", {
+      action: "create",
+      event: {
+        kind: "hackathon",
+        title: `Quiet Cup ${T}`,
+        host: "Test host",
+        startsAt: now - 1000,
+        deadline: now + 7 * 86400_000,
+        published: true,
+      },
+    });
+    const eventId = created.body.event.id as string;
+    const r = await H("gus", {
+      action: "register",
+      id: eventId,
+      registration: { team: "Gus", invite: [email("fay"), `nobody.event.${T}@example.com`] },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.event.myTeam.invited).toEqual([ids.fay]);
+    // Judges and organisers (set by approved hosts) are still refused plainly.
+    const judges = await H("host", {
+      action: "update",
+      id: eventId,
+      event: {
+        kind: "hackathon",
+        title: `Quiet Cup ${T}`,
+        host: "Test host",
+        startsAt: now - 1000,
+        deadline: now + 7 * 86400_000,
+        published: true,
+        judges: [`nobody.judge.${T}@example.com`],
+      },
+    });
+    expect(judges.status).toBe(400);
+    expect(judges.body.message).toMatch(/no DevStation Hackathons account/);
+  });
+
+  it("an invitation to an address without an account waits, and is theirs once they confirm it", async () => {
+    const newcomer = `newcomer.${T}@example.com`;
+    const r = await Tm("eli", {
+      action: "invite",
+      id: crew,
+      invites: [{ email: newcomer.toUpperCase(), role: "Smart contract engineer" }],
+    });
+    expect(r.status).toBe(200);
+    expect((await stored(crew)).pendingEmails).toMatchObject([
+      { email: newcomer, role: "Smart contract engineer" },
+    ]);
+    // Only its owner sees the address.
+    expect(JSON.stringify((await Tm("fay", undefined, `?id=${crew}`)).body)).not.toContain(
+      newcomer,
+    );
+
+    // They sign up with that address and confirm it.
+    const { userStore } = await import("@/lib/users/store.server");
+    const users = (await userStore())!;
+    const signup = await A(null, {
+      action: "register",
+      name: "Newcomer",
+      email: newcomer,
+      password: PASSWORD,
+      acceptTerms: true,
+    });
+    expect(signup.status).toBe(200);
+    const pendingUser = (await users.byEmail(newcomer))!;
+    await users.putCode(newcomer, "verify", "818181", Date.now() + 61_000);
+    const verified = await A(null, {
+      action: "verify",
+      email: newcomer,
+      code: "818181",
+      password: PASSWORD,
+    });
+    expect(verified.status).toBe(200);
+    const { SESSION_COOKIE } = await import("@/lib/users/session.server");
+    sessions.newcomer = `${SESSION_COOKIE}=${await users.startSession(
+      (await users.byId(pendingUser.id))!,
+      Date.now(),
+    )}`;
+    ids.newcomer = pendingUser.id;
+
+    const team = await stored(crew);
+    expect(team.pendingEmails).toEqual([]);
+    expect(team.invited).toContain(ids.newcomer);
+    expect(team.roles![ids.newcomer]).toBe("Smart contract engineer");
+    const mine = (await Tm("newcomer", undefined, "?mine=1")).body;
+    expect(mine.invites.map((t: { id: string }) => t.id)).toEqual([crew]);
+    expect((await notesOf("newcomer"))!.items[0].text).toBe(
+      "Eli invited you to join the team Mail Crew as Smart contract engineer",
+    );
+    // The owner still sees it by the address typed, then as a member.
+    const asEli = (await Tm("eli", undefined, `?id=${crew}`)).body.team;
+    expect(asEli.invited).not.toContain(ids.newcomer);
+    expect(asEli.emailInvites.map((x: { email: string }) => x.email)).toEqual([newcomer]);
+    expect((await Tm("newcomer", { action: "join", id: crew })).status).toBe(200);
+    const after = (await Tm("eli", undefined, `?id=${crew}`)).body.team;
+    expect(after.members).toContain(ids.newcomer);
+    expect(after.emails).toEqual({ [ids.newcomer]: newcomer });
+    expect(after.emailInvites).toEqual([]);
+  });
+
+  it("waiting invitations count toward the team's size", () => {
+    let t = createTeam({ name: "Big", bio: "", color: "orange" }, "u_owner1", "t-big-123", 1);
+    const many = Array.from({ length: 10 }, (_, i) => ({ email: `p${i}@x.co`, role: "Developer" }));
+    t = inviteToTeam(t, "u_owner1", [], 2, many);
+    expect(() => inviteToTeam(t, "u_owner1", [{ id: "u_someone1", role: "Developer" }], 3)).toThrow(
+      /at most/,
+    );
+    expect(() =>
+      inviteToTeam(t, "u_owner1", [], 3, [{ email: "q@x.co", role: "Developer" }]),
+    ).toThrow(/at most/);
   });
 });

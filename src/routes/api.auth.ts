@@ -37,6 +37,7 @@ import {
 } from "@/lib/users/session.server";
 import { deleteAccountData, deletionBlocker } from "@/lib/hackathons/account-deletion.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
+import { claimEmailInvites } from "@/lib/hackathons/teams.server";
 import {
   EmailTakenError,
   newCode,
@@ -185,6 +186,13 @@ async function sendCode(
   if (stored === "too_many")
     return quiet ? null : fail(429, "Too many codes for this email today. Try again tomorrow.");
   return mailProblem(await sendMail({ to: user.email, ...codeMessage(code, purpose) }), quiet);
+}
+
+/** An address was just proved: invitations teams made to it while it had no
+ *  confirmed account become this account's (teams.server.ts). */
+async function claimInvites(user: User, now: number): Promise<void> {
+  const hack = await hackathonStore();
+  if (hack) await claimEmailInvites(hack, user, now);
 }
 
 /** Tell an address's owner that someone tried to sign up with it (at most
@@ -336,6 +344,7 @@ export const Route = createFileRoute("/api/auth")({
               emailVerified: true,
               updatedAt: now,
             }));
+            await claimInvites(verified, now);
             return signedIn(verified, await store.startSession(verified, now));
           }
 
@@ -418,6 +427,7 @@ export const Route = createFileRoute("/api/auth")({
               updatedAt: now,
               sessionEpoch: u.sessionEpoch + 1,
             }));
+            if (!user.emailVerified) await claimInvites(updated, now);
             return signedIn(updated, await store.startSession(updated, now));
           }
         }

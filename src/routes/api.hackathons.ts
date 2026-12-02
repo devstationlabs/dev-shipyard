@@ -194,9 +194,13 @@ async function resolveBody(body: z.output<typeof actionSchema>) {
     v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   if (body.action === "create" || body.action === "update") {
     const e = obj(body.event);
+    // Judges and organisers (set by approved hosts only) must not quietly
+    // lose someone: an address without an account is refused. Teammates'
+    // addresses without one are left out without a word (people.server.ts).
     if (e) {
-      if ("judges" in e) e.judges = await resolvePeople(e.judges, "judges");
-      if ("organisers" in e) e.organisers = await resolvePeople(e.organisers, "organisers");
+      const strict = { strict: true };
+      if ("judges" in e) e.judges = await resolvePeople(e.judges, "judges", strict);
+      if ("organisers" in e) e.organisers = await resolvePeople(e.organisers, "organisers", strict);
     }
   }
   if (body.action === "register") {
