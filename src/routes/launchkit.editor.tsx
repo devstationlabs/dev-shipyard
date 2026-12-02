@@ -82,6 +82,12 @@ export const Route = createFileRoute("/launchkit/editor")({
     template: z.string().optional(),
     /** A shared project's id: opened as a copy in its own folder. */
     share: z.string().optional(),
+    /** A plugin to open in the plugins dock (from the Plugins page). */
+    plugin: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .optional()
+      .catch(undefined),
   }),
   head: () => ({ meta: [{ title: "Contract Editor: DevStation" }] }),
   component: EditorRoute,
@@ -402,8 +408,25 @@ function EditorPage() {
 
   // A share link (?share=<id>) opens that project as a copy, in its own
   // folder, then drops the id from the address so a reload does not re-run it.
-  const { share } = Route.useSearch();
+  const { share, plugin: pluginParam } = Route.useSearch();
   const navigate = useNavigate();
+
+  // ?plugin=<id> ("Open beside editor" on the Plugins page): open the dock on
+  // that plugin if it is on, then drop the id from the address.
+  const pluginsHydrated = usePluginStore((st) => st.hydrated);
+  useEffect(() => {
+    if (!pluginParam || !pluginsHydrated) return;
+    const { plugins: all, dock } = pluginState.current;
+    const target = all.find((p) => p.manifest.id === pluginParam && p.enabled && p.manifest.panel);
+    if (target) {
+      dock.setActive(target.manifest.id);
+      dock.setOpen(true);
+    } else {
+      toast.error("That plugin is off or has no panel: turn it on in Plugins.");
+    }
+    void navigate({ to: "/launchkit/editor", search: {}, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pluginParam, pluginsHydrated]);
   const shareOpened = useRef<string | null>(null);
   const wsHydrated = useWorkspaceStore((st) => st.hydrated);
   useEffect(() => {

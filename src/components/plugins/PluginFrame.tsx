@@ -24,6 +24,8 @@ import { requestTestnetFunds } from "@/lib/burner/drip-client";
 import { dripMessage } from "@/lib/sponsor/drip";
 import { useWorkspaceStore } from "@/lib/workspace-store";
 import { registerKnownAbi } from "@/lib/burner/approval-details";
+import { cn } from "@/lib/utils";
+import { PluginLoading } from "./PluginMonogram";
 
 // One plugin's panel, running sandboxed, and DevStation's side of the bridge.
 //
@@ -112,6 +114,7 @@ export function PluginFrame({
   const inline = manifest.panel && "html" in manifest.panel ? manifest.panel.html : null;
   const [srcDoc, setSrcDoc] = useState<string | undefined>(undefined);
   const [sdkError, setSdkError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!inline) return;
     let gone = false;
@@ -247,6 +250,8 @@ export function PluginFrame({
               return {
                 ok: true,
                 message: `${formatEther(BigInt(result.amountWei))} test QIE is on its way to your wallet.`,
+                // Public on chain anyway: lets the panel link to the transfer.
+                txHash: result.txHash || null,
               };
             }
             if (result.status === "already-funded") {
@@ -320,25 +325,38 @@ export function PluginFrame({
 
   if (!manifest.panel) return null;
   if (sdkError) {
-    return (
-      <p className="p-4 font-mono text-xs text-destructive">
-        The plugin could not start: DevStation&apos;s plugin SDK did not load. Reload the page.
-      </p>
+    return hidden ? null : (
+      <div className="absolute inset-0 flex items-center justify-center p-6">
+        <p className="max-w-xs rounded-[12px] border border-destructive/40 bg-destructive/10 p-4 text-center text-sm text-destructive">
+          The plugin could not start: DevStation&apos;s plugin SDK did not load. Reload the page.
+        </p>
+      </div>
     );
   }
-  if (inline && !srcDoc) return null;
+  // The parent positions this relative: the loading state covers the frame
+  // until its page has loaded (and had its theme), then fades out.
   return (
-    <iframe
-      ref={frameRef}
-      title={`${manifest.name} plugin`}
-      srcDoc={srcDoc}
-      src={src}
-      // No allow-same-origin, popups, top navigation or modals: see above.
-      sandbox="allow-scripts allow-forms"
-      referrerPolicy="no-referrer"
-      allow=""
-      hidden={hidden}
-      className={className ?? "h-full w-full border-0"}
-    />
+    <>
+      {!loaded && !hidden && <PluginLoading manifest={manifest} />}
+      {(!inline || srcDoc) && (
+        <iframe
+          ref={frameRef}
+          title={`${manifest.name} plugin`}
+          srcDoc={srcDoc}
+          src={src}
+          // No allow-same-origin, popups, top navigation or modals: see above.
+          sandbox="allow-scripts allow-forms"
+          referrerPolicy="no-referrer"
+          allow=""
+          hidden={hidden}
+          onLoad={() => window.setTimeout(() => setLoaded(true), 80)}
+          className={cn(
+            className ?? "h-full w-full border-0",
+            "bg-background transition-opacity duration-300 motion-reduce:transition-none",
+            loaded ? "opacity-100" : "opacity-0",
+          )}
+        />
+      )}
+    </>
   );
 }
