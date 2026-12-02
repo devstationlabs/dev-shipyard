@@ -13,6 +13,8 @@
     // bench/runner/run.ts pushed an object missing a required field.
     "bench/**/*.ts",
     "scripts/**/*.ts",
+    // The Netlify Edge Function in front of published apps.
+    "netlify/**/*.ts",
     "types/**/*.d.ts"
   ],
   // The files of marketplace listings are what buyers get, not part of the site:
