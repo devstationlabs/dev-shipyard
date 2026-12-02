@@ -47,6 +47,8 @@ addresses, see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 | **Routebook**          | Decode any transaction, on any supported chain, into a readable call tree with internal calls, events, and onchain contract labels.                                                            |
 | **Explorer**           | A native, Etherscan-style block explorer for blocks, transactions, addresses, tokens, and holders, across every supported chain and network.                                                   |
 | **Onchain registries** | A ProjectRegistry records every deployment, and a ContractLabelRegistry gives contracts human-readable names, per chain.                                                                       |
+| **Remix IDE**          | The full Remix IDE inside DevStation (LaunchKit → Remix IDE) on its own origin, with the DevStation wallet as its wallet and every transaction approved on DevStation's screen.                |
+| **Hackathons**         | Organisers run hackathons and bounties: registration, submissions with on-chain proof, judging, winners and recorded prize payouts (`/hackathons`).                                            |
 | **Docs**               | A built-in, multi-page documentation section at `/docs`.                                                                                                                                       |
 
 ---
@@ -81,6 +83,14 @@ A prominent Testnet/Mainnet badge in the header makes the active chain unmistaka
 ### AI assistant
 
 Code with AI (chat and agent), the editor assistant and the App Builder all run on **Qwen3.8 27B on the Fortytwo network**. Requests go through the app's `/api/ai` server proxy, which holds the Fortytwo key, so nothing sensitive reaches the browser and there is no provider or key to configure in the UI.
+
+### Remix IDE
+
+`/launchkit/remix` hosts the real Remix IDE, served from DevStation's own Remix address (a separate origin from the console, so Remix's code never reaches the wallet). Remix's Deploy & run uses an EIP-6963 "DevStation Wallet" that asks the console over `postMessage`; signing requests open DevStation's approval screen, only QIE Testnet and Mainnet are offered, and Remix compiles for `shanghai` (QIE has no MCOPY). See `/docs/remix`.
+
+### Hackathons and bounties
+
+`/hackathons` lists events; organisers (wallets in `HACKATHON_ORGANISERS`) create them, entrants register and submit a deployed contract, judges score, and organisers publish winners and record prize payouts that are checked on chain. Records are kept in the document store (Netlify Blobs). See `/docs/hackathons`.
 
 ### Wallets
 
@@ -155,9 +165,9 @@ The assistant uses Qwen3.8 27B on Fortytwo through the server proxy. Set:
 
 ### QIE ecosystem (optional)
 
-| Variable             | Purpose                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------- |
-| `VITE_QUSDC_ADDRESS` | QUSDC (QIE stablecoin) token address. When set, the wallet shows a read-only QUSDC balance. |
+| Variable                                                    | Purpose                                                                                                               |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `VITE_QUSDC_ADDRESS_MAINNET` / `VITE_QUSDC_ADDRESS_TESTNET` | QUSDC (QIE stablecoin) per network. Mainnet is built in; testnet has no canonical QUSDC, so its balance stays hidden. |
 
 ### Server-only
 
@@ -166,7 +176,13 @@ The assistant uses Qwen3.8 27B on Fortytwo through the server proxy. Set:
 | `PRIVATE_KEY`         | Used by `scripts/deploy.ts` and `scripts/publish-marketplace.ts`, never by the running app. Lives in `.env.local`. **Never** add it to a host. On QIE mainnet this deployer key also holds the contracts' owner, treasury and auto-labeler roles: see [DEPLOYMENT.md](./DEPLOYMENT.md#keys-and-on-chain-roles).                                                   |
 | `SPONSOR_PRIVATE_KEY` | Optional. A live, funded QIE mainnet wallet the running app tops visitors' own wallets up from (not a relayer, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet)). Unlike `PRIVATE_KEY` above, this one _is_ meant to be set on a host, but only if you understand the abuse model, it's closer to an open token faucet than a scoped gas payer. |
 
-Hosting-preset overrides (`NITRO_PRESET`, etc.) are covered in **[DEPLOYMENT.md](./DEPLOYMENT.md#hosting)**.
+| `SESSION_SECRET` | **Required in production.** Signs the wallet grant cookie and signs and encrypts the GitHub session; without it GitHub sign-in is off in production. 32+ random bytes. |
+| `TESTNET_FAUCET_PRIVATE_KEY` | Optional. Funded testnet wallet behind "Get 1 test QIE"; without it the drip asks QIE's own faucet. |
+| `HACKATHON_ORGANISERS` | Wallets allowed to create hackathons and bounties (comma-separated public addresses). |
+| `REMIX_IDE_ORIGIN` / `REMIX_IDE_PARENTS` | The embedded Remix IDE's own origin, and the pages allowed to frame it. |
+| `USAGE_CAP_<SERVICE>_<GLOBAL\|WALLET\|IP>` | Override a daily cap (AI, DRIP, SPONSOR, PUBLISH, QIEFAUCET, BUILD, SHARE, PLUGINS). |
+
+Every variable the app and runner read is listed, with what it does, in **[.env.example](./.env.example)**. Hosting-preset overrides (`NITRO_PRESET`, etc.) are covered in **[DEPLOYMENT.md](./DEPLOYMENT.md#hosting)**.
 
 ---
 
@@ -174,6 +190,8 @@ Hosting-preset overrides (`NITRO_PRESET`, etc.) are covered in **[DEPLOYMENT.md]
 
 - **Onchain by default.** Deployments are recorded in the ProjectRegistry and contract names live in the ContractLabelRegistry, so the data is auditable and portable rather than locked in a private database. The Projects page reads `getDeployments(yourWallet)`; the Overview reads the global counter and derives unique deployers from the registry's transaction history.
 - **Compilation in the browser.** Solidity is compiled by a real `solc` build loaded in a Web Worker. There is no server compile step and nothing to install.
+- **A small server where it must be one.** Server routes hold what cannot be in a browser: the AI key (`/api/ai`), the gas sponsor and testnet faucet wallets, publishing, the GitHub session, hackathon records and paid listing files. Small JSON documents (daily usage counters, the paying wallets' send ledger, published apps, hackathons) live in Netlify Blobs with compare-and-swap, so limits and budgets hold across every function instance; the value-moving ones refuse rather than run uncounted when that store is unavailable.
+- **Security headers.** Pages are sent with `frame-ancestors 'none'` (except the Remix plugin page, which only Remix may frame), Referrer-Policy, Permissions-Policy, and a full script/connect policy in `Content-Security-Policy-Report-Only`, with violations logged by `/api/csp-report`.
 - **Explorer via a server proxy.** Each chain's Explorer data (Blockscout) is fetched through a chain-scoped server function. Fetching server-side avoids browser CORS limits and keeps the explorer working under SSR. The proxy validates the request path against the known API namespace, so it cannot be used to fetch arbitrary URLs.
 - **SSR everywhere.** Routes are server-rendered, so deep links and refreshes resolve correctly through the SSR server function.
 
@@ -192,7 +210,8 @@ services/runner/        build runner: runs a generated project's npm install, li
 src/
   routes/               file-based routes (TanStack). __root.tsx is the app shell.
     explorer.$network.* network-scoped block explorer (dashboard, tx, block, address, token, lists)
-    launchkit.*         marketplace, editor, AI, App Builder, apps, deploy, projects
+    launchkit.*         marketplace, editor, AI, App Builder, apps, deploy, projects, Remix IDE
+    hackathons.*        hackathon and bounty hub
     routebook.*         transaction inspector + label registry
     docs.*              multi-page documentation
     api.*               server routes: AI proxy, agent, build, publish, listings, sponsor top-up, GitHub
@@ -209,7 +228,11 @@ src/
     appgen/             App Builder: turns a deployed contract into a standalone web app,
                         previews it, and builds it on the runner
     marketplace/        listing bundles, content hashing, paid built-ins
-    sponsor/            sponsored-deploy pricing, request auth, 24h spend tracking
+    sponsor/            sponsored-deploy pricing, request auth, the paying wallets' send ledger,
+                        explorer spend reading, QIE faucet fallback
+    records/            document store (Netlify Blobs / disk), daily usage quotas, status
+    remix-ide/          the hosted Remix IDE: proxy host, injected wallet bridge, RPC policy
+    hackathons/         hackathon and bounty model, storage, on-chain proof and payout checks
     labels/             label categories and contract-creator lookups
     chains.ts           QIE Testnet and Mainnet as viem chains + DEX URL
     contracts.ts        per-chain registry/marketplace addresses + write gas limit
@@ -238,7 +261,8 @@ public/_redirects       Netlify SSR catch-all
 | `bun run build`                                        | Production build (host-aware preset)                                                              |
 | `bun run preview`                                      | Preview the production build                                                                      |
 | `bun run lint` / `bun run format`                      | ESLint / Prettier                                                                                 |
-| `bun run test`                                         | Unit tests (`bun test`) for pure logic: arg parsing, static analysis, diffing, revert decoding    |
+| `bun run test`                                         | Unit and route tests (`bun test`)                                                                 |
+| `bun run scripts/check-secrets.ts`                     | Fail on credential-shaped strings in tracked files (Netlify's deploy-time secret scan, earlier)   |
 | `bun run contracts:compile`                            | Compile the four contracts to ABIs + artifacts                                                    |
 | `bun run contracts:deploy [mainnet] --only <Name>`     | Deploy one contract to QIE (testnet by default); `--only` is repeatable, `--all` deploys all four |
 | `bun run contracts:verify <family> [testnet\|mainnet]` | Source-verify the deployed contracts on the chain's explorer                                      |
@@ -249,6 +273,9 @@ public/_redirects       Netlify SSR catch-all
 
 - **Contract verification** is implemented on every active chain, verifying through each chain's own Blockscout explorer. A verifier service may not always confirm a submission immediately; when that happens the contract still works and is fully usable, and the verification request completes once the service accepts it.
 - QIE's `eth_estimateGas` is unreliable for storage-writing calls; DevStation pins explicit gas limits on registry writes to work around it.
+- QIE's testnet explorer skips blocks while it re-indexes, so explorer-backed views (verification, activity) can miss recent testnet transactions until it catches up.
+- The script/connect Content-Security-Policy is report-only for now; it will be enforced once the reports show it blocks nothing legitimate.
+- Sponsored gas, the testnet drip and the QIE faucet fallback need the document store (Netlify Blobs); on a host without it they are switched off rather than run unmetered.
 
 ---
 

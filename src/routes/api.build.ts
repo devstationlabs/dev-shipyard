@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { takeQuota } from "@/lib/records/usage.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
 
 // Runs a generated project's real toolchain: install, lint, typecheck, build,
@@ -108,6 +109,10 @@ export const Route = createFileRoute("/api/build")({
         ) {
           return fail("rate_limited", "Too many builds. Try again later.", 429);
         }
+        // Today's count, shared by every instance (the limits above are per
+        // instance).
+        const quota = await takeQuota("build", { wallet: grantedOwner(request), ip });
+        if (!quota.ok) return fail("rate_limited", quota.message, 429);
 
         const cfg = serverConfig();
         if (!cfg.url || !cfg.token) {

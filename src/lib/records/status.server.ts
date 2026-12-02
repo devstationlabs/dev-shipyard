@@ -37,7 +37,7 @@ export interface StatusInput {
   qieFaucetReady?: boolean | null;
   sponsor: { configured: boolean; balanceWei: bigint | null };
   hostingConfigured: boolean;
-  usage: Record<Service, ServiceUsage> | null;
+  usage: Partial<Record<Service, ServiceUsage>> | null;
   blocks: { testnet: bigint | null; mainnet: bigint | null };
 }
 

@@ -1,7 +1,9 @@
 // Password-encrypted local key vault for the in-app generated ("burner") wallet.
 //
 // Security model: the mnemonic is encrypted with AES-GCM using a key derived
-// from the user's password via PBKDF2 (SHA-256, 310k iterations). Only the
+// from the user's password via PBKDF2 (SHA-256, 600k iterations, OWASP's
+// current figure; vaults saved at the earlier 310k still open, and are
+// re-encrypted at 600k the next time they are unlocked). Only the
 // ciphertext, salt, and IV are persisted to localStorage: the plaintext
 // mnemonic and private key live in memory only after a successful unlock and
 // are never logged or transmitted. This is appropriate for testnet and small
@@ -15,7 +17,10 @@ import { validateMnemonic } from "@scure/bip39";
 import { wordlist as englishWordlist } from "@scure/bip39/wordlists/english";
 
 const VAULT_KEY = "devstation-burner-vault-v1";
-const PBKDF2_ITERATIONS = 310_000;
+/** Iterations for every vault saved from now on. */
+export const PBKDF2_ITERATIONS = 600_000;
+/** What vaults saved before `iterations` was stored used. */
+export const LEGACY_PBKDF2_ITERATIONS = 310_000;
 
 export interface EncryptedVault {
   version: 1;
@@ -25,6 +30,9 @@ export interface EncryptedVault {
    *  secures it with a password of their own (see store.secureWallet). */
   quick?: true;
   ciphertext: string; // base64
+  /** PBKDF2 iterations this vault's key was derived with; absent on vaults
+   *  saved before it was recorded, which used LEGACY_PBKDF2_ITERATIONS. */
+  iterations?: number;
   salt: string; // base64
   iv: string; // base64
   createdAt: string;
@@ -65,14 +73,18 @@ function assertCryptoAvailable(): void {
   }
 }
 
-async function deriveKey(password: string, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+async function deriveKey(
+  password: string,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations: number = PBKDF2_ITERATIONS,
+): Promise<CryptoKey> {
   assertCryptoAvailable();
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
     "deriveKey",
   ]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
     baseKey,
     { name: "AES-GCM", length: 256 },
     false,
@@ -164,6 +176,7 @@ export async function saveVault(
     version: 1,
     address: account.address,
     ciphertext: bufToB64(ciphertext),
+    iterations: PBKDF2_ITERATIONS,
     salt: bufToB64(salt.buffer),
     iv: bufToB64(iv.buffer),
     createdAt: new Date().toISOString(),
@@ -198,7 +211,8 @@ export async function unlockVault(
   if (!vault) throw new Error("No wallet found");
   const salt = b64ToBuf(vault.salt);
   const iv = b64ToBuf(vault.iv);
-  const key = await deriveKey(password, salt);
+  const iterations = vault.iterations ?? LEGACY_PBKDF2_ITERATIONS;
+  const key = await deriveKey(password, salt, iterations);
   let plain: ArrayBuffer;
   try {
     plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, b64ToBuf(vault.ciphertext));
@@ -206,5 +220,39 @@ export async function unlockVault(
     throw new Error("Incorrect password");
   }
   const mnemonic = new TextDecoder().decode(plain);
+  if (iterations < PBKDF2_ITERATIONS) await upgradeVault(vault, mnemonic, password);
   return { mnemonic, account: mnemonicToAccount(mnemonic) };
+}
+
+/**
+ * Re-encrypt a vault saved with fewer iterations, now that the password is
+ * known to be right. The phrase is stored exactly as it was (no
+ * normalisation: a vault from before phrases were lower-cased must keep
+ * deriving the address it always had). Best effort: if it fails, the old
+ * vault stays and still opens.
+ */
+async function upgradeVault(vault: EncryptedVault, mnemonic: string, password: string) {
+  try {
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
+    const key = await deriveKey(password, salt, PBKDF2_ITERATIONS);
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      key,
+      new TextEncoder().encode(mnemonic),
+    );
+    const upgraded: EncryptedVault = {
+      ...vault,
+      ciphertext: bufToB64(ciphertext),
+      iterations: PBKDF2_ITERATIONS,
+      salt: bufToB64(salt.buffer),
+      iv: bufToB64(iv.buffer),
+    };
+    // Only if the vault was not replaced meanwhile.
+    if (loadVault()?.ciphertext === vault.ciphertext) {
+      localStorage.setItem(VAULT_KEY, JSON.stringify(upgraded));
+    }
+  } catch {
+    /* the old vault still opens */
+  }
 }

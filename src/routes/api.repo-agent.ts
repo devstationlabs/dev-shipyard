@@ -130,6 +130,27 @@ const cancelSchema = z.object({
 
 const bodySchema = z.discriminatedUnion("action", [startSchema, pullSchema, cancelSchema]);
 
+/**
+ * What the browser is told when a GitHub call fails. GitHub's own short
+ * messages are useful ("a branch called x already exists") and pass through;
+ * anything that looks like a network or runtime error (URLs, stack frames,
+ * socket codes) is logged and replaced, since it can describe the server.
+ */
+export function githubMessage(e: unknown, fallback: string): string {
+  const message = e instanceof Error ? e.message.trim() : "";
+  const internal =
+    !message ||
+    message.length > 200 ||
+    /https?:\/\/|\n|\bat\s+\S+\s*\(|fetch failed|socket|timed? ?out|undici/i.test(message) ||
+    // Node's socket error codes: ECONNRESET, ENOTFOUND, ETIMEDOUT...
+    /\bE[A-Z]{3,}\b/.test(message);
+  if (internal) {
+    console.error("[devstation] repo-agent GitHub call failed:", e);
+    return fallback;
+  }
+  return message;
+}
+
 export const Route = createFileRoute("/api/repo-agent")({
   server: {
     handlers: {
@@ -145,7 +166,7 @@ export const Route = createFileRoute("/api/repo-agent")({
           try {
             return Response.json({ ok: true, repos: await listRepos(token) });
           } catch (e) {
-            return fail("github", e instanceof Error ? e.message : "Could not list repos.", 400);
+            return fail("github", githubMessage(e, "Could not list repos."), 400);
           }
         }
 
@@ -227,7 +248,7 @@ async function start(
   try {
     repo = await getRepo(token, target.owner, target.name);
   } catch (e) {
-    return fail("github", e instanceof Error ? e.message : "Could not open that repo.", 400);
+    return fail("github", githubMessage(e, "Could not open that repo."), 400);
   }
 
   const ref = input.ref || repo.defaultBranch;
@@ -240,7 +261,7 @@ async function start(
     files = read.files;
     skipped = read.skipped.length;
   } catch (e) {
-    return fail("github", e instanceof Error ? e.message : "Could not download the repo.", 400);
+    return fail("github", githubMessage(e, "Could not download the repo."), 400);
   }
 
   if (Object.keys(files).length === 0) {
@@ -315,6 +336,6 @@ async function pullRequest(token: string, input: z.infer<typeof pullSchema>): Pr
   } catch (e) {
     // GitHub's own message is the useful one, including "a branch called x
     // already exists", which tells the person exactly what to do next.
-    return fail("github", e instanceof Error ? e.message : "The pull request failed.", 400);
+    return fail("github", githubMessage(e, "The pull request failed."), 400);
   }
 }

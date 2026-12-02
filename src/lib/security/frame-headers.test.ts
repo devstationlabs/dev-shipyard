@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { frameHeaders, REMIX_PLUGIN_PATH, withFrameHeaders } from "./frame-headers";
+import {
+  CSP_REPORT_PATH,
+  REPORT_ONLY_CSP,
+  frameHeaders,
+  REMIX_PLUGIN_PATH,
+  withFrameHeaders,
+} from "./frame-headers";
 
 describe("frame headers", () => {
   it("no page may be framed, except the Remix plugin by Remix", () => {
@@ -36,6 +42,29 @@ describe("frame headers", () => {
       "/x",
     );
     expect(own.headers.get("content-security-policy")).toBe("default-src 'self'");
+    // ...and still gets the other page headers.
+    expect(own.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("pages carry referrer, permissions and a report-only script policy", () => {
+    const html = withFrameHeaders(
+      new Response("<p>x</p>", { headers: { "content-type": "text/html" } }),
+      "/overview",
+    );
+    expect(html.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(html.headers.get("permissions-policy")).toContain("camera=()");
+    const csp = html.headers.get("content-security-policy-report-only") ?? "";
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain(`report-uri ${CSP_REPORT_PATH}`);
+    // Report-only never replaces the enforced frame policy.
+    expect(html.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+  });
+
+  it("netlify.toml sends static files the same report-only policy", async () => {
+    const toml = await Bun.file(new URL("../../../netlify.toml", import.meta.url)).text();
+    const line = toml.match(/content-security-policy-report-only = "([^"]+)"/)?.[1];
+    expect(line).toBe(REPORT_ONLY_CSP);
   });
 });
 

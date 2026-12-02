@@ -18,11 +18,18 @@ const node = async () => ({
   path: await import("node:path"),
 });
 
+/** Returned by an updateIf change to leave the document as it is: nothing is
+ *  written, so a refused request adds no write contention. */
+export const UNCHANGED: unique symbol = Symbol("unchanged");
+
 export interface DocStore {
   get<T>(key: string): Promise<T | null>;
   /** Apply `change` to the current document (null when there is none) and
    *  save it, retrying on concurrent writes. Returns what was saved. */
   update<T>(key: string, change: (current: T | null) => T): Promise<T>;
+  /** As update, but `change` may return UNCHANGED to write nothing; then the
+   *  current document (possibly null) is returned. */
+  updateIf<T>(key: string, change: (current: T | null) => T | typeof UNCHANGED): Promise<T | null>;
 }
 
 const KEY = /^[a-z0-9][a-z0-9/_.-]{0,200}$/;
@@ -35,25 +42,33 @@ function checkKey(key: string) {
 async function blobDocStore(name: string): Promise<DocStore> {
   const { getStore } = await import("@netlify/blobs");
   const store = getStore({ name, consistency: "strong" });
+  const updateIf = async <T>(
+    key: string,
+    change: (current: T | null) => T | typeof UNCHANGED,
+  ): Promise<T | null> => {
+    checkKey(key);
+    for (let i = 0; i < MAX_TRIES; i++) {
+      const current = await store.getWithMetadata(key, { type: "json" });
+      const data = (current?.data as T | undefined) ?? null;
+      const next = change(data);
+      if (next === UNCHANGED) return data;
+      const result = current
+        ? await store.setJSON(key, next, { onlyIfMatch: current.etag })
+        : await store.setJSON(key, next, { onlyIfNew: true });
+      if (result.modified) return next;
+      // Someone wrote first: back off a little and read again.
+      await new Promise((r) => setTimeout(r, 20 + Math.random() * 60 * (i + 1)));
+    }
+    throw new Error(`Too much contention on ${key}`);
+  };
   return {
     async get<T>(key: string) {
       checkKey(key);
       return ((await store.get(key, { type: "json" })) as T | null) ?? null;
     },
-    async update<T>(key: string, change: (current: T | null) => T) {
-      checkKey(key);
-      for (let i = 0; i < MAX_TRIES; i++) {
-        const current = await store.getWithMetadata(key, { type: "json" });
-        const next = change((current?.data as T | undefined) ?? null);
-        const result = current
-          ? await store.setJSON(key, next, { onlyIfMatch: current.etag })
-          : await store.setJSON(key, next, { onlyIfNew: true });
-        if (result.modified) return next;
-        // Someone wrote first: back off a little and read again.
-        await new Promise((r) => setTimeout(r, 20 + Math.random() * 60 * (i + 1)));
-      }
-      throw new Error(`Too much contention on ${key}`);
-    },
+    updateIf,
+    update: async <T>(key: string, change: (current: T | null) => T) =>
+      (await updateIf<T>(key, change)) as T,
   };
 }
 
@@ -78,25 +93,33 @@ export function diskDocStore(root: string): DocStore {
       return null;
     }
   };
+  const updateIf = <T>(
+    key: string,
+    change: (current: T | null) => T | typeof UNCHANGED,
+  ): Promise<T | null> => {
+    const run = (queues.get(key) ?? Promise.resolve()).then(async (): Promise<T | null> => {
+      const current = await read<T>(key);
+      const next = change(current);
+      if (next === UNCHANGED) return current;
+      const file = await pathFor(key);
+      const { fs, path } = await node();
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      const tmp = `${file}.${process.pid}.tmp`;
+      await fs.writeFile(tmp, JSON.stringify(next));
+      await fs.rename(tmp, file);
+      return next;
+    });
+    queues.set(
+      key,
+      run.catch(() => undefined),
+    );
+    return run;
+  };
   return {
     get: read,
-    update<T>(key: string, change: (current: T | null) => T) {
-      const run = (queues.get(key) ?? Promise.resolve()).then(async () => {
-        const next = change(await read<T>(key));
-        const file = await pathFor(key);
-        const { fs, path } = await node();
-        await fs.mkdir(path.dirname(file), { recursive: true });
-        const tmp = `${file}.${process.pid}.tmp`;
-        await fs.writeFile(tmp, JSON.stringify(next));
-        await fs.rename(tmp, file);
-        return next;
-      });
-      queues.set(
-        key,
-        run.catch(() => undefined),
-      );
-      return run;
-    },
+    updateIf,
+    update: async <T>(key: string, change: (current: T | null) => T) =>
+      (await updateIf<T>(key, change)) as T,
   };
 }
 

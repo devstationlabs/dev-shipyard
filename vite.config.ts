@@ -26,6 +26,16 @@ const preset =
   // Default for manual/local production builds. Change if your primary host differs.
   "vercel";
 
+// A build's identity, for the service worker's cache name (public/sw.js): a
+// new deploy gets a new worker and drops the previous build's files. The
+// host's commit id when it has one, else the build time.
+const buildId = (
+  env.COMMIT_REF ||
+  env.VERCEL_GIT_COMMIT_SHA ||
+  env.GITHUB_SHA ||
+  String(Date.now())
+).slice(0, 12);
+
 export default defineConfig({
   nitro: { preset },
   tanstackStart: {
@@ -38,5 +48,6 @@ export default defineConfig({
   // production builds. `true` = accept any Host header.
   vite: {
     server: { allowedHosts: true },
+    define: { __DEVSTATION_BUILD__: JSON.stringify(buildId) },
   },
 });

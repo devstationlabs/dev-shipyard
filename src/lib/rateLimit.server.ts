@@ -10,11 +10,10 @@
 // concurrent function instance keeps its OWN map, so the effective limit is
 // (configured limit x live instances), and it resets whenever an instance is
 // recycled. Treat these numbers as friction, never as a security boundary.
-// For /api/sponsor-topup the real controls are the wallet signature
-// (lib/sponsor/request-auth.ts) and the rolling 24h on-chain budget; for
-// /api/ai it is the wallet grant plus per-wallet limits and the upstream
-// provider's own quota. If you need a hard
-// guarantee, move this to a shared store (Redis/Postgres) keyed the same way.
+// The hard, shared limits live elsewhere: daily quotas in
+// records/usage.server.ts and, for the paying wallets (gas sponsor, testnet
+// faucet), the send ledger in sponsor/ledger.server.ts, both on the shared
+// document store.
 
 interface Bucket {
   hits: number[]; // request timestamps (ms) within the current window
@@ -61,6 +60,24 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): bo
 }
 
 /**
+ * Running inside a Netlify function. NETLIFY is a BUILD variable and is not
+ * reliably set when the function runs, so the runtime's own markers count
+ * too: SITE_ID and the Blobs context are set for every function, and v2
+ * functions get a global `Netlify` object. Vercel sets VERCEL at runtime, and
+ * a Vercel deployment is never mistaken for Netlify (it would otherwise trust
+ * a client-supplied x-nf-client-connection-ip).
+ */
+export function onNetlify(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.VERCEL) return false;
+  return (
+    !!env.NETLIFY ||
+    !!env.SITE_ID ||
+    !!env.NETLIFY_BLOBS_CONTEXT ||
+    !!(globalThis as { Netlify?: unknown }).Netlify
+  );
+}
+
+/**
  * The client's address, from the header the hosting platform itself sets.
  *
  * The leftmost X-Forwarded-For entry is whatever the client wrote there, so
@@ -76,7 +93,7 @@ export function clientKeyFromRequest(request: Request): string {
   // list in order let a client on Vercel send its own
   // x-nf-client-connection-ip and be a new "IP" every request, because Vercel
   // passes headers it does not own straight through.
-  const platformHeader = process.env.NETLIFY
+  const platformHeader = onNetlify()
     ? "x-nf-client-connection-ip"
     : process.env.VERCEL
       ? "x-real-ip"

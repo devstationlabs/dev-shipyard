@@ -60,6 +60,49 @@ describe("OAuth session sealing", () => {
     expect(openSession(`${payload}.${mac}`)).toBeNull();
   });
 
+  it("encrypts the token, and still reads a signed cookie from before", async () => {
+    const { sealSession, openSession } = await import("./github-oauth.server");
+    const { createHmac } = await import("node:crypto");
+    // SESSION_SECRET wins over GITHUB_SESSION_SECRET; another test may set it.
+    const savedSecret = process.env.SESSION_SECRET;
+    delete process.env.SESSION_SECRET;
+    process.env.GITHUB_SESSION_SECRET = "test-secret-for-sealing";
+    const sealed = sealSession("gho_secrettoken");
+    expect(sealed.startsWith("v2.")).toBe(true);
+    expect(sealed).not.toContain(Buffer.from("gho_secrettoken").toString("base64url").slice(0, 8));
+    expect(Buffer.from(sealed.split(".")[2], "base64url").toString("latin1")).not.toContain("gho_");
+    // One flipped byte in the ciphertext: rejected.
+    const parts = sealed.split(".");
+    const body = Buffer.from(parts[2], "base64url");
+    body[0] ^= 1;
+    expect(openSession(`${parts[0]}.${parts[1]}.${body.toString("base64url")}`)).toBeNull();
+    // A legacy (signed, unencrypted) cookie that has not expired still opens.
+    const payload = Buffer.from(
+      JSON.stringify({ token: "gho_old", exp: Date.now() + 60_000 }),
+    ).toString("base64url");
+    const mac = createHmac("sha256", "test-secret-for-sealing").update(payload).digest("base64url");
+    expect(openSession(`${payload}.${mac}`)).toBe("gho_old");
+    if (savedSecret !== undefined) process.env.SESSION_SECRET = savedSecret;
+  });
+
+  it("in production, no session secret means GitHub sign-in is off", async () => {
+    const { githubConfig, sealSession } = await import("./github-oauth.server");
+    const saved = { ...process.env };
+    try {
+      delete process.env.GITHUB_SESSION_SECRET;
+      delete process.env.SESSION_SECRET;
+      process.env.GITHUB_CLIENT_ID = "id";
+      process.env.GITHUB_CLIENT_SECRET = "client-secret";
+      process.env.NODE_ENV = "production";
+      expect(githubConfig().configured).toBe(false);
+      expect(() => sealSession("gho_x")).toThrow("SESSION_SECRET");
+      process.env.SESSION_SECRET = "dedicated";
+      expect(githubConfig().configured).toBe(true);
+    } finally {
+      process.env = saved;
+    }
+  });
+
   it("only accepts a state value it issued", async () => {
     const { newState, stateValid } = await import("./github-oauth.server");
     process.env.GITHUB_SESSION_SECRET = "test-secret-for-sealing";

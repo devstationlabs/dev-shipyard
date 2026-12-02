@@ -17,10 +17,17 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          # Pinned, and the same as BUN_VERSION in netlify.toml: "latest" in
+          # CI and Netlify's own default let the two drift apart.
+          bun-version: 1.4.4
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: No credential-shaped strings
+        # Netlify fails a deploy on a token-shaped string anywhere in the
+        # repository, fake or not: catch it here, in the pull request.
+        run: bun run scripts/check-secrets.ts
 
       - name: Typecheck
         run: bunx tsc --noEmit
@@ -31,13 +38,27 @@ jobs:
       - name: Unit tests
         run: bun test
 
-      - name: Build
+      - name: Build (Vercel preset)
         run: bun run build
         env:
           # Nitro's final bundling step exceeds Node's default ~2GB old-space
           # heap for this app's dependency graph (wagmi, WalletConnect,
           # Coinbase/MetaMask SDKs, Monaco): see DEPLOYMENT.md.
           NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Build (Netlify preset, what production deploys)
+        # Production is the Netlify build. Only the Vercel preset was built
+        # here, so a Netlify-only failure reached production unseen.
+        run: bun run build
+        env:
+          NITRO_PRESET: netlify
+          NETLIFY: "true"
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Netlify output is complete
+        run: |
+          test -d dist/assets
+          test -d .netlify/functions-internal/server
 
   # Everything that needs a container.
   #
@@ -53,7 +74,9 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          # Pinned, and the same as BUN_VERSION in netlify.toml: "latest" in
+          # CI and Netlify's own default let the two drift apart.
+          bun-version: 1.4.4
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

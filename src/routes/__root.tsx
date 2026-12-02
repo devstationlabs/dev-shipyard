@@ -184,9 +184,12 @@ function RootComponent() {
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
     const register = () =>
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        /* SW registration is best-effort; the app works fine without it */
-      });
+      // ?v= names this build's asset cache (see public/sw.js).
+      navigator.serviceWorker
+        .register(`/sw.js?v=${encodeURIComponent(__DEVSTATION_BUILD__)}`)
+        .catch(() => {
+          /* SW registration is best-effort; the app works fine without it */
+        });
     if (document.readyState === "complete") register();
     else {
       window.addEventListener("load", register, { once: true });

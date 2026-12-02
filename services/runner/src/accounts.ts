@@ -1,4 +1,4 @@
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -76,14 +76,33 @@ export type EmailError =
   | "wrong_code"
   | "bad_request";
 
+/**
+ * The key email verification codes are hashed with. A dedicated secret when
+ * one is set; otherwise a random key for this process, never a constant: a
+ * known key let anyone who read the accounts file test all million six-digit
+ * codes against a stored hash offline. Without a configured secret, pending
+ * codes do not survive a restart (people ask for a new one), which is the
+ * safe way to fail.
+ */
+let processKey: string | null = null;
+export function codeHashKey(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = env.SESSION_SECRET || env.RUNNER_TOKEN;
+  if (configured) return configured;
+  if (!processKey) {
+    processKey = randomBytes(32).toString("hex");
+    console.warn(
+      "[runner] No SESSION_SECRET or RUNNER_TOKEN: email codes are hashed with a per-process key.",
+    );
+  }
+  return processKey;
+}
+
 export class AccountsStore {
   private readonly rows = new Map<string, Account>();
 
   constructor(
     private readonly file: string | null,
-    private readonly secret = process.env.SESSION_SECRET ||
-      process.env.RUNNER_TOKEN ||
-      "devstation",
+    private readonly secret = codeHashKey(),
     private readonly now: () => number = Date.now,
   ) {
     if (!file || !existsSync(file)) return;
