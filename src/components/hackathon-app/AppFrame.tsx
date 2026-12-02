@@ -7,7 +7,6 @@ import {
   Plus,
   Trophy,
   User as UserIcon,
-  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -96,14 +95,6 @@ function AccountMenu() {
             role="menuitem"
           >
             <Users className="h-4 w-4 text-meta" /> Your teams
-          </Link>
-          <Link
-            to="/hackathons/teams/new"
-            onClick={() => setOpen(false)}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-surface-2"
-            role="menuitem"
-          >
-            <UserPlus className="h-4 w-4 text-meta" /> Create a team
           </Link>
           <Link
             to="/hackathons/u/$userId"
