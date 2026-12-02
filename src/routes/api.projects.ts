@@ -57,6 +57,7 @@ import { buildStatusOf } from "@/lib/hackathons/featured-builds.server";
 import { resolvePeople } from "@/lib/hackathons/people.server";
 import { featuredById, featuredPhase } from "@/lib/hackathons/featured";
 import type { DocStore } from "@/lib/records/doc-store.server";
+import { notify, notifyLike } from "@/lib/hackathons/notifications.server";
 
 // Builders' projects (lib/hackathons/projects.ts has the rules).
 //
@@ -284,11 +285,40 @@ export const Route = createFileRoute("/api/projects")({
                 return inviteToProject(p, me, people, now);
               });
               await noteInvites(store, saved, previous);
+              await notify(
+                store,
+                saved.invited.filter((m) => !previous.includes(m)),
+                {
+                  kind: "team-invite",
+                  text: `${actor.name} invited you to join ${saved.title}`,
+                  link: { to: "project", id: saved.id },
+                  actor: me,
+                },
+              );
               return answer(saved);
             }
             case "join": {
-              const saved = await changeProject(store, body.id, (p) => joinProject(p, me, now));
+              let wasMember = false;
+              const saved = await changeProject(store, body.id, (p) => {
+                wasMember = p.members.includes(me);
+                return joinProject(p, me, now);
+              });
               await dropInvite(store, me, body.id);
+              if (!wasMember) {
+                const link = { to: "project" as const, id: saved.id };
+                await notify(store, [saved.owner], {
+                  kind: "team-joined",
+                  text: `${actor.name} accepted your invite to ${saved.title}`,
+                  link,
+                  actor: me,
+                });
+                await notify(store, saved.members, {
+                  kind: "team-joined",
+                  text: `${actor.name} joined ${saved.title}`,
+                  link,
+                  actor: me,
+                });
+              }
               return answer(saved);
             }
             case "decline":
@@ -297,10 +327,19 @@ export const Route = createFileRoute("/api/projects")({
               await dropInvite(store, me, body.id);
               return Response.json({ ok: true, project: viewProject(saved, me) });
             }
-            case "like":
-              return answer(
-                await changeProject(store, body.id, (p) => likeProject(p, me, body.like)),
+            case "like": {
+              const saved = await changeProject(store, body.id, (p) =>
+                likeProject(p, me, body.like),
               );
+              if (body.like)
+                await notifyLike(store, [saved.owner, ...saved.members], {
+                  projectId: saved.id,
+                  projectTitle: saved.title,
+                  actor: me,
+                  actorName: actor.name,
+                });
+              return answer(saved);
+            }
             case "comment": {
               if (!checkRateLimit(`proj:comment:${me}`, 30, HOUR))
                 throw new RuleError(429, "You are commenting a lot. Try again in a while.");
@@ -311,6 +350,22 @@ export const Route = createFileRoute("/api/projects")({
                 addComment(items, p, me, input, newCommentId(), now),
               );
               void tellTheTeam(p, actor, input.body).catch(() => undefined);
+              const link = { to: "project" as const, id: p.id };
+              const team = [p.owner, ...p.members];
+              await notify(store, team, {
+                kind: "comment",
+                text: `${actor.name} commented on ${p.title}`,
+                link,
+                actor: me,
+              });
+              const parent = input.parentId ? comments.find((c) => c.id === input.parentId) : null;
+              if (parent && !team.includes(parent.by))
+                await notify(store, [parent.by], {
+                  kind: "reply",
+                  text: `${actor.name} replied to your comment on ${p.title}`,
+                  link,
+                  actor: me,
+                });
               return Response.json({ ok: true, project: viewProject(p, me), comments });
             }
             case "delete-comment": {

@@ -10,6 +10,7 @@ import {
   Globe,
   Rocket,
   Trophy,
+  Users,
 } from "lucide-react";
 import {
   featuredPhase,
@@ -20,6 +21,7 @@ import { getFeaturedWinners } from "@/lib/hackathons/featured.functions";
 import { FeaturedBuilds } from "./Builds";
 import { consoleHref } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
+import { participantsLabel } from "@/lib/hackathons/format";
 import {
   Band,
   Closing,
@@ -134,6 +136,9 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
             { icon: <Globe />, text: h.chains.join(", ") },
             { icon: <Coins />, text: `${h.prizePool.total} in ${h.prizePool.currency}` },
             { icon: <Trophy />, text: `${h.tracks.length} tracks` },
+            ...(h.participants !== undefined
+              ? [{ icon: <Users />, text: participantsLabel(h.participants) }]
+              : []),
           ]}
         />
       </Hero>

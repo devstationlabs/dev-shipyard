@@ -38,6 +38,7 @@ import {
   slugify,
   submissionInputSchema,
   submit,
+  teamOf,
   isWallet,
   linkWallet,
   pid,
@@ -75,6 +76,8 @@ import {
 import type { DocStore } from "@/lib/records/doc-store.server";
 import { linkSubmission, maySubmit, unlinkSubmission } from "@/lib/hackathons/projects";
 import { changeProject, eventsOf, noteEvent, readProject } from "@/lib/hackathons/projects.server";
+import { broadcast, notify, postToEvent } from "@/lib/hackathons/notifications.server";
+import { inviteText, teamLabel, wonText } from "@/lib/hackathons/notifications";
 
 // Hackathons and bounties (lib/hackathons/model.ts has the rules).
 //
@@ -321,10 +324,48 @@ function ownerOfSubmission(entries: Entries, submissionId: string): string | nul
   return null;
 }
 
+/** Registered people (entries, accepted teammates included: each has their
+ *  own entry) and submitted entries: what the list of events shows. */
 const countsOf = (entries: Entries) => {
   const list = Object.values(entries);
   return { participants: list.length, entries: list.filter((x) => x.submission).length };
 };
+
+// --- notifications (lib/hackathons/notifications.server.ts) --------------------------
+// Each is written where the thing happens and never fails the action.
+
+/** People newly invited to a team in this change. */
+const newInvites = (before: Entry | null | undefined, after: Entry | null | undefined) =>
+  (after?.team.invited ?? []).filter((m) => !(before?.team.invited ?? []).includes(m));
+
+async function tellInvited(
+  store: DocStore,
+  event: HackEvent,
+  actor: User,
+  before: Entry | null | undefined,
+  after: Entry | null | undefined,
+) {
+  const invited = newInvites(before, after);
+  if (!after || !invited.length) return;
+  await notify(store, invited, {
+    kind: "team-invite",
+    text: inviteText(actor.name, after.team.name, event.title),
+    link: { to: "event", id: event.id },
+    actor: actor.id,
+  });
+}
+
+/** A new hackathon, for everyone: once, when it is first published. */
+async function announce(store: DocStore, event: HackEvent, actor: User) {
+  if (!event.published) return;
+  await broadcast(store, {
+    kind: "new-hackathon",
+    text: `New ${event.kind === "bounty" ? "bounty" : "hackathon"}: ${event.title}`,
+    link: { to: "event", id: event.id },
+    actor: actor.id,
+    key: `new:${event.id}`,
+  });
+}
 
 async function proofFor(store: DocStore, event: HackEvent, entries: Entries, submissionId: string) {
   const owner = ownerOfSubmission(entries, submissionId);
@@ -467,12 +508,26 @@ export const Route = createFileRoute("/api/hackathons")({
               ? await idForCreate(input.title, me, body.key)
               : newId(slugify(input.title));
             const saved = await insertEvent(store, createEvent(input, me, now, id, body.key));
+            await announce(store, saved, actor);
             return answer(saved, await readEntries(store, saved.id));
           }
 
           const event = await mustRead(store, body.id);
           const entries = await readEntries(store, event.id);
           const stats = entryStats(entries);
+          const countsBefore = countsOf(entries);
+          // Keep the list's participant and entry counts current when they change.
+          const recount = () => {
+            const after = countsOf(entries);
+            if (
+              after.participants === countsBefore.participants &&
+              after.entries === countsBefore.entries
+            )
+              return Promise.resolve();
+            return putSummary(store, event, after, false).catch((err) =>
+              console.error("hackathons: counts not updated:", err),
+            );
+          };
           const put = (w: string, e: Entry | null) => {
             if (e) entries[w] = e;
             else delete entries[w];
@@ -484,19 +539,21 @@ export const Route = createFileRoute("/api/hackathons")({
               const saved = await changeEvent(store, event.id, (e) =>
                 editEvent(e, input, me, now, stats),
               );
+              if (!event.published && saved?.published) await announce(store, saved, actor);
               return answer(saved!, entries);
             }
 
             case "register": {
               const input = parse(registrationInputSchema, body.registration ?? {});
               register(event, entries[me] ?? null, me, input, now, stats);
-              put(
-                me,
-                await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
-                  linkWallet(register(event, cur, me, input, now, stats), myWallet),
-                ),
+              const before = entries[me] ?? null;
+              const saved = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
+                linkWallet(register(event, cur, me, input, now, stats), myWallet),
               );
+              put(me, saved);
               await noteEvent(store, me, event.id);
+              await recount();
+              await tellInvited(store, event, actor, before, saved);
               return answer(event, entries);
             }
 
@@ -531,8 +588,11 @@ export const Route = createFileRoute("/api/hackathons")({
                 await releaseContract(store, event.id, before.chainId, before.contract, me).catch(
                   () => undefined,
                 );
+              const entryBefore = entries[me] ?? null;
               put(me, saved);
               await noteEvent(store, me, event.id);
+              await recount();
+              await tellInvited(store, event, actor, entryBefore, saved);
               const sub = saved?.submission;
               if (before?.projectId && before.projectId !== input.projectId)
                 await changeProject(store, before.projectId, (p) =>
@@ -574,6 +634,7 @@ export const Route = createFileRoute("/api/hackathons")({
                       forgetSubmission(e, before.id, now),
                     )) ?? event;
               }
+              await recount();
               return answer(current, entries);
             }
 
@@ -605,6 +666,23 @@ export const Route = createFileRoute("/api/hackathons")({
               }
               put(me, mine);
               await noteEvent(store, me, event.id);
+              await recount();
+              {
+                const lead = entries[captain];
+                const team = teamLabel(lead?.team.name ?? "", event.title);
+                const link = { to: "event" as const, id: event.id };
+                await notify(store, [captain], {
+                  kind: "team-joined",
+                  text: `${actor.name} accepted your invite to ${team}`,
+                  link,
+                  actor: me,
+                });
+                await notify(
+                  store,
+                  (lead?.team.accepted ?? []).filter((m) => m !== me),
+                  { kind: "team-joined", text: `${actor.name} joined ${team}`, link, actor: me },
+                );
+              }
               return answer(event, entries);
             }
 
@@ -628,9 +706,19 @@ export const Route = createFileRoute("/api/hackathons")({
 
             case "status": {
               const input = parse(statusInputSchema, body.status);
+              const owner = ownerOfSubmission(entries, input.submissionId);
+              const was = owner && entries[owner]?.submission;
+              const wasStatus = was ? buildStatus(event, was) : null;
               const saved = await changeEvent(store, event.id, (e) =>
                 setBuildStatus(e, entries, me, input, now),
               );
+              if (owner && was && input.status === "shortlisted" && wasStatus !== "shortlisted")
+                await notify(store, teamOf(entries[owner]), {
+                  kind: "shortlisted",
+                  text: `Your build ${was.title} was shortlisted in ${event.title}`,
+                  link: { to: "event", id: event.id, tab: "projects" },
+                  actor: me,
+                });
               return answer(saved!, entries);
             }
 
@@ -639,6 +727,12 @@ export const Route = createFileRoute("/api/hackathons")({
               const saved = await changeEvent(store, event.id, (e) =>
                 postUpdate(e, me, input, newId("upd"), now),
               );
+              await postToEvent(store, event.id, {
+                kind: "event-update",
+                text: `New update in ${event.title}: ${input.title}`,
+                link: { to: "event", id: event.id, tab: "updates" },
+                actor: me,
+              });
               return answer(saved!, entries);
             }
 
@@ -697,6 +791,22 @@ export const Route = createFileRoute("/api/hackathons")({
               const saved = await changeEvent(store, event.id, (e) =>
                 setWinners(e, entries, me, input, body.publish, now),
               );
+              if (saved?.winnersPublishedAt) {
+                for (const w of saved.winners) {
+                  const owner = ownerOfSubmission(entries, w.submissionId);
+                  if (!owner) continue;
+                  await notify(store, teamOf(entries[owner]), {
+                    kind: "won",
+                    text: wonText(
+                      w.prize,
+                      entries[owner].submission?.title ?? "Your build",
+                      saved.title,
+                    ),
+                    link: { to: "event", id: event.id, tab: "projects" },
+                    actor: me,
+                  });
+                }
+              }
               return answer(saved!, entries);
             }
 

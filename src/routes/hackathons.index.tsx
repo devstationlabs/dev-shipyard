@@ -17,7 +17,7 @@ import {
 import { PhaseChip } from "@/components/hackathons/bits";
 import { Cover } from "@/components/hackathon-app/Cover";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
-import { money, relative } from "@/lib/hackathons/format";
+import { money, participantsLabel, relative } from "@/lib/hackathons/format";
 import { useHackathons } from "@/lib/hackathons/client";
 import { SignInHint } from "@/components/hackathons/SignIn";
 import type { EventKind, Phase } from "@/lib/hackathons/model";
@@ -85,6 +85,7 @@ interface Row {
   startsAt: number;
   deadline: number;
   prize: string;
+  /** People registered (entries and accepted teammates); null when unknown. */
   participants: number | null;
   entries: number | null;
   chains: number[];
@@ -111,7 +112,8 @@ function useRows(): { rows: Row[]; loading: boolean; error: string | null; canCr
       startsAt: Date.parse(h.dates.registrationOpens),
       deadline: Date.parse(h.dates.submissionDeadline),
       prize: `${h.prizePool.total} ${h.prizePool.currency}`,
-      participants: null,
+      // Registration is on the organiser's site: shown only when they gave a number.
+      participants: h.participants ?? null,
       entries: null,
       chains: h.network === "mainnet" ? [1990] : [1983],
       external: true,
@@ -552,11 +554,16 @@ function FeaturedCard({ r }: { r: Row }) {
         </h3>
         {r.tagline && <p className="mt-1 line-clamp-2 text-sm text-white/70">{r.tagline}</p>}
         <div className="mt-auto flex items-end justify-between gap-3 pt-6">
-          <div>
+          <div className="min-w-0">
             <div className="text-[11px] uppercase tracking-wider text-white/50">Prizes</div>
             <div className="text-lg font-medium">{r.prize || "—"}</div>
+            {r.participants !== null && (
+              <div className="mt-1.5 flex items-center gap-1.5 text-sm text-white/70">
+                <Users className="h-3.5 w-3.5" /> {participantsLabel(r.participants)}
+              </div>
+            )}
           </div>
-          <ArrowRight className="h-5 w-5 text-white/70 transition group-hover:translate-x-0.5 group-hover:text-white" />
+          <ArrowRight className="h-5 w-5 shrink-0 text-white/70 transition group-hover:translate-x-0.5 group-hover:text-white" />
         </div>
       </div>
     </Link>
@@ -652,19 +659,23 @@ function ResultRow({ r, carrying }: { r: Row; carrying: Carry | null }) {
                 {relative(upcoming ? r.startsAt : r.deadline)}
               </dd>
             </div>
-            <div>
-              <dt className="flex items-center gap-1.5 text-xs text-meta">
-                {r.participants === null ? (
-                  <Trophy className="h-3.5 w-3.5" />
-                ) : (
-                  <Users className="h-3.5 w-3.5" />
-                )}
-                {r.participants === null ? "Hosted by" : "Taking part"}
-              </dt>
-              <dd className="mt-0.5 truncate font-medium text-foreground">
-                {r.participants === null ? r.host : r.participants}
-              </dd>
-            </div>
+            {r.participants === null ? (
+              <div>
+                <dt className="flex items-center gap-1.5 text-xs text-meta">
+                  <Trophy className="h-3.5 w-3.5" /> Hosted by
+                </dt>
+                <dd className="mt-0.5 truncate font-medium text-foreground">{r.host}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt className="flex items-center gap-1.5 text-xs text-meta">
+                  <Users className="h-3.5 w-3.5" /> Registered
+                </dt>
+                <dd className="mt-0.5 truncate font-medium text-foreground">
+                  {participantsLabel(r.participants)}
+                </dd>
+              </div>
+            )}
           </dl>
         </div>
       </div>

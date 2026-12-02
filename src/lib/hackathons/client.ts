@@ -8,6 +8,7 @@ import type { BuildStatus, EventView, ListItem } from "./model";
 import type { EntryProof } from "./proof.server";
 import type { ProjectComment, ProjectSummary, ProjectView } from "./projects";
 import type { FeaturedBuildsView } from "./featured-builds";
+import { NOTES_KEY } from "./notifications-client";
 
 export interface ListAnswer {
   events: ListItem[];
@@ -78,6 +79,7 @@ export function useRefreshHackathon() {
   return (id?: string) => {
     void qc.invalidateQueries({ queryKey: ["hackathons"] });
     if (id) void qc.invalidateQueries({ queryKey: ["hackathon", id] });
+    void qc.invalidateQueries({ queryKey: NOTES_KEY });
   };
 }
 
@@ -256,6 +258,7 @@ export function useRefreshProjects() {
     void qc.invalidateQueries({ queryKey: ["my-projects"] });
     void qc.invalidateQueries({ queryKey: ["project-gallery"] });
     if (id) void qc.invalidateQueries({ queryKey: ["project", id] });
+    void qc.invalidateQueries({ queryKey: NOTES_KEY });
   };
 }
 

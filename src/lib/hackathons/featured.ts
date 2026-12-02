@@ -63,6 +63,10 @@ export interface FeaturedHackathon {
   faq: Array<{ question: string; answer: string }>;
   links: Array<{ label: string; url: string }>;
   stats: Array<{ label: string; value: string }>;
+  /** How many people registered, as the organiser reports it. People
+   *  register on the organiser's own site, so DevStation cannot count them:
+   *  leave it unset until the organiser gives a number. */
+  participants?: number;
   /** Artwork: a wide banner (16:9) and a square tile, under /public. */
   art?: { banner: string; tile: string; logo?: string };
 }
