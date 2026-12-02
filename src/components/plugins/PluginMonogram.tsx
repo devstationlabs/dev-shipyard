@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { brandOf } from "@/lib/plugins/official/brand";
+import { brandOf, logoOf } from "@/lib/plugins/official/brand";
 import type { PluginManifest } from "@/lib/plugins/manifest";
 
 // A plugin's tile: its two letters on its colours (official plugins have
@@ -15,6 +15,29 @@ export function PluginMonogram({
   className?: string;
 }) {
   const { from, to } = brandOf(manifest.id);
+  const logo = logoOf(manifest.id);
+  if (logo)
+    return (
+      <span
+        aria-hidden="true"
+        className={cn("inline-flex shrink-0 items-center justify-center bg-[#0d0b1a]", className)}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: Math.round(size * 0.3),
+          boxShadow: `0 6px 18px -8px ${from}, inset 0 0 0 1px rgba(255,255,255,.1)`,
+        }}
+      >
+        <img
+          src={logo}
+          alt=""
+          width={Math.round(size * 0.8)}
+          height={Math.round(size * 0.8)}
+          className="object-contain"
+          style={{ width: Math.round(size * 0.8), height: Math.round(size * 0.8) }}
+        />
+      </span>
+    );
   return (
     <span
       aria-hidden="true"

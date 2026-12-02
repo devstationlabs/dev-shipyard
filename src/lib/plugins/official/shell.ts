@@ -82,6 +82,8 @@ svg.i { width:16px; height:16px; flex-shrink:0; fill:none; stroke:currentColor; 
 .ds-mono { width:36px; height:36px; border-radius:11px; display:grid; place-items:center; flex-shrink:0;
   background:linear-gradient(135deg, var(--accent), var(--accent-2)); color:var(--accent-ink);
   font-weight:700; font-size:13px; letter-spacing:.02em; box-shadow:var(--glow), inset 0 1px 0 rgba(255,255,255,.25); }
+.ds-logo { background:#0d0b1a; box-shadow:inset 0 0 0 1px rgba(255,255,255,.1); }
+.ds-logo img { width:30px; height:30px; object-fit:contain; display:block; }
 .ds-name { font-weight:650; font-size:15px; line-height:1.2; }
 .ds-tag { color:var(--muted); font-size:12px; line-height:1.3; }
 .ds-right { margin-left:auto; display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
@@ -476,7 +478,9 @@ DevStation.onContext(function (c) {
 function header(brand: PluginBrand, title: string, network: number): string {
   return [
     `<header class="ds-head">`,
-    `<div class="ds-mono" aria-hidden="true">${brand.mono}</div>`,
+    brand.logo
+      ? `<div class="ds-mono ds-logo" aria-hidden="true"><img src="${brand.logo}" alt="" width="30" height="30"></div>`
+      : `<div class="ds-mono" aria-hidden="true">${brand.mono}</div>`,
     `<div class="grow"><div class="ds-name">${title}</div><div class="ds-tag truncate">${brand.tagline}</div></div>`,
     `<div class="ds-right"><span id="ds-net" class="pill" data-network="${network}"></span><span id="ds-acct" class="chip off"></span></div>`,
     `</header>`,
