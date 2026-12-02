@@ -102,12 +102,14 @@ interface IERC721Balance {
 /// @notice Access control gated on holding a QIE ID (.qie) name, with an
 ///         onchain record of who claimed a place and when.
 /// @dev The gate is deliberately \`balanceOf(user) > 0\` and nothing else.
-///      QIE ID is an ERC-721 of .qie names: verified onchain: it answers
-///      supportsInterface(0x80ac58cd) and balanceOf(), but ownerOf() reverts
-///      for sequential ids (ids are not sequential), tokenURI is empty, and
-///      the ENS-style addr()/name() resolver calls revert. So "holds at least
-///      one name" is the only sound onchain check; do not add ownerOf or
-///      name-resolution logic on top of it, it will revert.
+///      QIE ID is an ERC-721Enumerable of .qie names (checked onchain).
+///      balanceOf() and ownerOf() work, but token ids are large numbers that
+///      cannot be worked out from a name, so ownerOf() only helps for an id
+///      you already hold: a guessed id (1, 2, 3…) reverts as nonexistent.
+///      tokenURI is empty, and ENS-style addr()/name() resolver calls revert,
+///      so no contract can read which name a token is. "Holds at least one
+///      name" is therefore the sound check; do not add name-resolution logic
+///      on top of it.
 ///
 ///      The registry address is a constructor parameter rather than a
 ///      constant so this deploys on any network: pass the QIE ID address on
@@ -1056,7 +1058,7 @@ export const TEMPLATES: Template[] = [
     description:
       "An allowlist only holders of a QIE ID (.qie) name can claim a place on, with an optional cap and an onchain member record.",
     longDescription:
-      "Gates access on holding a QIE ID name: the check is balanceOf(user) > 0 against the .qie ERC-721, which is the only sound onchain check that registry supports: ownerOf reverts for sequential ids, tokenURI is empty, and ENS-style resolution reverts. Useful for allowlists, early access, or any perk you want to reserve for people who hold a .qie name. The registry is a constructor argument, so the same contract gates on any ERC-721 on any network.",
+      "Gates access on holding a QIE ID name: the check is balanceOf(user) > 0 against the .qie ERC-721, the sound onchain check for that registry: token ids cannot be worked out from a name (ownerOf answers only for an id already known, and a guessed id reverts), tokenURI is empty, and ENS-style resolution reverts. Useful for allowlists, early access, or any perk you want to reserve for people who hold a .qie name. The registry is a constructor argument, so the same contract gates on any ERC-721 on any network.",
     tags: ["QIE ID", "Access Control", "Allowlist", "Identity"],
     verified: true,
     deployCount: 0,
