@@ -129,18 +129,22 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
   const closedToMe = !regOpen && !e.registered && !e.external && e.role !== "organiser";
   const judge = e.role === "judge" || e.role === "organiser";
 
-  const act = async (body: Record<string, unknown>, done: string) => {
+  /** Do an action on this event. True when it was done; false when it was
+   *  not (the error is shown), so a form can keep what was typed. */
+  const act = async (body: Record<string, unknown>, done: string): Promise<boolean> => {
     if (!me.data?.user) {
-      navigate({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}` } });
-      return;
+      void navigate({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}` } });
+      return false;
     }
     setBusy(true);
     try {
       await hackathonAction({ id: e.id, ...body });
       toast.success(done);
       refresh(e.id);
+      return true;
     } catch (err) {
       toast.error((err as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -571,8 +575,8 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           busy={busy}
           onClose={() => setRegistering(false)}
           onRegister={async (registration) => {
-            await act({ action: "register", registration }, `You're registered for ${e.title}`);
-            setRegistering(false);
+            if (await act({ action: "register", registration }, `You're registered for ${e.title}`))
+              setRegistering(false);
           }}
         />
       )}

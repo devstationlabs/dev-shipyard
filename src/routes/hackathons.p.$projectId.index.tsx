@@ -39,6 +39,7 @@ import {
   hackathonAction,
   projectAction,
   useHackathons,
+  isNotFound,
   useMyHackathons,
   useProject,
   useRefreshHackathon,
@@ -53,6 +54,7 @@ import { truncateAddress } from "@/lib/wallet";
 import type { ListItem, Phase } from "@/lib/hackathons/model";
 import { relative, when } from "@/lib/hackathons/format";
 import { cn } from "@/lib/utils";
+import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
 
 // A project's page (a Devpost project, a DoraHacks BUIDL): what it is, the
 // team, where to see it, the hackathons it was entered in and what it won.
@@ -70,6 +72,13 @@ function ProjectPage() {
     return (
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
         <div className={cn(card, "h-80 animate-pulse")} />
+      </div>
+    );
+  // Not found only when the server says so; any other failure can be retried.
+  if (!q.data && q.isError && !isNotFound(q.error))
+    return (
+      <div className="mx-auto max-w-xl px-4 py-24">
+        <LoadFailed what="this project" error={q.error} onRetry={() => void q.refetch()} />
       </div>
     );
   if (!q.data)
@@ -530,7 +539,9 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
   const list = useHackathons();
   const me = useMe();
   const mine = useMyHackathons(!!me.data?.user);
-  const registered = new Set((mine.data ?? []).filter((e) => e.registered).map((e) => e.id));
+  const registered = new Set(
+    (mine.data?.events ?? []).filter((e) => e.registered).map((e) => e.id),
+  );
   const allOpen = (list.data?.events ?? []).filter((e) => e.phase === "open");
   const open = allOpen.filter((e) => registered.has(e.id) || e.registrationOpen);
   const closedToMe = allOpen.length - open.length;

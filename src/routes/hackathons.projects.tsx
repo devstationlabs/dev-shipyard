@@ -8,6 +8,7 @@ import { PageIntro } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { Cover } from "@/components/hackathon-app/Cover";
 import { Person } from "@/components/hackathon-app/Person";
+import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
 import { cn } from "@/lib/utils";
 
 // The gallery: every published project page, a page at a time (searched and
@@ -116,19 +117,15 @@ function Gallery() {
           ))}
         </div>
       ) : failed && projectPages.length === 0 && loose.length === 0 ? (
-        <div className={cn(card, "mt-8 p-10 text-center")} role="alert">
-          <p className="text-[15px] font-medium text-foreground">Could not load the gallery.</p>
-          <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
-          <button
-            onClick={() => {
-              void pages.refetch();
-              void entries.refetch();
-            }}
-            className={cn(pill.dark, "mt-5")}
-          >
-            Try again
-          </button>
-        </div>
+        <LoadFailed
+          className="mt-8"
+          what="the gallery"
+          error={pages.error ?? entries.error}
+          onRetry={() => {
+            void pages.refetch();
+            void entries.refetch();
+          }}
+        />
       ) : empty ? (
         <div className={cn(card, "mt-8 p-10 text-center")}>
           <p className="text-[15px] font-medium text-foreground">

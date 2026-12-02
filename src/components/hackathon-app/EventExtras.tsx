@@ -27,7 +27,9 @@ const TAB_LABEL: Record<EventTab, string> = {
   updates: "Updates",
 };
 
-type Act = (body: Record<string, unknown>, done: string) => Promise<void>;
+/** An action on the event: true when it was done, false when it failed (the
+ *  error has been shown), so a form keeps what was typed. */
+type Act = (body: Record<string, unknown>, done: string) => Promise<boolean>;
 
 export function EventTabs({ e, tab }: { e: EventView; tab: EventTab }) {
   const count: Record<EventTab, number | null> = {
@@ -561,7 +563,9 @@ export function Updates({ event: e, busy, act }: { event: EventView; busy: boole
           <button
             disabled={busy || title.trim().length < 3 || !body.trim()}
             onClick={async () => {
-              await act({ action: "post-update", update: { title, body } }, "Update posted");
+              // Keep the draft unless it was posted.
+              if (!(await act({ action: "post-update", update: { title, body } }, "Update posted")))
+                return;
               setTitle("");
               setBody("");
             }}

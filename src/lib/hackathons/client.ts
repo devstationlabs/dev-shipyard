@@ -169,10 +169,24 @@ export interface ProjectEntry {
   status: BuildStatus | null;
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { credentials: "same-origin" });
+/** A read that failed, with the HTTP status (0: no answer at all), so a page
+ *  can tell "there is no such thing" (404) from "could not load it". */
+export class LoadError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export const isNotFound = (err: unknown) => err instanceof LoadError && err.status === 404;
+
+export async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { credentials: "same-origin" }).catch(() => null);
+  if (!res) throw new LoadError("Could not reach DevStation.", 0);
   const body = (await res.json().catch(() => null)) as (T & { message?: string }) | null;
-  if (!res.ok || !body) throw new Error(body?.message ?? "Could not load that.");
+  if (!res.ok || !body) throw new LoadError(body?.message ?? "Could not load that.", res.status);
   return body;
 }
 
@@ -213,6 +227,8 @@ export function useProject(id: string) {
     queryKey: ["project", id],
     enabled: !!id,
     staleTime: 15_000,
+    // Not found stays not found; anything else is worth another try.
+    retry: (failures, err) => !isNotFound(err) && failures < 2,
     queryFn: () =>
       getJson<{ project: ProjectView; entries: ProjectEntry[]; comments: ProjectComment[] }>(
         `/api/projects?id=${encodeURIComponent(id)}`,
@@ -238,14 +254,14 @@ export function useMyHackathons(enabled = true) {
     queryKey: ["my-hackathons"],
     enabled,
     staleTime: 10_000,
-    queryFn: async () =>
-      (
-        await getJson<{
-          events: Array<
-            ListItem & { organiser: boolean; registered: boolean; myStatus: BuildStatus | null }
-          >;
-        }>("/api/hackathons?mine=1")
-      ).events,
+    queryFn: () =>
+      getJson<{
+        events: Array<
+          ListItem & { organiser: boolean; registered: boolean; myStatus: BuildStatus | null }
+        >;
+        /** More than the newest MINE_MAX: the rest are left out. */
+        more?: boolean;
+      }>("/api/hackathons?mine=1"),
   });
 }
 
