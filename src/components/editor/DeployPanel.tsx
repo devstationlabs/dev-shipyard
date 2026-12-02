@@ -20,10 +20,14 @@ import { chainById } from "@/lib/active-chain";
 import { slugForChainId } from "@/lib/explorer/network";
 import { encodeConstructorArgs } from "@/lib/verify/constructorArgs";
 import { parseArgs as parseAbiArgs } from "@/lib/abiArgParser";
-import { ONCHAIN_WRITE_GAS } from "@/lib/contracts";
+import { ONCHAIN_WRITE_GAS, padGasEstimate } from "@/lib/contracts";
 import { paddedTopupCost, isSponsorEligibleChain } from "@/lib/sponsor/pricing";
 import type { TerminalLine } from "@/components/shared/TerminalOutput";
 import { txErrorMessage } from "@/lib/web3/tx-error";
+import { deployReceiptProblem } from "@/lib/web3/deploy-receipt";
+
+/** How long to wait for a deploy to be mined before saying it was not. */
+const DEPLOY_RECEIPT_TIMEOUT_MS = 180_000;
 
 interface ContractInfo {
   abi: unknown[];
@@ -102,9 +106,18 @@ export function DeployPanel({
   const walletMismatch = isConnected && walletChainId !== chainId;
 
   // On the chain the deploy was sent to, not whichever the wallet is on now.
-  const { data: receipt } = useWaitForTransactionReceipt({
+  // Bounded: a transaction that is never mined (dropped, or stuck behind a
+  // nonce gap) ends in an error the person can act on, not an endless
+  // "Waiting for confirmation".
+  const {
+    data: receipt,
+    error: receiptError,
+    isError: receiptFailed,
+  } = useWaitForTransactionReceipt({
     hash: txHash as `0x${string}` | undefined,
     chainId,
+    timeout: DEPLOY_RECEIPT_TIMEOUT_MS,
+    query: { retry: false },
   });
 
   // Parse constructor args from ABI
@@ -233,7 +246,7 @@ export function DeployPanel({
             args: parsed as unknown[],
           });
           const estimate = await publicClient.estimateGas({ account: address, data });
-          gasLimit = estimate * 4n;
+          gasLimit = padGasEstimate(estimate);
         } catch {
           /* fall back to wallet-side estimation */
         }
@@ -246,6 +259,11 @@ export function DeployPanel({
         gas: gasLimit,
         chainId,
       });
+      // A new deploy: its receipt is recorded once, whatever happened to the
+      // last one (recordedRef used to stay set, so a second deploy from the
+      // same panel was never recorded or shown).
+      recordedRef.current = false;
+      setDeployed(null);
       setTxHash(hash);
       onLog({ text: `[${ts}] [Deploy] TX submitted: ${hash}`, status: "success" });
       onLog({ text: `[${ts}] [Deploy] Waiting for confirmation...`, status: "pending" });
@@ -270,19 +288,32 @@ export function DeployPanel({
   // re-run (and re-record) when a parent passes a new function.
   const onDeployedRef = useRef(onDeployed);
   onDeployedRef.current = onDeployed;
+  // The receipt never came (timeout or RPC failure): say so, once per deploy.
+  useEffect(() => {
+    if (!receiptFailed || !txHash || recordedRef.current) return;
+    recordedRef.current = true;
+    const ts = new Date().toLocaleTimeString();
+    const why = txErrorMessage(receiptError, "no receipt");
+    onLog({
+      text: `[${ts}] [Error] No confirmation for ${txHash} (${why}). It may still be mined: check the explorer before deploying again.`,
+      status: "error",
+    });
+    toast.error("Deploy not confirmed: check the transaction in the explorer");
+  }, [receiptFailed, receiptError, txHash, onLog]);
+
   useEffect(() => {
     if (!receipt || !txHash || recordedRef.current) return;
+    // Only this deploy's receipt.
+    if (receipt.transactionHash.toLowerCase() !== txHash.toLowerCase()) return;
     recordedRef.current = true;
     const ts = new Date().toLocaleTimeString();
     // A mined transaction is not a deployed contract: a constructor that
     // reverts still produces a receipt, with status "reverted" and no code at
     // the address. Reporting that as deployed (and saving it to Projects)
     // was how a failed deploy looked like a success.
-    if (receipt.status !== "success" || !receipt.contractAddress) {
-      onLog({
-        text: `[${ts}] [Error] Deploy reverted on chain (block ${receipt.blockNumber}): the constructor failed, so no contract was created.`,
-        status: "error",
-      });
+    const failure = deployReceiptProblem(receipt);
+    if (failure) {
+      onLog({ text: `[${ts}] [Error] ${failure}`, status: "error" });
       toast.error("Deploy reverted: no contract was created");
       return;
     }

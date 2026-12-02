@@ -339,6 +339,34 @@ export const qieidPlugin: PluginManifest = {
   badge: "ID",
   networks: [1990],
   permissions: ["editor", "terminal"],
+  // QIE ID's contracts, so the review screen names them from this official
+  // allowlist (never from a label anyone can submit).
+  contracts: [
+    {
+      chainId: 1990,
+      address: "0x9aab56e7727af53A3131985BFB16d845319b7bdc",
+      name: "QIE ID (.qie names)",
+      about: "QIE's registry of .qie names, an ERC-721.",
+    },
+    {
+      chainId: 1990,
+      address: QIE_WALLET_REGISTRY,
+      name: "QIE ID wallet registry",
+      about: "Registers .qie names and records the free name each wallet holds.",
+    },
+    {
+      chainId: 1990,
+      address: QIE_DEFAULT_NAME,
+      name: "QIE ID default name",
+      about: "Records the .qie name an owner chose as their default.",
+    },
+    ...QIE_RECORD_STORES.map((s) => ({
+      chainId: 1990 as const,
+      address: s.address,
+      name: s.paid ? "QIE ID record store (paid IDs)" : "QIE ID record store (free IDs)",
+      about: "Resolves a .qie name to the address it points to.",
+    })),
+  ],
   ai: {
     context: [
       "QIE ID gives wallets .qie names, on QIE Mainnet (chain 1990) only.",

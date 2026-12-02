@@ -261,19 +261,26 @@ function Warning({
   );
 }
 
-/** A contract or wallet, the way people know it: registry label, .qie name,
- *  or short address, plus whether its source is verified on the explorer. */
+/** A contract or wallet, the way people can trust it.
+ *
+ *  Only a hard-coded allowlist names a contract here: DevStation's own
+ *  contracts and the QIE contracts its official plugins ship (QIEDEX router,
+ *  QIELend, QIE ID, WQIE, QUSDC). Everything else is shown by its address.
+ *  A label from the label registry is anyone's claim (any wallet can submit
+ *  one for any address, and a phishing contract would call itself "QIEDEX
+ *  Router"), and so is a verified contract's own Solidity name: those appear
+ *  at most as a neutral note under the address, never as its identity. */
 function Counterparty({ address, chainId }: { address: string; chainId: number }) {
   const own = devStationContract(address, chainId);
   // QIE's own contracts (QIEDEX, QIELend, WQIE, QUSDC), as DevStation's
   // official plugins name them.
   const known = own ? null : officialPluginContract(address, chainId);
-  const { name: label } = useLabelLookup(own ? undefined : address);
-  const qie = useQieName(label || own ? undefined : address);
+  const allowlisted = !!own || !!known;
+  const { name: label, approved } = useLabelLookup(allowlisted ? undefined : address);
   const { data: info } = useQuery({
     queryKey: ["approval-address", chainId, address.toLowerCase()],
     staleTime: 60_000,
-    enabled: !own,
+    enabled: !allowlisted,
     queryFn: async () => {
       const res = await getExplorerData({ data: { chainId, path: `/addresses/${address}` } });
       if (!res.ok) return null;
@@ -281,7 +288,8 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
       return { contract: !!d.is_contract, verified: !!d.is_verified, name: d.name ?? null };
     },
   });
-  const display = label ?? qie?.full ?? info?.name ?? null;
+  // A wallet's .qie name says who holds it; a contract is never named by one.
+  const qie = useQieName(allowlisted || info?.contract !== false ? undefined : address);
   if (own) {
     return (
       <span className="inline-flex flex-col items-end gap-0.5">
@@ -310,12 +318,27 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
   }
   return (
     <span className="inline-flex flex-col items-end gap-0.5">
-      <span className="inline-flex items-center gap-1">
-        {display && <span className={label ? "text-info" : "text-foreground"}>{display}</span>}
-        <span className={display ? "text-meta" : "text-foreground"} title={address}>
-          {shortHex(address)}
-        </span>
+      {/* The identity is the address itself. */}
+      <span className="text-foreground" title={address}>
+        {shortHex(address)}
       </span>
+      {label && (
+        <span
+          className="max-w-[15rem] truncate text-[10px] text-warning"
+          title="Anyone can submit a label for any address. It does not prove what this contract is."
+        >
+          {approved ? "registry label" : "community label"}: {label} (unverified)
+        </span>
+      )}
+      {!label && info?.contract && info.name && (
+        <span
+          className="max-w-[15rem] truncate text-[10px] text-meta"
+          title="The name the contract's own source gives itself. Anyone can choose any name."
+        >
+          calls itself {info.name} (unverified)
+        </span>
+      )}
+      {qie && <span className="text-[10px] text-meta">wallet holds {qie.full}</span>}
       {info?.contract &&
         (info.verified ? (
           <span className="inline-flex items-center gap-1 text-[10px] text-success">

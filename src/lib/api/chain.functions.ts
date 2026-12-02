@@ -1,9 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { createPublicClient, formatUnits, decodeFunctionData, type PublicClient } from "viem";
+import { createPublicClient, formatUnits, type PublicClient } from "viem";
 import { qieTestnet, qieMainnet, SUPPORTED_CHAINS, rpcTransport } from "@/lib/chains";
 import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
-import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
 import {
   labelRegistryAddress,
   projectRegistryAddress,
@@ -14,7 +13,8 @@ import { registryIndex, type IndexedDeployment } from "@/lib/api/registry-index.
 import { registrations, type ExplorerTx } from "@/lib/api/registry-history";
 import { TtlCache } from "@/lib/api/ttl-cache";
 import { withDeadline } from "@/lib/deadline";
-import { contractCreators } from "@/lib/labels/creators";
+import type { RegistryLabel } from "@/lib/labels/registry-state";
+import { loadRegistryLabels } from "@/lib/labels/registry-read.server";
 
 const clients = new Map<number, PublicClient>();
 
@@ -51,15 +51,22 @@ const qieChainId = z
  *  Only DevStation's own registries are scanned: callers pass the address,
  *  and accepting any address would let anyone use this server to page
  *  through the explorer (and fill its cache) for arbitrary contracts. */
-async function registryTxs(
+async function registryTxs(chainId: number, registry: string): Promise<ExplorerTx[] | null> {
+  const list = await registryTxList(chainId, registry);
+  return list ? list.txs : null;
+}
+
+/** registryTxs, with whether the explorer's page cap cut off the oldest
+ *  history (5,000 transactions), so a caller can say the data is partial. */
+async function registryTxList(
   chainId: number,
   registry: string,
-  kind: "project" | "label" = "project",
-): Promise<ExplorerTx[] | null> {
-  const ours = kind === "project" ? projectRegistryAddress(chainId) : labelRegistryAddress(chainId);
-  if (!isContractConfigured(ours) || ours.toLowerCase() !== registry.toLowerCase()) return [];
-  const list = await explorerTxList(chainId, registry);
-  return list ? list.txs : null;
+): Promise<{ txs: ExplorerTx[]; partial: boolean } | null> {
+  const ours = projectRegistryAddress(chainId);
+  if (!isContractConfigured(ours) || ours.toLowerCase() !== registry.toLowerCase()) {
+    return { txs: [], partial: false };
+  }
+  return explorerTxList(chainId, registry);
 }
 
 // Groups a chain id by FAMILY (testnet + mainnet of the same chain share a
@@ -426,8 +433,13 @@ export const getAllDeployments = createServerFn({ method: "GET" })
   .inputValidator(templateStatsInput)
   .handler(async ({ data }) => {
     const { chainId, registry } = data;
-    const txs = await registryTxs(chainId, registry).catch(() => null);
-    return { chainId, deployments: deploymentRows(txs ?? [], registry) };
+    const list = await registryTxList(chainId, registry).catch(() => null);
+    return {
+      chainId,
+      deployments: deploymentRows(list?.txs ?? [], registry),
+      /** The explorer cap cut off the oldest deploys, or it did not answer. */
+      partial: list === null || list.partial,
+    };
   });
 
 // Every contract deployed through DevStation across BOTH networks, tagged with
@@ -449,123 +461,30 @@ export const getAllDeploymentsCombined = createServerFn({ method: "GET" })
     return { deployments: all };
   });
 
-// Every contract label, decoded from the registry's submitLabel transaction
-// history. QIE's EVM lacks the MCOPY opcode (0x5e) that solc 0.8.26 emits for
-// string-returning view functions, so getLabel/batchGetLabels REVERT on-chain.
-// Reading from tx calldata sidesteps that entirely. Newest write per address
-// wins (a re-label overwrites). Returns plain serializable fields.
-const SUBMIT_LABEL_SELECTOR = "0x194cab0d"; // submitLabel(address,string,string,string,bool)
+// Every contract label, as the ContractLabelRegistry holds it, with whether
+// the registry approved it. Read from the chain where the registry answers
+// (Mainnet) and rebuilt from its transactions where it cannot (Testnet): see
+// lib/labels/registry-read.server.ts. The answer says whether it is partial.
 
-export interface EcosystemLabel {
-  address: string;
-  name: string;
-  category: string;
-  submitter: string;
-  autoLabeled: boolean;
-  timestamp: number; // epoch seconds
-}
-
-// The deployed ContractLabelRegistry.submitLabel takes `autoLabeled` as a
-// caller-supplied bool with NO on-chain access control tying it to a real
-// DevStation deploy: anyone can call it directly (bypassing the app UI
-// entirely) with autoLabeled=true and get an instantly-"AUTO"/trusted label
-// for any address. Since the already-deployed contract's bytecode can't be
-// patched, this cross-checks every autoLabeled=true claim against
-// ProjectRegistry's own recordDeployment history: it's only trusted as
-// "AUTO" if that exact (submitter, contractAddress) pair actually deployed
-// through DevStation. Anything that doesn't match is downgraded to
-// COMMUNITY (unverified, pending) client-side, regardless of what the raw
-// on-chain flag says. Fails closed: if the registry lookup itself fails,
-// every autoLabeled claim on this response is downgraded rather than trusted.
-async function verifiedAutoDeployPairs(chainId: number): Promise<Set<string> | null> {
-  const registry = projectRegistryAddress(chainId);
-  if (!isContractConfigured(registry)) return new Set();
-  const txs = await registryTxs(chainId, registry).catch(() => null);
-  if (!txs) return null; // couldn't verify: caller fails closed
-  return new Set(
-    registrations(txs, registry).map(
-      ({ tx, args }) => `${tx.from.toLowerCase()}:${args.contractAddress.toLowerCase()}`,
-    ),
-  );
-}
+export type EcosystemLabel = RegistryLabel;
 
 export const getAllLabels = createServerFn({ method: "GET" })
   .inputValidator(templateStatsInput)
   .handler(async ({ data }) => {
     const { chainId, registry } = data;
+    const ours = labelRegistryAddress(chainId);
+    if (!isContractConfigured(ours) || ours.toLowerCase() !== registry.toLowerCase()) {
+      return { chainId, labels: [] as EcosystemLabel[], partial: false, source: "chain" as const };
+    }
     try {
-      const listed = await registryTxs(chainId, registry, "label");
-      if (!listed) throw new Error("The explorer did not answer.");
-      // Oldest first → later writes overwrite earlier ones for the same address.
-      const txs = [...listed].sort((a, b) => Number(a.timeStamp ?? 0) - Number(b.timeStamp ?? 0));
-      const byAddr = new Map<string, EcosystemLabel>();
-      /** Later submissions by someone other than the first submitter. Kept
-       *  only to let the contract's deployer take its own label back. */
-      const overrides = new Map<string, EcosystemLabel[]>();
-      for (const t of txs) {
-        if (t.to?.toLowerCase() !== registry.toLowerCase()) continue;
-        if (!(t.input ?? "").startsWith(SUBMIT_LABEL_SELECTOR)) continue;
-        if (t.isError !== "0") continue;
-        try {
-          const decoded = decodeFunctionData({
-            abi: contractLabelRegistryAbi,
-            data: t.input as `0x${string}`,
-          });
-          if (decoded.functionName !== "submitLabel") continue;
-          const addr = (decoded.args[0] as string).toLowerCase();
-          // First submitter owns the label; only they (or, below, the
-          // contract's deployer) may change it. Last-write-wins let anyone
-          // rename any contract.
-          const existing = byAddr.get(addr);
-          if (existing && existing.submitter.toLowerCase() !== t.from.toLowerCase()) {
-            (overrides.get(addr) ?? overrides.set(addr, []).get(addr)!).push({
-              address: decoded.args[0] as string,
-              name: decoded.args[1] as string,
-              category: decoded.args[2] as string,
-              autoLabeled: decoded.args[4] as boolean,
-              submitter: t.from,
-              timestamp: Number(t.timeStamp ?? 0),
-            });
-            continue;
-          }
-          byAddr.set(addr, {
-            address: decoded.args[0] as string,
-            name: decoded.args[1] as string,
-            category: decoded.args[2] as string,
-            autoLabeled: decoded.args[4] as boolean,
-            submitter: t.from,
-            timestamp: Number(t.timeStamp ?? 0),
-          });
-        } catch {
-          /* skip un-decodable */
-        }
-      }
-
-      const verifiedPairs = await verifiedAutoDeployPairs(chainId);
-      const needCreator = [...byAddr.values()]
-        .filter((l) => l.autoLabeled || overrides.has(l.address.toLowerCase()))
-        .map((l) => l.address);
-      const creators =
-        needCreator.length > 0 ? await contractCreators(chainId, needCreator) : new Map();
-      // The deployer's own latest label replaces a stranger's.
-      for (const [addr, list] of overrides) {
-        const creator = creators?.get(addr);
-        const own = creator
-          ? [...list].reverse().find((l) => l.submitter.toLowerCase() === creator)
-          : undefined;
-        if (own) byAddr.set(addr, own);
-      }
-      const labels = [...byAddr.values()].map((l) => {
-        if (!l.autoLabeled) return l;
-        const pairKey = `${l.submitter.toLowerCase()}:${l.address.toLowerCase()}`;
-        const recorded = verifiedPairs !== null && verifiedPairs.has(pairKey);
-        // The deployer of record, not just a registry entry anyone can write.
-        const deployedBySubmitter =
-          creators !== null && creators.get(l.address.toLowerCase()) === l.submitter.toLowerCase();
-        return recorded && deployedBySubmitter ? l : { ...l, autoLabeled: false };
-      });
-      return { chainId, labels: labels.reverse() }; // newest first
+      return { chainId, ...(await loadRegistryLabels(chainId)) };
     } catch {
-      return { chainId, labels: [] as EcosystemLabel[] };
+      return {
+        chainId,
+        labels: [] as EcosystemLabel[],
+        partial: true,
+        source: "explorer" as const,
+        error: "The label registry could not be read right now.",
+      };
     }
   });

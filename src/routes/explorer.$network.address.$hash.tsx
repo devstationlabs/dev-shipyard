@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Wallet, FileCode2, CheckCircle2 } from "lucide-react";
 import { useExplorer, usePagedExplorer } from "@/hooks/useExplorer";
-import { useLabelName } from "@/hooks/useContractLabels";
+import { useLabel } from "@/hooks/useContractLabels";
 import { useExplorerNetwork, chainIdForSlug, familyForSlug } from "@/lib/explorer/network";
 import { nativeSymbol } from "@/lib/chains";
 import { storage } from "@/lib/storage";
@@ -51,7 +51,9 @@ function AddressPage() {
   // Preferred over Blockscout's own `addr.name`/`token.name`, which for a
   // verified contract is just its Solidity contract/template name (e.g.
   // "SimpleERC20"), not what the user actually called their project.
-  const projectLabel = useLabelName(hash);
+  const registryLabel = useLabel(hash);
+  const projectLabel = registryLabel?.name ?? null;
+  const communityLabel = !!registryLabel && !registryLabel.approved;
   // A wallet's .qie name; known contracts are never looked up.
   const qieName = useQieName(addr && !addr.is_contract ? hash : undefined);
 
@@ -107,6 +109,14 @@ function AddressPage() {
         {projectLabel && (
           <span className="font-mono text-[10px] uppercase tracking-wider text-meta">
             {isContract ? "Contract" : "Address"}
+          </span>
+        )}
+        {communityLabel && (
+          <span
+            className="rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 font-mono text-[10px] text-warning"
+            title="Anyone can submit a label: this one has not been approved by the registry."
+          >
+            community label · unverified
           </span>
         )}
         {addr.is_verified && (

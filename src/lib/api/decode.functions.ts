@@ -5,17 +5,13 @@ import {
   formatEther,
   formatUnits,
   getAddress,
-  decodeFunctionData,
   TransactionNotFoundError,
   TransactionReceiptNotFoundError,
   type Hex,
   type Log,
 } from "viem";
-import { qieTestnet, SUPPORTED_CHAINS, chainConfig, rpcTransport } from "@/lib/chains";
-import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
-import { labelRegistryAddress, isContractConfigured } from "@/lib/contracts";
+import { qieTestnet, SUPPORTED_CHAINS, rpcTransport } from "@/lib/chains";
 
-const SUBMIT_LABEL_SELECTOR = "0x194cab0d"; // submitLabel(address,string,string,string,bool)
 import { decodeCalldata, knownContractName, decodeRevertData } from "@/lib/decode-abi";
 import {
   REVERT_PATTERNS,
@@ -26,8 +22,7 @@ import {
   type CallType,
   type DecodedEvent,
 } from "@/lib/data/transactions";
-import { contractCreators } from "@/lib/labels/creators";
-import { fetchExplorer } from "@/lib/api/explorer-fetch";
+import { loadRegistryLabels } from "@/lib/labels/registry-read.server";
 
 // ERC-20 event topic0 hashes.
 const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -372,65 +367,26 @@ export const decodeTransaction = createServerFn({ method: "POST" })
         );
 
         // Resolve human-readable names for every address in the route from the
-        // onchain ContractLabelRegistry (batched), then apply them to the tree.
+        // ContractLabelRegistry, read the same bounded, cached way as the
+        // Label Registry page (from the chain on Mainnet; from the registry's
+        // transactions on Testnet, at most 5,000 of them). A community label,
+        // one the registry has not approved, is anyone's claim: it is tagged
+        // so it never reads as the contract's identity.
         const names = new Map<string, string>();
-        const labelReg = labelRegistryAddress(chainId);
-        if (isContractConfigured(labelReg) && routeAddrs.size > 0) {
-          // Read labels from the registry's submitLabel tx history via the
-          // explorer. The contract's batchGetLabels/getLabelName views return
-          // strings and REVERT on QIE (missing MCOPY opcode 0x5e), so we decode
-          // calldata instead.
+        if (routeAddrs.size > 0) {
           try {
-            const api = chainConfig(chainId).explorerApiUrl;
-            const resp = await fetchExplorer(
-              `${api}?module=account&action=txlist&address=${labelReg}&sort=asc`,
-            );
-            const json = (await resp.json()) as {
-              result?: Array<{ to?: string; from?: string; input?: string; isError?: string }>;
-            };
-            // Every submission per address, oldest first. The registry
-            // accepts a label for any address from anyone, so the most recent
-            // one is whatever the last stranger wrote.
-            const submissions = new Map<string, Array<{ name: string; from: string }>>();
-            for (const t of json.result ?? []) {
-              if (t.to?.toLowerCase() !== labelReg.toLowerCase()) continue;
-              if (!(t.input ?? "").startsWith(SUBMIT_LABEL_SELECTOR)) continue;
-              if (t.isError !== "0") continue;
-              try {
-                const d = decodeFunctionData({
-                  abi: contractLabelRegistryAbi,
-                  data: t.input as Hex,
-                });
-                if (d.functionName !== "submitLabel") continue;
-                const addr = (d.args[0] as string).toLowerCase();
-                if (!routeAddrs.has(addr)) continue;
-                const list = submissions.get(addr) ?? [];
-                list.push({
-                  name: String(d.args[1]).slice(0, 80),
-                  from: (t.from ?? "").toLowerCase(),
-                });
-                submissions.set(addr, list);
-              } catch {
-                /* skip */
-              }
-            }
-            // The deployer's own name wins; failing that the first one ever
-            // submitted, marked as unverified so it does not read as a fact.
-            const creators =
-              submissions.size > 0
-                ? await contractCreators(chainId, [...submissions.keys()])
-                : null;
-            for (const [addr, list] of submissions) {
-              const creator = creators?.get(addr);
-              const byDeployer = creator
-                ? [...list].reverse().find((s) => s.from === creator)
-                : undefined;
-              names.set(addr, byDeployer ? byDeployer.name : `${list[0].name} (unverified)`);
+            const { labels } = await loadRegistryLabels(chainId);
+            for (const l of labels) {
+              const addr = l.address.toLowerCase();
+              if (!routeAddrs.has(addr)) continue;
+              const name = l.name.slice(0, 80);
+              names.set(addr, l.approved ? name : `${name} (community, unverified)`);
             }
           } catch {
-            /* explorer unreachable; fall back to built-in + token names */
+            /* registry unreadable; fall back to built-in + token names */
           }
         }
+
         // Token symbols are also useful names for token contracts in the route.
         for (const [addr, m] of meta) if (!names.has(addr)) names.set(addr, m.symbol);
         applyNames(route, names, chainId);
