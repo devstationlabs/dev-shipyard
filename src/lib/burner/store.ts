@@ -128,11 +128,13 @@ export const useBurner = create<BurnerState>((set, get) => ({
     set({ exists: false, unlocked: false, address: null, quick: false });
   },
   revealMnemonic: async (password) => {
-    // An instant wallet's password was never shown to anyone: its phrase
-    // comes from this browser's session instead.
+    // An instant wallet has no password, so anyone at this browser (or any
+    // script on the page) could have read its phrase. It is shown once a
+    // password is set instead: secureWallet returns it for backup.
     if (get().quick) {
-      const fromSession = await loadBurnerSession();
-      if (fromSession) return fromSession;
+      throw new Error(
+        "Set a password for this instant wallet first. Its recovery phrase is shown then.",
+      );
     }
     const { mnemonic } = await unlockVault(password);
     return mnemonic;

@@ -17,6 +17,7 @@ import { devstationExplorerBase, slugForChainId } from "@/lib/explorer/network";
 import { txErrorMessage } from "@/lib/web3/tx-error";
 import { consoleHref } from "@/lib/site-hosts";
 import { REMIX_ORIGINS } from "@/lib/security/frame-headers";
+import { remixIdeConfig } from "@/lib/remix-ide/config";
 import {
   compileErrors,
   deployableContracts,
@@ -78,6 +79,9 @@ function useRemix() {
         import("@remixproject/plugin-webview"),
       ]);
       const allowOrigins: string[] = [...REMIX_ORIGINS];
+      // The Remix inside DevStation (ide.devstation.online in production).
+      const ownRemix = remixIdeConfig({})?.origin;
+      if (ownRemix) allowOrigins.push(ownRemix);
       // A local Remix during development.
       if (import.meta.env.DEV) allowOrigins.push("http://localhost:8080", "http://127.0.0.1:8080");
       const c = createClient(new PluginClient({ allowOrigins })) as unknown as RemixClient;

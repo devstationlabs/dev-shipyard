@@ -17,11 +17,12 @@ const TO = "0x1111111111111111111111111111111111111111";
 
 type Asked = { method: string; params: unknown; chainId: number; origin?: string };
 
-function harness() {
+function harness(opts: { quick?: boolean } = {}) {
   const asked: Asked[] = [];
   const sent: Array<{ chainId: number; tx: Record<string, unknown> }> = [];
   let answer: (ok: boolean) => void = () => {};
   const provider = makeProvider({
+    quick: () => !!opts.quick,
     prepare: async (_a, _chainId, tx) => ({
       ...tx,
       gas: 50_000n,
@@ -154,5 +155,27 @@ describe("approval screen reads typed data from params[1] only", () => {
     )!;
     expect(d.typed?.unreadable).toBe(true);
     expect(d.typed?.primaryType).toBeUndefined();
+  });
+});
+
+describe("an instant wallet stays on test networks", () => {
+  it("refuses to sign on QIE Mainnet until it has a password", async () => {
+    setBurnerChainForTest(1990);
+    const h = harness({ quick: true });
+    await expect(
+      h.provider.request({ method: "personal_sign", params: ["0x68", account.address] } as never),
+    ).rejects.toMatchObject({ code: 4100 });
+    expect(h.asked).toHaveLength(0);
+  });
+
+  it("signs on QIE Testnet", async () => {
+    const h = harness({ quick: true });
+    const pending = h.provider.request({
+      method: "personal_sign",
+      params: ["0x68", account.address],
+    } as never);
+    await tick();
+    h.approve();
+    expect(await pending).toMatch(/^0x/);
   });
 });

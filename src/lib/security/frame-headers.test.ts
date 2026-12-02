@@ -7,11 +7,15 @@ describe("frame headers", () => {
       "content-security-policy": "frame-ancestors 'none'",
       "x-frame-options": "DENY",
     });
-    const remix = frameHeaders(REMIX_PLUGIN_PATH);
+    const remix = frameHeaders(REMIX_PLUGIN_PATH, null);
     expect(remix["content-security-policy"]).toBe(
       "frame-ancestors 'self' https://app.remix.live https://remix.ethereum.org https://remix-alpha.ethereum.org https://remix-beta.ethereum.org https://remix.live",
     );
     expect(remix["x-frame-options"]).toBeUndefined();
+    // In the Remix inside DevStation, DevStation's Remix host is an ancestor too.
+    expect(
+      frameHeaders(REMIX_PLUGIN_PATH, "https://ide.devstation.online")["content-security-policy"],
+    ).toContain("https://ide.devstation.online");
     // A look-alike path is not the plugin.
     expect(frameHeaders("/remix-plugin-evil")["x-frame-options"]).toBe("DENY");
   });

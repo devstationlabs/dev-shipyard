@@ -9,6 +9,8 @@
 // One exception: the QIE plugin for Remix (/remix-plugin) exists to be framed
 // by Remix, so Remix's own sites, and only they, may frame it.
 
+import { remixIdeConfig } from "@/lib/remix-ide/config";
+
 export const REMIX_PLUGIN_PATH = "/remix-plugin";
 
 /** Remix IDE's official hosts. */
@@ -21,13 +23,19 @@ export const REMIX_ORIGINS = [
   "https://remix.live",
 ] as const;
 
-export function frameHeaders(pathname: string): Record<string, string> {
+export function frameHeaders(
+  pathname: string,
+  ownRemix: string | null | undefined = remixIdeConfig()?.origin,
+): Record<string, string> {
   if (pathname === REMIX_PLUGIN_PATH || pathname.startsWith(`${REMIX_PLUGIN_PATH}/`)) {
     // No X-Frame-Options: it cannot name an allowed origin, and browsers that
     // honour frame-ancestors ignore it anyway.
     // 'self': the Remix IDE page inside DevStation embeds Remix, which embeds
     // this page, and frame-ancestors checks every ancestor up to the top.
-    return { "content-security-policy": `frame-ancestors 'self' ${REMIX_ORIGINS.join(" ")}` };
+    // DevStation's own Remix host (ide.devstation.online) is a Remix ancestor
+    // too when the plugin is loaded in the Remix inside DevStation.
+    const ancestors = [...REMIX_ORIGINS, ...(ownRemix ? [ownRemix] : [])];
+    return { "content-security-policy": `frame-ancestors 'self' ${ancestors.join(" ")}` };
   }
   return { "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" };
 }

@@ -314,7 +314,7 @@ Built (1 Dec):
   Remix IDE (/launchkit/remix) is the full Remix IDE inside the console, and
   Remix's own Deploy & run uses the DevStation wallet ("Browser Extension →
   DevStation Wallet"). DevStation serves Remix from a second address of its own
-  (production: devstation-labs-app.netlify.app; set REMIX_IDE_ORIGIN and
+  (production: ide.devstation.online, a Netlify domain alias of the site; set REMIX_IDE_ORIGIN and
   REMIX_IDE_PARENTS elsewhere) so Remix never shares an origin with the
   wallet's key; a script DevStation adds to Remix's page announces the wallet
   (EIP-6963) and relays every request to the console, which answers with the

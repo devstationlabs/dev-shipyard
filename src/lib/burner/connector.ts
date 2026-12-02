@@ -9,8 +9,6 @@ import { createConnector } from "wagmi";
 import {
   createPublicClient,
   createWalletClient,
-  formatEther,
-  hexToString,
   isHex,
   numberToHex,
   type EIP1193Parameters,
@@ -85,121 +83,6 @@ const SIGNING_METHODS = new Set([
   "eth_signTypedData_v4",
   "eth_signTypedData_v3",
 ]);
-
-const MAX_SHOWN = 600;
-const clip = (s: string) => (s.length > MAX_SHOWN ? `${s.slice(0, MAX_SHOWN)}…` : s);
-
-/** The text the user is asked to approve, or null when `method` does not sign.
- *  Pure so the decision is unit-testable without a browser. */
-export function describeSigningRequest(
-  method: string,
-  params: unknown,
-  chainId: number,
-): string | null {
-  if (!SIGNING_METHODS.has(method)) return null;
-  const chain = chainById(chainId);
-  const header = `DevStation Wallet: approve on ${chain.name}?`;
-  const p = (Array.isArray(params) ? params : []) as unknown[];
-
-  if (method === "eth_sendTransaction") {
-    const tx = (p[0] ?? {}) as {
-      to?: string | null;
-      value?: Hex | bigint;
-      data?: Hex;
-      gas?: Hex | bigint;
-      gasPrice?: Hex | bigint;
-      maxFeePerGas?: Hex | bigint;
-    };
-    const big = (v: unknown): bigint | null => {
-      try {
-        return v === undefined || v === null ? null : BigInt(v as string);
-      } catch {
-        return null;
-      }
-    };
-    const value = big(tx.value) ?? 0n;
-    const dataBytes = tx.data && tx.data !== "0x" ? (tx.data.length - 2) / 2 : 0;
-    // The most this can cost in fees, when the request says. A page that sets
-    // a huge fee could otherwise drain the wallet behind a "Value: 0" prompt.
-    const gas = big(tx.gas);
-    const price = big(tx.maxFeePerGas) ?? big(tx.gasPrice);
-    const maxFee = gas !== null && price !== null ? gas * price : null;
-    return [
-      `${header}\n\nSend transaction`,
-      `To: ${tx.to ?? "(new contract deployment)"}`,
-      `Value: ${formatEther(value)} ${chain.nativeCurrency.symbol}`,
-      maxFee !== null
-        ? `Max network fee: ${formatEther(maxFee)} ${chain.nativeCurrency.symbol}`
-        : null,
-      dataBytes ? `Data: ${dataBytes.toLocaleString()} bytes` : null,
-    ]
-      .filter(Boolean)
-      .join("\n");
-  }
-
-  if (method === "personal_sign") {
-    const raw = String(p[0] ?? "");
-    let text = raw;
-    if (isHex(raw)) {
-      try {
-        const decoded = hexToString(raw);
-        // Show decoded text only when it is readable; binary stays as hex so
-        // the user isn't approving a string of replacement characters.
-        // eslint-disable-next-line no-control-regex
-        if (!/[\u0000-\u0008\u000e-\u001f\ufffd]/.test(decoded)) text = decoded;
-      } catch {
-        /* keep hex */
-      }
-    }
-    return `${header}\n\nSign message:\n${clip(text)}`;
-  }
-
-  // eth_signTypedData_v3 / _v4: [address, json]
-  // Typed data may arrive as a JSON string or an object, in either position.
-  const raw =
-    p.find((x) => typeof x === "object" && x !== null) ??
-    p.find((x) => typeof x === "string" && String(x).trim().startsWith("{"));
-  let summary = typeof raw === "string" ? raw : JSON.stringify(raw ?? "");
-  try {
-    const td = (typeof raw === "string" ? JSON.parse(raw) : raw) as {
-      domain?: { name?: string; chainId?: unknown; verifyingContract?: string };
-      primaryType?: string;
-      message?: Record<string, unknown>;
-    };
-    const message = td.message ?? {};
-    // The fields that decide what a signature gives away, first and each on
-    // its own line, so padding the message cannot push them past the cut-off.
-    const KEY = [
-      "spender",
-      "operator",
-      "to",
-      "recipient",
-      "value",
-      "amount",
-      "deadline",
-      "expiry",
-      "nonce",
-      "owner",
-    ];
-    const keyLines = KEY.filter((k) => k in message).map(
-      (k) => `${k}: ${String(JSON.stringify(message[k])).slice(0, 120)}`,
-    );
-    summary = [
-      td.domain?.name ? `App: ${String(td.domain.name).slice(0, 80)}` : null,
-      td.domain?.verifyingContract ? `Contract: ${td.domain.verifyingContract}` : null,
-      td.domain?.chainId !== undefined ? `Chain ID: ${String(td.domain.chainId)}` : null,
-      td.primaryType ? `Type: ${String(td.primaryType).slice(0, 80)}` : null,
-      ...keyLines,
-      `Other fields: ${clip(JSON.stringify(Object.fromEntries(Object.entries(message).filter(([k]) => !KEY.includes(k)))))}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    return `${header}\n\nSign typed data\n${summary}`;
-  } catch {
-    /* show the raw payload */
-  }
-  return `${header}\n\nSign typed data\n${clip(summary)}`;
-}
 
 /** True when the request may proceed: either it doesn't sign, or the person
  *  approved it on DevStation's approval screen (see ./approval and
@@ -325,6 +208,8 @@ export function toRpcTransaction(tx: Record<string, unknown>): Record<string, un
 }
 
 export interface ProviderDeps {
+  /** Whether the unlocked wallet is an instant wallet with no password. */
+  quick?: () => boolean;
   /** Fills in gas, fees and type (not the nonce, so queued requests don't
    *  collide) on the given chain. */
   prepare(
@@ -376,10 +261,21 @@ const liveDeps: ProviderDeps = {
 // (gas, fees, type) before it is shown, so the fee on screen is the fee that
 // can be paid.
 export function makeProvider(deps: ProviderDeps = liveDeps) {
+  const isQuickWallet = deps.quick ?? (() => !!loadVault()?.quick);
   async function sign(method: string, params: unknown, origin?: string): Promise<unknown> {
     const account = activeAccount;
     if (!account) throw new Error("Wallet locked");
     const chainId = activeChainId;
+    // An instant wallet (no password, kept unlocked by a device key) is for
+    // test QIE. Real funds need a wallet secured with a password first.
+    if (isQuickWallet() && chainById(chainId).id === qieMainnet.id) {
+      throw Object.assign(
+        new Error(
+          "Set a password for this instant wallet before using it on QIE Mainnet (Wallet → Secure wallet).",
+        ),
+        { code: 4100 },
+      );
+    }
     let request;
     try {
       request = canonicalSigningRequest(method, params, account.address, chainId);

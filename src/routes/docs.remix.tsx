@@ -34,7 +34,15 @@ function RemixDocs() {
         head={["In Remix", "DevStation"]}
         rows={[
           ["Networks", "QIE Testnet (1983) and QIE Mainnet (1990) only, shown by their names"],
-          ["Switching network", "Switches DevStation too, so both agree"],
+          [
+            "Switching network",
+            "Switches DevStation too, so both agree; a move onto Mainnet is asked about first",
+          ],
+          [
+            "Signing",
+            "One request at a time, on DevStation's approval screen, marked as requested by Remix IDE",
+          ],
+          ["DevStation sign-in messages", "Refused: only DevStation itself can ask for those"],
           [
             "Gas limit",
             "Pads QIE's estimate, which is too low for storage writes; only gas used is paid",
@@ -53,9 +61,10 @@ function RemixDocs() {
       />
 
       <Callout>
-        Remix runs on DevStation&apos;s own Remix address, a different origin from the console, so
-        none of Remix&apos;s code can reach the wallet. It only asks; the console answers, and
-        nothing is signed without your approval on DevStation&apos;s screen.
+        Remix runs on DevStation&apos;s own Remix address, <C>ide.devstation.online</C>, a different
+        origin from the console that has never served it, so none of Remix&apos;s code can reach the
+        wallet. It only asks; the console answers, and nothing is signed without your approval on
+        DevStation&apos;s screen.
       </Callout>
 
       <H2>Using Remix elsewhere</H2>
