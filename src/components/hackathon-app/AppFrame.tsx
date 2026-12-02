@@ -100,6 +100,7 @@ function AccountMenu() {
 const NAV = [
   { to: "/hackathons", label: "Hackathons", exact: true },
   { to: "/hackathons/projects", label: "Projects", exact: false },
+  { to: "/hackathons/host", label: "Host a hackathon", exact: false },
 ] as const;
 
 export function AppFrame({ children }: { children: ReactNode }) {

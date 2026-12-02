@@ -31,6 +31,7 @@ import { Route as ApiAuthRouteImport } from './routes/api.auth'
 import { Route as ApiBuildRouteImport } from './routes/api.build'
 import { Route as ApiCspReportRouteImport } from './routes/api.csp-report'
 import { Route as ApiGithubRouteImport } from './routes/api.github'
+import { Route as ApiHackathonHostsRouteImport } from './routes/api.hackathon-hosts'
 import { Route as ApiHackathonsRouteImport } from './routes/api.hackathons'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
 import { Route as ApiPluginsRouteImport } from './routes/api.plugins'
@@ -72,6 +73,7 @@ import { Route as ExplorerNetworkRouteImport } from './routes/explorer.$network'
 import { Route as HackathonsIndexRouteImport } from './routes/hackathons.index'
 import { Route as HackathonsAccountRouteImport } from './routes/hackathons.account'
 import { Route as HackathonsForgotRouteImport } from './routes/hackathons.forgot'
+import { Route as HackathonsHostRouteImport } from './routes/hackathons.host'
 import { Route as HackathonsNewRouteImport } from './routes/hackathons.new'
 import { Route as HackathonsProjectsRouteImport } from './routes/hackathons.projects'
 import { Route as HackathonsSigninRouteImport } from './routes/hackathons.signin'
@@ -235,6 +237,11 @@ const ApiCspReportRoute = ApiCspReportRouteImport.update({
 const ApiGithubRoute = ApiGithubRouteImport.update({
   id: '/api/github',
   path: '/api/github',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHackathonHostsRoute = ApiHackathonHostsRouteImport.update({
+  id: '/api/hackathon-hosts',
+  path: '/api/hackathon-hosts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHackathonsRoute = ApiHackathonsRouteImport.update({
@@ -440,6 +447,11 @@ const HackathonsAccountRoute = HackathonsAccountRouteImport.update({
 const HackathonsForgotRoute = HackathonsForgotRouteImport.update({
   id: '/forgot',
   path: '/forgot',
+  getParentRoute: () => HackathonsRoute,
+} as any)
+const HackathonsHostRoute = HackathonsHostRouteImport.update({
+  id: '/host',
+  path: '/host',
   getParentRoute: () => HackathonsRoute,
 } as any)
 const HackathonsNewRoute = HackathonsNewRouteImport.update({
@@ -745,6 +757,7 @@ export interface FileRoutesByFullPath {
   '/api/build': typeof ApiBuildRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
@@ -783,6 +796,7 @@ export interface FileRoutesByFullPath {
   '/explorer/$network': typeof ExplorerNetworkRouteWithChildren
   '/hackathons/account': typeof HackathonsAccountRoute
   '/hackathons/forgot': typeof HackathonsForgotRoute
+  '/hackathons/host': typeof HackathonsHostRoute
   '/hackathons/new': typeof HackathonsNewRoute
   '/hackathons/projects': typeof HackathonsProjectsRoute
   '/hackathons/signin': typeof HackathonsSigninRoute
@@ -861,6 +875,7 @@ export interface FileRoutesByTo {
   '/api/build': typeof ApiBuildRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
@@ -898,6 +913,7 @@ export interface FileRoutesByTo {
   '/docs/wallets': typeof DocsWalletsRoute
   '/hackathons/account': typeof HackathonsAccountRoute
   '/hackathons/forgot': typeof HackathonsForgotRoute
+  '/hackathons/host': typeof HackathonsHostRoute
   '/hackathons/new': typeof HackathonsNewRoute
   '/hackathons/projects': typeof HackathonsProjectsRoute
   '/hackathons/signin': typeof HackathonsSigninRoute
@@ -979,6 +995,7 @@ export interface FileRoutesById {
   '/api/build': typeof ApiBuildRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
+  '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
@@ -1017,6 +1034,7 @@ export interface FileRoutesById {
   '/explorer/$network': typeof ExplorerNetworkRouteWithChildren
   '/hackathons/account': typeof HackathonsAccountRoute
   '/hackathons/forgot': typeof HackathonsForgotRoute
+  '/hackathons/host': typeof HackathonsHostRoute
   '/hackathons/new': typeof HackathonsNewRoute
   '/hackathons/projects': typeof HackathonsProjectsRoute
   '/hackathons/signin': typeof HackathonsSigninRoute
@@ -1100,6 +1118,7 @@ export interface FileRouteTypes {
     | '/api/build'
     | '/api/csp-report'
     | '/api/github'
+    | '/api/hackathon-hosts'
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
@@ -1138,6 +1157,7 @@ export interface FileRouteTypes {
     | '/explorer/$network'
     | '/hackathons/account'
     | '/hackathons/forgot'
+    | '/hackathons/host'
     | '/hackathons/new'
     | '/hackathons/projects'
     | '/hackathons/signin'
@@ -1216,6 +1236,7 @@ export interface FileRouteTypes {
     | '/api/build'
     | '/api/csp-report'
     | '/api/github'
+    | '/api/hackathon-hosts'
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
@@ -1253,6 +1274,7 @@ export interface FileRouteTypes {
     | '/docs/wallets'
     | '/hackathons/account'
     | '/hackathons/forgot'
+    | '/hackathons/host'
     | '/hackathons/new'
     | '/hackathons/projects'
     | '/hackathons/signin'
@@ -1333,6 +1355,7 @@ export interface FileRouteTypes {
     | '/api/build'
     | '/api/csp-report'
     | '/api/github'
+    | '/api/hackathon-hosts'
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
@@ -1371,6 +1394,7 @@ export interface FileRouteTypes {
     | '/explorer/$network'
     | '/hackathons/account'
     | '/hackathons/forgot'
+    | '/hackathons/host'
     | '/hackathons/new'
     | '/hackathons/projects'
     | '/hackathons/signin'
@@ -1453,6 +1477,7 @@ export interface RootRouteChildren {
   ApiBuildRoute: typeof ApiBuildRoute
   ApiCspReportRoute: typeof ApiCspReportRoute
   ApiGithubRoute: typeof ApiGithubRouteWithChildren
+  ApiHackathonHostsRoute: typeof ApiHackathonHostsRoute
   ApiHackathonsRoute: typeof ApiHackathonsRoute
   ApiListingsRoute: typeof ApiListingsRoute
   ApiPluginsRoute: typeof ApiPluginsRoute
@@ -1640,6 +1665,13 @@ declare module '@tanstack/react-router' {
       path: '/api/github'
       fullPath: '/api/github'
       preLoaderRoute: typeof ApiGithubRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/hackathon-hosts': {
+      id: '/api/hackathon-hosts'
+      path: '/api/hackathon-hosts'
+      fullPath: '/api/hackathon-hosts'
+      preLoaderRoute: typeof ApiHackathonHostsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/hackathons': {
@@ -1927,6 +1959,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot'
       fullPath: '/hackathons/forgot'
       preLoaderRoute: typeof HackathonsForgotRouteImport
+      parentRoute: typeof HackathonsRoute
+    }
+    '/hackathons/host': {
+      id: '/hackathons/host'
+      path: '/host'
+      fullPath: '/hackathons/host'
+      preLoaderRoute: typeof HackathonsHostRouteImport
       parentRoute: typeof HackathonsRoute
     }
     '/hackathons/new': {
@@ -2429,6 +2468,7 @@ const ExplorerRouteWithChildren = ExplorerRoute._addFileChildren(
 interface HackathonsRouteChildren {
   HackathonsAccountRoute: typeof HackathonsAccountRoute
   HackathonsForgotRoute: typeof HackathonsForgotRoute
+  HackathonsHostRoute: typeof HackathonsHostRoute
   HackathonsNewRoute: typeof HackathonsNewRoute
   HackathonsProjectsRoute: typeof HackathonsProjectsRoute
   HackathonsSigninRoute: typeof HackathonsSigninRoute
@@ -2445,6 +2485,7 @@ interface HackathonsRouteChildren {
 const HackathonsRouteChildren: HackathonsRouteChildren = {
   HackathonsAccountRoute: HackathonsAccountRoute,
   HackathonsForgotRoute: HackathonsForgotRoute,
+  HackathonsHostRoute: HackathonsHostRoute,
   HackathonsNewRoute: HackathonsNewRoute,
   HackathonsProjectsRoute: HackathonsProjectsRoute,
   HackathonsSigninRoute: HackathonsSigninRoute,
@@ -2518,6 +2559,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBuildRoute: ApiBuildRoute,
   ApiCspReportRoute: ApiCspReportRoute,
   ApiGithubRoute: ApiGithubRouteWithChildren,
+  ApiHackathonHostsRoute: ApiHackathonHostsRoute,
   ApiHackathonsRoute: ApiHackathonsRoute,
   ApiListingsRoute: ApiListingsRoute,
   ApiPluginsRoute: ApiPluginsRoute,

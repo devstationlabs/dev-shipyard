@@ -4,6 +4,8 @@ import type { Hex } from "viem";
 import { currentUser } from "@/lib/users/session.server";
 import type { User } from "@/lib/users/model";
 import { userStore } from "@/lib/users/store.server";
+import { adminList, isAdmin } from "@/lib/hackathons/hosting";
+import { isApprovedHost } from "@/lib/hackathons/hosting.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import {
   CREATE_KEY,
@@ -94,20 +96,14 @@ function walletOfUser(user: User | null): string | null {
   return isWallet(w) ? pid(w!) : null;
 }
 
-/** HACKATHON_ORGANISERS: who may create events, by account id, email or
- *  linked wallet, comma-separated. */
-function mayCreateEvents(user: User | null): boolean {
+/** Who may create events: DevStation's hackathon admins (HACKATHON_ORGANISERS,
+ *  by account id, email or linked wallet) and accounts whose application to
+ *  host was approved (see /api/hackathon-hosts). */
+async function mayCreateEvents(user: User | null, store: DocStore | null): Promise<boolean> {
   if (!user) return false;
-  const raw = (process.env.HACKATHON_ORGANISERS ?? "")
-    .split(",")
-    .map((v) => v.trim().toLowerCase())
-    .filter(Boolean);
-  return (
-    raw.includes(user.id) ||
-    raw.includes(user.email) ||
-    (!!user.wallet && raw.includes(user.wallet.address)) ||
-    mayCreate(user.id, allowList())
-  );
+  if (isAdmin(user, adminList(process.env.HACKATHON_ORGANISERS))) return true;
+  if (mayCreate(user.id, allowList())) return true;
+  return store ? isApprovedHost(store, user.id) : false;
 }
 
 const actionSchema = z.discriminatedUnion("action", [
@@ -325,7 +321,7 @@ export const Route = createFileRoute("/api/hackathons")({
         if (!store) return NO_STORE();
         const actor = await actorOf(request);
         const viewer = actor ? pid(actor.id) : null;
-        const canCreate = mayCreateEvents(actor);
+        const canCreate = await mayCreateEvents(actor, store);
         const url = new URL(request.url);
         const id = url.searchParams.get("id");
         const proof = url.searchParams.get("proof");
@@ -396,10 +392,10 @@ export const Route = createFileRoute("/api/hackathons")({
             Response.json({ ok: true, event: viewFor(event, entries, me, now) });
 
           if (body.action === "create") {
-            if (!mayCreateEvents(actor)) {
+            if (!(await mayCreateEvents(actor, store))) {
               throw new RuleError(
                 403,
-                "Only hackathon organisers can create events. Ask DevStation to add your account.",
+                "Only approved hosts can create events. Apply to host a hackathon first.",
               );
             }
             const input = parse(eventInputSchema, body.event);

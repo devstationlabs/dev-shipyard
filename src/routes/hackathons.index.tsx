@@ -101,6 +101,12 @@ function HackathonsHome() {
             <a href="#browse" className={cn(buttonCls, "px-5 py-2.5 text-sm")}>
               Browse hackathons <ArrowRight className="h-4 w-4" />
             </a>
+            <Link
+              to="/hackathons/host"
+              className="inline-flex items-center gap-2 rounded-md border border-border bg-background/60 px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-2"
+            >
+              <Plus className="h-4 w-4" /> Host a hackathon
+            </Link>
             {!me.data?.user && (
               <Link
                 to="/hackathons/signin"
@@ -183,11 +189,13 @@ function HackathonsHome() {
                 </button>
               ))}
             </div>
-            {list.data?.canCreate && (
-              <Link to="/hackathons/new" className={buttonCls}>
-                <Plus className="h-3.5 w-3.5" /> Host an event
-              </Link>
-            )}
+            <Link
+              to={list.data?.canCreate ? "/hackathons/new" : "/hackathons/host"}
+              className={buttonCls}
+            >
+              <Plus className="h-3.5 w-3.5" />{" "}
+              {list.data?.canCreate ? "Create a hackathon" : "Host a hackathon"}
+            </Link>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
