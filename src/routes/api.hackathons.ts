@@ -4,59 +4,91 @@ import type { Hex } from "viem";
 import { grantedOwner } from "@/lib/accounts.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import {
-  EVENT_ID,
+  CREATE_KEY,
   RuleError,
+  acceptInvite,
   createEvent,
   editEvent,
+  entryStats,
   eventInputSchema,
+  forgetSubmission,
+  idForCreate,
   isJudge,
   isOrganiser,
+  leaveTeam,
+  listItem,
   mayCreate,
+  memberOfAnother,
   newId,
   parseAllowList,
+  phaseOf,
   recordPayout,
   register,
   registrationInputSchema,
+  reviewClaim,
+  reviewInputSchema,
   score,
   scoreInputSchema,
   setWinners,
   slugify,
   submissionInputSchema,
   submit,
-  summarise,
+  teamOf,
   viewFor,
   winnersInputSchema,
   withdraw,
-  phaseOf,
+  type Entries,
+  type Entry,
+  type HackEvent,
 } from "@/lib/hackathons/model";
 import {
   changeEvent,
   hackathonStore,
+  holdContract,
   insertEvent,
-  listEvents,
+  listSummaries,
+  putSummary,
+  readEntries,
   readEvent,
+  readProof,
+  releaseContract,
+  releasePayoutTx,
+  reservePayoutTx,
+  saveProof,
+  updateEntry,
 } from "@/lib/hackathons/store.server";
+import type { DocStore } from "@/lib/records/doc-store.server";
 
 // Hackathons and bounties (lib/hackathons/model.ts has the rules).
 //
-// GET  /api/hackathons                 -> { events, canCreate, viewer }
-// GET  /api/hackathons?id=…            -> { event, canCreate, viewer }
-// GET  /api/hackathons?id=…&proof=1    -> { proofs }   judges only
-// POST /api/hackathons { action, … }   -> { event }    signed-in wallet only
+// GET  /api/hackathons                       -> { events, canCreate, viewer }
+// GET  /api/hackathons?id=…                  -> { event, canCreate, viewer }
+// GET  /api/hackathons?id=…&proof=<entry id> -> { proof }   judges only, one
+//                                               entry per request
+// POST /api/hackathons { action, … }         -> { event }   signed-in wallet only
 //
 // The acting wallet is always the one that signed in at /api/access (an
 // httpOnly cookie), never one named in the body. Creating events is limited
 // to wallets on HACKATHON_ORGANISERS.
 
 const HOUR = 60 * 60 * 1000;
+const wallet = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 
 const actionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("create"), event: z.unknown() }),
+  z.object({
+    action: z.literal("create"),
+    event: z.unknown(),
+    /** Retry key: the same key creates the event once. */
+    key: z.string().regex(CREATE_KEY).optional(),
+  }),
   z.object({ action: z.literal("update"), id: z.string(), event: z.unknown() }),
   z.object({ action: z.literal("register"), id: z.string(), registration: z.unknown().optional() }),
   z.object({ action: z.literal("submit"), id: z.string(), submission: z.unknown() }),
   z.object({ action: z.literal("withdraw"), id: z.string() }),
+  z.object({ action: z.literal("join-team"), id: z.string(), captain: wallet }),
+  z.object({ action: z.literal("leave-team"), id: z.string(), captain: wallet.optional() }),
   z.object({ action: z.literal("score"), id: z.string(), score: z.unknown() }),
+  z.object({ action: z.literal("review"), id: z.string(), review: z.unknown() }),
   z.object({
     action: z.literal("winners"),
     id: z.string(),
@@ -66,9 +98,9 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("payout"),
     id: z.string(),
-    index: z.number().int().min(0).max(100),
+    /** The winner row's id (`entry:prize`); network and amount come from it. */
+    winner: z.string().min(3).max(130),
     txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
-    chainId: z.union([z.literal(1983), z.literal(1990)]),
   }),
 ]);
 
@@ -92,6 +124,42 @@ function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
   return r.data;
 }
 
+async function mustRead(store: DocStore, id: string): Promise<HackEvent> {
+  const e = await readEvent(store, id);
+  if (!e) throw new RuleError(404, "No such event.");
+  return e;
+}
+
+function walletOfSubmission(entries: Entries, submissionId: string): string | null {
+  for (const e of Object.values(entries)) if (e.submission?.id === submissionId) return e.wallet;
+  return null;
+}
+
+const countsOf = (entries: Entries) => {
+  const list = Object.values(entries);
+  return { participants: list.length, entries: list.filter((x) => x.submission).length };
+};
+
+async function proofFor(store: DocStore, event: HackEvent, entries: Entries, submissionId: string) {
+  const owner = walletOfSubmission(entries, submissionId);
+  const entry = owner ? entries[owner] : null;
+  if (!entry?.submission) throw new RuleError(404, "No such entry.");
+  const { entryProof, proofBasis, proofComplete, proofTtl } =
+    await import("@/lib/hackathons/proof.server");
+  const team = teamOf(entry);
+  const basis = proofBasis(entry.submission.chainId, entry.submission.contract, team);
+  const kept = await readProof(store, event.id, submissionId);
+  const now = Date.now();
+  if (kept && kept.basis === basis && now - kept.proof.checkedAt < proofTtl(kept.proof)) {
+    return kept.proof;
+  }
+  const proof = await entryProof(entry.submission.chainId, entry.submission.contract, team, now);
+  if (proofComplete(proof)) {
+    await saveProof(store, event.id, submissionId, { proof, basis }).catch(() => undefined);
+  }
+  return proof;
+}
+
 export const Route = createFileRoute("/api/hackathons")({
   server: {
     handlers: {
@@ -102,37 +170,42 @@ export const Route = createFileRoute("/api/hackathons")({
         const canCreate = mayCreate(viewer, allowList());
         const url = new URL(request.url);
         const id = url.searchParams.get("id");
-        if (!checkRateLimit(`hack:get:${clientKeyFromRequest(request)}`, 600, HOUR)) {
-          return fail(429, "Too many requests. Try again later.");
-        }
+        const proof = url.searchParams.get("proof");
+        const limited = proof
+          ? !checkRateLimit(`hack:proof:${viewer ?? clientKeyFromRequest(request)}`, 3000, HOUR)
+          : !checkRateLimit(`hack:get:${clientKeyFromRequest(request)}`, 600, HOUR);
+        if (limited) return fail(429, "Too many requests. Try again later.");
 
-        if (id) {
-          const event = await readEvent(store, id);
-          const view = event && viewFor(event, viewer);
-          if (!event || !view) return fail(404, "No such event.");
-          if (url.searchParams.get("proof") === "1") {
-            if (!isJudge(event, viewer)) return fail(403, "Only judges see entry checks.");
-            const { entryProof } = await import("@/lib/hackathons/proof.server");
-            const proofs: Record<string, unknown> = {};
-            // A few at a time: each is several explorer and RPC reads.
-            const subs = event.submissions;
-            for (let i = 0; i < subs.length; i += 4) {
-              const batch = subs.slice(i, i + 4);
-              const got = await Promise.all(
-                batch.map((s) => entryProof(s.chainId, s.contract, [s.wallet, ...s.members])),
-              );
-              batch.forEach((s, j) => (proofs[s.id] = got[j]));
+        try {
+          if (id) {
+            const event = await readEvent(store, id);
+            if (!event) return fail(404, "No such event.");
+            const entries = await readEntries(store, id);
+            const view = viewFor(event, entries, viewer);
+            if (!view) return fail(404, "No such event.");
+            if (proof) {
+              if (!isJudge(event, viewer)) return fail(403, "Only judges see entry checks.");
+              return Response.json({
+                ok: true,
+                proof: await proofFor(store, event, entries, proof),
+              });
             }
-            return Response.json({ ok: true, proofs });
+            // Keep the list's counts roughly current without a write per view.
+            await putSummary(store, event, countsOf(entries), true).catch(() => undefined);
+            return Response.json({ ok: true, event: view, canCreate, viewer });
           }
-          return Response.json({ ok: true, event: view, canCreate, viewer });
-        }
 
-        const events = (await listEvents(store))
-          .filter((e) => phaseOf(e) !== "draft" || isOrganiser(e, viewer))
-          .map((e) => summarise(e))
-          .sort((a, b) => b.deadline - a.deadline);
-        return Response.json({ ok: true, events, canCreate, viewer });
+          const now = Date.now();
+          const events = (await listSummaries(store))
+            .filter((e) => phaseOf(e, now) !== "draft" || isOrganiser(e, viewer))
+            .map((e) => listItem(e, now))
+            .sort((a, b) => b.deadline - a.deadline);
+          return Response.json({ ok: true, events, canCreate, viewer });
+        } catch (error) {
+          if (error instanceof RuleError) return fail(error.status, error.message);
+          console.error("hackathons:", error);
+          return fail(500, "Could not load that. Try again.");
+        }
       },
 
       POST: async ({ request }) => {
@@ -150,88 +223,232 @@ export const Route = createFileRoute("/api/hackathons")({
         const now = Date.now();
         try {
           const body = parse(actionSchema, await request.json().catch(() => null));
-          let saved;
-          switch (body.action) {
-            case "create": {
-              if (!mayCreate(me, allowList())) {
-                throw new RuleError(
-                  403,
-                  "Only hackathon organisers can create events. Ask DevStation to add your wallet.",
-                );
-              }
-              const input = parse(eventInputSchema, body.event);
-              saved = await insertEvent(
-                store,
-                createEvent(input, me, now, newId(slugify(input.title))),
+          const answer = (event: HackEvent, entries: Entries) =>
+            Response.json({ ok: true, event: viewFor(event, entries, me, now) });
+
+          if (body.action === "create") {
+            if (!mayCreate(me, allowList())) {
+              throw new RuleError(
+                403,
+                "Only hackathon organisers can create events. Ask DevStation to add your wallet.",
               );
-              break;
             }
+            const input = parse(eventInputSchema, body.event);
+            const id = body.key
+              ? await idForCreate(input.title, me, body.key)
+              : newId(slugify(input.title));
+            const saved = await insertEvent(store, createEvent(input, me, now, id, body.key));
+            return answer(saved, await readEntries(store, saved.id));
+          }
+
+          const event = await mustRead(store, body.id);
+          const entries = await readEntries(store, event.id);
+          const stats = entryStats(entries);
+          const put = (w: string, e: Entry | null) => {
+            if (e) entries[w] = e;
+            else delete entries[w];
+          };
+
+          switch (body.action) {
             case "update": {
               const input = parse(eventInputSchema, body.event);
-              saved = await changeEvent(store, body.id, (e) => editEvent(e, input, me, now));
-              break;
+              const saved = await changeEvent(store, event.id, (e) =>
+                editEvent(e, input, me, now, stats),
+              );
+              return answer(saved!, entries);
             }
+
             case "register": {
               const input = parse(registrationInputSchema, body.registration ?? {});
-              saved = await changeEvent(store, body.id, (e) => register(e, me, input, now));
-              break;
+              register(event, entries[me] ?? null, me, input, now, stats);
+              put(
+                me,
+                await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
+                  register(event, cur, me, input, now, stats),
+                ),
+              );
+              return answer(event, entries);
             }
+
             case "submit": {
               const input = parse(submissionInputSchema, body.submission);
-              saved = await changeEvent(
-                store,
-                body.id,
-                (e) => submit(e, me, input, now, () => newId("entry")).event,
-              );
-              break;
+              const ctx = { stats, memberOf: memberOfAnother(entries, me) };
+              const ids = () => newId("entry");
+              // Refuse early, before holding the contract.
+              submit(event, entries[me] ?? null, me, input, now, ids, ctx);
+              const before = entries[me]?.submission ?? null;
+              const sameContract =
+                before?.contract === input.contract && before.chainId === input.chainId;
+              await holdContract(store, event.id, input.chainId, input.contract, me);
+              let saved: Entry | null;
+              try {
+                saved = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
+                  submit(event, cur, me, input, now, ids, ctx),
+                );
+              } catch (error) {
+                if (!sameContract)
+                  await releaseContract(store, event.id, input.chainId, input.contract, me).catch(
+                    () => undefined,
+                  );
+                throw error;
+              }
+              if (before && !sameContract)
+                await releaseContract(store, event.id, before.chainId, before.contract, me).catch(
+                  () => undefined,
+                );
+              put(me, saved);
+              return answer(event, entries);
             }
-            case "withdraw":
-              saved = await changeEvent(store, body.id, (e) => withdraw(e, me, now));
-              break;
+
+            case "withdraw": {
+              const before = entries[me]?.submission ?? null;
+              const saved = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
+                withdraw(event, cur, now),
+              );
+              put(me, saved);
+              let current = event;
+              if (before) {
+                await releaseContract(store, event.id, before.chainId, before.contract, me).catch(
+                  () => undefined,
+                );
+                if (
+                  event.winners.some((w) => w.submissionId === before.id) ||
+                  event.claims[before.id]
+                )
+                  current =
+                    (await changeEvent(store, event.id, (e) =>
+                      forgetSubmission(e, before.id, now),
+                    )) ?? event;
+              }
+              return answer(current, entries);
+            }
+
+            case "join-team": {
+              const captain = body.captain.toLowerCase();
+              const hadEntry = !!entries[me];
+              acceptInvite(event, entries[me] ?? null, entries[captain] ?? null, me, now, stats);
+              const mine = await updateEntry(
+                store,
+                event.id,
+                me,
+                event.maxEntries,
+                (cur) => acceptInvite(event, cur, entries[captain] ?? null, me, now, stats).mine,
+              );
+              try {
+                const lead = await updateEntry(
+                  store,
+                  event.id,
+                  captain,
+                  event.maxEntries,
+                  (cur) => acceptInvite(event, mine, cur, me, now, stats).captain,
+                );
+                put(captain, lead);
+              } catch (error) {
+                // Undo the first half so the two entries agree.
+                await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
+                  hadEntry ? (cur ? { ...cur, memberOf: null } : null) : null,
+                ).catch(() => undefined);
+                throw error;
+              }
+              put(me, mine);
+              return answer(event, entries);
+            }
+
+            case "leave-team": {
+              const captain = (body.captain ?? entries[me]?.memberOf ?? "").toLowerCase();
+              if (captain && entries[captain]) {
+                put(
+                  captain,
+                  await updateEntry(store, event.id, captain, event.maxEntries, (cur) =>
+                    cur ? leaveTeam(null, cur, me).captain : null,
+                  ),
+                );
+              }
+              if (entries[me]) {
+                put(
+                  me,
+                  await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
+                    cur ? leaveTeam(cur, null, me).mine : null,
+                  ),
+                );
+              }
+              return answer(event, entries);
+            }
+
             case "score": {
               const input = parse(scoreInputSchema, body.score);
-              saved = await changeEvent(store, body.id, (e) => score(e, me, input, now));
-              break;
+              const owner = walletOfSubmission(entries, input.submissionId);
+              if (!owner) throw new RuleError(404, "No such entry.");
+              score(event, entries[owner], me, input, now);
+              put(
+                owner,
+                await updateEntry(store, event.id, owner, event.maxEntries, (cur) =>
+                  score(event, cur, me, input, now),
+                ),
+              );
+              return answer(event, entries);
             }
+
+            case "review": {
+              const input = parse(reviewInputSchema, body.review);
+              const saved = await changeEvent(store, event.id, (e) =>
+                reviewClaim(e, entries, me, input, now),
+              );
+              return answer(saved!, entries);
+            }
+
             case "winners": {
               const input = parse(winnersInputSchema, body.winners);
-              saved = await changeEvent(store, body.id, (e) =>
-                setWinners(e, me, input, body.publish, now),
+              const saved = await changeEvent(store, event.id, (e) =>
+                setWinners(e, entries, me, input, body.publish, now),
               );
-              break;
+              return answer(saved!, entries);
             }
+
             case "payout": {
-              // Check on chain first, outside the write: it reads the network.
-              const event = EVENT_ID.test(body.id) ? await readEvent(store, body.id) : null;
-              if (!event) throw new RuleError(404, "No such event.");
               if (!isOrganiser(event, me))
                 throw new RuleError(403, "Only this event's organisers can record payouts.");
-              const winner = event.winners[body.index];
-              const entry = winner && event.submissions.find((s) => s.id === winner.submissionId);
-              if (!winner || !entry) throw new RuleError(404, "No such winner.");
+              if (!event.winnersPublishedAt)
+                throw new RuleError(409, "Publish the winners before recording payouts.");
+              const winner = event.winners.find((w) => w.id === body.winner);
+              const recipient = winner && walletOfSubmission(entries, winner.submissionId);
+              if (!winner || !recipient) throw new RuleError(404, "No such winner.");
+              if (winner.payout)
+                throw new RuleError(409, "This prize is already recorded as paid.");
+              // Check on chain first, outside the write: it reads the network.
               const { checkPayout } = await import("@/lib/hackathons/payout.server");
               const check = await checkPayout({
-                chainId: body.chainId,
+                chainId: winner.chainId,
                 txHash: body.txHash as Hex,
                 payer: me,
-                recipient: entry.wallet,
+                recipient,
                 currency: winner.currency,
                 amount: winner.amount,
+                notBefore: event.winnersPublishedAt,
               });
               if (!check.ok) throw new RuleError(422, check.message);
-              saved = await changeEvent(store, body.id, (e) =>
-                recordPayout(e, me, body.index, {
-                  txHash: body.txHash.toLowerCase(),
-                  chainId: body.chainId,
-                  verified: true,
-                  at: now,
-                }),
-              );
-              break;
+              const hash = body.txHash.toLowerCase();
+              const chainId = winner.chainId!;
+              await reservePayoutTx(store, chainId, hash, event.id, winner.id, now);
+              try {
+                const saved = await changeEvent(store, event.id, (e) =>
+                  recordPayout(e, me, winner.id, {
+                    txHash: hash,
+                    chainId,
+                    verified: true,
+                    blockTime: check.blockTime,
+                    at: now,
+                  }),
+                );
+                return answer(saved!, entries);
+              } catch (error) {
+                await releasePayoutTx(store, chainId, hash, event.id, winner.id).catch(
+                  () => undefined,
+                );
+                throw error;
+              }
             }
           }
-          if (!saved) return fail(404, "No such event.");
-          return Response.json({ ok: true, event: viewFor(saved, me, now) });
         } catch (error) {
           if (error instanceof RuleError) return fail(error.status, error.message);
           console.error("hackathons:", error);
