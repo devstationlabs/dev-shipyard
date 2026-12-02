@@ -53,7 +53,7 @@ import {
   ghostCls,
   inputCls,
 } from "@/components/hackathons/bits";
-import { money, relative, utc, when } from "@/lib/hackathons/format";
+import { money, participantsLabel, relative, utc, when } from "@/lib/hackathons/format";
 import { hackathonAction, useHackathon, useRefreshHackathon } from "@/lib/hackathons/client";
 import { MAX_TEAM, PHASE_LABEL, type EventView, type SubmissionView } from "@/lib/hackathons/model";
 import { slugForChainId } from "@/lib/explorer/network";
@@ -235,7 +235,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
             },
             {
               icon: <Users />,
-              text: `${e.participantCount} joined · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`,
+              text: `${participantsLabel(e.participantCount)} · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`,
             },
             ...(e.resultsBy ? [{ icon: <Trophy />, text: `Results by ${when(e.resultsBy)}` }] : []),
           ]}

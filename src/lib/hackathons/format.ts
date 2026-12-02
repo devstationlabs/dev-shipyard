@@ -51,3 +51,9 @@ export function relative(ms: number, now = Date.now()) {
   for (const [size, unit] of units) if (abs >= size) return rtf.format(Math.round(d / size), unit);
   return rtf.format(0, "minute");
 }
+
+/** "128 participants", "1 participant". Grouped the same way on the server
+ *  and in the browser, so a rendered page and its hydration agree. */
+export function participantsLabel(n: number) {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? "participant" : "participants"}`;
+}

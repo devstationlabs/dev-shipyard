@@ -13,6 +13,7 @@ import {
 } from "@/lib/hackathons/featured-builds";
 import {
   addBuild,
+  buildStatusOf,
   readBuildSettings,
   readBuilds,
   removeBuild,
@@ -23,6 +24,8 @@ import { BUILD_STATUSES, PROJECT_ID, RuleError, pid } from "@/lib/hackathons/mod
 import { linkSubmission, unlinkSubmission } from "@/lib/hackathons/projects";
 import { changeProject, readProject } from "@/lib/hackathons/projects.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
+import { notify } from "@/lib/hackathons/notifications.server";
+import { wonText } from "@/lib/hackathons/notifications";
 
 // Builds for a featured hackathon (lib/hackathons/featured-builds.ts).
 //
@@ -120,7 +123,19 @@ export const Route = createFileRoute("/api/featured-builds")({
             case "status": {
               if (!adminOf(actor))
                 throw new RuleError(403, "Only DevStation's admins change a build's status.");
+              const was = await buildStatusOf(store, h.id, body.projectId);
               await setBuildStatus(store, h.id, body.projectId, body.status);
+              const p = body.status !== was ? await readProject(store, body.projectId) : null;
+              if (p && body.status !== "submitted")
+                await notify(store, [p.owner, ...p.members], {
+                  kind: body.status === "winner" ? "won" : "shortlisted",
+                  text:
+                    body.status === "winner"
+                      ? wonText("", p.title, h.title)
+                      : `Your build ${p.title} was shortlisted in ${h.title}`,
+                  link: { to: "event", id: h.id },
+                  actor: me,
+                });
               break;
             }
             case "attach": {

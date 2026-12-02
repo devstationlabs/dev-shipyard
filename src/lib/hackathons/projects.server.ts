@@ -165,16 +165,43 @@ export async function dropInvite(store: DocStore, account: string, id: string) {
 
 // --- the events an account takes part in --------------------------------------------
 
-export async function noteEvent(store: DocStore, account: string, eventId: string) {
+/** The events list also remembers when the account first joined each (its
+ *  notifications show an event's updates from then on). */
+interface EventIds extends Ids {
+  at?: Record<string, number>;
+}
+
+export async function noteEvent(
+  store: DocStore,
+  account: string,
+  eventId: string,
+  now = Date.now(),
+) {
   await store
-    .update<Ids>(eventsByKey(account), (cur) => ({
-      ids: [eventId, ...(cur?.ids ?? []).filter((x) => x !== eventId)].slice(0, 500),
-    }))
+    .update<EventIds>(eventsByKey(account), (cur) => {
+      const ids = [eventId, ...(cur?.ids ?? []).filter((x) => x !== eventId)].slice(0, 500);
+      const at: Record<string, number> = {};
+      for (const id of ids) {
+        const t = id === eventId ? (cur?.at?.[id] ?? now) : cur?.at?.[id];
+        if (t) at[id] = t;
+      }
+      return { ids, at };
+    })
     .catch(() => undefined);
 }
 
 export async function eventsOf(store: DocStore, account: string): Promise<string[]> {
   return (await store.get<Ids>(eventsByKey(account)))?.ids ?? [];
+}
+
+/** The events an account joined, most recent first, with when it joined each
+ *  (unknown for joins recorded before that was kept). */
+export async function eventsJoined(
+  store: DocStore,
+  account: string,
+): Promise<Array<{ id: string; at?: number }>> {
+  const doc = await store.get<EventIds>(eventsByKey(account));
+  return (doc?.ids ?? []).map((id) => ({ id, ...(doc?.at?.[id] ? { at: doc.at[id] } : {}) }));
 }
 
 // --- comments ---------------------------------------------------------------------

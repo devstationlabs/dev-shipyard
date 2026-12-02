@@ -5,6 +5,7 @@ import { LogoMark } from "@/components/shared/Logo";
 import { authAction, initials, useMe, useRefreshMe } from "@/lib/users/client";
 import { consoleHref, docsHref } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
+import { NotificationsBell } from "./Notifications";
 
 // DevStation Hackathons' own frame: a header with the hackathon app's
 // navigation and account, and a footer. Not the console's sidebar: this is a
@@ -217,6 +218,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
             </a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            <NotificationsBell clear={clear} />
             <AccountMenu />
             <button
               className={cn(
