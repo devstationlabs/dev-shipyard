@@ -1,6 +1,16 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { FolderGit2, LogOut, Menu, Plus, Trophy, User as UserIcon, X } from "lucide-react";
+import {
+  FolderGit2,
+  LogOut,
+  Menu,
+  Plus,
+  Trophy,
+  User as UserIcon,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import { LogoMark } from "@/components/shared/Logo";
 import { authAction, initials, useMe, useRefreshMe } from "@/lib/users/client";
 import { consoleHref, docsHref } from "@/lib/site-hosts";
@@ -80,6 +90,22 @@ function AccountMenu() {
             <Plus className="h-4 w-4 text-meta" /> New project
           </Link>
           <Link
+            to="/hackathons/teams"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-surface-2"
+            role="menuitem"
+          >
+            <Users className="h-4 w-4 text-meta" /> Your teams
+          </Link>
+          <Link
+            to="/hackathons/teams/new"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-surface-2"
+            role="menuitem"
+          >
+            <UserPlus className="h-4 w-4 text-meta" /> Create a team
+          </Link>
+          <Link
             to="/hackathons/u/$userId"
             params={{ userId: user.id }}
             onClick={() => setOpen(false)}
@@ -131,6 +157,7 @@ const NOT_EVENTS = new Set([
   "projects",
   "signin",
   "signup",
+  "teams",
   "terms",
   "verify",
   "u",

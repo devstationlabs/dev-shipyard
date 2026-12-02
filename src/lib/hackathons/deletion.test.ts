@@ -260,6 +260,7 @@ describe("deleting an account", () => {
       [early, 3],
       [late, 4],
     ] as const) {
+      expect((await H("ana", { action: "register", id })).status).toBe(200);
       const r = await H("ana", {
         action: "submit",
         id,

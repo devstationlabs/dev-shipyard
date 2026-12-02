@@ -1,15 +1,20 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Megaphone, Search, Trash2, User, Users, X } from "lucide-react";
+import { Check, Megaphone, Search, Trash2, User, UserCheck, Users, X } from "lucide-react";
 import { Person } from "./Person";
-import { card, pill } from "./summit-styles";
+import { TeamAvatar } from "./Teams";
+import { card, pill, tint } from "./summit-styles";
 import { inputCls } from "@/components/hackathons/bits";
-import { relative, when } from "@/lib/hackathons/format";
+import { relative, utc, when } from "@/lib/hackathons/format";
+import { useMyTeams } from "@/lib/hackathons/client";
 import { MAX_TEAM, type EventView, type RegistrationInput } from "@/lib/hackathons/model";
+import { eventRegistrationFromTeam } from "@/lib/hackathons/teams";
+import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
 
 // The parts of a hackathon's page beyond its overview: the tab bar,
-// registering (solo or as a team), looking for teammates, the participants
+// registering (solo, as a new team or as one of your standing teams), the
+// registration window, the timeline, looking for teammates, the participants
 // list and organisers' updates.
 
 export const EVENT_TABS = ["overview", "participants", "projects", "updates"] as const;
@@ -76,8 +81,101 @@ const splitPeople = (raw: string) =>
     .map((w) => w.trim())
     .filter(Boolean);
 
-/** Registering: going solo or creating a team (joining one is accepting an
- *  invitation), and optionally saying you are looking for teammates. */
+/** Under the hero's buttons when registration has closed and the viewer is
+ *  not registered: when it closed, and that only those who registered in
+ *  time take part. Nothing once submissions have closed too. */
+export function RegistrationClosedNote({ event: e }: { event: EventView }) {
+  if (e.phase !== "upcoming" && e.phase !== "open") return null;
+  return (
+    <p className="mx-auto mt-3 max-w-md text-xs text-white/60" title={utc(e.registrationClosesAt)}>
+      Registration closed {when(e.registrationClosesAt)}. Only people who registered in time can
+      submit{e.phase === "open" ? `, until ${when(e.deadline)}` : ""}.
+    </p>
+  );
+}
+
+/** The event's dates as a timeline: submissions opening, registration
+ *  closing (when it closes before the deadline), the deadline and results. */
+export function EventTimeline({ event: e }: { event: EventView }) {
+  const now = Date.now();
+  const steps = [
+    {
+      at: e.startsAt,
+      label: "Submissions open",
+      text: "Registered builders can submit from here.",
+    },
+    ...(e.registrationEndsAt
+      ? [
+          {
+            at: e.registrationEndsAt,
+            label: "Registration closes",
+            text: "Nobody new can register or join a team after this. Registered builders keep building.",
+          },
+        ]
+      : []),
+    {
+      at: e.deadline,
+      label: "Submission deadline",
+      text: e.registrationEndsAt
+        ? "Last moment to submit or edit an entry."
+        : "Registration and submissions close.",
+    },
+    ...(e.resultsBy
+      ? [{ at: e.resultsBy, label: "Results", text: "Winners are announced by then." }]
+      : []),
+  ].sort((a, b) => a.at - b.at);
+  const next = steps.find((s) => s.at > now);
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-medium tracking-tight text-foreground">Timeline</h2>
+      <ol className={cn(card, "p-3 sm:p-4")}>
+        {steps.map((m, i) => {
+          const done = m.at <= now;
+          const c = tint(i);
+          return (
+            <li key={m.label} className="flex gap-3 py-1.5 sm:gap-5">
+              <div
+                className="w-16 shrink-0 pt-3 text-right font-mono text-xs text-meta sm:w-28"
+                title={utc(m.at)}
+              >
+                {new Date(m.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+              </div>
+              <div
+                className={cn(
+                  "min-w-0 flex-1 rounded-xl px-4 py-3",
+                  next === m && "ring-2 ring-primary",
+                  done && "opacity-60",
+                )}
+                style={{ background: c.bg }}
+              >
+                <div
+                  className="flex items-center gap-2 text-xs font-medium"
+                  style={{ color: c.ink }}
+                >
+                  {done ? "Done" : next === m ? "Next" : "Coming up"}
+                  {done && <Check className="h-3.5 w-3.5" />}
+                </div>
+                <div className="mt-0.5 text-[15px] font-medium text-foreground">{m.label}</div>
+                <div className="text-xs text-muted-foreground" title={utc(m.at)}>
+                  {when(m.at)}
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">{m.text}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+type Mode = "solo" | "team" | "standing";
+
+/** Registering: going solo, creating a team, or registering as one of your
+ *  standing teams (its name and members fill the event team in; each member
+ *  still accepts the event's invitation). Joining someone else's team is
+ *  accepting an invitation. Optionally, saying you are looking for
+ *  teammates. */
 export function RegisterDialog({
   event: e,
   busy,
@@ -89,15 +187,37 @@ export function RegisterDialog({
   onClose: () => void;
   onRegister: (registration: RegistrationInput) => Promise<void>;
 }) {
-  const [mode, setMode] = useState<"solo" | "team">("solo");
+  const me = useMe();
+  const myTeams = useMyTeams(!!me.data?.user);
+  // The teams you own first: those are the ones you register with.
+  const teams = [...(myTeams.data?.teams ?? [])].sort(
+    (a, b) => Number(b.role === "owner") - Number(a.role === "owner"),
+  );
+  const [mode, setMode] = useState<Mode>("solo");
   const [team, setTeam] = useState("");
   const [invite, setInvite] = useState("");
+  const [standing, setStanding] = useState("");
   const [seeking, setSeeking] = useState(false);
   const [pitch, setPitch] = useState("");
-  const option = (m: "solo" | "team", Icon: typeof User, title: string, body: string) => (
+  const chosen = teams.find((t) => t.id === standing);
+  /** Fill the event team in from one of your teams: its name, and its
+   *  members' emails (account ids where an email is not known). */
+  const fillFromTeam = (id: string) => {
+    setStanding(id);
+    const t = teams.find((x) => x.id === id);
+    if (!t || !me.data?.user) return;
+    const reg = eventRegistrationFromTeam(t, me.data.user.id);
+    setTeam(reg.team);
+    setInvite(reg.invite.map((p) => t.emails[p] ?? p).join("\n"));
+  };
+  const pick = (m: Mode) => {
+    setMode(m);
+    if (m === "standing" && !standing && teams[0]) fillFromTeam(teams[0].id);
+  };
+  const option = (m: Mode, Icon: typeof User, title: string, body: string) => (
     <button
       type="button"
-      onClick={() => setMode(m)}
+      onClick={() => pick(m)}
       aria-pressed={mode === m}
       className={cn(
         "flex-1 rounded-2xl border p-4 text-left transition",
@@ -127,7 +247,9 @@ export function RegisterDialog({
           <div>
             <h2 className="text-xl font-medium text-foreground">Register for {e.title}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              You can change your team until the deadline.
+              Registration closes{" "}
+              <span title={utc(e.registrationClosesAt)}>{when(e.registrationClosesAt)}</span>. You
+              can change your team until then.
             </p>
           </div>
           <button
@@ -141,8 +263,43 @@ export function RegisterDialog({
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           {option("solo", User, "Go solo", "Enter on your own. You can add teammates later.")}
           {option("team", Users, "Create a team", `Name it and invite up to ${MAX_TEAM} people.`)}
+          {teams.length > 0 &&
+            option(
+              "standing",
+              UserCheck,
+              "Register as a team",
+              "One of your teams. Its members are invited.",
+            )}
         </div>
-        {mode === "team" && (
+        {mode === "standing" && (
+          <div className="mt-4 space-y-2">
+            <label className="block text-sm font-medium text-foreground" htmlFor="standing-team">
+              Register as one of your teams
+            </label>
+            <div className="flex items-center gap-3">
+              {chosen && (
+                <TeamAvatar name={chosen.name} color={chosen.color} className="h-10 w-10 text-xs" />
+              )}
+              <select
+                id="standing-team"
+                className={inputCls}
+                value={standing}
+                onChange={(v) => fillFromTeam(v.target.value)}
+              >
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({1 + t.members.length} {t.members.length === 0 ? "person" : "people"})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The event team takes its name and everyone on it is invited. Each person still accepts
+              the invitation on this page. Change the name or the list below if you like.
+            </p>
+          </div>
+        )}
+        {(mode === "team" || mode === "standing") && (
           <div className="mt-4 space-y-3">
             <input
               className={inputCls}
@@ -200,14 +357,18 @@ export function RegisterDialog({
           disabled={busy}
           onClick={() =>
             onRegister({
-              ...(mode === "team" ? { team, invite: splitPeople(invite) } : {}),
+              ...(mode !== "solo" ? { team, invite: splitPeople(invite) } : {}),
               seeking,
               ...(seeking ? { pitch } : {}),
             })
           }
           className={cn(pill.primary, "mt-6 w-full")}
         >
-          {mode === "solo" ? "Register solo" : "Register and invite"}
+          {mode === "solo"
+            ? "Register solo"
+            : mode === "standing" && chosen
+              ? `Register as ${team.trim() || chosen.name}`
+              : "Register and invite"}
         </button>
       </div>
     </div>

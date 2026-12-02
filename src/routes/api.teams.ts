@@ -1,0 +1,255 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { currentUser } from "@/lib/users/session.server";
+import type { User } from "@/lib/users/model";
+import { userStore } from "@/lib/users/store.server";
+import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { RuleError, pid } from "@/lib/hackathons/model";
+import {
+  TEAM_ID,
+  createTeam,
+  declineTeam,
+  editTeam,
+  inviteToTeam,
+  joinTeam,
+  leaveStandingTeam,
+  mayDeleteTeam,
+  newTeamId,
+  removeFromTeam,
+  teamInputSchema,
+  viewTeam,
+  type StandingTeam,
+} from "@/lib/hackathons/teams";
+import {
+  changeTeam,
+  deleteTeam,
+  insertTeam,
+  readTeam,
+  teamInvitesOf,
+  teamsOf,
+} from "@/lib/hackathons/teams.server";
+import { hackathonStore } from "@/lib/hackathons/store.server";
+import { resolvePeople } from "@/lib/hackathons/people.server";
+import { notify } from "@/lib/hackathons/notifications.server";
+
+// Standing teams (lib/hackathons/teams.ts has the rules).
+//
+// GET  /api/teams?mine=1          -> { teams, invites }  signed in: teams you
+//                                    own or are on, and open invitations
+// GET  /api/teams?id=…            -> { team }  anyone; invitations and emails
+//                                    only for the team (and an invitee's own)
+// POST /api/teams { action, … }   -> { team }  signed in
+//   create { team }   update { id, team }   invite { id, people }
+//   join { id }   decline { id }   leave { id }
+//   remove-member { id, member }   delete { id }  (owner only)
+//
+// The actor is the signed-in account (session cookie), never one named in the
+// body. Cross-site POSTs are refused before this runs (server.ts,
+// csrf.server.ts).
+
+const HOUR = 60 * 60 * 1000;
+const id = z.string().regex(TEAM_ID);
+
+const actionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("create"), team: z.unknown() }),
+  z.object({ action: z.literal("update"), id, team: z.unknown() }),
+  z.object({ action: z.literal("invite"), id, people: z.array(z.string().max(200)).max(20) }),
+  z.object({ action: z.literal("join"), id }),
+  z.object({ action: z.literal("decline"), id }),
+  z.object({ action: z.literal("leave"), id }),
+  z.object({
+    action: z.literal("remove-member"),
+    id,
+    member: z.string().regex(/^[A-Za-z0-9_:.-]{3,80}$/),
+  }),
+  z.object({ action: z.literal("delete"), id }),
+]);
+
+const fail = (status: number, message: string) => Response.json({ ok: false, message }, { status });
+const NO_STORE = () => fail(503, "Teams are not available on this deployment.");
+
+async function actorOf(request: Request): Promise<User | null> {
+  const user = await currentUser(request);
+  return user?.emailVerified ? user : null;
+}
+
+function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
+  const r = schema.safeParse(raw);
+  if (!r.success) {
+    const first = r.error.issues[0];
+    throw new RuleError(
+      400,
+      first ? `${first.path.join(".") || "input"}: ${first.message}` : "Malformed request.",
+    );
+  }
+  return r.data;
+}
+
+/** The emails of the people on a team and invited to it, for the team's own
+ *  eyes (viewTeam drops them for anyone else). */
+async function emailsFor(t: StandingTeam, viewer: string | null) {
+  const me = viewer ? pid(viewer) : null;
+  if (!me || (me !== t.owner && !t.members.includes(me))) return {};
+  const users = await userStore();
+  if (!users) return {};
+  const out: Record<string, string> = {};
+  await Promise.all(
+    [t.owner, ...t.members, ...t.invited].map(async (who) => {
+      const u = await users.byId(who).catch(() => null);
+      if (u?.email) out[who] = u.email;
+    }),
+  );
+  return out;
+}
+
+const view = async (t: StandingTeam, viewer: string | null) =>
+  viewTeam(t, viewer, await emailsFor(t, viewer));
+
+export const Route = createFileRoute("/api/teams")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const store = await hackathonStore();
+        if (!store) return NO_STORE();
+        if (!checkRateLimit(`teams:get:${clientKeyFromRequest(request)}`, 900, HOUR))
+          return fail(429, "Too many requests. Try again later.");
+        const url = new URL(request.url);
+        const actor = await actorOf(request);
+        const viewer = actor ? pid(actor.id) : null;
+        try {
+          const one = url.searchParams.get("id");
+          if (one) {
+            const t = await readTeam(store, one);
+            if (!t) return fail(404, "No such team.");
+            return Response.json(
+              { ok: true, team: await view(t, viewer) },
+              { headers: { "cache-control": "no-store" } },
+            );
+          }
+          if (url.searchParams.has("mine")) {
+            if (!viewer) return fail(401, "Sign in to see your teams.");
+            const [mine, invites] = await Promise.all([
+              teamsOf(store, viewer),
+              teamInvitesOf(store, viewer),
+            ]);
+            return Response.json(
+              {
+                ok: true,
+                teams: await Promise.all(mine.map((t) => view(t, viewer))),
+                invites: invites.map((t) => viewTeam(t, viewer)),
+              },
+              { headers: { "cache-control": "no-store" } },
+            );
+          }
+          return fail(400, "Ask for ?mine=1 or ?id=<team>.");
+        } catch (error) {
+          if (error instanceof RuleError) return fail(error.status, error.message);
+          console.error("teams:", error);
+          return fail(500, "Could not load that. Try again.");
+        }
+      },
+
+      POST: async ({ request }) => {
+        const actor = await actorOf(request);
+        if (!actor) return fail(401, "Sign in to DevStation Hackathons first.");
+        const me = pid(actor.id);
+        if (
+          !checkRateLimit(`teams:post:${me}`, 120, HOUR) ||
+          !checkRateLimit(`teams:post-ip:${clientKeyFromRequest(request)}`, 300, HOUR)
+        )
+          return fail(429, "Too many changes. Try again later.");
+        const store = await hackathonStore();
+        if (!store) return NO_STORE();
+        const now = Date.now();
+        try {
+          const body = parse(actionSchema, await request.json().catch(() => null));
+          const answer = async (t: StandingTeam | null) =>
+            Response.json({ ok: true, team: t ? await view(t, me) : null });
+          const link = (teamId: string) => ({ to: "team" as const, id: teamId });
+
+          switch (body.action) {
+            case "create": {
+              const input = parse(teamInputSchema, body.team);
+              return answer(
+                await insertTeam(store, createTeam(input, me, newTeamId(input.name), now)),
+              );
+            }
+            case "update": {
+              const input = parse(teamInputSchema, body.team);
+              const { after } = await changeTeam(store, body.id, (t) =>
+                editTeam(t, me, input, now),
+              );
+              return answer(after);
+            }
+            case "invite": {
+              if (!checkRateLimit(`teams:invite:${me}`, 60, HOUR))
+                throw new RuleError(429, "You are sending a lot of invitations. Try again later.");
+              const people = (await resolvePeople(body.people, "people")) as string[];
+              const { before, after } = await changeTeam(store, body.id, (t) =>
+                inviteToTeam(t, me, people, now),
+              );
+              await notify(
+                store,
+                after.invited.filter((m) => !before.invited.includes(m)),
+                {
+                  kind: "team-invite",
+                  text: `${actor.name} invited you to join the team ${after.name}`,
+                  link: link(after.id),
+                  actor: me,
+                },
+              );
+              return answer(after);
+            }
+            case "join": {
+              const { before, after } = await changeTeam(store, body.id, (t) =>
+                joinTeam(t, me, now),
+              );
+              if (!before.members.includes(me)) {
+                await notify(store, [after.owner], {
+                  kind: "team-joined",
+                  text: `${actor.name} accepted your invite to ${after.name}`,
+                  link: link(after.id),
+                  actor: me,
+                });
+                await notify(store, after.members, {
+                  kind: "team-joined",
+                  text: `${actor.name} joined ${after.name}`,
+                  link: link(after.id),
+                  actor: me,
+                });
+              }
+              return answer(after);
+            }
+            case "decline": {
+              const { after } = await changeTeam(store, body.id, (t) => declineTeam(t, me, now));
+              return answer(after);
+            }
+            case "leave": {
+              const { after } = await changeTeam(store, body.id, (t) =>
+                leaveStandingTeam(t, me, now),
+              );
+              return answer(after);
+            }
+            case "remove-member": {
+              const { after } = await changeTeam(store, body.id, (t) =>
+                removeFromTeam(t, me, body.member, now),
+              );
+              return answer(after);
+            }
+            case "delete": {
+              const t = await readTeam(store, body.id);
+              if (!t) throw new RuleError(404, "No such team.");
+              mayDeleteTeam(t, me);
+              await deleteTeam(store, t, now);
+              return answer(null);
+            }
+          }
+        } catch (error) {
+          if (error instanceof RuleError) return fail(error.status, error.message);
+          console.error("teams:", error);
+          return fail(500, "Could not save that. Try again.");
+        }
+      },
+    },
+  },
+});

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { z } from "zod";
 import {
   ArrowRight,
+  CalendarClock,
   CalendarDays,
   Coins,
   Flag,
@@ -91,6 +92,10 @@ interface Row {
   chains: number[];
   /** Run on the organiser's own platform. */
   external: boolean;
+  /** Hosted events: when registration closes, if before the deadline, and
+   *  whether it is open now. */
+  registrationEndsAt?: number | null;
+  registrationOpen?: boolean;
   createdAt: number;
   tracks: string[];
   /** Artwork, when the event has its own. */
@@ -138,6 +143,8 @@ function useRows(): { rows: Row[]; loading: boolean; error: string | null; canCr
       entries: e.entries,
       chains: e.chains,
       external: false,
+      registrationEndsAt: e.registrationEndsAt,
+      registrationOpen: e.registrationOpen,
       createdAt: e.createdAt,
       tracks: [],
     }));
@@ -553,6 +560,11 @@ function FeaturedCard({ r }: { r: Row }) {
           {r.title}
         </h3>
         {r.tagline && <p className="mt-1 line-clamp-2 text-sm text-white/70">{r.tagline}</p>}
+        {registrationNote(r) && (
+          <div className="mt-3 inline-flex items-center gap-1.5 self-start rounded-full bg-white/10 px-2.5 py-1 text-xs text-white/85 ring-1 ring-inset ring-white/15">
+            <CalendarClock className="h-3.5 w-3.5" /> {registrationNote(r)}
+          </div>
+        )}
         <div className="mt-auto flex items-end justify-between gap-3 pt-6">
           <div className="min-w-0">
             <div className="text-[11px] uppercase tracking-wider text-white/50">Prizes</div>
@@ -567,6 +579,32 @@ function FeaturedCard({ r }: { r: Row }) {
         </div>
       </div>
     </Link>
+  );
+}
+
+/** A hosted event's registration window, while it still matters: "Registration
+ *  closes in 2 days" when it closes before the deadline, and "Registration
+ *  closed" once it has while submissions are still open. Null otherwise. */
+function registrationNote(r: Row): string | null {
+  if (r.external || (r.phase !== "upcoming" && r.phase !== "open")) return null;
+  if (r.registrationOpen)
+    return r.registrationEndsAt ? `Registration closes ${relative(r.registrationEndsAt)}` : null;
+  return "Registration closed";
+}
+
+function RegistrationLine({ r }: { r: Row }) {
+  const note = registrationNote(r);
+  if (!note) return null;
+  return (
+    <div
+      className={cn(
+        "mt-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+        r.registrationOpen ? "bg-info/10 text-info" : "bg-surface-2 text-muted-foreground",
+      )}
+    >
+      <CalendarClock className="h-3.5 w-3.5" />
+      {note}
+    </div>
   );
 }
 
@@ -630,6 +668,7 @@ function ResultRow({ r, carrying }: { r: Row; carrying: Carry | null }) {
             {r.tagline && (
               <p className="mt-2 line-clamp-2 text-sm text-foreground/80">{r.tagline}</p>
             )}
+            <RegistrationLine r={r} />
             {r.chains.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {r.chains.map((c) => (

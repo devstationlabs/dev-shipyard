@@ -33,6 +33,14 @@
 //
 // An event may be `external`: run on another platform, listed here with its
 // official links. Registration and submission on DevStation are off for it.
+//
+// Registration has a window: from publication until `registrationEndsAt`, or
+// the submission deadline when the organisers set none. Being signed in is not
+// being registered: only someone with their own entry (registering creates
+// it) or an accepted place on another entrant's team may submit, and once
+// registration closes nobody new can join, by registering or by accepting a
+// team invitation. Those who registered in time submit and edit until the
+// deadline.
 
 import { z } from "zod";
 
@@ -184,6 +192,9 @@ export const eventInputSchema = z
     /** Epoch ms (UTC). Submissions open at startsAt and close at deadline. */
     startsAt: z.number().int().positive(),
     deadline: z.number().int().positive(),
+    /** Epoch ms (UTC): registration closes here. Absent: at the deadline.
+     *  It must be after the event was created and on or before the deadline. */
+    registrationEndsAt: z.number().int().positive().optional(),
     /** When winners are expected, for display. */
     resultsBy: z.number().int().positive().optional(),
     chains: z.array(chain).min(1).default([1983, 1990]),
@@ -208,6 +219,10 @@ export const eventInputSchema = z
   .refine((e) => e.deadline > e.startsAt, {
     message: "The deadline must be after the start",
     path: ["deadline"],
+  })
+  .refine((e) => e.registrationEndsAt === undefined || e.registrationEndsAt <= e.deadline, {
+    message: "Registration must close on or before the submission deadline",
+    path: ["registrationEndsAt"],
   })
   .refine((e) => new Set(e.tracks.map((t) => t.id)).size === e.tracks.length, {
     message: "Two tracks have the same id",
@@ -436,6 +451,45 @@ export function phaseOf(
   return "judging";
 }
 
+/** When registration closes: `registrationEndsAt`, or the deadline. */
+export function registrationClosesAt(
+  e: Pick<HackEvent, "deadline" | "registrationEndsAt">,
+): number {
+  return e.registrationEndsAt ?? e.deadline;
+}
+
+/** Whether new people may register (or join a team) now: from publication
+ *  until registration closes, and never once winners are published. */
+export function registrationIsOpen(
+  e: Pick<HackEvent, "published" | "deadline" | "registrationEndsAt" | "winnersPublishedAt">,
+  now = Date.now(),
+): boolean {
+  return e.published && !e.winnersPublishedAt && now < registrationClosesAt(e);
+}
+
+/** A moment as the server words it in messages: "Jan 15, 2027, 08:00 UTC".
+ *  Always UTC, so the words do not depend on where the server runs. */
+export function dateText(ms: number): string {
+  const d = new Date(ms);
+  const month = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ][d.getUTCMonth()];
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${month} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${hh}:${mm} UTC`;
+}
+
 export const PHASE_LABEL: Record<Phase, string> = {
   draft: "Draft",
   upcoming: "Upcoming",
@@ -607,6 +661,8 @@ export function createEvent(
   createKey?: string,
 ): HackEvent {
   const creator = pid(by);
+  if (input.registrationEndsAt !== undefined && input.registrationEndsAt <= now)
+    throw new RuleError(400, "Registration must close after the event is created.");
   return {
     ...input,
     prizes: withPrizeIds(input.prizes),
@@ -678,10 +734,14 @@ export function editEvent(
   if (shown && now >= e.deadline && input.deadline !== e.deadline && input.deadline > now) {
     throw new RuleError(409, "Entries have been made public, so submissions cannot reopen.");
   }
+  if (input.registrationEndsAt !== undefined && input.registrationEndsAt <= e.createdAt)
+    throw new RuleError(400, "Registration must close after the event was created.");
   const prizes = withPrizeIds(input.prizes);
   return {
     ...e,
     ...input,
+    // Cleared on the form: registration closes at the deadline again.
+    registrationEndsAt: input.registrationEndsAt,
     prizes,
     // The creator stays an organiser whatever the list says.
     organisers: [...new Set([e.createdBy, ...input.organisers])],
@@ -720,15 +780,14 @@ function notExternal(e: HackEvent) {
     );
 }
 
+/** Refuses registering, and joining a team, outside the registration window
+ *  (see the top of this file). */
 function registrationOpen(e: HackEvent, now: number) {
   notExternal(e);
-  const phase = phaseOf(e, now);
-  if (phase !== "upcoming" && phase !== "open") {
-    throw new RuleError(
-      409,
-      phase === "draft" ? "This event is not published." : "Registration is closed.",
-    );
-  }
+  if (!e.published) throw new RuleError(409, "This event is not published.");
+  if (e.winnersPublishedAt) throw new RuleError(409, "Registration is closed.");
+  const closes = registrationClosesAt(e);
+  if (now >= closes) throw new RuleError(409, `Registration closed on ${dateText(closes)}.`);
 }
 
 function roomFor(e: HackEvent, current: Entry | null, stats: EntryStats) {
@@ -907,11 +966,30 @@ export function submit(
     const taken = Object.values(e.claims).some((c) => c.status === "accepted");
     if (taken) throw new RuleError(409, "This bounty has been claimed.");
   }
-  roomFor(e, current, ctx.stats);
+  // Being signed in is not being registered: an entry of your own (accepted
+  // teammates were refused above; their captain submits).
+  if (!current) {
+    throw new RuleError(
+      409,
+      registrationIsOpen(e, now)
+        ? "Register for this hackathon first."
+        : `Registration for this hackathon closed on ${dateText(registrationClosesAt(e))}, so you can't submit.`,
+    );
+  }
   const w = pid(by);
-  const base = current ?? blankEntry(w, now);
+  const base = current;
   const prev = base.submission;
   const { team, members, ...fields } = input;
+  // Nobody new can join once registration closes, so inviting them is refused
+  // rather than sending invitations that cannot be accepted.
+  if (!registrationIsOpen(e, now)) {
+    const added = members.filter((m) => m !== w && !base.team.invited.includes(m));
+    if (added.length)
+      throw new RuleError(
+        409,
+        `Registration closed on ${dateText(registrationClosesAt(e))}, so new teammates can't be invited.`,
+      );
+  }
   const submission: Submission = {
     ...fields,
     id: prev?.id ?? newSubmissionId(),
@@ -1182,6 +1260,8 @@ export interface EventSummary {
   published: boolean;
   startsAt: number;
   deadline: number;
+  /** When registration closes, if before the deadline. */
+  registrationEndsAt?: number;
   winnersPublishedAt?: number;
   prizePool: PoolLine[];
   participants: number;
@@ -1208,6 +1288,7 @@ export function summarise(
     published: e.published,
     startsAt: e.startsAt,
     deadline: e.deadline,
+    ...(e.registrationEndsAt ? { registrationEndsAt: e.registrationEndsAt } : {}),
     ...(e.winnersPublishedAt ? { winnersPublishedAt: e.winnersPublishedAt } : {}),
     prizePool: prizePool(e.prizes),
     participants: counts.participants,
@@ -1231,6 +1312,9 @@ export function listItem(s: EventSummary, now = Date.now()) {
     phase: phaseOf(s, now),
     startsAt: s.startsAt,
     deadline: s.deadline,
+    /** Set when registration closes before the deadline. */
+    registrationEndsAt: s.registrationEndsAt ?? null,
+    registrationOpen: registrationIsOpen(s, now),
     prizePool: s.prizePool,
     participants: s.participants,
     entries: s.entries,
@@ -1326,6 +1410,8 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
     entriesPublic: e.entriesPublic === true,
     role: organiser ? ("organiser" as const) : judge ? ("judge" as const) : ("builder" as const),
     registered: !!myEntry || !!memberOf,
+    registrationOpen: registrationIsOpen(e, now),
+    registrationClosesAt: registrationClosesAt(e),
     mine: myEntry?.submission ? viewSubmission(e, myEntry, true) : null,
     myTeam: myEntry ? { ...myEntry.team } : null,
     memberOf,

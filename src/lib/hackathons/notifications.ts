@@ -2,8 +2,9 @@
 // shapes only; notifications.server.ts stores them and the API serves them.
 //
 // Where they come from:
-//   - each account's own box (`notes/<account>`): invitations, teammates
-//     joining, shortlists, wins, comments, likes. Written once per recipient
+//   - each account's own box (`notes/<account>`): invitations (to an event
+//     team, a project or a standing team), teammates joining, shortlists,
+//     wins, comments, likes. Written once per recipient
 //     when the thing happens, never for the person who did it.
 //   - one global feed (`notes-all`): new hackathons, for everyone. Merged into
 //     each account's list when read, showing only items after the account was
@@ -39,10 +40,12 @@ export const NOTE_KINDS = [
 ] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
-/** Where a notification leads: an event page (optionally a tab) or a project. */
+/** Where a notification leads: an event page (optionally a tab), a project or
+ *  a standing team (teams.ts). */
 export type NoteLink =
   | { to: "event"; id: string; tab?: "overview" | "participants" | "projects" | "updates" }
-  | { to: "project"; id: string };
+  | { to: "project"; id: string }
+  | { to: "team"; id: string };
 
 export interface Note {
   id: string;

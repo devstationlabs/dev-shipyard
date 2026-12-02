@@ -132,6 +132,8 @@ function SubmitForm({ event: e }: { event: EventView }) {
 
   const open = e.phase === "open";
   const onTeam = e.memberOf;
+  // Only registered people submit (model.ts): signed in is not enough.
+  const unregistered = !!me.data?.user && !e.registered;
 
   const save = async () => {
     setError(null);
@@ -225,6 +227,28 @@ function SubmitForm({ event: e }: { event: EventView }) {
               You are on <Person address={onTeam} />
               &apos;s team; they submit for the team. To enter on your own, leave that team on the
               event page first.
+            </p>
+          )}
+          {unregistered && open && (
+            <p className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-warning">
+              {e.registrationOpen ? (
+                <>
+                  Register for this hackathon first: only registered builders can submit.{" "}
+                  <Link
+                    to="/hackathons/$id"
+                    params={{ id: e.id }}
+                    className="font-medium underline"
+                  >
+                    Register on the event page
+                  </Link>
+                  , then come back.
+                </>
+              ) : (
+                <>
+                  Registration for this hackathon closed {when(e.registrationClosesAt)}, so you
+                  can&apos;t submit. Only people who registered in time take part.
+                </>
+              )}
             </p>
           )}
           {!open && (
@@ -384,7 +408,11 @@ function SubmitForm({ event: e }: { event: EventView }) {
           )}
           {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <button onClick={save} disabled={busy || !open || !!onTeam} className={buttonCls}>
+            <button
+              onClick={save}
+              disabled={busy || !open || !!onTeam || unregistered}
+              className={buttonCls}
+            >
               <Send className="h-3.5 w-3.5" />{" "}
               {me.data?.user ? (mine ? "Save changes" : "Submit") : "Sign in to submit"}
             </button>

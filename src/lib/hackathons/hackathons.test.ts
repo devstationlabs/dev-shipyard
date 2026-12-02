@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { afterEach, beforeAll, describe, expect, it, setSystemTime } from "bun:test";
 import { diskDocStore } from "@/lib/records/doc-store.server";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +14,10 @@ import {
   formatAmount,
   idForCreate,
   leaveTeam,
+  listItem,
+  registrationClosesAt,
+  registrationIsOpen,
+  summarise,
   memberOfAnother,
   normaliseAmount,
   phaseOf,
@@ -101,10 +105,13 @@ let n = 0;
 const ids = () => `entry-${++n}`;
 const noCtx = (entries: Entries = {}) => ({ stats: entryStats(entries), memberOf: null });
 
-/** Submit and file the entry, as the API does. */
+/** Register (when not yet) and submit, filing the entry as the API does. */
 function enter(e: HackEvent, entries: Entries, who: string, over = {}, at = open): Entries {
   const w = who.toLowerCase();
-  const next = submit(e, entries[w] ?? null, w, entry(over), at, ids, {
+  const current =
+    entries[w] ??
+    register(e, null, w, {}, Math.min(at, e.registrationEndsAt ?? at) - 1, entryStats(entries));
+  const next = submit(e, current, w, entry(over), at, ids, {
     stats: entryStats(entries),
     memberOf: memberOfAnother(entries, w),
   });
@@ -339,8 +346,9 @@ describe("entries", () => {
   it("refuses new entries once the event is full", () => {
     const e = fresh({ maxEntries: 1 });
     const entries = enter(e, {}, ALICE);
+    // Nobody else can register, so nobody else can submit.
     expect(() => submit(e, null, BOB, entry({ contract: BOB }), open, ids, noCtx(entries))).toThrow(
-      "full",
+      "Register for this hackathon first",
     );
     expect(() =>
       register(e, null, BOB, { team: "", invite: [] }, open, entryStats(entries)),
@@ -471,6 +479,115 @@ describe("teams do not nest", () => {
     expect(() => acceptInvite(e, null, bobAsCaptain, CAROL, open, entryStats(entries))).toThrow(
       "joined another team",
     );
+  });
+});
+
+describe("registration window", () => {
+  // Registration closes two days in; submissions close after seven.
+  const closes = T0 + 2 * DAY;
+  const windowed = (over: Record<string, unknown> = {}) =>
+    fresh({ registrationEndsAt: closes, ...over });
+  const before = T0 + DAY;
+  const after = T0 + 3 * DAY;
+
+  it("validates registrationEndsAt: on or before the deadline, after creation", () => {
+    expect(input({ registrationEndsAt: T0 + 7 * DAY }).registrationEndsAt).toBe(T0 + 7 * DAY);
+    expect(input().registrationEndsAt).toBeUndefined();
+    const late = eventInputSchema.safeParse({ ...input(), registrationEndsAt: T0 + 8 * DAY });
+    expect(late.success).toBe(false);
+    expect(late.error!.issues[0].path).toEqual(["registrationEndsAt"]);
+    expect(late.error!.issues[0].message).toContain("on or before the submission deadline");
+    // Before the event exists: refused when creating and when editing.
+    expect(() => createEvent(input({ registrationEndsAt: T0 - DAY }), ORG, T0, "x-0001")).toThrow(
+      "after the event is created",
+    );
+    const e = fresh();
+    expect(() =>
+      editEvent(e, input({ registrationEndsAt: T0 - 2 * DAY }), ORG, before, entryStats({})),
+    ).toThrow("after the event was created");
+  });
+
+  it("without registrationEndsAt, registration closes at the deadline (as before)", () => {
+    const e = fresh();
+    expect(registrationClosesAt(e)).toBe(e.deadline);
+    expect(registrationIsOpen(e, T0 - 1)).toBe(true); // published, not started
+    expect(registrationIsOpen(e, closed - 2 * DAY)).toBe(true);
+    expect(registrationIsOpen(e, e.deadline)).toBe(false);
+    expect(registrationIsOpen({ ...e, published: false }, before)).toBe(false);
+    expect(() => register(e, null, ALICE, {}, T0 + 6 * DAY, entryStats({}))).not.toThrow();
+    expect(() => register(e, null, ALICE, {}, closed, entryStats({}))).toThrow(
+      "Registration closed on Jan 22, 2027, 08:00 UTC.",
+    );
+  });
+
+  it("with registrationEndsAt, registration closes then; the edit can clear it", () => {
+    const e = windowed();
+    expect(registrationClosesAt(e)).toBe(closes);
+    expect(() => register(e, null, ALICE, {}, before, entryStats({}))).not.toThrow();
+    expect(() => register(e, null, ALICE, {}, after, entryStats({}))).toThrow(
+      "Registration closed on Jan 17, 2027, 08:00 UTC.",
+    );
+    expect(viewFor(e, {}, ALICE, before)!.registrationOpen).toBe(true);
+    expect(viewFor(e, {}, ALICE, after)!.registrationOpen).toBe(false);
+    const cleared = editEvent(e, input(), ORG, after, entryStats({}));
+    expect(cleared.registrationEndsAt).toBeUndefined();
+    expect(registrationIsOpen(cleared, after)).toBe(true);
+  });
+
+  it("refuses a submission from someone who never registered, before and after the close", () => {
+    const e = windowed();
+    expect(() => submit(e, null, ALICE, entry(), before, ids, noCtx())).toThrow(
+      "Register for this hackathon first.",
+    );
+    expect(() => submit(e, null, ALICE, entry(), after, ids, noCtx())).toThrow(
+      "Registration for this hackathon closed on Jan 17, 2027, 08:00 UTC, so you can't submit.",
+    );
+    // Without a window of its own, the close is the deadline, when submissions
+    // close anyway.
+    expect(() => submit(fresh(), null, ALICE, entry(), before, ids, noCtx())).toThrow(
+      "Register for this hackathon first.",
+    );
+  });
+
+  it("someone who registered in time submits and edits after the close, until the deadline", () => {
+    const e = windowed();
+    let entries: Entries = { [ALICE]: register(e, null, ALICE, {}, before, entryStats({})) };
+    entries = enter(e, entries, ALICE, {}, after);
+    expect(subOf(entries, ALICE).title).toBe("QIE Lend");
+    entries = enter(e, entries, ALICE, { title: "QIE Lend v2" }, after + DAY);
+    expect(subOf(entries, ALICE).title).toBe("QIE Lend v2");
+    expect(() => enter(e, entries, ALICE, { title: "Too late" }, closed)).toThrow("closed");
+    // New teammates cannot be invited once nobody new can join.
+    expect(() => enter(e, entries, ALICE, { members: [BOB] }, after)).toThrow(
+      "new teammates can't be invited",
+    );
+  });
+
+  it("joining a team after registration closes is refused, before it is not", () => {
+    const e = windowed();
+    const captain = register(e, null, ALICE, { team: "A", invite: [BOB, CAROL] }, before, {
+      ...entryStats({}),
+    });
+    const entries: Entries = { [ALICE]: captain };
+    expect(() => acceptInvite(e, null, captain, BOB, before, entryStats(entries))).not.toThrow();
+    expect(() => acceptInvite(e, null, captain, CAROL, after, entryStats(entries))).toThrow(
+      "Registration closed on",
+    );
+  });
+
+  it("the list knows when registration closes", () => {
+    const e = windowed();
+    const s = summarise(e, { participants: 0, entries: 0 });
+    expect(s.registrationEndsAt).toBe(closes);
+    expect(listItem(s, before)).toMatchObject({
+      registrationEndsAt: closes,
+      registrationOpen: true,
+    });
+    expect(listItem(s, after)).toMatchObject({ phase: "open", registrationOpen: false });
+    expect(listItem(summarise(fresh(), { participants: 0, entries: 0 }), before)).toMatchObject({
+      registrationEndsAt: null,
+      registrationOpen: true,
+    });
   });
 });
 
@@ -1088,7 +1205,16 @@ describe("/api/hackathons", () => {
     ]);
   });
 
-  it("a builder submits; the wallet comes from the session, not the body", async () => {
+  it("a builder registers, then submits; the wallet comes from the session, not the body", async () => {
+    const unregistered = await post(ALICE, {
+      action: "submit",
+      id,
+      submission: entry({ contract: ALICE, track: "" }),
+    });
+    expect(unregistered.status).toBe(409);
+    expect(unregistered.body.message).toBe("Register for this hackathon first.");
+    expect((await post(ALICE, { action: "register", id })).status).toBe(200);
+    expect((await post(BOB, { action: "register", id })).status).toBe(200);
     const r = await post(ALICE, {
       action: "submit",
       id,
@@ -1197,6 +1323,70 @@ describe("/api/hackathons", () => {
   it("unknown events are 404", async () => {
     expect((await get(null, "?id=nope-0000")).status).toBe(404);
     expect((await post(ALICE, { action: "register", id: "nope-0000" })).status).toBe(404);
+  });
+
+  describe("with a registration window", () => {
+    afterEach(() => setSystemTime());
+    let wid = "";
+
+    it("refuses registrationEndsAt after the deadline", async () => {
+      const r = await post(ORG, {
+        action: "create",
+        event: { ...live, title: "Window Cup", registrationEndsAt: live.deadline + 1 },
+      });
+      expect(r.status).toBe(400);
+      expect(r.body.message).toContain("registrationEndsAt");
+    });
+
+    it("lets people register until it closes; after, only the registered submit", async () => {
+      const t = Date.now();
+      const created = await post(ORG, {
+        action: "create",
+        event: { ...live, title: "Window Cup", registrationEndsAt: t + 60 * 60_000 },
+      });
+      expect(created.status).toBe(200);
+      wid = created.body.event.id;
+      expect(created.body.event.registrationOpen).toBe(true);
+      const listed = (await get(null)).body.events.find((e: Answer) => e.id === wid);
+      expect(listed.registrationEndsAt).toBe(t + 60 * 60_000);
+      const reg = await post(ALICE, {
+        action: "register",
+        id: wid,
+        registration: { team: "Window", invite: [CAROL] },
+      });
+      expect(reg.status).toBe(200);
+
+      // Two hours on: registration has closed, submissions have not.
+      setSystemTime(new Date(t + 2 * 60 * 60_000));
+      const late = await post(BOB, { action: "register", id: wid });
+      expect(late.status).toBe(409);
+      expect(late.body.message).toStartWith("Registration closed on ");
+      const join = await post(CAROL, { action: "join-team", id: wid, captain: ALICE });
+      expect(join.status).toBe(409);
+      expect(join.body.message).toStartWith("Registration closed on ");
+      const stranger = await post(BOB, {
+        action: "submit",
+        id: wid,
+        submission: entry({ contract: `0x${"9".repeat(40)}`, track: "" }),
+      });
+      expect(stranger.status).toBe(409);
+      expect(stranger.body.message).toContain("so you can't submit");
+      const view = (await get(BOB, `?id=${wid}`)).body.event;
+      expect(view.registrationOpen).toBe(false);
+      expect(view.registered).toBe(false);
+      const ok = await post(ALICE, {
+        action: "submit",
+        id: wid,
+        submission: entry({
+          contract: `0x${"8".repeat(40)}`,
+          track: "",
+          team: "Window",
+          members: [CAROL],
+        }),
+      });
+      expect(ok.status).toBe(200);
+      expect(ok.body.event.mine.title).toBe("QIE Lend");
+    });
   });
 });
 

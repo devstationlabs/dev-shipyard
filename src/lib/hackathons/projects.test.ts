@@ -166,6 +166,7 @@ describe("projects", () => {
     });
     expect(stranger.status).toBe(403);
 
+    expect((await H("ana", { action: "register", id: eventId })).status).toBe(200);
     const sub = await H("ana", {
       action: "submit",
       id: eventId,

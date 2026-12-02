@@ -8,6 +8,7 @@ import type { BuildStatus, EventView, ListItem } from "./model";
 import type { EntryProof } from "./proof.server";
 import type { ProjectComment, ProjectSummary, ProjectView } from "./projects";
 import type { FeaturedBuildsView } from "./featured-builds";
+import type { TeamView } from "./teams";
 import { NOTES_KEY } from "./notifications-client";
 
 export interface ListAnswer {
@@ -223,7 +224,9 @@ export function useMyHackathons(enabled = true) {
     queryFn: async () =>
       (
         await getJson<{
-          events: Array<ListItem & { organiser: boolean; myStatus: BuildStatus | null }>;
+          events: Array<
+            ListItem & { organiser: boolean; registered: boolean; myStatus: BuildStatus | null }
+          >;
         }>("/api/hackathons?mine=1")
       ).events,
   });
@@ -351,4 +354,59 @@ export async function featuredBuildsAction(
     );
   }
   return answer;
+}
+
+// --- standing teams (api/teams) -------------------------------------------------------
+
+export type { TeamView } from "./teams";
+
+export function useMyTeams(enabled = true) {
+  return useQuery({
+    queryKey: ["my-teams"],
+    enabled,
+    staleTime: 10_000,
+    queryFn: () => getJson<{ teams: TeamView[]; invites: TeamView[] }>("/api/teams?mine=1"),
+  });
+}
+
+export function useTeam(id: string) {
+  return useQuery({
+    queryKey: ["team", id],
+    enabled: !!id,
+    staleTime: 10_000,
+    queryFn: async () =>
+      (await getJson<{ team: TeamView }>(`/api/teams?id=${encodeURIComponent(id)}`)).team,
+  });
+}
+
+/** Send a change to a team. Resolves with the team as you now see it (null
+ *  once deleted). */
+export async function teamAction(body: Record<string, unknown>): Promise<TeamView | null> {
+  const res = await fetch("/api/teams", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const answer = (await res.json().catch(() => null)) as {
+    team?: TeamView | null;
+    message?: string;
+  } | null;
+  if (!res.ok || !answer) {
+    throw new Error(
+      res.status === 401
+        ? "Sign in to DevStation Hackathons to continue."
+        : (answer?.message ?? "Could not save that. Try again."),
+    );
+  }
+  return answer.team ?? null;
+}
+
+export function useRefreshTeams() {
+  const qc = useQueryClient();
+  return (id?: string) => {
+    void qc.invalidateQueries({ queryKey: ["my-teams"] });
+    if (id) void qc.invalidateQueries({ queryKey: ["team", id] });
+    void qc.invalidateQueries({ queryKey: NOTES_KEY });
+  };
 }
