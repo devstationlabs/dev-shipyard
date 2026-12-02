@@ -430,26 +430,44 @@ running function: trigger a redeploy afterwards, or the old value stays live.
 
 ## Remix IDE and hackathons
 
-**Remix IDE** (LaunchKit → Remix IDE) is served from a second address of the
-same deployment so it never shares an origin with the wallet. On the
-production site that address is `devstation-labs-app.netlify.app` (built in);
-elsewhere set:
+Two more hostnames serve parts of the same deployment. On Netlify add both as
+**domain aliases** of the site (Domain management → Add domain alias); with
+Netlify DNS the record and certificate are created for you.
 
-| Variable            | Example                       | Meaning                                                                                                                                               |
-| ------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REMIX_IDE_ORIGIN`  | `https://ide.example.com`     | Where Remix is served (a host of this deployment that serves nothing else, and has never served the console: browsers keep a wallet vault per origin) |
-| `REMIX_IDE_PARENTS` | `https://console.example.com` | Console origins allowed to embed it (comma-separated)                                                                                                 |
+| Hostname                      | What it serves                                                       |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `ide.devstation.online`       | The Remix IDE, with the DevStation wallet (built-in default)         |
+| `hackathon.devstation.online` | DevStation Hackathons: its own app, with email and password accounts |
 
-**Hackathons and bounties** (/hackathons) keep their events in the console's
-records store (Netlify Blobs). Creating events is limited to organiser
-wallets:
+**Remix IDE** (LaunchKit → Remix IDE) is served from its own origin so it
+never shares one with the wallet. That origin must never have served the
+console (browsers keep a wallet vault per origin), which is why it is not the
+site's netlify.app address. `netlify.toml` rewrites every path on it to the
+server, so none of the console's static files can answer there. Until the
+alias exists, the console embeds Remix's public site without the wallet.
+Elsewhere set:
 
-| Variable               | Example         | Meaning                                                                                                |
-| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
-| `HACKATHON_ORGANISERS` | `0xabc…,0xdef…` | Wallets that may create events (comma-separated). Each event then names its own organisers and judges. |
+| Variable            | Example                       | Meaning                                                                    |
+| ------------------- | ----------------------------- | -------------------------------------------------------------------------- |
+| `REMIX_IDE_ORIGIN`  | `https://ide.example.com`     | Where Remix is served (a host of this deployment that serves nothing else) |
+| `REMIX_IDE_PARENTS` | `https://console.example.com` | Console origins allowed to embed it (comma-separated)                      |
 
-With the variable unset nobody can create events; existing events keep
-working.
+**DevStation Hackathons** keeps accounts, events and entries in the console's
+records store (Netlify Blobs). People register with a name, an email and a
+password and confirm the email with a six-digit code; a wallet is optional and
+is linked for payouts and deploy proofs.
+
+| Variable               | Example                                             | Meaning                                                                                   |
+| ---------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`       | `re_…`                                              | Sends the confirmation and password-reset codes. Required: without it nobody can register |
+| `MAIL_FROM`            | `DevStation Hackathons <noreply@devstation.online>` | Sender; its domain must be verified in Resend                                             |
+| `SESSION_SECRET`       | 48 random bytes, base64                             | Keys the hashed codes (and the other session cookies). Required in production             |
+| `HACKATHON_ORGANISERS` | `you@example.com,0xabc…`                            | Accounts (email, id or linked wallet) that may create events                              |
+
+With `HACKATHON_ORGANISERS` unset nobody can create events; existing events
+keep working. QIE Hackathon 3.0 is listed from QIE's site
+(`src/lib/hackathons/featured.ts`); its registration and submission stay on
+hackathon.qie.digital.
 
 ## Running on another domain
 
