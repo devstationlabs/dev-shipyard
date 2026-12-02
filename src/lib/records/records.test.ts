@@ -2,8 +2,20 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { diskDocStore } from "./doc-store.server";
-import { applyRefund, applyUse, capsFor, DEFAULT_CAPS, hashIp } from "./usage.server";
+import { diskDocStore, UNCHANGED } from "./doc-store.server";
+import {
+  applyRefund,
+  applyUse,
+  capsFor,
+  DEFAULT_CAPS,
+  FAIL_CLOSED,
+  hashIp,
+  shardCaps,
+  shardOf,
+  SHARDS,
+  takeQuota,
+  usageToday,
+} from "./usage.server";
 import { applyShowcase, upsertApp } from "./apps.server";
 import { addCount, markSeen, mergeCounts } from "./activity.server";
 import { assessStatus, type StatusInput } from "./status.server";
@@ -77,6 +89,42 @@ describe("daily usage", () => {
       ...DEFAULT_CAPS.ai,
       global: 10,
     });
+  });
+});
+
+describe("shared quotas under load", () => {
+  it("value-moving services fail closed and keep one exact counter", () => {
+    expect([...FAIL_CLOSED].sort()).toEqual(["drip", "qiefaucet", "sponsor"]);
+    for (const s of FAIL_CLOSED) expect(SHARDS[s]).toBe(1);
+  });
+
+  it("a wallet always counts in the same shard; the global cap is split", () => {
+    const who = { wallet: "0xAbC", ip: "h1" };
+    expect(shardOf("ai", who)).toBe(shardOf("ai", { wallet: "0xabc", ip: "h2" }));
+    expect(shardOf("drip", who)).toBe(0);
+    expect(shardCaps("ai", { global: 4000, perWallet: 150, perIp: 300 }).global).toBe(1000);
+    expect(shardCaps("drip", DEFAULT_CAPS.drip)).toEqual(DEFAULT_CAPS.drip);
+  });
+
+  it("a refused request writes nothing to the shared counter", async () => {
+    const wallet = `0x${"7".repeat(40)}`;
+    for (let i = 0; i < DEFAULT_CAPS.qiefaucet.perWallet; i++) {
+      expect((await takeQuota("qiefaucet", { wallet })).ok).toBe(true);
+    }
+    const before = (await usageToday())?.qiefaucet;
+    const refused = await takeQuota("qiefaucet", { wallet });
+    expect(refused).toMatchObject({ ok: false, reason: "wallet" });
+    const after = (await usageToday())?.qiefaucet;
+    expect(after?.used).toBe(before?.used);
+  });
+
+  it("an update that returns UNCHANGED leaves the document alone", async () => {
+    const store = diskDocStore(dir);
+    await store.update("same/doc", () => ({ n: 1 }));
+    const r = await store.updateIf<{ n: number }>("same/doc", () => UNCHANGED);
+    expect(r).toEqual({ n: 1 });
+    expect(await store.updateIf("missing/one", () => UNCHANGED)).toBeNull();
+    expect(await store.get("missing/one")).toBeNull();
   });
 });
 

@@ -11,14 +11,38 @@
 // Caps can be changed without a deploy through environment variables:
 // USAGE_CAP_<SERVICE>_<GLOBAL|WALLET|IP>, e.g. USAGE_CAP_AI_GLOBAL=5000.
 //
-// IP addresses are stored hashed. When no store is available (a serverless
-// host without Blobs) quotas are not enforced here and the in-memory limits
-// and on-chain budgets remain; that is logged, not hidden.
+// IP addresses are stored hashed.
+//
+// Services that give away value (the testnet drip, QIE's faucet fallback and
+// mainnet gas sponsorship) FAIL CLOSED: when no store exists, or a write keeps
+// losing the compare-and-swap race, the request is refused rather than let
+// through uncounted. The AI and publishing fail open, logged: an outage of the
+// counter must not take them down, and their other limits still apply.
+//
+// Contention: a refused request writes nothing (its tally goes to a separate,
+// best-effort document), and the busy services split their day into shards
+// keyed by wallet (or address when there is no wallet), so concurrent users
+// rarely race for one document. Value-moving services keep a single shard:
+// their volume is low and their caps must be exact.
 
-import { docStore, utcDay } from "./doc-store.server";
+import { docStore, UNCHANGED, utcDay } from "./doc-store.server";
 
-export type Service = "ai" | "drip" | "sponsor" | "publish";
-export const SERVICES: readonly Service[] = ["ai", "drip", "sponsor", "publish"];
+export type Service = "ai" | "drip" | "sponsor" | "publish" | "qiefaucet";
+export const SERVICES: readonly Service[] = ["ai", "drip", "sponsor", "publish", "qiefaucet"];
+
+/** Services whose quota must hold even when the counter is unavailable. */
+export const FAIL_CLOSED: ReadonlySet<Service> = new Set(["drip", "sponsor", "qiefaucet"]);
+
+/** Documents a service's day is split across. Per-wallet caps stay exact
+ *  (a wallet always maps to one shard); the global cap is divided between
+ *  shards, and a per-address cap applies within a shard. */
+export const SHARDS: Record<Service, number> = {
+  ai: 4,
+  publish: 2,
+  drip: 1,
+  sponsor: 1,
+  qiefaucet: 1,
+};
 
 export interface Caps {
   /** Everyone together, per UTC day. */
@@ -33,6 +57,11 @@ export const DEFAULT_CAPS: Record<Service, Caps> = {
   drip: { global: 300, perWallet: 2, perIp: 6 },
   sponsor: { global: 200, perWallet: 4, perIp: 8 },
   publish: { global: 200, perWallet: 15, perIp: 30 },
+  // QIE's own faucet, which the drip falls back to: QIE's budget, not
+  // DevStation's, so DevStation asks it for little and never twice a day for
+  // one wallet. Requests from DevStation's servers share one set of IPs at
+  // QIE, so a flood here would get every DevStation user refused there.
+  qiefaucet: { global: 60, perWallet: 1, perIp: 2 },
 };
 
 export function capsFor(service: Service, env: NodeJS.ProcessEnv = process.env): Caps {
@@ -59,7 +88,7 @@ export interface UsageDoc {
 
 export type QuotaResult =
   | { ok: true; enforced: boolean }
-  | { ok: false; reason: "global" | "wallet" | "ip"; message: string };
+  | { ok: false; reason: "global" | "wallet" | "ip" | "unavailable"; message: string };
 
 /** IP addresses are kept only as a short hash (sha256, 16 hex). Node's
  *  crypto is loaded on use: see doc-store.server.ts. */
@@ -89,7 +118,15 @@ const MESSAGES: Record<Service, Record<"global" | "wallet" | "ip", string>> = {
     wallet: "This wallet has published as many times as it can today.",
     ip: "This connection has published as many times as it can today.",
   },
+  qiefaucet: {
+    global: "Today's test QIE through QIE's faucet is used up. Try qie.digital/faucet directly.",
+    wallet: "This wallet has already asked QIE's faucet today.",
+    ip: "This connection has already asked QIE's faucet today.",
+  },
 };
+
+const UNAVAILABLE =
+  "DevStation cannot check today's limit right now, so nothing was sent. Try again shortly.";
 
 /** Pure: decide and record one use against a day's document. `who.ip` is
  *  the address's hash (hashIp), never the address. */
@@ -137,34 +174,72 @@ export function applyRefund(
   return d;
 }
 
-const usageKey = (service: Service, day: string) => `usage/${day}/${service}`;
+/** The shard a request counts in: by wallet, else by address hash. */
+export function shardOf(service: Service, who: { wallet?: string | null; ip?: string | null }) {
+  const n = SHARDS[service];
+  if (n <= 1) return 0;
+  const id = (who.wallet ?? who.ip ?? "").toLowerCase();
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h % n;
+}
+
+/** A shard's caps: the global cap divided between shards (rounded up). */
+export function shardCaps(service: Service, caps: Caps): Caps {
+  const n = SHARDS[service];
+  return n <= 1 ? caps : { ...caps, global: Math.ceil(caps.global / n) };
+}
+
+const usageKey = (service: Service, day: string, shard: number) =>
+  shard === 0 ? `usage/${day}/${service}` : `usage/${day}/${service}-${shard}`;
+const refusedKey = (service: Service, day: string) => `usage/${day}/${service}-refused`;
 
 /**
  * Take one unit of today's capacity for `service`. Refused when today's
  * global, per-wallet or per-address cap is reached. When no store exists, or
- * it fails, the request is allowed (enforced: false) and the other limits
- * apply: an outage of the counter must not take the AI or the faucet down.
+ * it fails, value-moving services refuse (reason "unavailable"); the others
+ * are allowed (enforced: false) with their other limits still applying.
  */
 export async function takeQuota(
   service: Service,
   who: { wallet?: string | null; ip?: string | null },
 ): Promise<QuotaResult> {
+  const failClosed = FAIL_CLOSED.has(service);
   const store = await docStore("usage");
-  if (!store) return { ok: true, enforced: false };
-  const caps = capsFor(service);
+  if (!store) {
+    if (failClosed) {
+      console.error(`[devstation] no usage store: ${service} refused (fails closed)`);
+      return { ok: false, reason: "unavailable", message: UNAVAILABLE };
+    }
+    return { ok: true, enforced: false };
+  }
+  const caps = shardCaps(service, capsFor(service));
+  const day = utcDay();
   let refused: "global" | "wallet" | "ip" | null = null;
   try {
     const hashed = { wallet: who.wallet, ip: who.ip ? await hashIp(who.ip) : null };
-    await store.update<UsageDoc>(usageKey(service, utcDay()), (doc) => {
+    await store.updateIf<UsageDoc>(usageKey(service, day, shardOf(service, hashed)), (doc) => {
       const r = applyUse(doc, caps, hashed);
       refused = r.refused;
-      return r.doc;
+      // A refusal writes nothing to the shared counter.
+      return r.refused ? UNCHANGED : r.doc;
     });
   } catch (err) {
     console.error(`[devstation] usage counter for ${service} failed:`, err);
+    if (failClosed) return { ok: false, reason: "unavailable", message: UNAVAILABLE };
     return { ok: true, enforced: false };
   }
-  if (refused) return { ok: false, reason: refused, message: MESSAGES[service][refused] };
+  if (refused) {
+    const reason: "global" | "wallet" | "ip" = refused;
+    // Best effort, on its own document: how close to the edge the day ran.
+    void store
+      .update<Record<string, number>>(refusedKey(service, day), (d) => ({
+        ...d,
+        [reason]: (d?.[reason] ?? 0) + 1,
+      }))
+      .catch(() => undefined);
+    return { ok: false, reason, message: MESSAGES[service][reason] };
+  }
   return { ok: true, enforced: true };
 }
 
@@ -176,7 +251,9 @@ export async function refundQuota(
   if (!store) return;
   try {
     const hashed = { wallet: who.wallet, ip: who.ip ? await hashIp(who.ip) : null };
-    await store.update<UsageDoc>(usageKey(service, utcDay()), (doc) => applyRefund(doc, hashed));
+    await store.update<UsageDoc>(usageKey(service, utcDay(), shardOf(service, hashed)), (doc) =>
+      applyRefund(doc, hashed),
+    );
   } catch (err) {
     console.error(`[devstation] usage refund for ${service} failed:`, err);
   }
@@ -195,21 +272,23 @@ export async function usageToday(): Promise<Record<Service, ServiceUsage> | null
   const store = await docStore("usage");
   if (!store) return null;
   const day = utcDay();
-  const docs = await Promise.all(
-    SERVICES.map((s) => store.get<UsageDoc>(usageKey(s, day)).catch(() => null)),
-  );
-  return Object.fromEntries(
-    SERVICES.map((s, i) => {
-      const d = docs[i];
-      return [
-        s,
-        {
-          used: d?.total ?? 0,
-          cap: capsFor(s).global,
-          wallets: Object.keys(d?.wallet ?? {}).length,
-          refused: Object.values(d?.refused ?? {}).reduce((a, b) => a + b, 0),
-        },
-      ];
+  const entries = await Promise.all(
+    SERVICES.map(async (s) => {
+      const keys = Array.from({ length: SHARDS[s] }, (_, i) => usageKey(s, day, i));
+      const [docs, refusedDoc] = await Promise.all([
+        Promise.all(keys.map((k) => store.get<UsageDoc>(k).catch(() => null))),
+        store.get<Record<string, number>>(refusedKey(s, day)).catch(() => null),
+      ]);
+      const sum = (f: (d: UsageDoc) => number) => docs.reduce((a, d) => a + (d ? f(d) : 0), 0);
+      const legacyRefused = sum((d) => Object.values(d.refused ?? {}).reduce((a, b) => a + b, 0));
+      const usage: ServiceUsage = {
+        used: sum((d) => d.total),
+        cap: capsFor(s).global,
+        wallets: sum((d) => Object.keys(d.wallet ?? {}).length),
+        refused: legacyRefused + Object.values(refusedDoc ?? {}).reduce((a, b) => a + b, 0),
+      };
+      return [s, usage] as const;
     }),
-  ) as Record<Service, ServiceUsage>;
+  );
+  return Object.fromEntries(entries) as Record<Service, ServiceUsage>;
 }

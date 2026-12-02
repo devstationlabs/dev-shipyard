@@ -14,10 +14,14 @@ let history: { spentWei: bigint; recipients: Set<string> } = {
   recipients: new Set(),
 };
 let explorerDown = false;
+let rpcDown = false;
 const sent: Array<{ to: string; value: bigint }> = [];
 
 const reader = {
-  getBalance: async ({ address }: { address: string }) => balances.get(address.toLowerCase()) ?? 0n,
+  getBalance: async ({ address }: { address: string }) => {
+    if (rpcDown) throw new Error("rpc down");
+    return balances.get(address.toLowerCase()) ?? 0n;
+  },
   waitForTransactionReceipt: async () => ({ status: "success" }),
 };
 mock.module("@/lib/sponsor/faucet.server", () => ({
@@ -111,6 +115,7 @@ afterEach(() => {
   qieAsked.length = 0;
   history = { spentWei: 0n, recipients: new Set() };
   explorerDown = false;
+  rpcDown = false;
   sent.length = 0;
 });
 
@@ -202,15 +207,46 @@ describe("testnet drip", () => {
 
   it("an outage on DevStation's side does not use up the wallet's daily allowance", async () => {
     const account = privateKeyToAccount(generatePrivateKey());
-    explorerDown = true;
+    rpcDown = true;
     for (let i = 0; i < 3; i++) {
       const { res } = await ask({ account });
       expect(res.status).toBe(502);
     }
-    explorerDown = false;
+    rpcDown = false;
     const { res, body } = await ask({ account });
     expect(res.status).toBe(200);
     expect(body.funded).toBe(true);
+  });
+
+  it("the send ledger, not the explorer, decides: an explorer outage still pays once, never twice", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    explorerDown = true;
+    const first = await ask({ account });
+    expect(first.res.status).toBe(200);
+    expect(first.body.funded).toBe(true);
+    // The explorer still shows nothing, as on another instance moments later.
+    const second = await ask({ account });
+    expect(second.res.status).toBe(429);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("concurrent requests for one wallet get one drip between them", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    const results = await Promise.all([ask({ account }), ask({ account }), ask({ account })]);
+    expect(results.filter((r) => r.body.funded === true)).toHaveLength(1);
+    expect(sent.filter((t) => t.to.toLowerCase() === account.address.toLowerCase())).toHaveLength(
+      1,
+    );
+  });
+
+  it("asks QIE's faucet at most once per wallet per day", async () => {
+    configured = false;
+    const account = privateKeyToAccount(generatePrivateKey());
+    const first = await ask({ account });
+    expect(first.body).toMatchObject({ ok: true, source: "qie" });
+    const again = await ask({ account });
+    expect(again.res.status).toBe(429);
+    expect(qieAsked).toHaveLength(1);
   });
 
   it("with no faucet wallet configured, sends from QIE's faucet", async () => {

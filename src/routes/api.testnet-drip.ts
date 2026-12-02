@@ -9,6 +9,7 @@ import { dripMessage } from "@/lib/sponsor/drip";
 import { faucetClients, faucetConfig, testnetReader } from "@/lib/sponsor/faucet.server";
 import { issuedAtProblem } from "@/lib/sponsor/request-auth";
 import { getSponsorActivityLast24h } from "@/lib/sponsor/spend.server";
+import { ledgerFor } from "@/lib/sponsor/ledger.server";
 
 // Free test QIE when someone presses "Get 1 test QIE", so they can deploy on
 // QIE Testnet straight away: no faucet page, no extension, no sign-up.
@@ -20,10 +21,14 @@ import { getSponsorActivityLast24h } from "@/lib/sponsor/spend.server";
 // same way the mainnet gas sponsor is, in this order:
 //   - a signature from the wallet being funded (proves control);
 //   - in-memory per-wallet, per-IP and global limits (friction, per instance);
+//   - today's shared quota (records/usage.server), which fails closed;
 //   - nothing for a wallet that already holds enough test QIE;
-//   - one drip per wallet per 24h, read from the faucet wallet's on-chain
-//     history, so it holds across instances and restarts;
-//   - a rolling 24h budget, stopping at 90%.
+//   - the send ledger (sponsor/ledger.server.ts): one drip per wallet per 24h
+//     and a rolling 24h budget stopping at 90%, reserved atomically before
+//     the send, so it holds across instances. The explorer's history is read
+//     too and can only make the check stricter;
+//   - QIE's faucet, when used instead, has its own small quota (one claim per
+//     wallet per day, a low daily total), also failing closed.
 //
 // GET  → { configured, amountQie, faucetPage, faucetAddress, balanceQie }
 //        faucetAddress and its balance are public on chain anyway; shown so
@@ -46,20 +51,13 @@ const PER_WALLET = 2;
 const PER_IP = 5;
 const GLOBAL_PER_HOUR = 120;
 
-/** Drips sent from this instance that the explorer may not show yet. Kept
- *  for an hour, not a day: the explorer catches up within minutes, and a
- *  send it already shows must not be counted twice against the budget. */
-const recentSends: Array<{ at: number; to: string; wei: bigint }> = [];
-const RECENT_MS = 60 * 60 * 1000;
+/** Sends are serialised per instance so two never race for one nonce; the
+ *  ledger is what keeps instances from overspending. */
 let sending: Promise<unknown> = Promise.resolve();
 function serialised<T>(fn: () => Promise<T>): Promise<T> {
   const run = sending.then(fn, fn);
   sending = run.catch(() => {});
   return run;
-}
-function recent(now = Date.now()) {
-  while (recentSends.length && now - recentSends[0].at > RECENT_MS) recentSends.shift();
-  return recentSends;
 }
 
 function fail(reason: string, message: string, status: number) {
@@ -149,7 +147,8 @@ export const Route = createFileRoute("/api/testnet-drip")({
         const quota = await takeQuota("drip", { wallet: key, ip });
         if (!quota.ok) {
           refund();
-          return fail("rate_limited", quota.message, 429);
+          const down = quota.reason === "unavailable";
+          return fail(down ? "unavailable" : "rate_limited", quota.message, down ? 503 : 429);
         }
         quotaTaken = quota.enforced;
 
@@ -159,8 +158,20 @@ export const Route = createFileRoute("/api/testnet-drip")({
         // QIE's own faucet, when DevStation's wallet cannot pay. The checks
         // above (signature, limits, quota) have already been passed.
         const viaQie = async (): Promise<Response> => {
+          // Its own small quota: QIE's budget, asked from DevStation's IPs.
+          const qieQuota = await takeQuota("qiefaucet", { wallet: key, ip });
+          if (!qieQuota.ok) {
+            refund();
+            const down = qieQuota.reason === "unavailable";
+            return fail(
+              down ? "unavailable" : "rate_limited",
+              `${qieQuota.message} You can also try ${FAUCET_PAGE}.`,
+              down ? 503 : 429,
+            );
+          }
           const claim = await claimFromQieFaucet(address);
           if (!claim.ok) {
+            if (qieQuota.enforced) void refundQuota("qiefaucet", { wallet: key, ip });
             refund();
             return fail(
               claim.limited ? "rate_limited" : "unavailable",
@@ -201,33 +212,39 @@ export const Route = createFileRoute("/api/testnet-drip")({
         // Only the decision and the send are serialised (so two requests
         // cannot both pass the budget or both use one nonce); waiting for the
         // block happens after, so one slow block does not queue everyone.
+        const ledger = ledgerFor(qieTestnet.id, clients.address);
         const outcome = await serialised(async (): Promise<Response | `0x${string}` | "qie"> => {
-          let spentWei: bigint;
-          let recipients: Set<string>;
+          // The explorer, as a second reading: it can only make the check
+          // stricter. The ledger decides.
+          let floorSpentWei = 0n;
+          let otherRecipients = new Set<string>();
           try {
-            ({ spentWei, recipients } = await getSponsorActivityLast24h(
-              qieTestnet.id,
-              clients.address,
-            ));
-          } catch {
-            refund();
-            return fail(
-              "unavailable",
-              "The testnet explorer could not be reached to check today's limit. Try again shortly.",
-              502,
-            );
+            const seen = await getSponsorActivityLast24h(qieTestnet.id, clients.address);
+            floorSpentWei = seen.spentWei;
+            otherRecipients = seen.recipients;
+          } catch (err) {
+            console.warn("[devstation] drip explorer check skipped:", err);
           }
-          const pending = recent();
-          spentWei += pending.reduce((sum, p) => sum + p.wei, 0n);
-          if (recipients.has(key) || pending.some((p) => p.to === key)) {
-            return fail(
-              "rate_limited",
-              "This wallet already received test QIE today. Try again tomorrow.",
-              429,
-            );
+          const reserved = await ledger.reserve({
+            to: key,
+            wei: cfg.dripWei,
+            budgetWei: (cfg.dailyBudgetWei * 9n) / 10n,
+            floorSpentWei,
+            otherRecipients,
+          });
+          if (!reserved.ok) {
+            if (reserved.reason === "recipient") {
+              refund();
+              return fail(
+                "rate_limited",
+                "This wallet already received test QIE today. Try again tomorrow.",
+                429,
+              );
+            }
+            // Over DevStation's budget, or its ledger cannot be read: QIE's
+            // faucet instead (which has its own quota, failing closed).
+            return "qie";
           }
-          // Over DevStation's budget for today: QIE's faucet instead.
-          if (spentWei + cfg.dripWei > (cfg.dailyBudgetWei * 9n) / 10n) return "qie";
           try {
             const hash = await walletClient.sendTransaction({
               account: walletClient.account!,
@@ -235,11 +252,13 @@ export const Route = createFileRoute("/api/testnet-drip")({
               to: address as `0x${string}`,
               value: cfg.dripWei,
             });
-            recentSends.push({ at: Date.now(), to: key, wei: cfg.dripWei });
+            await ledger.confirm(reserved.id, hash);
             return hash;
-          } catch {
-            // DevStation's send failed (empty wallet, nonce, RPC): QIE's
-            // faucet instead.
+          } catch (err) {
+            // DevStation's send failed (empty wallet, nonce, RPC): nothing was
+            // broadcast, so the reservation goes back; QIE's faucet instead.
+            console.warn("[devstation] drip send failed:", err);
+            await ledger.release(reserved.id);
             return "qie";
           }
         });

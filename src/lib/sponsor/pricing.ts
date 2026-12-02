@@ -31,6 +31,28 @@ export function isSponsorEligibleChain(chainId: number): boolean {
 // generous costs a small fraction of a native token at this chain's gas
 // price; erring short wastes an entire deploy attempt after a full compile
 // cycle.
+/** EIP-3860's ceiling on contract creation code. */
+export const MAX_INITCODE_BYTES = 49_152;
+/** EIP-170's ceiling on deployed code. */
+export const MAX_RUNTIME_BYTES = 24_576;
+/** What a constructor may spend beyond storing its code: room for a few
+ *  dozen storage writes, which is what real constructors do. */
+export const CONSTRUCTOR_ALLOWANCE_GAS = 600_000n;
+
+/**
+ * The most gas a deploy of `initcodeBytes` bytes is SPONSORED for, computed by
+ * the server from the code's size alone: intrinsic gas, the CREATE, the
+ * calldata, the code deposit (at most the runtime ceiling) and a constructor
+ * allowance. The requester's own estimate is used only when it is lower, so a
+ * constructor written to burn gas cannot size its own payout.
+ */
+export function boundedDeployGas(initcodeBytes: number): bigint {
+  const n = BigInt(Math.max(0, initcodeBytes));
+  const words = (n + 31n) / 32n;
+  const deposit = 200n * BigInt(Math.min(initcodeBytes, MAX_RUNTIME_BYTES));
+  return 21_000n + 32_000n + 16n * n + 2n * words + deposit + CONSTRUCTOR_ALLOWANCE_GAS;
+}
+
 export function paddedTopupCost(
   gasEstimate: bigint,
   gasPrice: bigint,

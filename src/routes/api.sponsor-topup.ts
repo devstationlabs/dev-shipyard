@@ -9,6 +9,9 @@ import { paddedTopupCost, isSponsorEligibleChain } from "@/lib/sponsor/pricing";
 import { topupMessage, issuedAtProblem } from "@/lib/sponsor/request-auth";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { refundQuota, takeQuota } from "@/lib/records/usage.server";
+import { grantedOwner } from "@/lib/accounts.server";
+import { ledgerFor, takeHistorySlot } from "@/lib/sponsor/ledger.server";
+import { boundedDeployGas, MAX_INITCODE_BYTES } from "@/lib/sponsor/pricing";
 import { verifyMessage } from "viem";
 
 // Gas top-up for a deploy on QIE mainnet (see isSponsorEligibleChain). The
@@ -24,21 +27,26 @@ import { verifyMessage } from "viem";
 // Once the native token lands in the requester's wallet nothing forces it to
 // be spent on the deploy, so this is closer to a faucet than a gas payer.
 // What bounds it, in the order it is checked:
-//   - a signature from the wallet being funded (fresh wallets are free, so
-//     this proves control, not identity);
+//   - a signed-in DevStation session (the grant cookie from /api/access) for
+//     the same wallet, and a signature from the wallet being funded;
 //   - in-memory per-wallet, per-IP (from the platform's own client-IP header)
 //     and global limits: friction, per instance;
-//   - one top-up per wallet per 24h, read from the sponsor's own on-chain
-//     history, so it holds across instances and restarts;
-//   - a ceiling on the deploy's gas and on any single top-up, so the
-//     attacker-supplied bytecode cannot size its own payout;
-//   - the rolling 24h budget, cut off at 90%.
+//   - a ceiling on the code's size, and a gas figure the SERVER computes from
+//     that size (boundedDeployGas): the requester's estimate counts only when
+//     it is lower, so attacker-supplied bytecode cannot size its own payout;
+//   - a per-account allowance over 30 days, shared by every instance;
+//   - the send ledger (sponsor/ledger.server.ts): one top-up per wallet per
+//     24h and the rolling 24h budget, cut off at 90%, reserved atomically
+//     before anything is sent. The explorer's history is read too and can
+//     only make the check stricter;
+//   - today's shared quota (records/usage.server), which fails closed.
 //
 // POST { chainId, requesterAddress, abi, bytecode, args }
 //   → { ok: true, toppedUp: boolean, amountWei: string, txHash: string|null }
 //   → { ok: false, reason: "not_configured"|"wrong_chain"|"invalid_body"
 //                          |"unauthorized"|"rate_limited"
-//                          |"budget_exhausted"|"topup_failed",
+//                          |"budget_exhausted"|"topup_failed"|"too_large"
+//                          |"no_grant"|"wrong_wallet"|"unavailable",
 //       message }
 // GET ?chainId=<id> → { configured, dailyBudgetQie, chainId } for that
 //        specific chain, so the client can decide whether to show the
@@ -48,7 +56,11 @@ const bodySchema = z.object({
   chainId: z.number(),
   requesterAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
   abi: z.array(z.unknown()).min(1),
-  bytecode: z.string().regex(/^0x[0-9a-fA-F]+$/),
+  // EIP-3860's ceiling on creation code: nothing larger can deploy anyway.
+  bytecode: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]+$/)
+    .max(2 + MAX_INITCODE_BYTES * 2),
   args: z.array(z.unknown()).default([]),
   // Proof the caller controls requesterAddress. See sponsor/request-auth.ts -
   // without it this endpoint funds any address anyone names.
@@ -72,30 +84,27 @@ const TOPUP_WINDOW_MS = 60 * 60 * 1000;
 const MAX_SPONSORED_DEPLOY_GAS = 6_000_000n;
 /** No single top-up may exceed this share of the daily budget. */
 const MAX_TOPUP_SHARE_OF_BUDGET = 20n;
+/** Sponsored deploys per account over 30 days. */
+const ACCOUNT_LIMIT = { max: 5, windowMs: 30 * 24 * 60 * 60 * 1000 };
 
-/**
- * Top-ups sent from this instance that the explorer may not show yet.
- *
- * The budget and once-a-day checks read the explorer, which lags the chain by
- * seconds to minutes. A burst of concurrent requests all read the same "spent
- * so far" and all passed. Sends are serialised per instance, and anything sent
- * in the last hour is added on top of what the explorer reports, so the lag
- * can only make the check stricter, never looser.
- */
-const recentSends: Array<{ at: number; to: string; wei: bigint }> = [];
+/** Sends are serialised per instance so two requests never race for one
+ *  nonce; the ledger, not this, is what keeps instances from overspending. */
 let sending: Promise<unknown> = Promise.resolve();
 function serialised<T>(fn: () => Promise<T>): Promise<T> {
   const run = sending.then(fn, fn);
   sending = run.catch(() => {});
   return run;
 }
-function recent(now = Date.now()) {
-  while (recentSends.length && now - recentSends[0].at > 60 * 60 * 1000) recentSends.shift();
-  return recentSends;
-}
 
 function fail(reason: string, message: string, status: number) {
   return Response.json({ ok: false, reason, message }, { status });
+}
+
+/** Errors from the RPC or the wallet are logged here, never sent: they can
+ *  name internal endpoints and carry provider detail. */
+function upstreamFailure(context: string, err: unknown, message: string) {
+  console.error(`[devstation] sponsor-topup ${context}:`, err);
+  return fail("topup_failed", message, 502);
 }
 
 // The client JSON-stringifies bigint constructor args (a uint256 initial
@@ -150,6 +159,22 @@ export const Route = createFileRoute("/api/sponsor-topup")({
         }
         const { chainId, requesterAddress, abi, bytecode, signature, issuedAt } = parsed.data;
         const requesterKey = requesterAddress.toLowerCase();
+
+        // A signed-in session for this same wallet. Fresh wallets cost
+        // nothing, so the session is not identity either, but it is one more
+        // signature-backed step per wallet and ties the top-up to the account
+        // whose 30-day allowance it uses.
+        const owner = grantedOwner(request);
+        if (!owner) {
+          return fail("no_grant", "Sign in with this wallet to use gas sponsorship.", 401);
+        }
+        if (owner.toLowerCase() !== requesterKey) {
+          return fail(
+            "wrong_wallet",
+            "The wallet deploying is not the wallet you are signed in with. Sign in again with it.",
+            403,
+          );
+        }
 
         // --- Authorisation, before any RPC work or spending -----------------
         // Reject a stale or future-dated request first (cheapest check), then
@@ -267,8 +292,11 @@ export const Route = createFileRoute("/api/sponsor-topup")({
             publicClient.getBalance({ address: requester }),
           ]);
         } catch (err) {
-          const message = err instanceof Error ? err.message : "Gas estimation failed";
-          return fail("topup_failed", message, 502);
+          return upstreamFailure(
+            "estimate",
+            err,
+            "Could not estimate this deploy's gas on QIE. Check the contract compiles and its constructor arguments, then try again.",
+          );
         }
         if (gasEstimate > MAX_SPONSORED_DEPLOY_GAS) {
           return fail(
@@ -277,47 +305,91 @@ export const Route = createFileRoute("/api/sponsor-topup")({
             400,
           );
         }
-        const neededWei = paddedTopupCost(gasEstimate, gasPrice, 2n * ONCHAIN_WRITE_GAS);
+        // The server's own ceiling for code of this size; the estimate counts
+        // only when it is lower.
+        const initcodeBytes = (deployData.length - 2) / 2;
+        if (initcodeBytes > MAX_INITCODE_BYTES + 4_096) {
+          return fail("too_large", "This deploy is too large to sponsor.", 400);
+        }
+        const bound = boundedDeployGas(initcodeBytes);
+        const sponsoredGas = gasEstimate < bound ? gasEstimate : bound;
+        const neededWei = paddedTopupCost(sponsoredGas, gasPrice, 2n * ONCHAIN_WRITE_GAS);
         const shortfall = neededWei > currentBalance ? neededWei - currentBalance : 0n;
 
         if (shortfall === 0n) {
           return Response.json({ ok: true, toppedUp: false, amountWei: "0", txHash: null });
         }
 
-        // Budget check: current rolling-24h spend + this top-up must stay
-        // under 90% of the configured daily budget. The 10% headroom exists
-        // because this check is not atomic across concurrent requests (see
-        // spend.server.ts): it reduces, not eliminates, the chance of a
-        // burst of requests overshooting the configured cap.
+        const fullBudgetWei = parseEther(String(cfg.dailyBudgetNative));
+        if (shortfall > fullBudgetWei / MAX_TOPUP_SHARE_OF_BUDGET) {
+          return fail(
+            "too_large",
+            "This deploy needs more gas than a single sponsored top-up covers. Deploy it with your own gas.",
+            400,
+          );
+        }
+        const budgetWei = (fullBudgetWei * 9n) / 10n;
+        const ledger = ledgerFor(chainId, clients.address);
+
         return serialised(async () => {
-          let spentWei: bigint;
-          let recipients: Set<string>;
+          // Second reading: the explorer. It can only make the check
+          // stricter; when it cannot answer, the ledger alone decides (it is
+          // atomic and sees every send DevStation makes).
+          let floorSpentWei = 0n;
+          let otherRecipients = new Set<string>();
           try {
-            ({ spentWei, recipients } = await getSponsorActivityLast24h(chainId, clients.address));
+            const seen = await getSponsorActivityLast24h(chainId, clients.address);
+            floorSpentWei = seen.spentWei;
+            otherRecipients = seen.recipients;
           } catch (err) {
-            const message =
-              err instanceof Error ? err.message : "Could not verify remaining budget";
-            return fail("topup_failed", message, 502);
+            console.warn("[devstation] sponsor explorer check skipped:", err);
           }
-          const pending = recent();
-          spentWei += pending.reduce((sum, p) => sum + p.wei, 0n);
-          if (recipients.has(requesterKey) || pending.some((p) => p.to === requesterKey)) {
+          if (otherRecipients.has(requesterKey)) {
             return fail(
               "rate_limited",
               "This wallet already received a gas top-up in the last 24 hours. Deploy with your own gas, or try again tomorrow.",
               429,
             );
           }
-          const fullBudgetWei = parseEther(String(cfg.dailyBudgetNative));
-          if (shortfall > fullBudgetWei / MAX_TOPUP_SHARE_OF_BUDGET) {
-            return fail(
-              "too_large",
-              "This deploy needs more gas than a single sponsored top-up covers. Deploy it with your own gas.",
-              400,
-            );
+
+          const slot = await takeHistorySlot("sponsor", chainId, requesterKey, ACCOUNT_LIMIT);
+          if (!slot.ok) {
+            return slot.reason === "limit"
+              ? fail(
+                  "rate_limited",
+                  "This wallet has used its sponsored deploys for this month. Deploy with your own gas.",
+                  429,
+                )
+              : fail(
+                  "unavailable",
+                  "Gas sponsorship cannot check its limits right now. Try again shortly, or deploy with your own gas.",
+                  503,
+                );
           }
-          const budgetWei = (fullBudgetWei * 9n) / 10n;
-          if (spentWei + shortfall > budgetWei) {
+
+          const reserved = await ledger.reserve({
+            to: requesterKey,
+            wei: shortfall,
+            budgetWei,
+            floorSpentWei,
+            otherRecipients,
+          });
+          if (!reserved.ok) {
+            await slot.release();
+            if (reserved.reason === "recipient") {
+              return fail(
+                "rate_limited",
+                "This wallet already received a gas top-up in the last 24 hours. Deploy with your own gas, or try again tomorrow.",
+                429,
+              );
+            }
+            if (reserved.reason === "unavailable") {
+              return fail(
+                "unavailable",
+                "Gas sponsorship cannot check today's budget right now. Try again shortly, or deploy with your own gas.",
+                503,
+              );
+            }
             return fail(
               "budget_exhausted",
               "Today's gas-sponsorship budget is used up. Deploy with your own wallet, or try again later.",
@@ -328,28 +400,44 @@ export const Route = createFileRoute("/api/sponsor-topup")({
           // Today's count, shared by every instance (records/usage.server).
           const who = { wallet: requesterKey, ip };
           const quota = await takeQuota("sponsor", who);
-          if (!quota.ok) return fail("rate_limited", quota.message, 429);
+          if (!quota.ok) {
+            await Promise.all([ledger.release(reserved.id), slot.release()]);
+            const down = quota.reason === "unavailable";
+            return fail(down ? "unavailable" : "rate_limited", quota.message, down ? 503 : 429);
+          }
 
+          let hash: `0x${string}`;
           try {
-            const hash = await walletClient.sendTransaction({
+            hash = await walletClient.sendTransaction({
               account: walletClient.account!,
               chain,
               to: requester,
               value: shortfall,
             });
-            recentSends.push({ at: Date.now(), to: requesterKey, wei: shortfall });
-            await publicClient.waitForTransactionReceipt({ hash });
-            return Response.json({
-              ok: true,
-              toppedUp: true,
-              amountWei: shortfall.toString(),
-              txHash: hash,
-            });
           } catch (err) {
-            await refundQuota("sponsor", who);
-            const message = err instanceof Error ? err.message : "Top-up transfer failed";
-            return fail("topup_failed", message, 502);
+            // Nothing was broadcast: give everything back.
+            await Promise.all([
+              ledger.release(reserved.id),
+              slot.release(),
+              refundQuota("sponsor", who),
+            ]);
+            return upstreamFailure(
+              "send",
+              err,
+              "The gas top-up could not be sent. Try again shortly.",
+            );
           }
+          // Broadcast: it counts against the budget whatever happens next.
+          await ledger.confirm(reserved.id, hash);
+          await publicClient.waitForTransactionReceipt({ hash }).catch((err) => {
+            console.warn("[devstation] sponsor top-up receipt wait failed:", err);
+          });
+          return Response.json({
+            ok: true,
+            toppedUp: true,
+            amountWei: shortfall.toString(),
+            txHash: hash,
+          });
         });
       },
     },
