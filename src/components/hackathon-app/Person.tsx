@@ -1,0 +1,21 @@
+import { Link } from "@tanstack/react-router";
+import { WalletText } from "@/components/builder/BuilderName";
+import { usePublicProfile } from "@/lib/users/client";
+import { cn } from "@/lib/utils";
+
+/** Someone in the hackathon app: an account shown by name, linking to their
+ *  profile; a bare wallet (older entries) by its .qie name or address. */
+export function Person({ address, className }: { address: string; className?: string }) {
+  const isAccount = /^u_[a-z0-9]{4,40}$/.test(address);
+  const profile = usePublicProfile(isAccount ? address : "");
+  if (!isAccount) return <WalletText address={address} className={className} />;
+  return (
+    <Link
+      to="/hackathons/u/$userId"
+      params={{ userId: address }}
+      className={cn("hover:underline", className)}
+    >
+      {profile.data?.name ?? "…"}
+    </Link>
+  );
+}

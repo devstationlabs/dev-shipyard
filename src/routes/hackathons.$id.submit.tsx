@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Send, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ConnectModal } from "@/components/web3/ConnectModal";
-import { WalletText } from "@/components/builder/BuilderName";
+import { Person } from "@/components/hackathon-app/Person";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
 import { when } from "@/lib/hackathons/format";
 import { hackathonAction, useHackathon, useRefreshHackathon } from "@/lib/hackathons/client";
@@ -133,7 +133,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
       <div className="max-w-2xl space-y-4 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
         {onTeam && (
           <p className="rounded border border-info/40 px-3 py-2 font-mono text-xs text-info">
-            You are on <WalletText address={onTeam} />
+            You are on <Person address={onTeam} />
             &apos;s team; they submit for the team. To enter on your own, leave that team on the
             event page first.
           </p>
@@ -269,7 +269,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
           <ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
             {e.myTeam.invited.map((m) => (
               <li key={m}>
-                <WalletText address={m} />:{" "}
+                <Person address={m} />:{" "}
                 {e.myTeam!.accepted.includes(m) ? (
                   <span className="text-success">on your team</span>
                 ) : (

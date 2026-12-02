@@ -6,7 +6,7 @@ import { Check, CheckCircle2, Gavel, LogOut, Pencil, Send, UserPlus, Users, X } 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ConnectModal } from "@/components/web3/ConnectModal";
 import { SignInHint } from "@/components/hackathons/SignIn";
-import { WalletText } from "@/components/builder/BuilderName";
+import { Person } from "@/components/hackathon-app/Person";
 import {
   Field,
   OutLink,
@@ -154,7 +154,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                   className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 font-mono text-xs"
                 >
                   <span className="text-muted-foreground">
-                    <WalletText address={inv.from} className="text-foreground" /> invited you to
+                    <Person address={inv.from} className="text-foreground" /> invited you to
                     {inv.team ? ` ${inv.team}` : " their team"}
                     {inv.title ? ` (${inv.title})` : ""}
                   </span>
@@ -189,7 +189,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           <div className="flex flex-wrap items-center gap-2 rounded border border-border bg-surface px-3 py-2 font-mono text-xs text-muted-foreground">
             <Users className="h-3.5 w-3.5 text-primary" />
             <span className="flex-1">
-              You are on <WalletText address={e.memberOf} className="text-foreground" />
+              You are on <Person address={e.memberOf} className="text-foreground" />
               &apos;s team. They submit and receive prizes for the team.
             </span>
             {regOpen && (
@@ -230,7 +230,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                       <span className="text-primary">{w.prize}</span> ·{" "}
                       <span className="text-foreground">{s?.title ?? "entry"}</span>{" "}
                       {s && (
-                        <WalletText
+                        <Person
                           address={s.wallet ?? s.entrant}
                           className="text-muted-foreground"
                         />
@@ -388,7 +388,7 @@ function TeamPanel({
           <ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
             {team.invited.map((m) => (
               <li key={m}>
-                <WalletText address={m} />:{" "}
+                <Person address={m} />:{" "}
                 {team.accepted.includes(m) ? (
                   <span className="text-success">on your team</span>
                 ) : (
@@ -443,7 +443,7 @@ export function EntryCard({
         ))}
       </div>
       <div className="mt-0.5 font-mono text-[11px] text-meta">
-        {s.team || <WalletText address={s.wallet ?? s.entrant} />}
+        {s.team || <Person address={s.wallet ?? s.entrant} />}
         {s.members.length > 0 && ` · team of ${s.members.length + 1}`}
         {track ? ` · ${track.name}` : ""}
         {s.claim && (

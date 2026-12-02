@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import type { Hex } from "viem";
-import { grantedOwner } from "@/lib/accounts.server";
+import { currentUser } from "@/lib/users/session.server";
+import type { User } from "@/lib/users/model";
+import { userStore } from "@/lib/users/store.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import {
   CREATE_KEY,
@@ -68,26 +70,45 @@ import type { DocStore } from "@/lib/records/doc-store.server";
 // GET  /api/hackathons?id=…                  -> { event, canCreate, viewer }
 // GET  /api/hackathons?id=…&proof=<entry id> -> { proof }   judges only, one
 //                                               entry per request
-// POST /api/hackathons { action, … }         -> { event }   signed-in wallet only
+// POST /api/hackathons { action, … }         -> { event }   signed-in account only
 //
-// The acting wallet is always the one that signed in at /api/access (an
-// httpOnly cookie), never one named in the body. Creating events is limited
-// to wallets on HACKATHON_ORGANISERS.
+// The actor is always the DevStation Hackathons account signed in with its
+// email and password (an httpOnly session cookie, see /api/auth), never one
+// named in the body. Its linked wallet, if any, is the one prizes are paid to
+// and deploys are credited to. Creating events is limited to accounts on
+// HACKATHON_ORGANISERS (account id, email or linked wallet).
 
 const HOUR = 60 * 60 * 1000;
 const participant = z.string().regex(/^[A-Za-z0-9_:.-]{3,80}$/);
 
-/** Who is acting: an opaque participant id. Today that is the signed-in
- *  wallet; account sessions plug in here. */
-function participantOf(request: Request): string | null {
-  const owner = grantedOwner(request);
-  return owner ? pid(owner) : null;
+/** Who is acting: the signed-in DevStation Hackathons account (email and
+ *  password, email confirmed), never anything named in the body. */
+async function actorOf(request: Request): Promise<User | null> {
+  const user = await currentUser(request);
+  return user?.emailVerified ? user : null;
 }
 
-/** The wallet the acting participant pays and is paid with, if any. A wallet
- *  session is its own wallet; an account's linked wallet plugs in here. */
-function walletOf(_request: Request, me: string): string | null {
-  return isWallet(me) ? me : null;
+/** The wallet the account pays and is paid with: the one it linked (proved
+ *  by a wallet signature, see /api/auth link-wallet), if any. */
+function walletOfUser(user: User | null): string | null {
+  const w = user?.wallet?.address ?? null;
+  return isWallet(w) ? pid(w!) : null;
+}
+
+/** HACKATHON_ORGANISERS: who may create events, by account id, email or
+ *  linked wallet, comma-separated. */
+function mayCreateEvents(user: User | null): boolean {
+  if (!user) return false;
+  const raw = (process.env.HACKATHON_ORGANISERS ?? "")
+    .split(",")
+    .map((v) => v.trim().toLowerCase())
+    .filter(Boolean);
+  return (
+    raw.includes(user.id) ||
+    raw.includes(user.email) ||
+    (!!user.wallet && raw.includes(user.wallet.address)) ||
+    mayCreate(user.id, allowList())
+  );
 }
 
 const actionSchema = z.discriminatedUnion("action", [
@@ -140,6 +161,62 @@ function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
   return r.data;
 }
 
+/**
+ * People named in a request (judges, organisers, teammates) may be given by
+ * email, account id or linked wallet; everything is stored as account ids,
+ * the identity sessions carry. Anyone named must have a confirmed account.
+ */
+async function resolvePeople(list: unknown, what: string): Promise<unknown> {
+  if (!Array.isArray(list)) return list;
+  const users = await userStore();
+  const out: string[] = [];
+  for (const raw of list) {
+    if (typeof raw !== "string") return list; // the schema says what is wrong
+    const v = raw.trim().toLowerCase();
+    if (!v) continue;
+    let user: User | null = null;
+    if (/^u_[a-z0-9]{4,40}$/.test(v)) user = (await users?.byId(v)) ?? null;
+    else if (v.includes("@")) user = (await users?.byEmail(v)) ?? null;
+    else if (isWallet(v)) user = (await users?.byWallet(v)) ?? null;
+    else throw new RuleError(400, `${what}: "${raw}" is not an email, account id or wallet.`);
+    if (!user?.emailVerified) {
+      throw new RuleError(
+        400,
+        `${what}: no DevStation Hackathons account for ${raw}. They need to sign up first${isWallet(v) ? " and link that wallet" : ""}.`,
+      );
+    }
+    out.push(user.id);
+  }
+  return [...new Set(out)];
+}
+
+async function resolveBody(body: z.output<typeof actionSchema>) {
+  const obj = (v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  if (body.action === "create" || body.action === "update") {
+    const e = obj(body.event);
+    if (e) {
+      if ("judges" in e) e.judges = await resolvePeople(e.judges, "judges");
+      if ("organisers" in e) e.organisers = await resolvePeople(e.organisers, "organisers");
+    }
+  }
+  if (body.action === "register") {
+    const r = obj(body.registration);
+    if (r && "invite" in r) r.invite = await resolvePeople(r.invite, "invite");
+  }
+  if (body.action === "submit") {
+    const sub = obj(body.submission);
+    if (sub && "members" in sub) sub.members = await resolvePeople(sub.members, "members");
+  }
+  if (body.action === "join-team" || body.action === "leave-team") {
+    if (body.captain) {
+      const [id] = (await resolvePeople([body.captain], "captain")) as string[];
+      body.captain = id;
+    }
+  }
+  return body;
+}
+
 async function mustRead(store: DocStore, id: string): Promise<HackEvent> {
   const e = await readEvent(store, id);
   if (!e) throw new RuleError(404, "No such event.");
@@ -184,8 +261,9 @@ export const Route = createFileRoute("/api/hackathons")({
       GET: async ({ request }) => {
         const store = await hackathonStore();
         if (!store) return NO_STORE();
-        const viewer = participantOf(request);
-        const canCreate = mayCreate(viewer, allowList());
+        const actor = await actorOf(request);
+        const viewer = actor ? pid(actor.id) : null;
+        const canCreate = mayCreateEvents(actor);
         const url = new URL(request.url);
         const id = url.searchParams.get("id");
         const proof = url.searchParams.get("proof");
@@ -227,9 +305,10 @@ export const Route = createFileRoute("/api/hackathons")({
       },
 
       POST: async ({ request }) => {
-        const me = participantOf(request);
-        if (!me)
-          return fail(401, "Connect your wallet and sign once. It costs no gas.", "no_grant");
+        const actor = await actorOf(request);
+        if (!actor) return fail(401, "Sign in to DevStation Hackathons first.", "no_account");
+        const me = pid(actor.id);
+        const myWallet = walletOfUser(actor);
         if (
           !checkRateLimit(`hack:post:${me}`, 120, HOUR) ||
           !checkRateLimit(`hack:post-ip:${clientKeyFromRequest(request)}`, 300, HOUR)
@@ -240,15 +319,17 @@ export const Route = createFileRoute("/api/hackathons")({
         if (!store) return NO_STORE();
         const now = Date.now();
         try {
-          const body = parse(actionSchema, await request.json().catch(() => null));
+          const body = await resolveBody(
+            parse(actionSchema, await request.json().catch(() => null)),
+          );
           const answer = (event: HackEvent, entries: Entries) =>
             Response.json({ ok: true, event: viewFor(event, entries, me, now) });
 
           if (body.action === "create") {
-            if (!mayCreate(me, allowList())) {
+            if (!mayCreateEvents(actor)) {
               throw new RuleError(
                 403,
-                "Only hackathon organisers can create events. Ask DevStation to add your wallet.",
+                "Only hackathon organisers can create events. Ask DevStation to add your account.",
               );
             }
             const input = parse(eventInputSchema, body.event);
@@ -282,7 +363,7 @@ export const Route = createFileRoute("/api/hackathons")({
               put(
                 me,
                 await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
-                  linkWallet(register(event, cur, me, input, now, stats), walletOf(request, me)),
+                  linkWallet(register(event, cur, me, input, now, stats), myWallet),
                 ),
               );
               return answer(event, entries);
@@ -301,7 +382,7 @@ export const Route = createFileRoute("/api/hackathons")({
               let saved: Entry | null;
               try {
                 saved = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
-                  linkWallet(submit(event, cur, me, input, now, ids, ctx), walletOf(request, me)),
+                  linkWallet(submit(event, cur, me, input, now, ids, ctx), myWallet),
                 );
               } catch (error) {
                 if (!sameContract)
@@ -348,7 +429,7 @@ export const Route = createFileRoute("/api/hackathons")({
               const mine = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
                 linkWallet(
                   acceptInvite(event, cur, entries[captain] ?? null, me, now, stats).mine,
-                  walletOf(request, me),
+                  myWallet,
                 ),
               );
               try {
@@ -433,7 +514,7 @@ export const Route = createFileRoute("/api/hackathons")({
               const recipient = entries[owner]?.wallet ?? null;
               if (!isWallet(recipient))
                 throw new RuleError(409, "The winner has not linked a wallet for payouts yet.");
-              const payer = walletOf(request, me);
+              const payer = myWallet;
               if (!payer) throw new RuleError(409, "Link a wallet to your account to pay prizes.");
               if (winner.payout)
                 throw new RuleError(409, "This prize is already recorded as paid.");

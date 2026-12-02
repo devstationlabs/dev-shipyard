@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from "bun:test";
-import { CLAIM_COOKIE, sealClaims, withOwner } from "@/lib/agent-access/claims.server";
 import { diskDocStore } from "@/lib/records/doc-store.server";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -771,13 +770,48 @@ beforeAll(async () => {
   const { Route } = await import("@/routes/api.hackathons");
   api = (Route as unknown as { options: { server: { handlers: Record<string, Handler> } } }).options
     .server.handlers;
+  for (const w of [ORG, JUDGE, ALICE, BOB, CAROL]) await personaOf(w);
 });
-const cookie = (w: string) => `${CLAIM_COOKIE}=${sealClaims(withOwner(null, w))}`;
+// Each persona is a confirmed DevStation Hackathons account with its wallet
+// linked; requests carry that account's session, as the browser would.
+const sessions = new Map<string, { cookie: string; id: string }>();
+async function personaOf(w: string) {
+  let s = sessions.get(w);
+  if (!s) {
+    const { userStore, newUserId } = await import("@/lib/users/store.server");
+    const { SESSION_COOKIE } = await import("@/lib/users/session.server");
+    const { emptyProfile } = await import("@/lib/users/model");
+    const users = (await userStore())!;
+    const now = Date.now();
+    const user = await users.create({
+      id: newUserId(),
+      email: `${w.toLowerCase()}.${now}@example.com`,
+      emailVerified: true,
+      name: `Persona ${w.slice(2, 8)}`,
+      passwordHash: "x",
+      createdAt: now,
+      updatedAt: now,
+      profile: emptyProfile(),
+      sessionEpoch: 1,
+    });
+    const linked = (await users.linkWallet(user.id, w.toLowerCase(), now))!;
+    const token = await users.startSession(linked, now);
+    s = { cookie: `${SESSION_COOKIE}=${token}`, id: user.id };
+    sessions.set(w, s);
+  }
+  return s;
+}
+/** The account id a persona acts as. */
+const idOf = async (w: string) => (await personaOf(w)).id;
+const cookie = async (w: string) => (await personaOf(w)).cookie;
 const post = async (who: string | null, body: unknown) => {
   const res = await api.POST({
     request: new Request("https://console.devstation.online/api/hackathons", {
       method: "POST",
-      headers: { "content-type": "application/json", ...(who ? { cookie: cookie(who) } : {}) },
+      headers: {
+        "content-type": "application/json",
+        ...(who ? { cookie: await cookie(who) } : {}),
+      },
       body: JSON.stringify(body),
     }),
   });
@@ -786,7 +820,7 @@ const post = async (who: string | null, body: unknown) => {
 const get = async (who: string | null, query = "") => {
   const res = await api.GET({
     request: new Request(`https://console.devstation.online/api/hackathons${query}`, {
-      headers: who ? { cookie: cookie(who) } : {},
+      headers: who ? { cookie: await cookie(who) } : {},
     }),
   });
   return { status: res.status, body: (await res.json()) as Answer };
@@ -812,7 +846,7 @@ describe("/api/hackathons", () => {
   it("asks for a signature before any change", async () => {
     const r = await post(null, { action: "create", event: live });
     expect(r.status).toBe(401);
-    expect(r.body.reason).toBe("no_grant");
+    expect(r.body.reason).toBe("no_account");
   });
 
   it("only listed organisers create events; a retried create makes one event", async () => {
@@ -848,7 +882,8 @@ describe("/api/hackathons", () => {
     });
     expect(r.status).toBe(200);
     expect(r.body.event.mine.wallet).toBe(ALICE.toLowerCase());
-    expect(r.body.event.myTeam.invited).toEqual([CAROL]);
+    // Teammates are named by wallet here and stored as their account ids.
+    expect(r.body.event.myTeam.invited).toEqual([await idOf(CAROL)]);
   });
 
   it("explains a refused change; a contract is in one entry only", async () => {
@@ -872,13 +907,13 @@ describe("/api/hackathons", () => {
   it("teammates join by accepting while signed in", async () => {
     expect((await post(JUDGE, { action: "join-team", id, captain: ALICE })).status).toBe(404);
     const invited = (await get(CAROL, `?id=${id}`)).body.event;
-    expect(invited.invites.map((i: Answer) => i.from)).toEqual([ALICE]);
+    expect(invited.invites.map((i: Answer) => i.from)).toEqual([await idOf(ALICE)]);
     const r = await post(CAROL, { action: "join-team", id, captain: ALICE });
     expect(r.status).toBe(200);
-    expect(r.body.event.memberOf).toBe(ALICE);
+    expect(r.body.event.memberOf).toBe(await idOf(ALICE));
     const judgeView = (await get(JUDGE, `?id=${id}`)).body.event;
     const alices = judgeView.submissions.find((s: Answer) => s.wallet === ALICE);
-    expect(alices.members).toEqual([CAROL]);
+    expect(alices.members).toEqual([await idOf(CAROL)]);
     // Carol is on Alice's team, so she cannot enter on her own.
     const own = await post(CAROL, {
       action: "submit",

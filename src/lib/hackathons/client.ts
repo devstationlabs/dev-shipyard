@@ -1,10 +1,9 @@
 // The hackathon API from the browser. Reads are plain fetches (the session
 // cookie, if any, tells the server who is looking); changes go through
-// fetchWithGrant, which asks for the one-time signature only when the server
+// fetch with the account's session cookie (see routes/api.auth.ts).
 // says there is no session yet.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchWithGrant } from "@/lib/agent-access/grant";
 import type { EventView, ListItem } from "./model";
 import type { EntryProof } from "./proof.server";
 
@@ -52,8 +51,9 @@ export function useHackathon(id: string) {
 /** Send a change. Resolves with the updated event, or rejects with the
  *  server's explanation. */
 export async function hackathonAction(body: Record<string, unknown>): Promise<EventView> {
-  const res = await fetchWithGrant("/api/hackathons", {
+  const res = await fetch("/api/hackathons", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -64,7 +64,7 @@ export async function hackathonAction(body: Record<string, unknown>): Promise<Ev
   if (!res.ok || !answer?.event) {
     throw new Error(
       res.status === 401
-        ? "Connect your wallet and sign once to continue. It costs no gas."
+        ? "Sign in to DevStation Hackathons to continue."
         : (answer?.message ?? "Could not save that. Try again."),
     );
   }

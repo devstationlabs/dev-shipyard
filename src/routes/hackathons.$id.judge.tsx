@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { WalletText } from "@/components/builder/BuilderName";
+import { Person } from "@/components/hackathon-app/Person";
 import {
   Field,
   OutLink,
@@ -176,14 +176,14 @@ function EntryRow({
           <div className="font-mono text-sm font-semibold text-foreground">{s.title}</div>
           <div className="font-mono text-[11px] text-meta">
             {s.team ? `${s.team} · ` : ""}
-            <WalletText address={s.wallet ?? s.entrant} />
+            <Person address={s.wallet ?? s.entrant} />
             {s.members.length > 0 && (
               <>
                 {" with "}
                 {s.members.map((m, i) => (
                   <span key={m}>
                     {i > 0 && ", "}
-                    <WalletText address={m} />
+                    <Person address={m} />
                   </span>
                 ))}
               </>
@@ -247,7 +247,7 @@ function EntryRow({
         <ul className="mt-2 space-y-0.5 font-mono text-[11px] text-muted-foreground">
           {others.map((o) => (
             <li key={o.judge}>
-              <WalletText address={o.judge} />: {o.score}/10 · {o.note}
+              <Person address={o.judge} />: {o.score}/10 · {o.note}
             </li>
           ))}
         </ul>
@@ -605,8 +605,8 @@ function Winners({ event: e, viewer }: { event: EventView; viewer: string | null
       {published && mismatch && (
         <div className="flex flex-wrap items-center gap-2 rounded border border-warning/40 px-3 py-2 font-mono text-[11px] text-warning">
           <span className="flex-1">
-            You are signed in as <WalletText address={viewer!} /> but the connected wallet is{" "}
-            <WalletText address={address!} />. Payouts are recorded for the signed-in wallet, so
+            You are signed in as <Person address={viewer!} /> but the connected wallet is{" "}
+            <Person address={address!} />. Payouts are recorded for the signed-in wallet, so
             sign in again with the connected one before paying.
           </span>
           <button
@@ -632,7 +632,7 @@ function Winners({ event: e, viewer }: { event: EventView; viewer: string | null
                   <span>
                     <span className="text-primary">{w.prize}</span> · {s?.title} ·{" "}
                     {s && (
-                      <WalletText
+                      <Person
                         address={s.wallet ?? s.entrant}
                         className="text-muted-foreground"
                       />
