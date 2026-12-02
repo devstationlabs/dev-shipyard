@@ -63,6 +63,9 @@ describe("OAuth session sealing", () => {
   it("encrypts the token, and still reads a signed cookie from before", async () => {
     const { sealSession, openSession } = await import("./github-oauth.server");
     const { createHmac } = await import("node:crypto");
+    // SESSION_SECRET wins over GITHUB_SESSION_SECRET; another test may set it.
+    const savedSecret = process.env.SESSION_SECRET;
+    delete process.env.SESSION_SECRET;
     process.env.GITHUB_SESSION_SECRET = "test-secret-for-sealing";
     const sealed = sealSession("gho_secrettoken");
     expect(sealed.startsWith("v2.")).toBe(true);
@@ -79,6 +82,7 @@ describe("OAuth session sealing", () => {
     ).toString("base64url");
     const mac = createHmac("sha256", "test-secret-for-sealing").update(payload).digest("base64url");
     expect(openSession(`${payload}.${mac}`)).toBe("gho_old");
+    if (savedSecret !== undefined) process.env.SESSION_SECRET = savedSecret;
   });
 
   it("in production, no session secret means GitHub sign-in is off", async () => {
