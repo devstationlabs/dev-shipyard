@@ -1,4 +1,11 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 
 // GitHub sign-in, server side.
 //
@@ -40,52 +47,102 @@ export function githubConfig(): GithubConfig {
   const e = process.env;
   const clientId = e.GITHUB_CLIENT_ID ?? "";
   const clientSecret = e.GITHUB_CLIENT_SECRET ?? "";
-  return { clientId, clientSecret, configured: !!clientId && !!clientSecret };
+  // In production, sessions need their own secret (see signingKey): without
+  // one GitHub sign-in is off rather than signed with a reused key.
+  const keyed = !!sessionSecret() || process.env.NODE_ENV !== "production";
+  return { clientId, clientSecret, configured: !!clientId && !!clientSecret && keyed };
+}
+
+function sessionSecret(): string {
+  return process.env.SESSION_SECRET || process.env.GITHUB_SESSION_SECRET || "";
 }
 
 /**
- * Signing key for the session cookie and the CSRF state.
+ * Key for the session cookie (signing and encryption) and the CSRF state.
  *
- * SESSION_SECRET first: one secret doing one job. The older
- * GITHUB_SESSION_SECRET is still honoured so existing deployments do not log
- * everyone out on the next deploy.
- *
- * The last fallback is the OAuth client secret. It is the right shape and it
- * is already server-only, which is why it was chosen, but reusing it means
- * rotating the OAuth app silently invalidates every session and a leak in
- * either context compromises both. It stays as a fallback rather than a
- * default, and says so once when it is used.
+ * SESSION_SECRET (or the older GITHUB_SESSION_SECRET, still honoured so
+ * existing deployments do not log everyone out). In production there is no
+ * fallback: reusing the OAuth client secret meant a leak in either context
+ * compromised both, so without a session secret GitHub sign-in reports itself
+ * not configured (githubConfig) and this throws if reached anyway. Outside
+ * production (local development, tests) the client secret is still accepted,
+ * with a warning.
  */
 let warnedAboutKeyReuse = false;
 function signingKey(): string {
-  const dedicated = process.env.SESSION_SECRET || process.env.GITHUB_SESSION_SECRET;
+  const dedicated = sessionSecret();
   if (dedicated) return dedicated;
-
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_SECRET is not set: GitHub sessions are disabled.");
+  }
+  const fallback = process.env.GITHUB_CLIENT_SECRET ?? "";
+  if (!fallback) throw new Error("No SESSION_SECRET or GitHub client secret is set.");
   if (!warnedAboutKeyReuse) {
     warnedAboutKeyReuse = true;
     console.warn(
-      "[devstation] No SESSION_SECRET is set, so GitHub sessions are signed with the OAuth " +
-        "client secret. Set SESSION_SECRET: rotating the OAuth app currently signs everyone out.",
+      "[devstation] No SESSION_SECRET is set; outside production GitHub sessions fall back to " +
+        "the OAuth client secret. Production requires SESSION_SECRET.",
     );
   }
-  return githubConfig().clientSecret;
+  return fallback;
+}
+
+/** A 256-bit key for one purpose, derived from the session secret so the
+ *  encryption key and the signing key are never the same bytes. */
+function purposeKey(purpose: string): Buffer {
+  return createHash("sha256").update(`devstation:${purpose}:`).update(signingKey()).digest();
 }
 
 function sign(value: string): string {
   return createHmac("sha256", signingKey()).update(value).digest("base64url");
 }
 
-/** Signed so a forged cookie cannot hand the server an attacker's token -
- *  every request that pushes code is authorised by this value. */
+const SEALED_PREFIX = "v2.";
+
+/**
+ * The session cookie's value: the token and its expiry, ENCRYPTED with
+ * AES-256-GCM (which also authenticates it, so a forged or altered cookie
+ * cannot hand the server an attacker's token). The cookie is httpOnly, but
+ * an encrypted value also keeps the token out of anything that logs or
+ * copies cookies: browser extensions, proxies, crash reports.
+ */
 export function sealSession(token: string): string {
-  const payload = Buffer.from(JSON.stringify({ token, exp: Date.now() + SESSION_TTL_MS })).toString(
-    "base64url",
-  );
-  return `${payload}.${sign(payload)}`;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", purposeKey("github-session"), iv);
+  const body = Buffer.concat([
+    cipher.update(JSON.stringify({ token, exp: Date.now() + SESSION_TTL_MS }), "utf8"),
+    cipher.final(),
+  ]);
+  return `${SEALED_PREFIX}${iv.toString("base64url")}.${Buffer.concat([body, cipher.getAuthTag()]).toString("base64url")}`;
+}
+
+function openSealed(raw: string): string | null {
+  const [ivPart, bodyPart] = raw.slice(SEALED_PREFIX.length).split(".");
+  if (!ivPart || !bodyPart) return null;
+  try {
+    const iv = Buffer.from(ivPart, "base64url");
+    const all = Buffer.from(bodyPart, "base64url");
+    if (iv.length !== 12 || all.length < 17) return null;
+    const decipher = createDecipheriv("aes-256-gcm", purposeKey("github-session"), iv);
+    decipher.setAuthTag(all.subarray(all.length - 16));
+    const plain = Buffer.concat([
+      decipher.update(all.subarray(0, all.length - 16)),
+      decipher.final(),
+    ]);
+    const { token, exp } = JSON.parse(plain.toString("utf8")) as { token?: string; exp?: number };
+    if (!token || !exp || exp < Date.now()) return null;
+    return token;
+  } catch {
+    return null;
+  }
 }
 
 export function openSession(raw: string | undefined): string | null {
   if (!raw) return null;
+  if (raw.startsWith(SEALED_PREFIX)) return openSealed(raw);
+  // A cookie from before sessions were encrypted (signed only): still read
+  // until it expires, so nobody is signed out by the deploy. New sign-ins get
+  // the encrypted form.
   const [payload, mac] = raw.split(".");
   if (!payload || !mac) return null;
   const expected = sign(payload);

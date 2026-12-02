@@ -55,6 +55,52 @@ describe("replacing an existing vault", () => {
     expect(loadVault()?.address).toBe(replaced.address);
   });
 
+  it("saves at 600k iterations; a 310k vault still opens and is upgraded", async () => {
+    const { saveVault, loadVault, unlockVault, PBKDF2_ITERATIONS, LEGACY_PBKDF2_ITERATIONS } =
+      await import("./vault");
+    store.clear();
+    const fresh = await saveVault(VALID, "password-1");
+    expect(fresh.iterations).toBe(PBKDF2_ITERATIONS);
+    expect(PBKDF2_ITERATIONS).toBeGreaterThanOrEqual(600_000);
+
+    // A vault as the old code wrote it: 310k, no `iterations` field.
+    const enc = new TextEncoder();
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const base = await crypto.subtle.importKey("raw", enc.encode("old-pass"), "PBKDF2", false, [
+      "deriveKey",
+    ]);
+    const key = await crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: LEGACY_PBKDF2_ITERATIONS, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt"],
+    );
+    const ct = new Uint8Array(
+      await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(VALID)),
+    );
+    const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+    store.set(
+      "devstation-burner-vault-v1",
+      JSON.stringify({
+        version: 1,
+        address: fresh.address,
+        ciphertext: b64(ct),
+        salt: b64(salt),
+        iv: b64(iv),
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }),
+    );
+    const opened = await unlockVault("old-pass");
+    expect(opened.account.address).toBe(fresh.address);
+    expect(loadVault()?.iterations).toBe(PBKDF2_ITERATIONS);
+    expect(loadVault()?.createdAt).toBe("2026-01-01T00:00:00.000Z");
+    // And opens again after the upgrade, with the same password.
+    expect((await unlockVault("old-pass")).account.address).toBe(fresh.address);
+    await expect(unlockVault("wrong")).rejects.toThrow("Incorrect password");
+  });
+
   it("refuses to save an invalid phrase", async () => {
     const { saveVault } = await import("./vault");
     store.clear();

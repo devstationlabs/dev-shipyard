@@ -242,17 +242,27 @@ export const Route = createFileRoute("/api/ai")({
         } catch (err) {
           // Nothing was spent upstream: give the use back.
           await refundQuota("ai", who);
-          const message = err instanceof Error ? err.message : "Upstream request failed";
-          return Response.json({ error: { message } }, { status: 502 });
+          // The provider's or the network's own error stays in the log: it
+          // can name hosts, models and account details.
+          console.error("[devstation] AI upstream request failed:", err);
+          return Response.json(
+            { error: { message: "The AI provider could not be reached. Try again shortly." } },
+            { status: 502 },
+          );
         }
 
         if (!upstream.ok || !upstream.body) {
           await refundQuota("ai", who);
           const text = await upstream.text().catch(() => "");
-          return new Response(text || JSON.stringify({ error: { message: "Upstream error" } }), {
-            status: upstream.status || 502,
-            headers: { "content-type": "application/json" },
-          });
+          console.error(
+            `[devstation] AI upstream answered ${upstream.status}: ${text.slice(0, 500)}`,
+          );
+          const status = upstream.status === 429 ? 429 : 502;
+          const message =
+            status === 429
+              ? "The AI provider is busy right now. Try again in a minute."
+              : "The AI provider returned an error. Try again shortly.";
+          return Response.json({ error: { message } }, { status });
         }
 
         // Stream the provider's SSE straight through; the client parses it by
