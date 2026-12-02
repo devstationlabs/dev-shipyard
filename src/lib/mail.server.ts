@@ -7,8 +7,11 @@
 // Resend over HTTPS, as the runner does (services/runner/src/mail.ts): no mail
 // server to run, and mail from a verified domain rather than a fresh IP that
 // lands in spam. Without RESEND_API_KEY nothing is sent and the caller is told
-// so; outside production the message is printed to the server log instead, so
-// accounts can be tried locally.
+// so. Only on a developer's machine (never on a deployment, see deployed.ts)
+// is the message printed to the server log instead, so accounts can be tried
+// locally: a code in a production log would let anyone who reads it sign in.
+
+import { deployed } from "./deployed.server";
 
 export interface MailResult {
   ok: boolean;
@@ -18,7 +21,7 @@ export interface MailResult {
 const ENDPOINT = "https://api.resend.com/emails";
 
 export function mailConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return !!env.RESEND_API_KEY || env.NODE_ENV !== "production";
+  return !!env.RESEND_API_KEY || !deployed(env);
 }
 
 export async function sendMail(
@@ -28,7 +31,7 @@ export async function sendMail(
 ): Promise<MailResult> {
   const key = env.RESEND_API_KEY ?? "";
   if (!key) {
-    if (env.NODE_ENV !== "production") {
+    if (!deployed(env)) {
       console.info(`[devstation] mail to ${message.to}: ${message.subject}\n${message.text}`);
       return { ok: true };
     }

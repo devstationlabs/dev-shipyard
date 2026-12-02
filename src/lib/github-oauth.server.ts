@@ -1,3 +1,4 @@
+import { deployed } from "./deployed.server";
 import {
   createCipheriv,
   createDecipheriv,
@@ -26,7 +27,7 @@ import {
 // finishes sign-in into the attacker's GitHub account, then pushes their code
 // there. Browsers refuse a __Host- cookie that names a Domain or lacks Secure,
 // so a sibling cannot plant one.
-const HOST_PREFIX = process.env.NODE_ENV === "production" ? "__Host-" : "";
+const HOST_PREFIX = deployed() ? "__Host-" : "";
 const COOKIE = `${HOST_PREFIX}devstation_gh`;
 const STATE_COOKIE = `${HOST_PREFIX}devstation_gh_state`;
 /** __Host- cookies are dropped unless Secure, whatever the request said. */

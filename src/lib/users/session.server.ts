@@ -4,8 +4,9 @@
 
 import type { User } from "./model";
 import { userStore } from "./store.server";
+import { deployed } from "../deployed.server";
 
-const PROD = process.env.NODE_ENV === "production";
+const PROD = deployed();
 export const SESSION_COOKIE = `${PROD ? "__Host-" : ""}dsh_session`;
 
 export function readSessionToken(request: Request): string | null {

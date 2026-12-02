@@ -1,3 +1,4 @@
+import { deployed } from "../deployed.server";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 // Which jobs this browser is allowed to touch.
@@ -25,7 +26,7 @@ const TTL_MS = 24 * 60 * 60 * 1000;
 
 /** __Host- in production so a published app on a sibling subdomain cannot
  *  plant its own grant in a visitor's browser. See github-oauth.server.ts. */
-export const CLAIM_COOKIE = `${process.env.NODE_ENV === "production" ? "__Host-" : ""}devstation_jobs`;
+export const CLAIM_COOKIE = `${deployed() ? "__Host-" : ""}devstation_jobs`;
 
 /**
  * The signing key.
@@ -123,7 +124,7 @@ export function holdsClaim(claims: ClaimPayload | null, id: string): boolean {
 /** The Set-Cookie value. httpOnly so script cannot read it, SameSite=Lax so it
  *  is not sent from a third-party page, Secure outside development. */
 export function claimCookieHeader(claim: ClaimPayload): string {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  const secure = deployed() ? "; Secure" : "";
   return `${CLAIM_COOKIE}=${sealClaims(claim)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(TTL_MS / 1000)}${secure}`;
 }
 
