@@ -4,6 +4,14 @@ import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { refundQuota, takeQuota } from "@/lib/records/usage.server";
 import { recordPublished } from "@/lib/records/apps.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import {
+  publishSite,
+  sitesFor,
+  siteStore,
+  slugStatus,
+  unpublishSite,
+} from "@/lib/publish/sites.server";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 // Publishes a built app to <name>.devstation.online.
 //
@@ -57,34 +65,11 @@ const NO_GRANT = [
   401,
 ] as const;
 
-function serverConfig() {
-  const e = process.env;
-  return {
-    url: (e.RUNNER_URL ?? "").replace(/\/+$/, ""),
-    token: e.RUNNER_TOKEN ?? "",
-  };
-}
-
-async function toRunner(path: string, init: RequestInit, owner: string, caller: string) {
-  const cfg = serverConfig();
-  if (!cfg.url || !cfg.token) return null;
-  return fetch(`${cfg.url}${path}`, {
-    ...init,
-    headers: {
-      ...(init.headers ?? {}),
-      authorization: `Bearer ${cfg.token}`,
-      "x-devstation-owner": owner,
-      "x-devstation-caller": caller,
-    },
-  }).catch(() => null);
-}
-
 export const Route = createFileRoute("/api/publish")({
   server: {
     handlers: {
       // Reports availability, or lists the caller's own sites.
       GET: async ({ request }) => {
-        const cfg = serverConfig();
         const url = new URL(request.url);
 
         // Is this address free? The wallet comes from the signed grant, never
@@ -95,22 +80,15 @@ export const Route = createFileRoute("/api/publish")({
           if (!checkRateLimit(`publish:check:${caller}`, CHECK_LIMIT, WINDOW_MS)) {
             return fail("rate_limited", "Too many checks. Wait a moment.", 429);
           }
-          const res = await toRunner(
-            `/publish?slug=${encodeURIComponent(slug)}`,
-            { method: "GET" },
-            grantedOwner(request) ?? "",
-            caller,
-          );
-          if (!res) return fail("unreachable", "Publishing is unavailable.", 502);
-          return new Response(await res.text(), {
-            status: res.status,
-            headers: { "content-type": "application/json" },
-          });
+          const store = await siteStore();
+          if (!store) return fail("unavailable", "Publishing is unavailable.", 503);
+          const status = await slugStatus(store, slug, grantedOwner(request) ?? "");
+          return Response.json({ ok: true, ...status });
         }
 
         const owner = url.searchParams.get("owner");
         if (!owner) {
-          return Response.json({ configured: cfg.url.length > 0 && cfg.token.length > 0 });
+          return Response.json({ configured: !!(await siteStore()) });
         }
         if (!ADDRESS.test(owner)) return fail("bad_owner", "Unknown wallet.", 400);
         // Listing is for your own sites only, the same rule as POST/DELETE.
@@ -123,13 +101,9 @@ export const Route = createFileRoute("/api/publish")({
         if (owner.toLowerCase() !== granted.toLowerCase()) {
           return fail("owner_mismatch", "You can only list your own sites.", 403);
         }
-        const ip = clientKeyFromRequest(request);
-        const res = await toRunner("/publish", { method: "GET" }, granted, ip);
-        if (!res) return fail("unreachable", "Publishing is unavailable.", 502);
-        return new Response(await res.text(), {
-          status: res.status,
-          headers: { "content-type": "application/json" },
-        });
+        const store = await siteStore();
+        if (!store) return fail("unavailable", "Publishing is unavailable.", 503);
+        return Response.json({ ok: true, sites: await sitesFor(store, granted) });
       },
 
       POST: async ({ request }) => {
@@ -164,50 +138,37 @@ export const Route = createFileRoute("/api/publish")({
         const quota = await takeQuota("publish", who);
         if (!quota.ok) return fail("rate_limited", quota.message, 429);
 
-        const res = await toRunner(
-          "/publish",
-          {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              slug: parsed.data.slug,
-              files: parsed.data.files,
-              fallback: parsed.data.fallback === true,
-            }),
-          },
-          owner,
-          ip,
-        );
-        if (!res) {
+        const store = await siteStore();
+        if (!store) {
           await refundQuota("publish", who);
-          return fail("unreachable", "Publishing is unavailable.", 502);
+          return fail("unavailable", "Publishing is unavailable.", 503);
         }
-        const text = await res.text();
-        if (res.ok) {
+        const result = await publishSite(
+          store,
+          {
+            slug: parsed.data.slug,
+            files: parsed.data.files,
+            owner,
+            fallback: parsed.data.fallback === true,
+          },
+          APPS_DOMAIN,
+        ).catch((err) => {
+          console.error("publish:", err);
+          return { ok: false, message: "The publish failed. Try again." } as const;
+        });
+        if (result.ok && result.url) {
           // DevStation's own record of it: the leaderboard and the showcase.
-          const body = (() => {
-            try {
-              return JSON.parse(text) as { ok?: boolean; url?: string };
-            } catch {
-              return null;
-            }
-          })();
-          if (body?.ok && body.url) {
-            await recordPublished({
-              siteId: `runner-${parsed.data.slug}`,
-              url: body.url,
-              name: parsed.data.slug,
-              owner,
-              hosted: "devstation",
-            });
-          }
+          await recordPublished({
+            siteId: `site-${result.slug}`,
+            url: result.url,
+            name: result.slug ?? parsed.data.slug,
+            owner,
+            hosted: "devstation",
+          });
         } else {
           await refundQuota("publish", who);
         }
-        return new Response(text, {
-          status: res.status,
-          headers: { "content-type": "application/json" },
-        });
+        return Response.json(result, { status: result.ok ? 200 : 400 });
       },
 
       DELETE: async ({ request }) => {
@@ -224,22 +185,10 @@ export const Route = createFileRoute("/api/publish")({
           return fail("owner_mismatch", "You can only remove your own sites.", 403);
         }
         const owner = granted;
-        const ip = clientKeyFromRequest(request);
-        const res = await toRunner(
-          "/publish",
-          {
-            method: "DELETE",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ slug: parsed.data.slug }),
-          },
-          owner,
-          ip,
-        );
-        if (!res) return fail("unreachable", "Publishing is unavailable.", 502);
-        return new Response(await res.text(), {
-          status: res.status,
-          headers: { "content-type": "application/json" },
-        });
+        const store = await siteStore();
+        if (!store) return fail("unavailable", "Publishing is unavailable.", 503);
+        const gone = await unpublishSite(store, parsed.data.slug, owner);
+        return Response.json({ ok: gone }, { status: gone ? 200 : 404 });
       },
     },
   },

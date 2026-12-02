@@ -6,6 +6,7 @@ import { crossSiteProblem } from "./lib/csrf.server";
 import { withFrameHeaders } from "./lib/security/frame-headers";
 import { isRemixHostRequest, remixIdeConfig } from "./lib/remix-ide/config";
 import { serveRemixHost } from "./lib/remix-ide/host.server";
+import { publishedAppSlug, servePublishedApp } from "./lib/publish/serve.server";
 
 // Read once: the Remix host is fixed for the life of a deployment.
 const remixIde = remixIdeConfig();
@@ -51,6 +52,10 @@ export default {
     if (isRemixHostRequest(request, remixIde)) {
       return serveRemixHost(request, remixIde!);
     }
+    // <name>.devstation.online is somebody's published app, served from the
+    // published-apps store (lib/publish) and never a console page or API.
+    const appSlug = publishedAppSlug(request);
+    if (appSlug) return servePublishedApp(request, appSlug);
     // Before any route runs: a state-changing request sent by another
     // origin's page (including a published app on a sibling subdomain) is
     // refused here, once, rather than in each route. See csrf.server.ts.
