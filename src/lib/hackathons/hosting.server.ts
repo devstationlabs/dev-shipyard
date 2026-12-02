@@ -36,8 +36,16 @@ export async function listRequests(store: DocStore, limit = 100): Promise<HostRe
   const rows = await Promise.all(
     index.ids.slice(0, limit).map((id) => store.get<HostRequest>(`hosts/request/${id}`)),
   );
-  return rows.filter((r): r is HostRequest => !!r);
+  return rows.filter((r): r is HostRequest => !!r && !isGone(r));
 }
+
+/** An application whose account was deleted: account deletion leaves only
+ *  { id, userId, status, deletedAt } (account-deletion.server.ts). */
+function isGone(r: HostRequest | null): boolean {
+  return !r || !r.application || !!(r as HostRequest & { deletedAt?: number }).deletedAt;
+}
+
+const GONE = "This application is gone: the account that made it was deleted.";
 
 /** File an application. One open application per account at a time. */
 export async function submitRequest(
@@ -68,7 +76,10 @@ export async function submitRequest(
   return request;
 }
 
-/** Approve or decline an application; approving makes the account a host. */
+/** Approve or decline an application; approving makes the account a host.
+ *  Refused (410) for an application whose account was deleted, whether
+ *  account deletion already cleared it or `accountExists` says the account
+ *  is gone: approving it would make a deleted account a host. */
 export async function decideRequest(
   store: DocStore,
   id: string,
@@ -76,17 +87,23 @@ export async function decideRequest(
   by: string,
   note: string,
   now: number,
+  accountExists: (userId: string) => Promise<boolean> = async () => true,
 ): Promise<HostRequest> {
   if (!/^h[a-z0-9]{6,30}$/.test(id)) throw new HostingError(404, "No such application.");
   const current = await store.get<HostRequest>(`hosts/request/${id}`);
   if (!current) throw new HostingError(404, "No such application.");
-  const decided = await store.update<HostRequest>(`hosts/request/${id}`, (r) => ({
-    ...(r ?? current),
-    status: approve ? "approved" : "declined",
-    decidedAt: now,
-    decidedBy: by,
-    note,
-  }));
+  if (isGone(current) || !(await accountExists(current.userId))) throw new HostingError(410, GONE);
+  const decided = await store.update<HostRequest>(`hosts/request/${id}`, (r) => {
+    // Deleted meanwhile.
+    if (r && isGone(r)) throw new HostingError(410, GONE);
+    return {
+      ...(r ?? current),
+      status: approve ? "approved" : "declined",
+      decidedAt: now,
+      decidedBy: by,
+      note,
+    };
+  });
   await store.update<Record<string, ApprovedHost>>("hosts/approved", (cur) => {
     const next = { ...(cur ?? {}) };
     if (approve) {
