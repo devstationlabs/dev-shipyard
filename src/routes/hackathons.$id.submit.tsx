@@ -4,7 +4,7 @@ import { useAccount } from "wagmi";
 import { toast } from "sonner";
 import { Send, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { ConnectModal } from "@/components/web3/ConnectModal";
+import { useMe } from "@/lib/users/client";
 import { Person } from "@/components/hackathon-app/Person";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
 import { when } from "@/lib/hackathons/format";
@@ -39,8 +39,9 @@ function SubmitForm({ event: e }: { event: EventView }) {
   const s = Route.useSearch();
   const navigate = useNavigate();
   const refresh = useRefreshHackathon();
-  const { isConnected, address } = useAccount();
-  const [connect, setConnect] = useState(false);
+  const { address } = useAccount();
+  const me = useMe();
+  const navigateTo = Route.useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mine = e.mine;
@@ -83,7 +84,10 @@ function SubmitForm({ event: e }: { event: EventView }) {
 
   const save = async () => {
     setError(null);
-    if (!isConnected) return setConnect(true);
+    if (!me.data?.user) {
+      void navigateTo({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}/submit` } });
+      return;
+    }
     const parsed = submissionInputSchema.safeParse({
       ...form,
       chainId: Number(form.chainId),
@@ -283,7 +287,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
         <div className="flex flex-wrap gap-2">
           <button onClick={save} disabled={busy || !open || !!onTeam} className={buttonCls}>
             <Send className="h-3.5 w-3.5" />{" "}
-            {isConnected ? (mine ? "Save changes" : "Submit") : "Connect wallet to submit"}
+            {me.data?.user ? (mine ? "Save changes" : "Submit") : "Sign in to submit"}
           </button>
           <Link to="/hackathons/$id" params={{ id: e.id }} className={ghostCls}>
             Cancel
@@ -299,7 +303,6 @@ function SubmitForm({ event: e }: { event: EventView }) {
           submissions close.
         </p>
       </div>
-      {connect && <ConnectModal onClose={() => setConnect(false)} />}
     </div>
   );
 }

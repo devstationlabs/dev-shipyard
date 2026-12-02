@@ -34,7 +34,7 @@ import {
   useRefreshHackathon,
 } from "@/lib/hackathons/client";
 import type { EventView, SubmissionView, Winner } from "@/lib/hackathons/model";
-import { ensureGrant } from "@/lib/agent-access/grant";
+import { useMe } from "@/lib/users/client";
 import { qusdcAddress } from "@/lib/contracts";
 import { chainConfig } from "@/lib/chains";
 import { slugForChainId } from "@/lib/explorer/network";
@@ -408,7 +408,7 @@ interface Pick {
 const netName = (chainId: number | null | undefined) =>
   chainId === 1990 ? "QIE Mainnet" : chainId === 1983 ? "QIE Testnet" : "";
 
-function Winners({ event: e, viewer }: { event: EventView; viewer: string | null }) {
+function Winners({ event: e }: { event: EventView; viewer: string | null }) {
   const refresh = useRefreshHackathon();
   const config = useConfig();
   const { isConnected, address } = useAccount();
@@ -425,8 +425,11 @@ function Winners({ event: e, viewer }: { event: EventView; viewer: string | null
       : e.submissions;
   // The session (who the server records as paying) must be the wallet that
   // signs the payment, or the payment goes out and cannot be recorded.
-  const mismatch =
-    isConnected && !!address && !!viewer && address.toLowerCase() !== viewer.toLowerCase();
+  // Payouts are recorded against the account's linked wallet, so the wallet
+  // that pays must be that one.
+  const me = useMe();
+  const linked = me.data?.user?.wallet?.address ?? null;
+  const mismatch = isConnected && !!address && address.toLowerCase() !== (linked ?? "");
 
   const add = () => {
     const prize = e.prizes[picks.length] ?? e.prizes[0];
@@ -605,18 +608,22 @@ function Winners({ event: e, viewer }: { event: EventView; viewer: string | null
       {published && mismatch && (
         <div className="flex flex-wrap items-center gap-2 rounded border border-warning/40 px-3 py-2 font-mono text-[11px] text-warning">
           <span className="flex-1">
-            You are signed in as <Person address={viewer!} /> but the connected wallet is{" "}
-            <Person address={address!} />. Payouts are recorded for the signed-in wallet, so
-            sign in again with the connected one before paying.
+            {linked ? (
+              <>
+                Your account's payout wallet is <Person address={linked} /> but the connected wallet
+                is <Person address={address!} />. Prizes are recorded as paid by the linked wallet:
+                connect it, or link this one, before paying.
+              </>
+            ) : (
+              <>
+                Link the connected wallet <Person address={address!} /> to your account before
+                paying: prizes are recorded as paid by your linked wallet.
+              </>
+            )}
           </span>
-          <button
-            onClick={async () => {
-              if (await ensureGrant()) refresh(e.id);
-            }}
-            className={ghostCls}
-          >
-            <LogIn className="h-3.5 w-3.5" /> Sign in with this wallet
-          </button>
+          <Link to="/hackathons/account" className={ghostCls}>
+            <LogIn className="h-3.5 w-3.5" /> Manage payout wallet
+          </Link>
         </div>
       )}
 
@@ -632,10 +639,7 @@ function Winners({ event: e, viewer }: { event: EventView; viewer: string | null
                   <span>
                     <span className="text-primary">{w.prize}</span> · {s?.title} ·{" "}
                     {s && (
-                      <Person
-                        address={s.wallet ?? s.entrant}
-                        className="text-muted-foreground"
-                      />
+                      <Person address={s.wallet ?? s.entrant} className="text-muted-foreground" />
                     )}
                   </span>
                   <span className="text-foreground">

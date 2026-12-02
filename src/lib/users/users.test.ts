@@ -215,3 +215,17 @@ describe("/api/auth", () => {
     expect(((await me.json()) as { user: unknown }).user).toBeNull();
   });
 });
+
+describe("registration needs the terms accepted", () => {
+  it("says so in plain words", async () => {
+    const res = await call({
+      action: "register",
+      name: "Lin",
+      email: `lin.${Date.now()}@example.com`,
+      password: "a perfectly fine passphrase",
+      acceptTerms: false,
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe("Accept the terms to continue.");
+  });
+});

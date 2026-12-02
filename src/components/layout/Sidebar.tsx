@@ -35,10 +35,13 @@ import { Logo } from "@/components/shared/Logo";
 import { useUi } from "@/lib/ui-state";
 import { useTheme } from "@/lib/theme";
 import { isComingSoon } from "@/lib/coming-soon";
-import { CODING_AGENT_URL, docsHref } from "@/lib/site-hosts";
+import { CODING_AGENT_URL, hackathonHref, docsHref } from "@/lib/site-hosts";
 import { useConsoleMode } from "@/lib/console-mode";
 import { useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
+
+/** DevStation Hackathons is its own app: hackathon.<root> in production. */
+const HACKATHON_URL = hackathonHref();
 
 const NAV = [
   { to: "/overview", label: "Overview", icon: Home, exact: true },
@@ -46,7 +49,7 @@ const NAV = [
   { to: "/activity", label: "Dashboard", icon: LayoutDashboard },
   { to: "/leaderboard", label: "Leaderboard", icon: Trophy },
   { to: "/showcase", label: "Showcase", icon: Star },
-  { to: "/hackathons", label: "Hackathons", icon: Flag },
+  { to: HACKATHON_URL, label: "Hackathons", icon: Flag },
   {
     section: "LaunchKit",
     items: [
@@ -90,7 +93,7 @@ const GUIDED = [
   { to: "/launchkit/remix", label: "Remix IDE", icon: Braces },
   { to: "/activity", label: "My projects", icon: FolderKanban },
   { to: "/launchkit/marketplace/sell", label: "Earn", icon: Coins },
-  { to: "/hackathons", label: "Hackathons", icon: Flag },
+  { to: HACKATHON_URL, label: "Hackathons", icon: Flag },
   { to: "/docs", label: "Docs", icon: BookOpen },
 ];
 

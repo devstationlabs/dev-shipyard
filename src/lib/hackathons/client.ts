@@ -112,3 +112,36 @@ export function useEntryProof(eventId: string, submissionId: string, basis: stri
       }),
   });
 }
+
+export interface PublicProject {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  title: string;
+  tagline: string;
+  track: string;
+  team: string;
+  people: string[];
+  appUrl: string;
+  repoUrl: string;
+  videoUrl: string;
+  chainId: number;
+  contract: string;
+  submittedAt: number;
+  winner: string | null;
+}
+
+/** Projects anyone may see (events in judging or ended), optionally by one
+ *  person (account id). */
+export function useProjects(by?: string) {
+  return useQuery({
+    queryKey: ["hackathon-projects", by ?? ""],
+    queryFn: async (): Promise<PublicProject[]> => {
+      const q = by ? `?projects=1&by=${encodeURIComponent(by)}` : "?projects=1";
+      const res = await fetch(`/api/hackathons${q}`);
+      if (!res.ok) return [];
+      return ((await res.json()) as { projects?: PublicProject[] }).projects ?? [];
+    },
+    staleTime: 60_000,
+  });
+}

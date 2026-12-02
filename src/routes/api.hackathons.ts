@@ -217,6 +217,69 @@ async function resolveBody(body: z.output<typeof actionSchema>) {
   return body;
 }
 
+/** A project anyone may see: entries of events in judging or ended (the
+ *  model shows every submission to everyone from then on). */
+export interface PublicProject {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  title: string;
+  tagline: string;
+  track: string;
+  team: string;
+  /** Entrant and accepted teammates (account ids). */
+  people: string[];
+  appUrl: string;
+  repoUrl: string;
+  videoUrl: string;
+  chainId: number;
+  contract: string;
+  submittedAt: number;
+  winner: string | null;
+}
+
+const PROJECTS_TTL_MS = 60_000;
+let projectsCache: { at: number; list: PublicProject[] } | null = null;
+
+async function publicProjects(store: DocStore, now = Date.now()): Promise<PublicProject[]> {
+  if (projectsCache && now - projectsCache.at < PROJECTS_TTL_MS) return projectsCache.list;
+  const events = (await listSummaries(store))
+    .filter((e) => ["judging", "ended"].includes(phaseOf(e, now)))
+    .sort((a, b) => b.deadline - a.deadline)
+    .slice(0, 50);
+  const list: PublicProject[] = [];
+  for (const summary of events) {
+    const event = await readEvent(store, summary.id);
+    if (!event) continue;
+    const view = viewFor(event, await readEntries(store, event.id), null, now);
+    if (!view) continue;
+    for (const s of view.submissions) {
+      const won = view.winners.find((w) => w.submissionId === s.id);
+      const prize = won ? view.prizes.find((p) => p.id === won.prizeId) : undefined;
+      list.push({
+        id: s.id,
+        eventId: event.id,
+        eventTitle: event.title,
+        title: s.title,
+        tagline: s.tagline,
+        track: s.track,
+        team: s.team,
+        people: [s.entrant, ...s.members].filter(Boolean),
+        appUrl: s.appUrl ?? "",
+        repoUrl: s.repoUrl ?? "",
+        videoUrl: s.videoUrl ?? "",
+        chainId: s.chainId,
+        contract: s.contract,
+        submittedAt: s.at,
+        winner: prize?.label ?? (won ? "Winner" : null),
+      });
+    }
+  }
+  list.sort((a, b) => Number(!!b.winner) - Number(!!a.winner) || b.submittedAt - a.submittedAt);
+  projectsCache = { at: now, list };
+  return list;
+}
+
 async function mustRead(store: DocStore, id: string): Promise<HackEvent> {
   const e = await readEvent(store, id);
   if (!e) throw new RuleError(404, "No such event.");
@@ -273,6 +336,14 @@ export const Route = createFileRoute("/api/hackathons")({
         if (limited) return fail(429, "Too many requests. Try again later.");
 
         try {
+          if (url.searchParams.has("projects")) {
+            const by = url.searchParams.get("by");
+            const all = await publicProjects(store);
+            return Response.json({
+              ok: true,
+              projects: by ? all.filter((p) => p.people.includes(by)) : all,
+            });
+          }
           if (id) {
             const event = await readEvent(store, id);
             if (!event) return fail(404, "No such event.");

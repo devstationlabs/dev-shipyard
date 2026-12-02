@@ -63,7 +63,7 @@ export const registerSchema = z.object({
   name: z.string().trim().min(2, "Enter your name.").max(80),
   email: z.string().trim().max(254),
   password: z.string().max(PASSWORD_MAX),
-  acceptTerms: z.literal(true, { message: "Accept the terms to continue." }),
+  acceptTerms: z.boolean().refine((v) => v, "Accept the terms to continue."),
 });
 
 export const profileSchema = z.object({

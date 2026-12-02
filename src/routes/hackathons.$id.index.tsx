@@ -1,10 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useAccount } from "wagmi";
+import { useMe } from "@/lib/users/client";
+import { featuredById } from "@/lib/hackathons/featured";
+import { FeaturedEvent } from "@/components/hackathon-app/FeaturedEvent";
 import { toast } from "sonner";
 import { Check, CheckCircle2, Gavel, LogOut, Pencil, Send, UserPlus, Users, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { ConnectModal } from "@/components/web3/ConnectModal";
 import { SignInHint } from "@/components/hackathons/SignIn";
 import { Person } from "@/components/hackathon-app/Person";
 import {
@@ -25,12 +26,24 @@ import { chainConfig } from "@/lib/chains";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
 
 export const Route = createFileRoute("/hackathons/$id/")({
-  head: () => ({ meta: [{ title: "Hackathon: DevStation" }] }),
+  head: ({ params }) => ({
+    meta: [
+      {
+        title: `${featuredById(params.id)?.title ?? "Hackathon"} · DevStation Hackathons`,
+      },
+    ],
+  }),
   component: EventPage,
 });
 
 function EventPage() {
   const { id } = Route.useParams();
+  const featured = featuredById(id);
+  if (featured) return <FeaturedEvent h={featured} />;
+  return <HostedEvent id={id} />;
+}
+
+function HostedEvent({ id }: { id: string }) {
   const q = useHackathon(id);
   if (q.isLoading) return <p className="p-8 font-mono text-xs text-meta">Loading…</p>;
   if (q.isError || !q.data)
@@ -46,15 +59,18 @@ function EventPage() {
 }
 
 function EventBody({ event: e, viewer }: { event: EventView; viewer: string | null }) {
-  const { isConnected } = useAccount();
+  const me = useMe();
+  const navigate = useNavigate();
   const refresh = useRefreshHackathon();
-  const [connect, setConnect] = useState(false);
   const [busy, setBusy] = useState(false);
   const canJoin = (e.phase === "upcoming" || e.phase === "open") && !e.registered;
   const judge = e.role === "judge" || e.role === "organiser";
 
   const act = async (body: Record<string, unknown>, done: string) => {
-    if (!isConnected) return setConnect(true);
+    if (!me.data?.user) {
+      navigate({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}` } });
+      return;
+    }
     setBusy(true);
     try {
       await hackathonAction({ id: e.id, ...body });
@@ -230,10 +246,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                       <span className="text-primary">{w.prize}</span> ·{" "}
                       <span className="text-foreground">{s?.title ?? "entry"}</span>{" "}
                       {s && (
-                        <Person
-                          address={s.wallet ?? s.entrant}
-                          className="text-muted-foreground"
-                        />
+                        <Person address={s.wallet ?? s.entrant} className="text-muted-foreground" />
                       )}
                     </span>
                     <span className="text-muted-foreground">
@@ -344,7 +357,6 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           )}
         </Section>
       </div>
-      {connect && <ConnectModal onClose={() => setConnect(false)} />}
     </div>
   );
 }
