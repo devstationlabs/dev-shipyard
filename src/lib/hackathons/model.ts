@@ -1,20 +1,38 @@
 // Hackathons and bounties on DevStation: the data and the rules.
 //
-// An event is one document (store.server.ts) holding its own registrations,
-// submissions, judges' scores, winners and payouts, so every change is one
-// compare-and-swap write. Everything here is pure: the API applies these
-// functions to the stored document, and the tests exercise them directly.
+// Storage (store.server.ts) keeps each event in pieces so that a rush of
+// builders does not queue behind one document:
+//   events/<id>                 the event itself: what organisers write (the
+//                               details, prizes, winners, payouts, bounty
+//                               claim reviews)
+//   events/<id>/entries/<n>     one of SHARDS documents holding the entries
+//                               (registration, team, submission, judges'
+//                               scores) of the participants that hash to it
+// Everything here is pure: the API reads the pieces it needs, applies these
+// functions, and writes back with compare-and-swap. The tests exercise these
+// functions directly.
+//
+// Participants are opaque ids: an account id ("u_…") or, for a wallet
+// session, the wallet address (lower-case). Who someone is never depends on
+// holding a wallet; each entry carries an optional linked `wallet`, the one
+// prizes are paid to and on-chain proofs check.
 //
 // Who may do what:
-//   organisers   wallets on HACKATHON_ORGANISERS (server config) create events;
+//   organisers   ids on HACKATHON_ORGANISERS (server config) create events;
 //                an event's own organisers edit it, see every submission and
-//                score, pick and publish winners, and record payouts
-//   judges       wallets an organiser names; they see every submission and
-//                score them
-//   builders     any wallet with a DevStation session: register, submit
-//                (one entry per wallet per event, editable until the deadline)
-// Nothing here trusts a wallet named in a request body: the acting wallet is
-// always the one that signed in (lib/accounts.server.ts grantedOwner).
+//                score, review bounty claims, pick and publish winners, and
+//                record payouts
+//   judges       participants an organiser names; they see every submission
+//                and score them
+//   builders     anyone signed in: register, invite teammates, accept an
+//                invitation, submit (one entry per participant per event,
+//                editable until the deadline)
+// Nothing here trusts an identity named in a request body: the acting
+// participant is always the one that signed in. A teammate counts only once
+// they have accepted the invitation while signed in.
+//
+// An event may be `external`: run on another platform, listed here with its
+// official links. Registration and submission on DevStation are off for it.
 
 import { z } from "zod";
 
@@ -23,11 +41,32 @@ export type EventKind = (typeof EVENT_KINDS)[number];
 export const CURRENCIES = ["QUSDC", "QIE", "USDT"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 export const QIE_CHAINS = [1983, 1990] as const;
+export type QieChain = (typeof QIE_CHAINS)[number];
+
+/** Entries per event unless the organiser sets another limit. */
+export const DEFAULT_MAX_ENTRIES = 2000;
+export const MAX_ENTRIES_LIMIT = 10_000;
+/** Teammates one entrant may invite. */
+export const MAX_TEAM = 10;
 
 const wallet = z
   .string()
+  .trim()
   .regex(/^0x[a-fA-F0-9]{40}$/, "Not a wallet address")
   .transform((w) => w.toLowerCase());
+/** A participant id as stored: wallet addresses lower-case, anything else
+ *  (account ids) exactly as given. */
+export function pid(id: string): string {
+  const t = id.trim();
+  return /^0x[0-9a-fA-F]{40}$/.test(t) ? t.toLowerCase() : t;
+}
+export const isWallet = (s: string | null | undefined): s is string =>
+  !!s && /^0x[0-9a-f]{40}$/.test(s);
+const participant = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_:.-]{3,80}$/, "Not a participant id or wallet")
+  .transform(pid);
 const httpUrl = z
   .string()
   .trim()
@@ -36,15 +75,87 @@ const httpUrl = z
   .refine((u) => /^https?:\/\//i.test(u), "Use an http(s) link");
 const optionalUrl = z.union([httpUrl, z.literal("")]).optional();
 const text = (max: number) => z.string().trim().max(max);
+const chain = z.union([z.literal(1983), z.literal(1990)]);
 
-export const prizeSchema = z.object({
-  label: text(80).min(1),
-  amount: z.number().positive().max(1e12),
-  currency: z.enum(CURRENCIES),
-  /** The track it belongs to, if any. */
-  track: text(60).optional(),
+// --- amounts -------------------------------------------------------------------
+//
+// Prize amounts are decimal strings ("500", "0.25"), never floats: a float
+// cannot hold every amount a token can, and rounding a prize is not ours to do.
+
+const AMOUNT = /^(0|[1-9]\d{0,12})(\.\d{1,18})?$/;
+
+/** A decimal string from what a person or an older record holds. */
+export function normaliseAmount(raw: string | number): string | null {
+  let s: string;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    s = raw.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 18 });
+  } else {
+    s = raw.trim().replace(/,/g, "");
+  }
+  if (!AMOUNT.test(s)) return null;
+  // Drop trailing zeros after the point: "1.50" and "1.5" are one amount.
+  if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
+  if (/^0(\.0*)?$/.test(s)) return null;
+  return s;
+}
+
+export const amountSchema = z.union([z.string(), z.number()]).transform((v, ctx) => {
+  const n = normaliseAmount(v);
+  if (!n) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Use an amount above 0 with at most 18 decimals",
+    });
+    return z.NEVER;
+  }
+  return n;
 });
-export type Prize = z.infer<typeof prizeSchema>;
+
+/** The amount in a token's smallest unit; null when it has more decimals than
+ *  the token can hold (paying it exactly is impossible). */
+export function toUnits(amount: string, decimals: number): bigint | null {
+  const [whole, frac = ""] = amount.split(".");
+  if (frac.length > decimals) return null;
+  return BigInt(whole) * 10n ** BigInt(decimals) + BigInt(frac.padEnd(decimals, "0") || "0");
+}
+
+function fromUnits(units: bigint, decimals: number): string {
+  const base = 10n ** BigInt(decimals);
+  const whole = units / base;
+  const frac = (units % base).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : `${whole}`;
+}
+
+/** Group the whole part for reading ("12,500.25"); never rounds. */
+export function formatAmount(amount: string): string {
+  const [whole, frac] = amount.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return frac ? `${grouped}.${frac}` : grouped;
+}
+
+// --- input ---------------------------------------------------------------------
+
+const PRIZE_ID = /^[a-z0-9-]{1,40}$/;
+
+export const prizeSchema = z
+  .object({
+    /** Stable id; assigned when missing. Winners point at it. */
+    id: z.string().trim().regex(PRIZE_ID).optional(),
+    label: text(80).min(1),
+    amount: amountSchema,
+    currency: z.enum(CURRENCIES),
+    /** The network the prize is paid on. USDT is paid by QIE outside
+     *  DevStation and has none. Defaults to Mainnet. */
+    chainId: chain.optional(),
+    /** The track it belongs to, if any. */
+    track: text(60).optional(),
+  })
+  .transform((p) => ({
+    ...p,
+    chainId: p.currency === "USDT" ? undefined : (p.chainId ?? (1990 as QieChain)),
+  }));
+export type Prize = z.output<typeof prizeSchema>;
 
 export const trackSchema = z.object({
   id: z
@@ -70,48 +181,85 @@ export const eventInputSchema = z
     hostUrl: optionalUrl,
     tracks: z.array(trackSchema).max(12).default([]),
     prizes: z.array(prizeSchema).max(30).default([]),
-    /** Epoch ms. Submissions open at startsAt and close at deadline. */
+    /** Epoch ms (UTC). Submissions open at startsAt and close at deadline. */
     startsAt: z.number().int().positive(),
     deadline: z.number().int().positive(),
     /** When winners are expected, for display. */
     resultsBy: z.number().int().positive().optional(),
-    chains: z
-      .array(z.union([z.literal(1983), z.literal(1990)]))
-      .min(1)
-      .default([1983, 1990]),
-    organisers: z.array(wallet).max(10).default([]),
-    judges: z.array(wallet).max(30).default([]),
+    chains: z.array(chain).min(1).default([1983, 1990]),
+    organisers: z.array(participant).max(10).default([]),
+    judges: z.array(participant).max(30).default([]),
     published: z.boolean().default(false),
+    /** Entries accepted before registration closes. */
+    maxEntries: z.number().int().min(1).max(MAX_ENTRIES_LIMIT).default(DEFAULT_MAX_ENTRIES),
+    /** Bounty: more than one accepted claim may be paid. */
+    multipleWinners: z.boolean().default(false),
+    /** Run on another platform: listed here, entered there. */
+    external: z
+      .object({
+        organiser: text(80).min(1),
+        officialUrl: httpUrl,
+        registrationUrl: httpUrl.optional(),
+        /** Where winners can be read from, when the platform publishes them. */
+        winnersApi: httpUrl.optional(),
+      })
+      .optional(),
   })
   .refine((e) => e.deadline > e.startsAt, {
     message: "The deadline must be after the start",
     path: ["deadline"],
-  });
-export type EventInput = z.infer<typeof eventInputSchema>;
+  })
+  .refine((e) => new Set(e.tracks.map((t) => t.id)).size === e.tracks.length, {
+    message: "Two tracks have the same id",
+    path: ["tracks"],
+  })
+  .refine(
+    (e) => {
+      const ids = e.prizes.map((p) => p.id).filter(Boolean);
+      return new Set(ids).size === ids.length;
+    },
+    { message: "Two prizes have the same id", path: ["prizes"] },
+  );
+export type EventInput = z.output<typeof eventInputSchema>;
+
+/** Invitations are by participant id (or wallet); each invitee accepts while
+ *  signed in. */
+const inviteList = z
+  .array(participant)
+  .max(MAX_TEAM, `Invite at most ${MAX_TEAM} teammates`)
+  .default([]);
 
 export const registrationInputSchema = z.object({
   team: text(80).default(""),
-  members: z.array(wallet).max(10).default([]),
+  invite: inviteList,
 });
+export type RegistrationInput = z.output<typeof registrationInputSchema>;
 
 export const submissionInputSchema = z.object({
   title: text(120).min(3),
   tagline: text(200).default(""),
   description: text(5000).min(20, "Say what it does in at least a sentence or two"),
   track: text(60).default(""),
-  chainId: z.union([z.literal(1983), z.literal(1990)]),
+  chainId: chain,
   contract: wallet,
   appUrl: optionalUrl,
   repoUrl: optionalUrl,
   videoUrl: optionalUrl,
+  /** Team name and teammates to invite, saved with the entry. */
   team: text(80).default(""),
-  members: z.array(wallet).max(10).default([]),
+  members: inviteList,
 });
-export type SubmissionInput = z.infer<typeof submissionInputSchema>;
+export type SubmissionInput = z.output<typeof submissionInputSchema>;
 
 export const scoreInputSchema = z.object({
   submissionId: z.string().min(1).max(80),
   score: z.number().int().min(0).max(10),
+  note: text(1000).default(""),
+});
+
+export const reviewInputSchema = z.object({
+  submissionId: z.string().min(1).max(80),
+  status: z.enum(["accepted", "rejected"]),
   note: text(1000).default(""),
 });
 
@@ -120,24 +268,37 @@ export const winnersInputSchema = z.object({
     .array(
       z.object({
         submissionId: z.string().min(1).max(80),
-        prize: text(80).min(1),
-        amount: z.number().positive().max(1e12),
-        currency: z.enum(CURRENCIES),
+        /** Amounts, currency and network come from this prize, never from
+         *  the request. */
+        prizeId: z.string().regex(PRIZE_ID),
       }),
     )
     .max(60),
 });
 
-export interface Registration {
-  wallet: string;
-  team: string;
-  members: string[];
-  at: number;
+// --- stored shapes -------------------------------------------------------------
+
+export interface Team {
+  name: string;
+  /** Wallets the entrant invited. */
+  invited: string[];
+  /** Invitees who accepted while signed in: the only teammates that count. */
+  accepted: string[];
 }
 
-export interface Submission extends SubmissionInput {
+export interface Submission {
   id: string;
-  wallet: string;
+  title: string;
+  tagline: string;
+  description: string;
+  track: string;
+  chainId: QieChain;
+  contract: string;
+  appUrl?: string;
+  repoUrl?: string;
+  videoUrl?: string;
+  /** The participant who entered. */
+  entrant: string;
   at: number;
   updatedAt: number;
 }
@@ -150,19 +311,52 @@ export interface Score {
   at: number;
 }
 
+/** One participant's part in an event. */
+export interface Entry {
+  /** The participant (opaque id). */
+  id: string;
+  /** Linked wallet for payouts and on-chain proofs; null until linked. */
+  wallet: string | null;
+  registeredAt: number;
+  team: Team;
+  /** The entrant whose team this participant joined, if any. */
+  memberOf: string | null;
+  submission: Submission | null;
+  /** Judges' scores for the current submission; cleared when it changes. */
+  scores: Score[];
+}
+
+export type Entries = Record<string, Entry>;
+
+export interface ClaimReview {
+  status: "accepted" | "rejected";
+  note: string;
+  by: string;
+  at: number;
+  /** The submission's updatedAt that was reviewed: an edit after the review
+   *  makes the claim pending again. */
+  version: number;
+}
+
 export interface Payout {
   txHash: string;
   chainId: number;
   /** Checked on chain when recorded (payout.server.ts). */
-  verified: boolean;
+  verified: true;
+  /** Block time of the transfer, epoch ms. */
+  blockTime: number;
   at: number;
 }
 
 export interface Winner {
+  /** `${submissionId}:${prizeId}`: payouts attach to this, not a position. */
+  id: string;
   submissionId: string;
+  prizeId: string;
   prize: string;
-  amount: number;
+  amount: string;
   currency: Currency;
+  chainId: number | null;
   payout?: Payout;
 }
 
@@ -171,11 +365,13 @@ export interface HackEvent extends EventInput {
   createdBy: string;
   createdAt: number;
   updatedAt: number;
-  registrations: Registration[];
-  submissions: Submission[];
-  scores: Score[];
+  /** The creator's retry key: creating twice with it returns the first. */
+  createKey?: string;
+  prizes: Array<Prize & { id: string }>;
   winners: Winner[];
   winnersPublishedAt?: number;
+  /** Bounty claim reviews by submission id. */
+  claims: Record<string, ClaimReview>;
 }
 
 export type Phase = "draft" | "upcoming" | "open" | "judging" | "ended";
@@ -223,6 +419,32 @@ function randomSuffix(): string {
 }
 
 export const EVENT_ID = /^[a-z0-9-]{3,64}$/;
+export const CREATE_KEY = /^[a-zA-Z0-9_-]{8,64}$/;
+
+/** The event id a create with this retry key gets: the same key from the
+ *  same organiser always lands on the same id, so a retried create cannot
+ *  make a second event. */
+export async function idForCreate(title: string, by: string, key: string): Promise<string> {
+  const data = new TextEncoder().encode(`${pid(by)}:${key}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  const suffix = Array.from(digest.slice(0, 4), (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${slugify(title)}-${suffix}`;
+}
+
+export const winnerId = (submissionId: string, prizeId: string) => `${submissionId}:${prizeId}`;
+
+/** Give every prize a stable id, keeping the ones it has. */
+export function withPrizeIds(prizes: Prize[]): Array<Prize & { id: string }> {
+  const used = new Set(prizes.map((p) => p.id).filter((x): x is string => !!x));
+  return prizes.map((p, i) => {
+    if (p.id) return { ...p, id: p.id };
+    const base = (slugify(p.label).slice(0, 32) || "prize").replace(/-+$/, "");
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`.slice(0, 40);
+    used.add(id);
+    return { ...p, id: id || `prize-${i + 1}` };
+  });
+}
 
 // --- roles -------------------------------------------------------------------
 
@@ -231,7 +453,7 @@ export function isOrganiser(
   who: string | null,
 ): boolean {
   if (!who) return false;
-  const w = who.toLowerCase();
+  const w = pid(who);
   return e.createdBy === w || e.organisers.includes(w);
 }
 
@@ -240,19 +462,78 @@ export function isJudge(
   who: string | null,
 ): boolean {
   if (!who) return false;
-  return isOrganiser(e, who) || e.judges.includes(who.toLowerCase());
+  return isOrganiser(e, who) || e.judges.includes(pid(who));
 }
 
-/** Whether a wallet is on the server's organiser list (may create events). */
+/** Whether a participant is on the server's organiser list (may create events). */
 export function mayCreate(who: string | null, allowList: string[]): boolean {
-  return !!who && allowList.map((w) => w.toLowerCase()).includes(who.toLowerCase());
+  return !!who && allowList.map(pid).includes(pid(who));
 }
 
 export function parseAllowList(raw: string | undefined): string[] {
   return (raw ?? "")
     .split(",")
-    .map((w) => w.trim().toLowerCase())
-    .filter((w) => /^0x[0-9a-f]{40}$/.test(w));
+    .map(pid)
+    .filter((w) => /^[A-Za-z0-9_:.-]{3,80}$/.test(w));
+}
+
+// --- reading entries -----------------------------------------------------------
+
+export interface EntryStats {
+  registrations: number;
+  submissions: number;
+  chainsUsed: Set<number>;
+  tracksUsed: Set<string>;
+}
+
+export function entryStats(entries: Entries): EntryStats {
+  const list = Object.values(entries);
+  const subs = list.map((e) => e.submission).filter((s): s is Submission => !!s);
+  return {
+    registrations: list.length,
+    submissions: subs.length,
+    chainsUsed: new Set(subs.map((s) => s.chainId)),
+    tracksUsed: new Set(subs.map((s) => s.track).filter(Boolean)),
+  };
+}
+
+/** The teammates that count for an entry: the entrant and those who accepted. */
+export function teamOf(entry: Entry): string[] {
+  return [entry.id, ...entry.team.accepted];
+}
+
+/** The linked wallets of an entry's team (entrant and accepted teammates):
+ *  what "deployed by the team" is checked against. */
+export function teamWallets(entries: Entries, entry: Entry): string[] {
+  return [entry.wallet, ...entry.team.accepted.map((m) => entries[m]?.wallet ?? null)].filter(
+    isWallet,
+  );
+}
+
+/** Set the entry's payout wallet when the participant has one. */
+export function linkWallet(entry: Entry, wallet: string | null): Entry {
+  const w = wallet ? pid(wallet) : null;
+  return isWallet(w) && entry.wallet !== w ? { ...entry, wallet: w } : entry;
+}
+
+/** Whether `who` is an accepted member of another entrant's team. */
+export function memberOfAnother(entries: Entries, who: string): string | null {
+  const w = pid(who);
+  const captain = entries[w]?.memberOf;
+  if (captain && entries[captain]?.team.accepted.includes(w)) return captain;
+  return null;
+}
+
+/** The current review of a bounty claim, or null when it is pending (never
+ *  reviewed, or edited since). */
+export function claimStatus(e: HackEvent, s: Submission): ClaimReview | null {
+  const r = e.claims[s.id];
+  return r && r.version === s.updatedAt ? r : null;
+}
+
+export function submissionById(entries: Entries, id: string): Submission | null {
+  for (const e of Object.values(entries)) if (e.submission?.id === id) return e.submission;
+  return null;
 }
 
 // --- changes -----------------------------------------------------------------
@@ -269,40 +550,128 @@ export class RuleError extends Error {
   }
 }
 
-export function createEvent(input: EventInput, by: string, now: number, id: string): HackEvent {
-  const creator = by.toLowerCase();
+export function createEvent(
+  input: EventInput,
+  by: string,
+  now: number,
+  id: string,
+  createKey?: string,
+): HackEvent {
+  const creator = pid(by);
   return {
     ...input,
+    prizes: withPrizeIds(input.prizes),
     organisers: [...new Set([creator, ...input.organisers])],
     id,
     createdBy: creator,
     createdAt: now,
     updatedAt: now,
-    registrations: [],
-    submissions: [],
-    scores: [],
+    ...(createKey ? { createKey } : {}),
     winners: [],
+    claims: {},
   };
 }
 
-export function editEvent(e: HackEvent, input: EventInput, by: string, now: number): HackEvent {
+/** Bring winners in line with the prizes: a winner whose prize was removed
+ *  goes, and one whose prize changed takes the new terms and loses any payout
+ *  recorded against the old ones. */
+export function alignWinners(winners: Winner[], prizes: HackEvent["prizes"]): Winner[] {
+  const out: Winner[] = [];
+  for (const w of winners) {
+    const p = prizes.find((x) => x.id === w.prizeId);
+    if (!p) continue;
+    const terms = {
+      prize: p.label,
+      amount: p.amount,
+      currency: p.currency,
+      chainId: p.chainId ?? null,
+    };
+    const same =
+      w.amount === terms.amount && w.currency === terms.currency && w.chainId === terms.chainId;
+    const next: Winner = { ...w, ...terms };
+    if (!same) delete next.payout;
+    out.push(next);
+  }
+  return out;
+}
+
+export function editEvent(
+  e: HackEvent,
+  input: EventInput,
+  by: string,
+  now: number,
+  stats: EntryStats,
+): HackEvent {
   if (!isOrganiser(e, by)) throw new RuleError(403, "Only this event's organisers can edit it.");
   if (e.winnersPublishedAt) throw new RuleError(409, "Winners are published; the event is closed.");
+  if (stats.registrations > 0 && input.external && !e.external)
+    throw new RuleError(409, "This event has registrations here, so it cannot move elsewhere.");
+  if (stats.submissions > 0) {
+    if (e.published && !input.published)
+      throw new RuleError(409, "This event has entries, so it cannot go back to a draft.");
+    if (input.kind !== e.kind)
+      throw new RuleError(409, "This event has entries, so it cannot change between kinds.");
+    const droppedChain = [...stats.chainsUsed].find((c) => !(input.chains as number[]).includes(c));
+    if (droppedChain)
+      throw new RuleError(
+        409,
+        `Entries use ${droppedChain === 1990 ? "QIE Mainnet" : "QIE Testnet"}, so it stays allowed.`,
+      );
+    const droppedTrack = [...stats.tracksUsed].find((t) => !input.tracks.some((x) => x.id === t));
+    if (droppedTrack)
+      throw new RuleError(409, `Entries are in the track "${droppedTrack}", so it stays.`);
+    if (input.startsAt !== e.startsAt && input.startsAt > now)
+      throw new RuleError(409, "This event has entries, so submissions cannot open later.");
+  }
+  // Once the deadline has passed, entries are public: reopening would let
+  // late builders copy them.
+  if (now >= e.deadline && input.deadline !== e.deadline && input.deadline > now) {
+    throw new RuleError(409, "Submissions have closed and entries are public; they cannot reopen.");
+  }
+  const prizes = withPrizeIds(input.prizes);
   return {
     ...e,
     ...input,
+    prizes,
     // The creator stays an organiser whatever the list says.
     organisers: [...new Set([e.createdBy, ...input.organisers])],
+    winners: alignWinners(e.winners, prizes),
     updatedAt: now,
   };
 }
 
-export function register(
-  e: HackEvent,
-  by: string,
-  input: z.infer<typeof registrationInputSchema>,
-  now: number,
-): HackEvent {
+function blankEntry(w: string, now: number): Entry {
+  return {
+    id: w,
+    wallet: null,
+    registeredAt: now,
+    team: { name: "", invited: [], accepted: [] },
+    memberOf: null,
+    submission: null,
+    scores: [],
+  };
+}
+
+function withInvites(team: Team, name: string, invite: string[], self: string): Team {
+  const invited = [...new Set(invite.filter((m) => m !== self))];
+  return {
+    name,
+    invited,
+    // Removing an invitation removes the teammate.
+    accepted: team.accepted.filter((m) => invited.includes(m)),
+  };
+}
+
+function notExternal(e: HackEvent) {
+  if (e.external)
+    throw new RuleError(
+      409,
+      `This event runs on ${e.external.organiser}. Register and submit at ${e.external.registrationUrl ?? e.external.officialUrl}.`,
+    );
+}
+
+function registrationOpen(e: HackEvent, now: number) {
+  notExternal(e);
   const phase = phaseOf(e, now);
   if (phase !== "upcoming" && phase !== "open") {
     throw new RuleError(
@@ -310,24 +679,48 @@ export function register(
       phase === "draft" ? "This event is not published." : "Registration is closed.",
     );
   }
-  const w = by.toLowerCase();
-  const reg: Registration = {
-    wallet: w,
-    team: input.team,
-    members: input.members.filter((m) => m !== w),
-    at: now,
-  };
-  const others = e.registrations.filter((r) => r.wallet !== w);
-  return { ...e, registrations: [...others, reg], updatedAt: now };
+}
+
+function roomFor(e: HackEvent, current: Entry | null, stats: EntryStats) {
+  if (!current && stats.registrations >= e.maxEntries) {
+    throw new RuleError(409, "This event is full.");
+  }
+}
+
+export function register(
+  e: HackEvent,
+  current: Entry | null,
+  by: string,
+  input: RegistrationInput,
+  now: number,
+  stats: EntryStats,
+): Entry {
+  registrationOpen(e, now);
+  roomFor(e, current, stats);
+  const w = pid(by);
+  if (current?.memberOf && input.invite.length)
+    throw new RuleError(409, "You are on another entrant's team. Leave it to start your own.");
+  const base = current ?? blankEntry(w, now);
+  return { ...base, team: withInvites(base.team, input.team, input.invite, w) };
+}
+
+/** Context the API reads from the other entries before a submission. */
+export interface SubmitContext {
+  stats: EntryStats;
+  /** The entrant whose team `by` accepted, if any (memberOfAnother). */
+  memberOf: string | null;
 }
 
 export function submit(
   e: HackEvent,
+  current: Entry | null,
   by: string,
   input: SubmissionInput,
   now: number,
   newSubmissionId: () => string,
-): { event: HackEvent; submission: Submission } {
+  ctx: SubmitContext,
+): Entry {
+  notExternal(e);
   const phase = phaseOf(e, now);
   if (phase !== "open") {
     throw new RuleError(
@@ -345,75 +738,180 @@ export function submit(
   if (e.tracks.length && input.track && !e.tracks.some((t) => t.id === input.track)) {
     throw new RuleError(400, "Unknown track.");
   }
-  const w = by.toLowerCase();
-  const existing = e.submissions.find((s) => s.wallet === w);
-  // Another team already entered this contract.
-  if (
-    e.submissions.some(
-      (s) => s.wallet !== w && s.contract === input.contract && s.chainId === input.chainId,
-    )
-  ) {
-    throw new RuleError(409, "That contract is already in another entry.");
+  if (ctx.memberOf) {
+    throw new RuleError(
+      409,
+      "You are on another entrant's team; they submit for the team. Leave that team to enter on your own.",
+    );
   }
+  if (e.kind === "bounty" && !e.multipleWinners && !current?.submission) {
+    const taken = Object.values(e.claims).some((c) => c.status === "accepted");
+    if (taken) throw new RuleError(409, "This bounty has been claimed.");
+  }
+  roomFor(e, current, ctx.stats);
+  const w = pid(by);
+  const base = current ?? blankEntry(w, now);
+  const prev = base.submission;
+  const { team, members, ...fields } = input;
   const submission: Submission = {
-    ...input,
-    members: input.members.filter((m) => m !== w),
-    id: existing?.id ?? newSubmissionId(),
-    wallet: w,
-    at: existing?.at ?? now,
+    ...fields,
+    id: prev?.id ?? newSubmissionId(),
+    entrant: w,
+    at: prev?.at ?? now,
     updatedAt: now,
   };
-  // Submitting registers you, if you had not.
-  const registered = e.registrations.some((r) => r.wallet === w)
-    ? e.registrations
-    : [...e.registrations, { wallet: w, team: input.team, members: submission.members, at: now }];
+  const changed =
+    !prev || (Object.keys(fields) as Array<keyof typeof fields>).some((k) => prev[k] !== fields[k]);
   return {
-    event: {
-      ...e,
-      registrations: registered,
-      submissions: [...e.submissions.filter((s) => s.wallet !== w), submission],
-      updatedAt: now,
-    },
-    submission,
+    ...base,
+    team: withInvites(base.team, team, members, w),
+    memberOf: null,
+    submission: changed ? submission : { ...prev, updatedAt: prev.updatedAt },
+    // Scores were for what the judges saw; a changed entry is judged afresh.
+    scores: changed ? [] : base.scores,
   };
 }
 
-export function withdraw(e: HackEvent, by: string, now: number): HackEvent {
+export function withdraw(e: HackEvent, current: Entry | null, now: number): Entry {
   if (phaseOf(e, now) !== "open")
     throw new RuleError(409, "Entries can only be withdrawn while submissions are open.");
-  const w = by.toLowerCase();
-  if (!e.submissions.some((s) => s.wallet === w))
-    throw new RuleError(404, "You have no entry here.");
-  const gone = e.submissions.find((s) => s.wallet === w)!.id;
+  if (!current?.submission) throw new RuleError(404, "You have no entry here.");
+  return { ...current, submission: null, scores: [] };
+}
+
+/** The event without anything that pointed at a withdrawn submission. */
+export function forgetSubmission(e: HackEvent, submissionId: string, now: number): HackEvent {
+  const claims = { ...e.claims };
+  delete claims[submissionId];
   return {
     ...e,
-    submissions: e.submissions.filter((s) => s.wallet !== w),
-    scores: e.scores.filter((s) => s.submissionId !== gone),
+    winners: e.winners.filter((w) => w.submissionId !== submissionId || w.payout),
+    claims,
     updatedAt: now,
   };
+}
+
+/** Accepting an invitation: returns the invitee's and the inviter's entries. */
+export function acceptInvite(
+  e: HackEvent,
+  mine: Entry | null,
+  captainEntry: Entry | null,
+  by: string,
+  now: number,
+  stats: EntryStats,
+): { mine: Entry; captain: Entry } {
+  registrationOpen(e, now);
+  const w = pid(by);
+  if (!captainEntry || !captainEntry.team.invited.includes(w))
+    throw new RuleError(404, "There is no invitation for you.");
+  if (captainEntry.id === w) throw new RuleError(400, "That is your own entry.");
+  // Teams do not nest: an entrant who joined someone else's team leads none.
+  if (captainEntry.memberOf)
+    throw new RuleError(409, "That entrant has joined another team, so theirs is closed.");
+  if (mine?.submission)
+    throw new RuleError(409, "You have your own entry here. Withdraw it before joining a team.");
+  if (mine?.memberOf && mine.memberOf !== captainEntry.id)
+    throw new RuleError(409, "You are already on another team here. Leave it first.");
+  if (mine?.team.accepted.length)
+    throw new RuleError(409, "Teammates have joined you; you cannot join another team.");
+  roomFor(e, mine, stats);
+  const me = { ...(mine ?? blankEntry(w, now)), memberOf: captainEntry.id };
+  const captain = {
+    ...captainEntry,
+    team: {
+      ...captainEntry.team,
+      accepted: [...new Set([...captainEntry.team.accepted, w])],
+    },
+  };
+  return { mine: me, captain };
+}
+
+/** Leaving a team (or declining an invitation): the invitee's and inviter's
+ *  entries, the inviter's null when there was none. */
+export function leaveTeam(
+  mine: Entry | null,
+  captainEntry: Entry | null,
+  by: string,
+): { mine: Entry | null; captain: Entry | null } {
+  const w = pid(by);
+  const captain = captainEntry
+    ? {
+        ...captainEntry,
+        team: {
+          ...captainEntry.team,
+          invited: captainEntry.team.invited.filter((m) => m !== w),
+          accepted: captainEntry.team.accepted.filter((m) => m !== w),
+        },
+      }
+    : null;
+  return { mine: mine ? { ...mine, memberOf: null } : null, captain };
 }
 
 export function score(
   e: HackEvent,
+  entry: Entry | null,
   by: string,
   input: z.infer<typeof scoreInputSchema>,
   now: number,
-): HackEvent {
+): Entry {
   if (!isJudge(e, by)) throw new RuleError(403, "Only this event's judges can score.");
   if (e.winnersPublishedAt) throw new RuleError(409, "Winners are published; scoring is closed.");
-  if (!e.submissions.some((s) => s.id === input.submissionId))
+  if (!entry?.submission || entry.submission.id !== input.submissionId)
     throw new RuleError(404, "No such entry.");
-  const j = by.toLowerCase();
-  const others = e.scores.filter((s) => !(s.judge === j && s.submissionId === input.submissionId));
-  return {
-    ...e,
-    scores: [...others, { ...input, judge: j, at: now }],
-    updatedAt: now,
+  const j = pid(by);
+  const others = entry.scores.filter((s) => s.judge !== j);
+  return { ...entry, scores: [...others, { ...input, judge: j, at: now }] };
+}
+
+/**
+ * Review a bounty claim. The first valid claim wins: claims are reviewed in
+ * the order they were first submitted, so a later claim cannot be accepted
+ * while an earlier one waits, and (unless the bounty pays several) once one
+ * is accepted the rest cannot be.
+ */
+export function reviewClaim(
+  e: HackEvent,
+  entries: Entries,
+  by: string,
+  input: z.infer<typeof reviewInputSchema>,
+  now: number,
+): HackEvent {
+  if (!isOrganiser(e, by)) throw new RuleError(403, "Only this event's organisers review claims.");
+  if (e.kind !== "bounty") throw new RuleError(400, "Only bounties have claims to review.");
+  if (e.winnersPublishedAt) throw new RuleError(409, "Winners are published; reviews are closed.");
+  const sub = submissionById(entries, input.submissionId);
+  if (!sub) throw new RuleError(404, "No such claim.");
+  if (input.status === "accepted") {
+    const all = Object.values(entries)
+      .map((x) => x.submission)
+      .filter((s): s is Submission => !!s);
+    if (!e.multipleWinners) {
+      const other = all.find((s) => s.id !== sub.id && claimStatus(e, s)?.status === "accepted");
+      if (other) throw new RuleError(409, "Another claim is already accepted for this bounty.");
+    }
+    const earlier = all.find((s) => s.at < sub.at && !claimStatus(e, s));
+    if (earlier)
+      throw new RuleError(
+        409,
+        `Review the earlier claim "${earlier.title}" first: the first valid claim wins.`,
+      );
+  }
+  const review: ClaimReview = {
+    status: input.status,
+    note: input.note,
+    by: pid(by),
+    at: now,
+    version: sub.updatedAt,
   };
+  // A rejected claim cannot stay a winner.
+  const winners =
+    input.status === "rejected" ? e.winners.filter((w) => w.submissionId !== sub.id) : e.winners;
+  return { ...e, claims: { ...e.claims, [sub.id]: review }, winners, updatedAt: now };
 }
 
 export function setWinners(
   e: HackEvent,
+  entries: Entries,
   by: string,
   input: z.infer<typeof winnersInputSchema>,
   publish: boolean,
@@ -422,29 +920,63 @@ export function setWinners(
   if (!isOrganiser(e, by))
     throw new RuleError(403, "Only this event's organisers can pick winners.");
   if (e.winnersPublishedAt) throw new RuleError(409, "Winners are already published.");
-  if (publish && phaseOf(e, now) !== "judging") {
+  const phase = phaseOf(e, now);
+  // A hackathon is decided after it closes; a bounty is decided as soon as a
+  // claim is accepted.
+  if (publish && phase !== "judging" && !(e.kind === "bounty" && phase === "open")) {
     throw new RuleError(409, "Winners can be published once submissions have closed.");
   }
-  for (const w of input.winners) {
-    if (!e.submissions.some((s) => s.id === w.submissionId))
-      throw new RuleError(404, "A winner is not an entry here.");
-  }
-  // Keep payouts already recorded for the same entry and prize.
+  const seen = new Set<string>();
   const winners: Winner[] = input.winners.map((w) => {
-    const prev = e.winners.find((p) => p.submissionId === w.submissionId && p.prize === w.prize);
-    return prev?.payout ? { ...w, payout: prev.payout } : { ...w };
+    const sub = submissionById(entries, w.submissionId);
+    if (!sub) throw new RuleError(404, "A winner is not an entry here.");
+    const prize = e.prizes.find((p) => p.id === w.prizeId);
+    if (!prize) throw new RuleError(404, "A winner's prize is not one of this event's prizes.");
+    if (e.kind === "bounty" && claimStatus(e, sub)?.status !== "accepted")
+      throw new RuleError(409, `Accept the claim "${sub.title}" before naming it a winner.`);
+    const id = winnerId(sub.id, prize.id);
+    if (seen.has(id)) throw new RuleError(400, "The same entry has the same prize twice.");
+    seen.add(id);
+    const prev = e.winners.find((p) => p.id === id);
+    return {
+      id,
+      submissionId: sub.id,
+      prizeId: prize.id,
+      prize: prize.label,
+      amount: prize.amount,
+      currency: prize.currency,
+      chainId: prize.chainId ?? null,
+      ...(prev?.payout ? { payout: prev.payout } : {}),
+    };
   });
-  return { ...e, winners, winnersPublishedAt: publish ? now : undefined, updatedAt: now };
+  if (publish && !winners.length) throw new RuleError(400, "Pick at least one winner to publish.");
+  return {
+    ...e,
+    winners: alignWinners(winners, e.prizes),
+    winnersPublishedAt: publish ? now : undefined,
+    updatedAt: now,
+  };
 }
 
-export function recordPayout(e: HackEvent, by: string, index: number, payout: Payout): HackEvent {
+export function recordPayout(e: HackEvent, by: string, id: string, payout: Payout): HackEvent {
   if (!isOrganiser(e, by))
     throw new RuleError(403, "Only this event's organisers can record payouts.");
-  if (!e.winners[index]) throw new RuleError(404, "No such winner.");
+  if (!e.winnersPublishedAt)
+    throw new RuleError(409, "Publish the winners before recording payouts.");
+  const winner = e.winners.find((w) => w.id === id);
+  if (!winner) throw new RuleError(404, "No such winner.");
+  if (winner.currency === "USDT")
+    throw new RuleError(
+      422,
+      "USDT prizes are paid by QIE outside DevStation; nothing to record here.",
+    );
+  if (winner.payout) throw new RuleError(409, "This prize is already recorded as paid.");
+  if (winner.chainId !== payout.chainId)
+    throw new RuleError(422, "That payment is on a different network from the prize.");
   if (e.winners.some((w) => w.payout?.txHash.toLowerCase() === payout.txHash.toLowerCase())) {
     throw new RuleError(409, "That transaction is already recorded for a winner.");
   }
-  const winners = e.winners.map((w, i) => (i === index ? { ...w, payout } : w));
+  const winners = e.winners.map((w) => (w.id === id ? { ...w, payout } : w));
   return { ...e, winners, updatedAt: payout.at };
 }
 
@@ -455,48 +987,117 @@ export interface ScoreSummary {
   count: number;
 }
 
-export function scoreSummary(e: HackEvent, submissionId: string): ScoreSummary {
-  const s = e.scores.filter((x) => x.submissionId === submissionId);
-  if (!s.length) return { average: null, count: 0 };
+export function scoreSummary(scores: Score[]): ScoreSummary {
+  if (!scores.length) return { average: null, count: 0 };
   return {
-    average: Math.round((s.reduce((a, b) => a + b.score, 0) / s.length) * 10) / 10,
-    count: s.length,
+    average: Math.round((scores.reduce((a, b) => a + b.score, 0) / scores.length) * 10) / 10,
+    count: scores.length,
   };
 }
 
+export interface PoolLine {
+  currency: Currency;
+  amount: string;
+}
+
+export function prizePool(prizes: Array<Pick<Prize, "amount" | "currency">>): PoolLine[] {
+  const by = new Map<Currency, bigint>();
+  for (const p of prizes) {
+    const units = toUnits(p.amount, 18) ?? 0n;
+    by.set(p.currency, (by.get(p.currency) ?? 0n) + units);
+  }
+  return [...by].map(([currency, units]) => ({ currency, amount: fromUnits(units, 18) }));
+}
+
+/** What the list of events needs, kept in the index so listing does not read
+ *  every event. Counts are refreshed when an event is read. */
 export interface EventSummary {
   id: string;
   kind: EventKind;
   title: string;
   tagline: string;
   host: string;
-  phase: Phase;
+  published: boolean;
   startsAt: number;
   deadline: number;
-  prizePool: Array<{ currency: Currency; amount: number }>;
+  winnersPublishedAt?: number;
+  prizePool: PoolLine[];
   participants: number;
   entries: number;
+  organisers: string[];
+  createdBy: string;
 }
 
-export function prizePool(prizes: Prize[]): Array<{ currency: Currency; amount: number }> {
-  const by = new Map<Currency, number>();
-  for (const p of prizes) by.set(p.currency, (by.get(p.currency) ?? 0) + p.amount);
-  return [...by].map(([currency, amount]) => ({ currency, amount }));
-}
-
-export function summarise(e: HackEvent, now = Date.now()): EventSummary {
+export function summarise(
+  e: HackEvent,
+  counts: { participants: number; entries: number },
+): EventSummary {
   return {
     id: e.id,
     kind: e.kind,
     title: e.title,
     tagline: e.tagline,
     host: e.host,
-    phase: phaseOf(e, now),
+    published: e.published,
     startsAt: e.startsAt,
     deadline: e.deadline,
+    ...(e.winnersPublishedAt ? { winnersPublishedAt: e.winnersPublishedAt } : {}),
     prizePool: prizePool(e.prizes),
-    participants: e.registrations.length,
-    entries: e.submissions.length,
+    participants: counts.participants,
+    entries: counts.entries,
+    organisers: e.organisers,
+    createdBy: e.createdBy,
+  };
+}
+
+/** A summary as the list shows it. */
+export function listItem(s: EventSummary, now = Date.now()) {
+  return {
+    id: s.id,
+    kind: s.kind,
+    title: s.title,
+    tagline: s.tagline,
+    host: s.host,
+    phase: phaseOf(s, now),
+    startsAt: s.startsAt,
+    deadline: s.deadline,
+    prizePool: s.prizePool,
+    participants: s.participants,
+    entries: s.entries,
+  };
+}
+export type ListItem = ReturnType<typeof listItem>;
+
+export interface SubmissionView extends Submission {
+  /** The entrant's linked payout wallet, if any. */
+  wallet: string | null;
+  team: string;
+  /** Teammates who accepted. */
+  members: string[];
+  /** Invitations not accepted yet: the entrant, organisers and judges see them. */
+  invited?: string[];
+  /** Bounty claim status as of now. */
+  claim?: { status: "pending" | "accepted" | "rejected"; note: string };
+}
+
+function viewSubmission(e: HackEvent, entry: Entry, full: boolean): SubmissionView {
+  const s = entry.submission!;
+  const review = e.kind === "bounty" ? claimStatus(e, s) : null;
+  return {
+    ...s,
+    wallet: entry.wallet,
+    team: entry.team.name,
+    members: entry.team.accepted,
+    ...(full
+      ? { invited: entry.team.invited.filter((m) => !entry.team.accepted.includes(m)) }
+      : {}),
+    ...(e.kind === "bounty"
+      ? {
+          claim: review
+            ? { status: review.status, note: full ? review.note : "" }
+            : { status: "pending" as const, note: "" },
+        }
+      : {}),
   };
 }
 
@@ -507,31 +1108,78 @@ export function summarise(e: HackEvent, now = Date.now()): EventSummary {
  *     (organisers and judges see all)
  *   - scores: organisers and judges only
  *   - winners: once published (organisers see their working list)
+ *   - invitations: the invitee sees who invited them
  */
-export function viewFor(e: HackEvent, viewer: string | null, now = Date.now()) {
+export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, now = Date.now()) {
   const phase = phaseOf(e, now);
   const organiser = isOrganiser(e, viewer);
   const judge = isJudge(e, viewer);
   if (phase === "draft" && !organiser) return null;
-  const me = viewer?.toLowerCase() ?? null;
+  const me = viewer ? pid(viewer) : null;
   const showAll = judge || phase === "judging" || phase === "ended";
+  const list = Object.values(entries);
+  const withSubs = list.filter((x) => x.submission);
+  const myEntry = me ? (entries[me] ?? null) : null;
+  const memberOf = me ? memberOfAnother(entries, me) : null;
+  const visible = withSubs.filter((x) => showAll || x.id === me || x.id === memberOf);
+  const live = new Set(withSubs.map((x) => x.submission!.id));
+  const winners = (e.winnersPublishedAt || organiser ? e.winners : []).filter(
+    (w) => live.has(w.submissionId) || w.payout,
+  );
   return {
     ...e,
+    // Retry keys and raw review records stay on the server.
+    createKey: undefined,
+    claims: undefined,
     phase,
     role: organiser ? ("organiser" as const) : judge ? ("judge" as const) : ("builder" as const),
-    registered: !!me && e.registrations.some((r) => r.wallet === me),
-    mine: me ? (e.submissions.find((s) => s.wallet === me) ?? null) : null,
-    submissions: showAll ? e.submissions : e.submissions.filter((s) => s.wallet === me),
-    entryCount: e.submissions.length,
-    registrations: organiser ? e.registrations : [],
-    participantCount: e.registrations.length,
-    scores: judge ? e.scores : [],
+    registered: !!myEntry || !!memberOf,
+    mine: myEntry?.submission ? viewSubmission(e, myEntry, true) : null,
+    myTeam: myEntry ? { ...myEntry.team } : null,
+    memberOf,
+    invites: me
+      ? list
+          .filter((x) => x.team.invited.includes(me) && !x.team.accepted.includes(me))
+          .map((x) => ({ from: x.id, team: x.team.name, title: x.submission?.title ?? "" }))
+      : [],
+    submissions: visible.map((x) =>
+      viewSubmission(e, x, judge || x.id === me || x.id === memberOf),
+    ),
+    entryCount: withSubs.length,
+    registrations: organiser
+      ? list.map((x) => ({
+          id: x.id,
+          wallet: x.wallet,
+          team: x.team.name,
+          members: x.team.accepted,
+          at: x.registeredAt,
+        }))
+      : [],
+    participantCount: list.length,
+    scores: judge ? withSubs.flatMap((x) => x.scores) : [],
     summaries: judge
-      ? Object.fromEntries(e.submissions.map((s) => [s.id, scoreSummary(e, s.id)]))
+      ? Object.fromEntries(withSubs.map((x) => [x.submission!.id, scoreSummary(x.scores)]))
       : {},
-    winners: e.winnersPublishedAt || organiser ? e.winners : [],
-    // Organiser and judge wallets are public (they act on the event); the
-    // registration list is not.
+    winners,
   };
 }
 export type EventView = NonNullable<ReturnType<typeof viewFor>>;
+
+/** An event record from storage, with defaults for fields added later. */
+export function normaliseEvent(raw: HackEvent): HackEvent {
+  const prizes = withPrizeIds(
+    (raw.prizes ?? []).map((p) => ({
+      ...p,
+      amount: normaliseAmount(p.amount as string | number) ?? "0",
+      chainId: p.currency === "USDT" ? undefined : (p.chainId ?? 1990),
+    })),
+  );
+  return {
+    ...raw,
+    prizes,
+    maxEntries: raw.maxEntries ?? DEFAULT_MAX_ENTRIES,
+    multipleWinners: raw.multipleWinners ?? false,
+    winners: (raw.winners ?? []).filter((w) => typeof w.id === "string"),
+    claims: raw.claims ?? {},
+  };
+}

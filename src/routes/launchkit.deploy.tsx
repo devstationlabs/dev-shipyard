@@ -11,6 +11,7 @@ import {
   Upload,
   Search,
   Compass,
+  Flag,
   Info,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -53,6 +54,7 @@ import { txErrorMessage } from "@/lib/web3/tx-error";
 import { starterArgs } from "@/lib/starters";
 import { parseTemplateArgs } from "@/lib/template-args";
 import { LogoLoader } from "@/components/shared/LogoLoader";
+import { carryParams, clip } from "@/lib/hackathons/carry";
 
 const search = z.object({
   template: z.string().optional(),
@@ -857,6 +859,18 @@ function DeployWizard() {
                     className="inline-flex items-center gap-1.5 rounded border border-border px-3 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
                   >
                     <Compass className="h-3.5 w-3.5" /> Contract
+                  </Link>
+                  <Link
+                    to="/hackathons"
+                    search={carryParams({
+                      chainId: chain.id,
+                      contract: deployResult.address,
+                      title: clip(projectName || templateLabel(template, chainId), 120),
+                      description: clip(template.description, 2000),
+                    })}
+                    className="inline-flex items-center gap-1.5 rounded border border-border px-3 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
+                  >
+                    <Flag className="h-3.5 w-3.5" /> Submit to a hackathon
                   </Link>
                 </div>
               </div>

@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Plus, Save, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
+import { localZone, utc } from "@/lib/hackathons/format";
 import {
   hackathonAction,
   useHackathon,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/hackathons/client";
 import {
   CURRENCIES,
+  DEFAULT_MAX_ENTRIES,
   eventInputSchema,
   type Currency,
   type EventKind,
@@ -30,12 +32,18 @@ export const Route = createFileRoute("/hackathons/new")({
   component: NewEventPage,
 });
 
+// Times are typed in the organiser's own time zone (datetime-local) and
+// stored as epoch ms, which is UTC; each field shows the UTC moment it means.
 const toLocal = (ms: number) => {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const fromLocal = (s: string) => (s ? new Date(s).getTime() : NaN);
+const asUtc = (s: string) => {
+  const ms = fromLocal(s);
+  return Number.isFinite(ms) ? `= ${utc(ms)}` : undefined;
+};
 const wallets = (raw: string) =>
   raw
     .split(/[\s,]+/)
@@ -57,10 +65,19 @@ interface FormState {
   testnet: boolean;
   mainnet: boolean;
   tracks: Array<{ id: string; name: string; description: string }>;
-  prizes: Array<{ label: string; amount: string; currency: Currency; track: string }>;
+  prizes: Array<{
+    id?: string;
+    label: string;
+    amount: string;
+    currency: Currency;
+    chainId: 1983 | 1990;
+    track: string;
+  }>;
   organisers: string;
   judges: string;
   published: boolean;
+  maxEntries: string;
+  multipleWinners: boolean;
 }
 
 const blank = (): FormState => {
@@ -80,10 +97,12 @@ const blank = (): FormState => {
     testnet: true,
     mainnet: true,
     tracks: [],
-    prizes: [{ label: "1st place", amount: "", currency: "QUSDC", track: "" }],
+    prizes: [{ label: "1st place", amount: "", currency: "QUSDC", chainId: 1990, track: "" }],
     organisers: "",
     judges: "",
     published: false,
+    maxEntries: String(DEFAULT_MAX_ENTRIES),
+    multipleWinners: false,
   };
 };
 
@@ -97,9 +116,20 @@ function NewEventPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const loaded = edit ? existing.data?.event : null;
+  // One retry key per form: a create that timed out and is sent again lands
+  // on the same event instead of making a second one.
+  const [createKey] = useState(() =>
+    Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join(""),
+  );
+  // Fill the form once per event: a background refetch must not wipe edits
+  // the organiser is in the middle of.
+  const filledFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || filledFor.current === loaded.id) return;
+    filledFor.current = loaded.id;
     setForm({
       kind: loaded.kind,
       title: loaded.title,
@@ -115,10 +145,19 @@ function NewEventPage() {
       testnet: loaded.chains.includes(1983),
       mainnet: loaded.chains.includes(1990),
       tracks: loaded.tracks,
-      prizes: loaded.prizes.map((p) => ({ ...p, amount: String(p.amount), track: p.track ?? "" })),
+      prizes: loaded.prizes.map((p) => ({
+        id: p.id,
+        label: p.label,
+        amount: String(p.amount),
+        currency: p.currency,
+        chainId: (p.chainId ?? 1990) as 1983 | 1990,
+        track: p.track ?? "",
+      })),
       organisers: loaded.organisers.join("\n"),
       judges: loaded.judges.join("\n"),
       published: loaded.published,
+      maxEntries: String(loaded.maxEntries ?? DEFAULT_MAX_ENTRIES),
+      multipleWinners: !!loaded.multipleWinners,
     });
   }, [loaded]);
 
@@ -146,14 +185,19 @@ function NewEventPage() {
       prizes: form.prizes
         .filter((p) => p.label.trim() || p.amount)
         .map((p) => ({
+          ...(p.id ? { id: p.id } : {}),
           label: p.label,
-          amount: Number(p.amount),
+          // Sent as typed: the server keeps it exact, never rounded.
+          amount: p.amount.trim(),
           currency: p.currency,
+          chainId: p.currency === "USDT" ? undefined : p.chainId,
           track: p.track || undefined,
         })),
       organisers: wallets(form.organisers),
       judges: wallets(form.judges),
       published: form.published,
+      maxEntries: Number(form.maxEntries) || DEFAULT_MAX_ENTRIES,
+      multipleWinners: form.kind === "bounty" && form.multipleWinners,
     });
     if (!parsed.success) {
       const i = parsed.error.issues[0];
@@ -164,7 +208,7 @@ function NewEventPage() {
       const saved = await hackathonAction(
         edit
           ? { action: "update", id: edit, event: parsed.data }
-          : { action: "create", event: parsed.data },
+          : { action: "create", event: parsed.data, key: createKey },
       );
       toast.success(edit ? "Saved" : "Event created");
       refresh(saved.id);
@@ -241,8 +285,11 @@ function NewEventPage() {
             />
           </Field>
         </div>
+        <p className="font-mono text-[10px] text-meta">
+          Times are in your time zone, {localZone()}. Builders see them in theirs.
+        </p>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Submissions open">
+          <Field label="Submissions open" hint={asUtc(form.startsAt)}>
             <input
               type="datetime-local"
               className={inputCls}
@@ -250,7 +297,7 @@ function NewEventPage() {
               onChange={(v) => set("startsAt", v.target.value)}
             />
           </Field>
-          <Field label="Deadline">
+          <Field label="Deadline" hint={asUtc(form.deadline)}>
             <input
               type="datetime-local"
               className={inputCls}
@@ -258,7 +305,7 @@ function NewEventPage() {
               onChange={(v) => set("deadline", v.target.value)}
             />
           </Field>
-          <Field label="Results by (optional)">
+          <Field label="Results by (optional)" hint={asUtc(form.resultsBy)}>
             <input
               type="datetime-local"
               className={inputCls}
@@ -422,6 +469,24 @@ function NewEventPage() {
                     <option key={c}>{c}</option>
                   ))}
                 </select>
+                {p.currency !== "USDT" && (
+                  <select
+                    className={cn(inputCls, "w-32")}
+                    aria-label="Paid on"
+                    value={p.chainId}
+                    onChange={(v) =>
+                      set(
+                        "prizes",
+                        form.prizes.map((x, j) =>
+                          j === i ? { ...x, chainId: Number(v.target.value) as 1983 | 1990 } : x,
+                        ),
+                      )
+                    }
+                  >
+                    <option value={1990}>Mainnet</option>
+                    <option value={1983}>Testnet</option>
+                  </select>
+                )}
                 {form.tracks.length > 0 && (
                   <select
                     className={cn(inputCls, "w-40")}
@@ -460,7 +525,7 @@ function NewEventPage() {
             onClick={() =>
               set("prizes", [
                 ...form.prizes,
-                { label: "", amount: "", currency: "QUSDC", track: "" },
+                { label: "", amount: "", currency: "QUSDC", chainId: 1990, track: "" },
               ])
             }
             className={cn(ghostCls, "mt-2")}
@@ -490,6 +555,26 @@ function NewEventPage() {
               onChange={(v) => set("judges", v.target.value)}
             />
           </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Most entries" hint="Registration closes when this many have joined.">
+            <input
+              className={inputCls}
+              inputMode="numeric"
+              value={form.maxEntries}
+              onChange={(v) => set("maxEntries", v.target.value.replace(/[^0-9]/g, ""))}
+            />
+          </Field>
+          {form.kind === "bounty" && (
+            <label className="flex items-center gap-2 self-end font-mono text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={form.multipleWinners}
+                onChange={(v) => set("multipleWinners", v.target.checked)}
+              />
+              Pay more than one accepted claim (otherwise the first valid claim wins)
+            </label>
+          )}
         </div>
         <label className="flex items-center gap-2 font-mono text-xs text-foreground">
           <input

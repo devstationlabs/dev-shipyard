@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import type { Currency, Phase } from "@/lib/hackathons/model";
+import type { Phase } from "@/lib/hackathons/model";
 import { PHASE_LABEL } from "@/lib/hackathons/model";
 
 export const inputCls =
@@ -29,31 +29,6 @@ export function PhaseChip({ phase }: { phase: Phase }) {
       {PHASE_LABEL[phase]}
     </span>
   );
-}
-
-export function money(amount: number, currency: Currency) {
-  return `${amount.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${currency}`;
-}
-
-export function when(ms: number) {
-  return new Date(ms).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-/** "in 3 days", "2 hours ago". */
-export function relative(ms: number, now = Date.now()) {
-  const d = ms - now;
-  const abs = Math.abs(d);
-  const units: Array<[number, Intl.RelativeTimeFormatUnit]> = [
-    [86_400_000, "day"],
-    [3_600_000, "hour"],
-    [60_000, "minute"],
-  ];
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  for (const [size, unit] of units) if (abs >= size) return rtf.format(Math.round(d / size), unit);
-  return rtf.format(0, "minute");
 }
 
 export function Field({

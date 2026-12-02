@@ -18,18 +18,37 @@ function HackathonDocs() {
       <Bullets
         items={[
           "Open Hackathons in the sidebar. Join an event to say you are taking part (it costs no gas: you sign once).",
-          "After any deploy (Contract Editor, Remix IDE, templates, Projects), choose Submit to a hackathon: the contract is filled in.",
-          "An entry carries the contract, a description, and optionally the live app, code and a video. You can edit or withdraw it until the deadline.",
+          "After a deploy (Contract Editor, LaunchKit templates, Remix IDE, the QIE plugin in Remix, the AI agent, or Projects), choose Submit to a hackathon: the contract and network are filled in, and the name, description and live app when that screen knows them. Review them before you send.",
+          "An entry carries the contract, a description, and optionally the live app, code and a video. You can edit or withdraw it until the deadline. Editing an entry clears the judges' scores so far, since they scored what they saw.",
           "Entries are visible to judges straight away and to everyone when submissions close.",
-          "Prizes in QUSDC or QIE are paid to the wallet that submitted. USDT prizes are paid by QIE directly.",
+          "Prizes in QUSDC or QIE are paid to the entrant's wallet, on the network shown with each prize. USDT prizes are paid by QIE directly.",
+          "Each event has a limit on entries; registration closes when it is reached.",
         ]}
       />
+      <H2>Teams</H2>
+      <Bullets
+        items={[
+          "The entrant invites teammates by wallet, on the event page or with the entry.",
+          "Each teammate accepts the invitation on the event page while signed in as that wallet. Only teammates who accepted count: in the entry, and when judges check who deployed the contract.",
+          "Someone on a team does not enter separately; the entrant submits for the team. A teammate can leave while registration is open.",
+          "Removing an invitation removes that teammate.",
+        ]}
+      />
+      <H2>Bounties</H2>
+      <P>
+        A bounty&apos;s claims are reviewed in the order they were first submitted, and the first
+        valid claim wins: a later claim cannot be accepted while an earlier one waits for review,
+        and once one is accepted new claims are refused. An organiser can let a bounty pay more than
+        one accepted claim. Only accepted claims can be named winners, and a bounty can be awarded
+        as soon as a claim is accepted. Editing a claim puts it back to pending.
+      </P>
       <H2>Judges</H2>
       <P>
         Judging shows every entry with checks read from QIE: whether the address is a contract,
-        whether its source is verified on QIE&apos;s explorer, whether the team deployed it, and how
-        many transactions it has had. Each judge scores 0–10 with a note; the list is ordered by the
-        average.
+        whether its source is verified on QIE&apos;s explorer, whether the entrant or an accepted
+        teammate deployed it, and how many transactions it has had. Checks load one entry at a time
+        and are kept; a check the explorer could not answer shows as unknown and is asked again next
+        time. Each judge scores 0–10 with a note; the list is ordered by the average.
       </P>
       <H2>Organisers</H2>
       <Table
@@ -37,22 +56,28 @@ function HackathonDocs() {
         rows={[
           [
             "Create",
-            "Hackathons → Create event: dates, networks, tracks, prizes, judges. Save as a draft or publish.",
+            "Hackathons → Create event: dates (typed in your time zone, shown to everyone in theirs), networks, tracks, prizes with the network each is paid on, judges, the entry limit. Save as a draft or publish.",
+          ],
+          [
+            "Edit",
+            "Once there are entries, the event cannot go back to a draft, change kind, drop a network or track an entry uses, or open later. Once the deadline has passed it cannot reopen.",
           ],
           ["Judge", "Judge and award, on the event page"],
           [
             "Award",
-            "Pick the winning entries; Save keeps them private, Publish shows them once submissions close",
+            "Pick the winning entry for each prize; amounts, currency and network come from the prize. Save keeps them private; Publish shows them once submissions close (bounties: once a claim is accepted).",
           ],
           [
             "Pay",
-            "Pay sends QUSDC (Mainnet) or QIE from your wallet, with DevStation's approval screen; or paste the hash of a payment made elsewhere",
+            "After publishing: Pay sends the prize from your wallet on the prize's network, with DevStation's approval screen; or paste the hash of a payment made elsewhere. A payment that was sent but not recorded stays on the page with its hash until it is.",
           ],
         ]}
       />
       <Callout>
-        A payout is recorded only after DevStation checks it on chain: the transaction succeeded,
-        came from your wallet and moved at least the prize to the winner.
+        A payout is recorded only after DevStation checks it on chain, on the prize&apos;s network:
+        the transaction succeeded, came from your signed-in wallet, was mined after the winners were
+        published, and moved at least the prize to the winner. One transaction can back only one
+        prize, across every event.
       </Callout>
       <P>
         Creating events is limited to organiser wallets set on the server (

@@ -5,10 +5,11 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchWithGrant } from "@/lib/agent-access/grant";
-import type { EventSummary, EventView } from "./model";
+import type { EventView, ListItem } from "./model";
+import type { EntryProof } from "./proof.server";
 
 export interface ListAnswer {
-  events: EventSummary[];
+  events: ListItem[];
   canCreate: boolean;
   viewer: string | null;
 }
@@ -31,6 +32,8 @@ export function useHackathons() {
 export function useHackathon(id: string) {
   return useQuery({
     queryKey: ["hackathon", id],
+    // The edit page mounts with no id when creating: nothing to load.
+    enabled: !!id,
     staleTime: 15_000,
     queryFn: async (): Promise<{ event: EventView; canCreate: boolean; viewer: string | null }> => {
       const res = await fetch(`/api/hackathons?id=${encodeURIComponent(id)}`);
@@ -74,4 +77,38 @@ export function useRefreshHackathon() {
     void qc.invalidateQueries({ queryKey: ["hackathons"] });
     if (id) void qc.invalidateQueries({ queryKey: ["hackathon", id] });
   };
+}
+
+// Judges' on-chain checks, one entry per request, a few at a time: each is
+// several explorer and RPC reads on the server.
+const PROOF_CONCURRENCY = 3;
+let running = 0;
+const waiting: Array<() => void> = [];
+
+async function slot<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= PROOF_CONCURRENCY) await new Promise<void>((r) => waiting.push(r));
+  running++;
+  try {
+    return await work();
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
+}
+
+export function useEntryProof(eventId: string, submissionId: string, basis: string) {
+  return useQuery({
+    queryKey: ["hackathon-proof", eventId, submissionId, basis],
+    staleTime: 5 * 60_000,
+    // A failed check is asked again on the next visit, not remembered.
+    retry: false,
+    queryFn: () =>
+      slot(async (): Promise<EntryProof | null> => {
+        const res = await fetch(
+          `/api/hackathons?id=${encodeURIComponent(eventId)}&proof=${encodeURIComponent(submissionId)}`,
+        );
+        const body = (await res.json().catch(() => null)) as { proof?: EntryProof } | null;
+        return body?.proof ?? null;
+      }),
+  });
 }
