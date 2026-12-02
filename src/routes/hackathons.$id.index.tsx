@@ -32,7 +32,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Hero, HeroBadge, HeroMeta } from "@/components/hackathon-app/summit";
+import { Hero, HeroBadge, HeroMeta, PhaseStatus } from "@/components/hackathon-app/summit";
 import {
   BuildsPrivate,
   BuildsVisibility,
@@ -107,6 +107,14 @@ function HostedEvent({ id }: { id: string }) {
   return <EventBody event={q.data.event} viewer={q.data.viewer} />;
 }
 
+/** The hero status's detail: the next date that matters in this phase. */
+function phaseDetail(e: EventView): string | undefined {
+  if (e.phase === "upcoming") return `Opens ${when(e.startsAt)}`;
+  if (e.phase === "open") return `Deadline ${when(e.deadline)}`;
+  if (e.phase === "judging" && e.resultsBy) return `Results by ${when(e.resultsBy)}`;
+  return undefined;
+}
+
 function EventBody({ event: e, viewer }: { event: EventView; viewer: string | null }) {
   const me = useMe();
   const navigate = useNavigate();
@@ -156,24 +164,26 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
     <div>
       <Hero>
         <div className="mx-auto max-w-4xl text-center">
-          <HeroBadge>
-            <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0b0b0e]">
-              {PHASE_LABEL[e.phase]}
-            </span>
-            {e.kind === "bounty" ? "Bounty" : "Hackathon"} by{" "}
-            {e.hostUrl ? (
-              <a
-                href={e.hostUrl}
-                target="_blank"
-                rel="noopener noreferrer nofollow ugc"
-                className="underline"
-              >
-                {e.host}
-              </a>
-            ) : (
-              e.host
-            )}
-          </HeroBadge>
+          <PhaseStatus phase={e.phase} label={PHASE_LABEL[e.phase]} detail={phaseDetail(e)} />
+          <div className="mt-4">
+            <HeroBadge>
+              <span className="pl-2">
+                {e.kind === "bounty" ? "Bounty" : "Hackathon"} by{" "}
+                {e.hostUrl ? (
+                  <a
+                    href={e.hostUrl}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow ugc"
+                    className="underline"
+                  >
+                    {e.host}
+                  </a>
+                ) : (
+                  e.host
+                )}
+              </span>
+            </HeroBadge>
+          </div>
           <h1 className="mt-7 text-balance text-[40px] font-medium leading-[1.04] tracking-[-0.03em] sm:text-6xl lg:text-7xl">
             {e.title}
           </h1>
