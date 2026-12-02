@@ -10,6 +10,7 @@ import { relative } from "@/lib/hackathons/format";
 import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
 import { Cover } from "@/components/hackathon-app/Cover";
+import { StatusPill } from "@/components/hackathon-app/StatusPill";
 
 // Your space on DevStation Hackathons: the projects you own or are on
 // (drafts included), the hackathons you registered for or run, and
@@ -162,6 +163,21 @@ function MyProjects() {
                     </span>
                     <span className="ml-auto">Edited {relative(p.updatedAt)}</span>
                   </div>
+                  {p.submissions.some((x) => p.statuses?.[x.eventId]) && (
+                    <ul className="mt-3 space-y-1.5 border-t border-border pt-3">
+                      {p.submissions
+                        .filter((x) => p.statuses?.[x.eventId])
+                        .map((x) => (
+                          <li
+                            key={x.eventId}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="truncate text-muted-foreground">{x.eventTitle}</span>
+                            <StatusPill status={p.statuses[x.eventId]} />
+                          </li>
+                        ))}
+                    </ul>
+                  )}
                 </div>
               </Link>
             </li>
@@ -207,6 +223,7 @@ function MyHackathons() {
                 {e.organiser ? " · you organise this" : ""}
               </span>
             </span>
+            {e.myStatus && <StatusPill status={e.myStatus} />}
             <PhaseChip phase={e.phase} />
             <span className="w-32 text-right text-xs text-meta">
               {e.phase === "upcoming" ? "Opens " : "Deadline "}

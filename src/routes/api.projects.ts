@@ -3,7 +3,15 @@ import { z } from "zod";
 import { currentUser } from "@/lib/users/session.server";
 import type { User } from "@/lib/users/model";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
-import { PROJECT_ID, RuleError, phaseOf, pid } from "@/lib/hackathons/model";
+import {
+  PROJECT_ID,
+  RuleError,
+  buildStatus,
+  phaseOf,
+  pid,
+  submissionById,
+  type BuildStatus,
+} from "@/lib/hackathons/model";
 import {
   COMMENT_ID,
   addComment,
@@ -39,8 +47,15 @@ import {
 } from "@/lib/hackathons/projects.server";
 import { userStore } from "@/lib/users/store.server";
 import { sendMail } from "@/lib/mail.server";
-import { hackathonStore, listSummaries, readEvent } from "@/lib/hackathons/store.server";
+import {
+  hackathonStore,
+  listSummaries,
+  readEntries,
+  readEvent,
+} from "@/lib/hackathons/store.server";
+import { buildStatusOf } from "@/lib/hackathons/featured-builds.server";
 import { resolvePeople } from "@/lib/hackathons/people.server";
+import { featuredById, featuredPhase } from "@/lib/hackathons/featured";
 import type { DocStore } from "@/lib/records/doc-store.server";
 
 // Builders' projects (lib/hackathons/projects.ts has the rules).
@@ -94,16 +109,42 @@ function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
   return r.data;
 }
 
+/** Where the project's build stands in each hackathon it was entered in
+ *  (SUBMITTED, SHORTLISTED or WINNER), by event id. For its team only. */
+async function statusesOf(store: DocStore, p: Project): Promise<Record<string, BuildStatus>> {
+  const out: Record<string, BuildStatus> = {};
+  await Promise.all(
+    p.submissions.map(async (s) => {
+      if (featuredById(s.eventId)) {
+        const status = await buildStatusOf(store, s.eventId, p.id);
+        if (status) out[s.eventId] = status;
+        return;
+      }
+      const event = await readEvent(store, s.eventId);
+      const sub = event && submissionById(await readEntries(store, s.eventId), s.submissionId);
+      if (event && sub) out[s.eventId] = buildStatus(event, sub);
+    }),
+  );
+  return out;
+}
+
 /** Each hackathon the project was submitted to, with where it stands and any
- *  prize it won (once the winners are published). */
-async function entriesOf(store: DocStore, p: Project) {
+ *  prize it won (once the winners are published); the team also sees each
+ *  build's status. */
+async function entriesOf(store: DocStore, p: Project, team: boolean) {
   if (!p.submissions.length) return [];
   const now = Date.now();
   const summaries = new Map((await listSummaries(store)).map((s) => [s.id, s]));
+  const statuses = team ? await statusesOf(store, p) : {};
   return Promise.all(
     p.submissions.map(async (s) => {
       const summary = summaries.get(s.eventId);
-      const phase = summary ? phaseOf(summary, now) : null;
+      const featured = summary ? null : featuredById(s.eventId);
+      const phase = summary
+        ? phaseOf(summary, now)
+        : featured
+          ? featuredPhase(featured, now)
+          : null;
       let prize: string | null = null;
       if (phase === "ended" || phase === "judging") {
         const event = await readEvent(store, s.eventId);
@@ -112,7 +153,13 @@ async function entriesOf(store: DocStore, p: Project) {
           if (won.length) prize = won.map((w) => w.prize).join(", ");
         }
       }
-      return { ...s, eventTitle: summary?.title ?? s.eventTitle, phase, prize };
+      return {
+        ...s,
+        eventTitle: summary?.title ?? s.eventTitle,
+        phase,
+        prize,
+        status: statuses[s.eventId] ?? null,
+      };
     }),
   );
 }
@@ -153,7 +200,7 @@ export const Route = createFileRoute("/api/projects")({
             const view = p ? viewProject(p, viewer) : null;
             if (!p || !view) return fail(404, "No such project.");
             const [entries, comments] = await Promise.all([
-              entriesOf(store, p),
+              entriesOf(store, p, view.role !== "viewer"),
               readComments(store, p.id),
             ]);
             return Response.json({ ok: true, project: view, entries, comments });
@@ -167,10 +214,16 @@ export const Route = createFileRoute("/api/projects")({
             return Response.json(
               {
                 ok: true,
-                projects: mine
-                  .map((p) => viewProject(p, viewer))
-                  .filter(Boolean)
-                  .sort((a, b) => b!.updatedAt - a!.updatedAt),
+                projects: (
+                  await Promise.all(
+                    mine.map(async (p) => {
+                      const view = viewProject(p, viewer);
+                      return view ? { ...view, statuses: await statusesOf(store, p) } : null;
+                    }),
+                  )
+                )
+                  .filter((v) => !!v)
+                  .sort((a, b) => b.updatedAt - a.updatedAt),
                 invites: invites.map((p) => ({ ...projectSummary(p), published: p.published })),
               },
               { headers: { "cache-control": "no-store" } },

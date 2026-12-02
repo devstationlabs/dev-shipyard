@@ -46,6 +46,10 @@ import {
   winnersInputSchema,
   withdraw,
   setSeeking,
+  setEntriesVisibility,
+  setBuildStatus,
+  statusInputSchema,
+  buildStatus,
   postUpdate,
   deleteUpdate,
   updateInputSchema,
@@ -79,6 +83,11 @@ import { changeProject, eventsOf, noteEvent, readProject } from "@/lib/hackathon
 // GET  /api/hackathons?id=…&proof=<entry id> -> { proof }   judges only, one
 //                                               entry per request
 // POST /api/hackathons { action, … }         -> { event }   signed-in account only
+//   { action: "entries-visibility", id, public }   organisers show every
+//                                                  entry, or keep them private
+//   { action: "status", id, status: { submissionId, status } }
+//                                                  organisers shortlist a build
+//                                                  or put it back to submitted
 //
 // The actor is always the DevStation Hackathons account signed in with its
 // email and password (an httpOnly session cookie, see /api/auth), never one
@@ -130,6 +139,8 @@ const actionSchema = z.discriminatedUnion("action", [
     seeking: z.boolean(),
     pitch: z.string().trim().max(280).optional(),
   }),
+  z.object({ action: z.literal("entries-visibility"), id: z.string(), public: z.boolean() }),
+  z.object({ action: z.literal("status"), id: z.string(), status: z.unknown() }),
   z.object({ action: z.literal("post-update"), id: z.string(), update: z.unknown() }),
   z.object({
     action: z.literal("delete-update"),
@@ -202,8 +213,8 @@ async function resolveBody(body: z.output<typeof actionSchema>) {
   return body;
 }
 
-/** A project anyone may see: entries of events in judging or ended (the
- *  model shows every submission to everyone from then on). */
+/** A project anyone may see: entries of events whose organisers made them
+ *  public, and winning entries once winners are published. */
 export interface PublicProject {
   id: string;
   eventId: string;
@@ -231,7 +242,7 @@ let projectsCache: { at: number; list: PublicProject[] } | null = null;
 async function publicProjects(store: DocStore, now = Date.now()): Promise<PublicProject[]> {
   if (projectsCache && now - projectsCache.at < PROJECTS_TTL_MS) return projectsCache.list;
   const events = (await listSummaries(store))
-    .filter((e) => ["judging", "ended"].includes(phaseOf(e, now)))
+    .filter((e) => phaseOf(e, now) !== "draft" && (e.entriesPublic || e.winnersPublishedAt))
     .sort((a, b) => b.deadline - a.deadline)
     .slice(0, 50);
   const list: PublicProject[] = [];
@@ -266,6 +277,17 @@ async function publicProjects(store: DocStore, now = Date.now()): Promise<Public
   list.sort((a, b) => Number(!!b.winner) - Number(!!a.winner) || b.submittedAt - a.submittedAt);
   projectsCache = { at: now, list };
   return list;
+}
+
+/** The status of `viewer`'s build in an event (theirs or their team's), or
+ *  null when they have none there. */
+async function myBuildStatus(store: DocStore, id: string, viewer: string) {
+  const event = await readEvent(store, id);
+  if (!event) return null;
+  const entries = await readEntries(store, id);
+  const me = pid(viewer);
+  const sub = entries[me]?.submission ?? entries[memberOfAnother(entries, me) ?? ""]?.submission;
+  return sub ? buildStatus(event, sub) : null;
 }
 
 async function mustRead(store: DocStore, id: string): Promise<HackEvent> {
@@ -328,10 +350,16 @@ export const Route = createFileRoute("/api/hackathons")({
             if (!viewer) return fail(401, "Sign in to see your hackathons.");
             const ids = new Set(await eventsOf(store, viewer));
             const now = Date.now();
-            const events = (await listSummaries(store))
-              .filter((e) => ids.has(e.id) || isOrganiser(e, viewer))
-              .map((e) => ({ ...listItem(e, now), organiser: isOrganiser(e, viewer) }))
-              .sort((a, b) => b.deadline - a.deadline);
+            const events = await Promise.all(
+              (await listSummaries(store))
+                .filter((e) => ids.has(e.id) || isOrganiser(e, viewer))
+                .sort((a, b) => b.deadline - a.deadline)
+                .map(async (e) => ({
+                  ...listItem(e, now),
+                  organiser: isOrganiser(e, viewer),
+                  myStatus: ids.has(e.id) ? await myBuildStatus(store, e.id, viewer) : null,
+                })),
+            );
             return Response.json(
               { ok: true, events, canCreate, viewer },
               { headers: { "cache-control": "no-store" } },
@@ -558,6 +586,22 @@ export const Route = createFileRoute("/api/hackathons")({
                 ),
               );
               return answer(event, entries);
+            }
+
+            case "entries-visibility": {
+              const saved = await changeEvent(store, event.id, (e) =>
+                setEntriesVisibility(e, me, body.public, now),
+              );
+              projectsCache = null;
+              return answer(saved!, entries);
+            }
+
+            case "status": {
+              const input = parse(statusInputSchema, body.status);
+              const saved = await changeEvent(store, event.id, (e) =>
+                setBuildStatus(e, entries, me, input, now),
+              );
+              return answer(saved!, entries);
             }
 
             case "post-update": {

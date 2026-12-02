@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { z } from "zod";
 import {
   EVENT_TABS,
@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   Gavel,
   Globe,
+  Lock,
   LogOut,
   Pencil,
   Send,
@@ -28,6 +29,15 @@ import {
   X,
 } from "lucide-react";
 import { Hero, HeroBadge, HeroMeta } from "@/components/hackathon-app/summit";
+import {
+  BuildsPrivate,
+  BuildsVisibility,
+  PRIVATE_NOTE,
+  StatusActions,
+  StatusFilters,
+  type StatusFilter,
+} from "@/components/hackathon-app/Builds";
+import { STATUS_LABEL, StatusPill } from "@/components/hackathon-app/StatusPill";
 import { pill } from "@/components/hackathon-app/summit-styles";
 import { cn } from "@/lib/utils";
 import { SignInHint } from "@/components/hackathons/SignIn";
@@ -118,6 +128,9 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
   };
   const { tab = "overview" } = Route.useSearch();
   const [registering, setRegistering] = useState(false);
+  const [buildFilter, setBuildFilter] = useState<StatusFilter>("all");
+  const organiser = e.role === "organiser";
+  const builds = e.submissions.filter((s) => buildFilter === "all" || s.status === buildFilter);
   const join = () => {
     if (!me.data?.user) {
       void navigate({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}` } });
@@ -420,32 +433,80 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           </>
         )}
         {tab === "projects" && (
-          <>
-            <Section
-              title={
-                e.submissions.length && e.phase === "open" && !judge ? "Your entry" : "Entries"
-              }
-            >
-              {e.submissions.length === 0 ? (
-                <p className="font-mono text-xs text-meta">
-                  {e.phase === "open" || e.phase === "upcoming"
-                    ? `Entries are shown here when submissions close. ${e.entryCount} so far.`
-                    : "No entries."}
-                </p>
-              ) : (
-                <ul className="grid gap-3 md:grid-cols-2">
-                  {e.submissions.map((s) => (
+          <Section title="Builds">
+            {e.role === "organiser" && !e.external && (
+              <BuildsVisibility
+                isPublic={e.entriesPublic}
+                busy={busy}
+                whoSees="organisers, judges and each team"
+                onChange={(on) =>
+                  act(
+                    { action: "entries-visibility", public: on },
+                    on ? "Builds are public" : "Builds are private",
+                  )
+                }
+              />
+            )}
+            {!e.entriesPublic && !judge && (
+              <BuildsPrivate>
+                {e.mine || e.memberOf
+                  ? "Your team's build is listed below. Only your team sees it for now."
+                  : `${e.entryCount} ${e.entryCount === 1 ? "build" : "builds"} so far.`}
+              </BuildsPrivate>
+            )}
+            {organiser && e.submissions.length > 0 && (
+              <StatusFilters
+                statuses={e.submissions.map((s) => s.status)}
+                value={buildFilter}
+                onChange={setBuildFilter}
+              />
+            )}
+            {e.submissions.length === 0 ? (
+              (e.entriesPublic || judge) && (
+                <p className="font-mono text-xs text-meta">No builds yet.</p>
+              )
+            ) : builds.length === 0 ? (
+              <p className="font-mono text-xs text-meta">No builds with this status.</p>
+            ) : (
+              <ul className="grid gap-3 md:grid-cols-2">
+                {builds.map((s) => {
+                  const prizes = winnerOf(s).map((w) => w.prize);
+                  return (
                     <EntryCard
                       key={s.id}
                       s={s}
                       event={e}
-                      prizes={winnerOf(s).map((w) => w.prize)}
+                      prizes={prizes}
+                      note={!e.entriesPublic && !judge && !prizes.length ? PRIVATE_NOTE : undefined}
+                      actions={
+                        organiser && !e.external ? (
+                          <StatusActions
+                            status={s.status}
+                            busy={busy}
+                            onChange={(status) =>
+                              act(
+                                { action: "status", status: { submissionId: s.id, status } },
+                                `Marked ${STATUS_LABEL[status].toLowerCase()}`,
+                              )
+                            }
+                            winner={
+                              <Link
+                                to="/hackathons/$id/judge"
+                                params={{ id: e.id }}
+                                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-surface-2"
+                              >
+                                <Trophy className="h-3 w-3" /> Mark as winner
+                              </Link>
+                            }
+                          />
+                        ) : undefined
+                      }
                     />
-                  ))}
-                </ul>
-              )}
-            </Section>
-          </>
+                  );
+                })}
+              </ul>
+            )}
+          </Section>
         )}
         {tab === "participants" && <Participants event={e} />}
         {tab === "updates" && <Updates event={e} busy={busy} act={act} />}
@@ -538,10 +599,16 @@ export function EntryCard({
   s,
   event,
   prizes,
+  note,
+  actions,
 }: {
   s: SubmissionView;
   event: EventView;
   prizes: string[];
+  /** A marker under the title, e.g. still private. */
+  note?: string;
+  /** The host's review buttons. */
+  actions?: ReactNode;
 }) {
   const net = slugForChainId(s.chainId);
   const track = event.tracks.find((t) => t.id === s.track);
@@ -549,6 +616,7 @@ export function EntryCard({
     <li className="rounded border border-border bg-surface p-3">
       <div className="flex items-start justify-between gap-2">
         <span className="font-mono text-sm font-semibold text-foreground">{s.title}</span>
+        {s.status && <StatusPill status={s.status} className="ml-auto" />}
         {prizes.map((p) => (
           <span
             key={p}
@@ -577,6 +645,11 @@ export function EntryCard({
           </span>
         )}
       </div>
+      {note && (
+        <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+          <Lock className="h-3 w-3" /> {note}
+        </div>
+      )}
       {s.tagline && <p className="mt-2 text-sm text-muted-foreground">{s.tagline}</p>}
       <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-foreground">
         {s.description}
@@ -593,6 +666,7 @@ export function EntryCard({
         {s.repoUrl && <OutLink href={s.repoUrl}>Code</OutLink>}
         {s.videoUrl && <OutLink href={s.videoUrl}>Video</OutLink>}
       </div>
+      {actions && <div className="mt-3 border-t border-border pt-3">{actions}</div>}
     </li>
   );
 }

@@ -28,6 +28,7 @@ import { Route as ApiAiRouteImport } from './routes/api.ai'
 import { Route as ApiAppsDeployRouteImport } from './routes/api.apps-deploy'
 import { Route as ApiAuthRouteImport } from './routes/api.auth'
 import { Route as ApiCspReportRouteImport } from './routes/api.csp-report'
+import { Route as ApiFeaturedBuildsRouteImport } from './routes/api.featured-builds'
 import { Route as ApiGithubRouteImport } from './routes/api.github'
 import { Route as ApiHackathonHostsRouteImport } from './routes/api.hackathon-hosts'
 import { Route as ApiHackathonsRouteImport } from './routes/api.hackathons'
@@ -224,6 +225,11 @@ const ApiAuthRoute = ApiAuthRouteImport.update({
 const ApiCspReportRoute = ApiCspReportRouteImport.update({
   id: '/api/csp-report',
   path: '/api/csp-report',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFeaturedBuildsRoute = ApiFeaturedBuildsRouteImport.update({
+  id: '/api/featured-builds',
+  path: '/api/featured-builds',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiGithubRoute = ApiGithubRouteImport.update({
@@ -768,6 +774,7 @@ export interface FileRoutesByFullPath {
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
   '/api/csp-report': typeof ApiCspReportRoute
+  '/api/featured-builds': typeof ApiFeaturedBuildsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
   '/api/hackathons': typeof ApiHackathonsRoute
@@ -888,6 +895,7 @@ export interface FileRoutesByTo {
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
   '/api/csp-report': typeof ApiCspReportRoute
+  '/api/featured-builds': typeof ApiFeaturedBuildsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
   '/api/hackathons': typeof ApiHackathonsRoute
@@ -1010,6 +1018,7 @@ export interface FileRoutesById {
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
   '/api/csp-report': typeof ApiCspReportRoute
+  '/api/featured-builds': typeof ApiFeaturedBuildsRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
   '/api/hackathons': typeof ApiHackathonsRoute
@@ -1135,6 +1144,7 @@ export interface FileRouteTypes {
     | '/api/apps-deploy'
     | '/api/auth'
     | '/api/csp-report'
+    | '/api/featured-builds'
     | '/api/github'
     | '/api/hackathon-hosts'
     | '/api/hackathons'
@@ -1255,6 +1265,7 @@ export interface FileRouteTypes {
     | '/api/apps-deploy'
     | '/api/auth'
     | '/api/csp-report'
+    | '/api/featured-builds'
     | '/api/github'
     | '/api/hackathon-hosts'
     | '/api/hackathons'
@@ -1376,6 +1387,7 @@ export interface FileRouteTypes {
     | '/api/apps-deploy'
     | '/api/auth'
     | '/api/csp-report'
+    | '/api/featured-builds'
     | '/api/github'
     | '/api/hackathon-hosts'
     | '/api/hackathons'
@@ -1500,6 +1512,7 @@ export interface RootRouteChildren {
   ApiAppsDeployRoute: typeof ApiAppsDeployRoute
   ApiAuthRoute: typeof ApiAuthRoute
   ApiCspReportRoute: typeof ApiCspReportRoute
+  ApiFeaturedBuildsRoute: typeof ApiFeaturedBuildsRoute
   ApiGithubRoute: typeof ApiGithubRouteWithChildren
   ApiHackathonHostsRoute: typeof ApiHackathonHostsRoute
   ApiHackathonsRoute: typeof ApiHackathonsRoute
@@ -1668,6 +1681,13 @@ declare module '@tanstack/react-router' {
       path: '/api/csp-report'
       fullPath: '/api/csp-report'
       preLoaderRoute: typeof ApiCspReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/featured-builds': {
+      id: '/api/featured-builds'
+      path: '/api/featured-builds'
+      fullPath: '/api/featured-builds'
+      preLoaderRoute: typeof ApiFeaturedBuildsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/github': {
@@ -2602,6 +2622,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAppsDeployRoute: ApiAppsDeployRoute,
   ApiAuthRoute: ApiAuthRoute,
   ApiCspReportRoute: ApiCspReportRoute,
+  ApiFeaturedBuildsRoute: ApiFeaturedBuildsRoute,
   ApiGithubRoute: ApiGithubRouteWithChildren,
   ApiHackathonHostsRoute: ApiHackathonHostsRoute,
   ApiHackathonsRoute: ApiHackathonsRoute,

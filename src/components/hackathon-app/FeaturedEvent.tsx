@@ -17,6 +17,7 @@ import {
   type FeaturedPhase,
 } from "@/lib/hackathons/featured";
 import { getFeaturedWinners } from "@/lib/hackathons/featured.functions";
+import { FeaturedBuilds } from "./Builds";
 import { consoleHref } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
 import {
@@ -34,8 +35,9 @@ import { card, pill, tint } from "./summit-styles";
 
 // A hackathon run on its organiser's own platform, shown in full and laid out
 // like an event site: hero, why, tracks, timeline, prizes, judging, rules,
-// building on QIE, FAQ and a closing countdown. Every call to act (register,
-// sign in, submit) goes to the organiser's site.
+// builds, resources for building on QIE, FAQ and a closing countdown. Every
+// call to act (register, sign in, submit) goes to the organiser's site; the
+// Builds section lists DevStation projects their teams added.
 
 const PHASE_TEXT: Record<FeaturedPhase, string> = {
   upcoming: "Opens soon",
@@ -50,7 +52,8 @@ const SECTIONS = [
   ["timeline", "Timeline"],
   ["prizes", "Prizes"],
   ["judging", "Judging"],
-  ["build", "Build"],
+  ["builds", "Builds"],
+  ["build", "Resources"],
   ["faq", "FAQ"],
 ] as const;
 
@@ -460,8 +463,13 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
         </div>
       </Band>
 
-      {/* Build */}
-      <Band id="build" white>
+      {/* Builds */}
+      <Band id="builds" white>
+        <FeaturedBuilds h={h} />
+      </Band>
+
+      {/* Resources */}
+      <Band id="build">
         <SectionHead eyebrow="Build on QIE" title="From zero to a verified contract.">
           QIE is EVM-compatible: the tools you know work, and DevStation sets it all up in the
           browser.
@@ -524,7 +532,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
       </Band>
 
       {/* FAQ */}
-      <Band id="faq">
+      <Band id="faq" white>
         <SectionHead eyebrow="FAQ" title="Questions, answered." />
         <div className="mt-10">
           <Faq items={h.faq} />

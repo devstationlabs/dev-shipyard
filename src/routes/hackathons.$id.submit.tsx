@@ -398,7 +398,8 @@ function SubmitForm({ event: e }: { event: EventView }) {
             )}
           </div>
           <p className="text-xs text-meta">
-            Your entry is visible to judges now and to everyone when submissions close.
+            Your entry is visible to judges now, and to everyone once the organisers make the builds
+            public.
           </p>
         </div>
       </div>

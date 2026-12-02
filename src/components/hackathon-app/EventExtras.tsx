@@ -14,6 +14,13 @@ import { cn } from "@/lib/utils";
 
 export const EVENT_TABS = ["overview", "participants", "projects", "updates"] as const;
 export type EventTab = (typeof EVENT_TABS)[number];
+/** The tabs' names; "projects" stays the address of the Builds tab. */
+const TAB_LABEL: Record<EventTab, string> = {
+  overview: "Overview",
+  participants: "Participants",
+  projects: "Builds",
+  updates: "Updates",
+};
 
 type Act = (body: Record<string, unknown>, done: string) => Promise<void>;
 
@@ -39,13 +46,13 @@ export function EventTabs({ e, tab }: { e: EventView; tab: EventTab }) {
             replace
             resetScroll={false}
             className={cn(
-              "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm capitalize transition",
+              "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm transition",
               tab === t
                 ? "bg-foreground font-medium text-background"
                 : "text-muted-foreground hover:bg-surface hover:text-foreground",
             )}
           >
-            {t}
+            {TAB_LABEL[t]}
             {count[t] !== null && count[t]! > 0 && (
               <span
                 className={cn(

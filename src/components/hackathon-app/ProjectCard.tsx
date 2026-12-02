@@ -1,35 +1,77 @@
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, Github, Trophy } from "lucide-react";
+import { ExternalLink, Github, Lock, Trophy } from "lucide-react";
+import type { ReactNode } from "react";
 import type { PublicProject } from "@/lib/hackathons/client";
 import { Person } from "./Person";
+import { StatusPill } from "./StatusPill";
 
-/** A project in the gallery: what it is, who built it, where to see it. */
-export function ProjectCard({ p }: { p: PublicProject }) {
+/** A project in the gallery: what it is, who built it, where to see it.
+ *  `linkTitle` links the title to the project's page; `note` marks the card
+ *  (e.g. still private); `showEvent` false leaves out the event chip;
+ *  `showStatus` shows the build's status pill; `actions` go at the bottom
+ *  (a host's review buttons). */
+export function ProjectCard({
+  p,
+  linkTitle = false,
+  note,
+  showEvent = true,
+  showStatus = false,
+  actions,
+}: {
+  p: PublicProject;
+  linkTitle?: boolean;
+  note?: string;
+  showEvent?: boolean;
+  showStatus?: boolean;
+  actions?: ReactNode;
+}) {
   return (
     <article className="flex flex-col rounded-2xl border border-border bg-surface shadow-sm p-4 transition-colors hover:border-primary/50">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="font-semibold text-foreground">{p.title}</h3>
+        <h3 className="font-semibold text-foreground">
+          {linkTitle && p.projectId ? (
+            <Link
+              to="/hackathons/p/$projectId"
+              params={{ projectId: p.projectId }}
+              className="hover:text-primary"
+            >
+              {p.title}
+            </Link>
+          ) : (
+            p.title
+          )}
+        </h3>
+        {showStatus && p.status && <StatusPill status={p.status} />}
         {p.winner && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[10.5px] font-semibold text-warning">
             <Trophy className="h-3 w-3" /> {p.winner}
           </span>
         )}
       </div>
+      {note && (
+        <span className="mt-1.5 inline-flex w-fit items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+          <Lock className="h-3 w-3" /> {note}
+        </span>
+      )}
       {p.tagline && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.tagline}</p>}
-      <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px]">
-        <Link
-          to="/hackathons/$id"
-          params={{ id: p.eventId }}
-          className="rounded-full bg-surface-2 px-2 py-0.5 text-foreground hover:text-primary"
-        >
-          {p.eventTitle}
-        </Link>
-        {p.track && (
-          <span className="rounded-full-full bg-primary/10 px-2 py-0.5 text-primary">
-            {p.track}
-          </span>
-        )}
-      </div>
+      {(showEvent || p.track) && (
+        <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px]">
+          {showEvent && (
+            <Link
+              to="/hackathons/$id"
+              params={{ id: p.eventId }}
+              className="rounded-full bg-surface-2 px-2 py-0.5 text-foreground hover:text-primary"
+            >
+              {p.eventTitle}
+            </Link>
+          )}
+          {p.track && (
+            <span className="rounded-full-full bg-primary/10 px-2 py-0.5 text-primary">
+              {p.track}
+            </span>
+          )}
+        </div>
+      )}
       <div className="mt-3 text-xs text-meta">
         {p.team ? <span className="text-foreground">{p.team}</span> : null}
         {p.team && p.people.length ? " · " : null}
@@ -62,6 +104,7 @@ export function ProjectCard({ p }: { p: PublicProject }) {
           </a>
         )}
       </div>
+      {actions && <div className="mt-3 border-t border-border pt-3">{actions}</div>}
     </article>
   );
 }
