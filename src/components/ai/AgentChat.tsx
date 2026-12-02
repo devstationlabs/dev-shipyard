@@ -229,7 +229,10 @@ function TimelineRow({
   const isUser = item.type === "user";
   return (
     <div
-      className={cn("font-mono text-[10.5px]", isUser ? "text-foreground" : "text-muted-foreground")}
+      className={cn(
+        "font-mono text-[10.5px]",
+        isUser ? "text-foreground" : "text-muted-foreground",
+      )}
     >
       <div className="mb-0.5 text-[9px] uppercase tracking-wider text-meta">
         {isUser ? "You" : "Agent"}

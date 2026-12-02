@@ -470,7 +470,9 @@ export function DeployPanel({
               <div className="font-mono text-[10px] uppercase tracking-wider text-success">
                 Deployed
               </div>
-              <div className="break-all font-mono text-[10.5px] text-foreground">{deployed.addr}</div>
+              <div className="break-all font-mono text-[10.5px] text-foreground">
+                {deployed.addr}
+              </div>
               <div className="flex gap-2">
                 <button
                   onClick={() => {

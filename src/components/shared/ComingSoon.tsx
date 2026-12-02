@@ -30,7 +30,9 @@ export function ComingSoon({ path }: { path: string }) {
           </div>
 
           <div className="space-y-2">
-            <p className="font-mono text-[10.5px] uppercase tracking-wider text-meta">Coming soon</p>
+            <p className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
+              Coming soon
+            </p>
             <p className="text-sm leading-relaxed text-muted-foreground">{page.statement}</p>
           </div>
 

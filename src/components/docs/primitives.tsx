@@ -137,7 +137,9 @@ export function Steps({ steps }: { steps: { title: string; body: React.ReactNode
             {i + 1}
           </span>
           <div className="text-[14.5px] font-semibold text-foreground">{s.title}</div>
-          <div className="mt-1 space-y-3 text-[14.5px] leading-7 text-muted-foreground">{s.body}</div>
+          <div className="mt-1 space-y-3 text-[14.5px] leading-7 text-muted-foreground">
+            {s.body}
+          </div>
         </li>
       ))}
     </ol>

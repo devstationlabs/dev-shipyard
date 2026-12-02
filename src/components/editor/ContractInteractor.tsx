@@ -134,7 +134,9 @@ export function ContractInteractor({ contractAddress, abi, chainId, only = "all"
                 key={`${ev.name}-${i}`}
                 className="rounded border border-border bg-background p-2"
               >
-                <div className="font-mono text-[10.5px] font-semibold text-foreground">{ev.name}</div>
+                <div className="font-mono text-[10.5px] font-semibold text-foreground">
+                  {ev.name}
+                </div>
                 <div className="mt-0.5 font-mono text-[10px] text-meta">
                   (
                   {ev.inputs

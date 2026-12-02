@@ -120,7 +120,10 @@ function ShowcasePage() {
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-mono text-xs uppercase tracking-wider text-meta">Builders</h2>
-            <Link to="/leaderboard" className="font-mono text-[10.5px] text-primary hover:underline">
+            <Link
+              to="/leaderboard"
+              className="font-mono text-[10.5px] text-primary hover:underline"
+            >
               Leaderboard →
             </Link>
           </div>

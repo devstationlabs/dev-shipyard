@@ -572,7 +572,9 @@ function SellPage() {
                         <span className="block font-mono text-sm font-bold text-foreground">
                           {title}
                         </span>
-                        <span className="mt-1 block text-[10.5px] text-muted-foreground">{body}</span>
+                        <span className="mt-1 block text-[10.5px] text-muted-foreground">
+                          {body}
+                        </span>
                       </button>
                     ))}
                   </div>
