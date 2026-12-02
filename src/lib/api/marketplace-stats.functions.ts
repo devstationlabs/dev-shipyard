@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { listingId } from "@/lib/marketplace/listing";
 
 // Per-listing activity for the marketplace: tips from the chain, and clones and
 // downloads counted by DevStation (services/runner/src/activity.ts). Sales and
@@ -32,9 +33,10 @@ export const getMarketplaceStats = createServerFn({ method: "GET" })
       row(id).clones = counts.clone;
       row(id).downloads = counts.download;
     }
-    // A creator tipping their own listing is not a tip.
+    // A creator tipping their own listing is not a tip. Keyed by the catalog
+    // id, which names the network: listing numbers repeat across networks.
     for (const tip of tipped ?? []) {
-      if (tip.actor !== tip.creator) row(`m-${tip.id}`).tips += 1;
+      if (tip.actor !== tip.creator) row(listingId("market", tip.id, data.chainId)).tips += 1;
     }
 
     return {
@@ -46,7 +48,8 @@ export const getMarketplaceStats = createServerFn({ method: "GET" })
     };
   });
 
-const LISTING_ID = /^(?:b-[a-z0-9-]{1,80}|m-\d{1,9}|t-\d{1,9})$/;
+// m-<n> is a Mainnet listing, m-<chain>-<n> one on another network.
+const LISTING_ID = /^(?:b-[a-z0-9-]{1,80}|m-(?:\d{1,9}-)?\d{1,9}|t-\d{1,9})$/;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** Counts one clone or download. The runner keeps it to once a day per person:

@@ -4,9 +4,10 @@ import { OFFICIAL_LISTINGS } from "@/lib/data/marketplace/official";
 import { applyTerminology } from "@/lib/terminology";
 import { useTemplateDeploys } from "@/hooks/useTemplateDeploys";
 import { useTemplateRegistry } from "@/hooks/useTemplateRegistry";
-import { useMarketplace } from "@/hooks/useMarketplace";
+import { useAllMarketSummaries } from "@/hooks/useMarketplace";
 import { useMarketplaceStats } from "@/hooks/useMarketplaceStats";
 import { useNetworkPref } from "@/lib/active-chain";
+import { qieMainnet, qieTestnet } from "@/lib/chains";
 import {
   listingId,
   type Currency,
@@ -21,10 +22,20 @@ import {
 // the older TemplateRegistry, priced per deploy in QIE. Market listings are the
 // new DevStationMarketplace, any kind and either currency. A page filters and
 // sorts this list; it never needs to know where an item came from.
+//
+// Market listings are read from every network DevStation has a marketplace on
+// and shown together, each tagged with its network (chainId): Mainnet and
+// Testnet listings sit side by side whatever network the console is set to.
+// Their ids carry the network (m-<n> on Mainnet, m-<chain>-<n> elsewhere),
+// because listing numbers repeat across networks.
 
 export interface CatalogItem {
+  /** Unique across networks: m-<n> (Mainnet), m-<chain>-<n>, t-<n>, b-<slug>. */
   id: string;
   source: ListingSource;
+  /** The network the item is sold on; null for a built-in, which is free and
+   *  deploys to any network. */
+  chainId: number | null;
   /** The number or slug inside its source. */
   key: string | number;
   kind: ListingKind;
@@ -55,14 +66,17 @@ export function useCatalog() {
   const chainId = useNetworkPref((s) => s.preferredChainId);
   const { counts } = useTemplateDeploys();
   const legacy = useTemplateRegistry();
-  const market = useMarketplace();
-  const { data: activity } = useMarketplaceStats();
+  const market = useAllMarketSummaries();
+  // Tips are per network; clones and downloads are the same in both answers.
+  const { data: mainnetStats } = useMarketplaceStats(qieMainnet.id);
+  const { data: testnetStats } = useMarketplaceStats(qieTestnet.id);
 
   const items = useMemo<CatalogItem[]>(() => {
     const now = Date.now();
     const builtins: BaseItem[] = TEMPLATES.map((t) => ({
       id: listingId("builtin", t.id),
       source: "builtin",
+      chainId: null,
       key: t.id,
       kind: "template",
       name: templateLabel(t, chainId),
@@ -85,6 +99,8 @@ export function useCatalog() {
       .map((s) => ({
         id: listingId("legacy", s.id),
         source: "legacy",
+        // The older registry is read on the selected network only.
+        chainId,
         key: s.id,
         kind: "template",
         name: s.name,
@@ -105,8 +121,9 @@ export function useCatalog() {
     const listed: BaseItem[] = market.summaries
       .filter((s) => s.active && !s.hidden)
       .map((s) => ({
-        id: listingId("market", s.id),
+        id: listingId("market", s.id, s.chainId),
         source: "market",
+        chainId: s.chainId,
         key: s.id,
         kind: s.kind,
         name: s.name,
@@ -128,6 +145,7 @@ export function useCatalog() {
     const officials: BaseItem[] = OFFICIAL_LISTINGS.map((l) => ({
       id: listingId("builtin", l.slug),
       source: "builtin",
+      chainId: null,
       key: l.slug,
       kind: l.kind,
       name: l.name,
@@ -146,10 +164,11 @@ export function useCatalog() {
     }));
 
     return [...listed, ...older, ...officials, ...builtins].map((item) => {
-      const s = activity?.listings[item.id];
+      const stats = item.chainId === qieTestnet.id ? testnetStats : mainnetStats;
+      const s = stats?.listings[item.id];
       return { ...item, tips: s?.tips ?? 0, clones: s?.clones ?? 0, downloads: s?.downloads ?? 0 };
     });
-  }, [activity, chainId, counts, legacy.summaries, market.summaries]);
+  }, [chainId, counts, legacy.summaries, mainnetStats, market.summaries, testnetStats]);
 
   const stats = useMemo(() => {
     const creators = new Set(

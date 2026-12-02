@@ -16,8 +16,9 @@ export interface ListingActivity {
   download: number;
 }
 
-/** b-<slug> built-in, m-<n> marketplace, t-<n> template registry. */
-const LISTING_ID = /^(?:b-[a-z0-9-]{1,80}|m-\d{1,9}|t-\d{1,9})$/;
+/** b-<slug> built-in, m-<n> marketplace (Mainnet), m-<chain>-<n> marketplace on
+ *  another network, t-<n> template registry. */
+const LISTING_ID = /^(?:b-[a-z0-9-]{1,80}|m-(?:\d{1,9}-)?\d{1,9}|t-\d{1,9})$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Past this many remembered visitors, the ones older than a day are dropped. */
 const MAX_SEEN = 100_000;

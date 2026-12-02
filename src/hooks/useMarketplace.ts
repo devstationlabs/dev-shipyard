@@ -1,7 +1,8 @@
 import { useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { decodeEventLog, erc20Abi } from "viem";
-import { useAccount, usePublicClient, useWriteContract } from "wagmi";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { decodeEventLog, erc20Abi, type PublicClient } from "viem";
+import { useAccount, useConfig, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { getAccount, getPublicClient } from "wagmi/actions";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
 import { isContractConfigured, marketplaceAddress, qusdcAddress } from "@/lib/contracts";
 import { useNetworkPref } from "@/lib/active-chain";
@@ -21,6 +22,7 @@ import {
   kindCode,
   kindFromCode,
   modelCode,
+  listingId,
   modelFromCode,
   parseMetadata,
   serializeMetadata,
@@ -35,9 +37,21 @@ import {
   networkMismatchProblem,
   payCall,
 } from "@/lib/marketplace/pay-call";
+import {
+  MARKET_CHAIN_IDS,
+  marketIdSet,
+  mergeByChain,
+  needsNetworkSwitch,
+} from "@/lib/marketplace/networks";
 
 // DevStationMarketplace from the browser: reads, the payment flows, and the
 // file upload and download that go with them.
+//
+// The marketplace is deployed once per network. useMarketplace() works with
+// one of them: the network the user has selected, or the one a caller names
+// (a listing's page names its listing's network, so buying a Mainnet listing
+// pays on Mainnet whatever network the console is showing). The catalog reads
+// all of them at once through useAllMarketSummaries().
 //
 // Every write waits for its receipt before returning. The pages refetch right
 // after, and reading before the transaction is mined would show a purchase as
@@ -45,6 +59,8 @@ import {
 
 export interface MarketSummary {
   id: number;
+  /** The network this listing lives on: where it is bought, tipped and paid. */
+  chainId: number;
   creator: string;
   price: bigint;
   createdAt: number;
@@ -93,11 +109,13 @@ interface RawListing {
 }
 
 function toSummary(
+  chainId: number,
   id: number,
   raw: Omit<RawListing, "contentHash" | "description" | "metadataJson">,
 ): MarketSummary {
   return {
     id,
+    chainId,
     creator: raw.creator,
     price: raw.price,
     createdAt: Number(raw.createdAt) * 1000,
@@ -117,68 +135,178 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   return ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
 }
 
-export function useMarketplace() {
+// The reads below are shared by the one-network hook and the all-network
+// ones, under the same query keys, so a listing read for the catalog is the
+// same cached answer its own page reads (and a refetch after a purchase
+// updates both).
+
+const summariesKey = (chainId: number) => ["marketplace", "summaries", chainId] as const;
+const purchasesKey = (chainId: number, address: string | undefined) =>
+  ["marketplace", "purchases", chainId, address] as const;
+
+/** Every listing on one network's marketplace, tagged with that network. */
+async function readSummaries(
+  client: PublicClient,
+  contract: `0x${string}`,
+  chainId: number,
+): Promise<MarketSummary[]> {
+  const page = (await client.readContract({
+    address: contract,
+    abi: devStationMarketplaceAbi,
+    functionName: "listSummaries",
+    args: [0n, 500n],
+  })) as ReadonlyArray<
+    { id: bigint } & Omit<RawListing, "contentHash" | "description" | "metadataJson">
+  >;
+  return page.map((row) => toSummary(chainId, Number(row.id), row));
+}
+
+/** One listing in full, or null when it does not exist on that network. */
+async function readListing(
+  client: PublicClient,
+  contract: `0x${string}`,
+  chainId: number,
+  id: number,
+): Promise<MarketListing | null> {
+  try {
+    const raw = (await client.readContract({
+      address: contract,
+      abi: devStationMarketplaceAbi,
+      functionName: "getListing",
+      args: [BigInt(id)],
+    })) as RawListing;
+    return {
+      ...toSummary(chainId, id, raw),
+      description: raw.description,
+      metadata: parseMetadata(raw.metadataJson),
+      contentHash: raw.contentHash,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function readIdList(
+  client: PublicClient,
+  contract: `0x${string}`,
+  functionName: "purchasesOf" | "listingsByCreator",
+  address: `0x${string}`,
+): Promise<number[]> {
+  return (
+    (await client.readContract({
+      address: contract,
+      abi: devStationMarketplaceAbi,
+      functionName,
+      args: [address],
+    })) as readonly bigint[]
+  ).map(Number);
+}
+
+/** A network's public client, or null when DevStation has no marketplace there. */
+function marketClient(
+  config: ReturnType<typeof useConfig>,
+  chainId: number,
+): { client: PublicClient; contract: `0x${string}` } | null {
+  const contract = marketplaceAddress(chainId);
+  if (!isContractConfigured(contract)) return null;
+  const client = getPublicClient(config, { chainId }) as PublicClient | undefined;
+  return client ? { client, contract } : null;
+}
+
+/** Every network's listings in one list, each tagged with its network. A
+ *  network that fails to answer leaves the others showing. */
+export function useAllMarketSummaries() {
+  const config = useConfig();
+  const results = useQueries({
+    queries: MARKET_CHAIN_IDS.map((chainId) => {
+      const market = marketClient(config, chainId);
+      return {
+        queryKey: summariesKey(chainId),
+        enabled: !!market,
+        staleTime: 30_000,
+        queryFn: () => readSummaries(market!.client, market!.contract, chainId),
+      };
+    }),
+  });
+  const summaries = mergeByChain(
+    MARKET_CHAIN_IDS.map((chainId, i) => ({ chainId, rows: results[i]?.data })),
+  );
+  return {
+    summaries,
+    loading: results.some((r) => r.isLoading),
+    configured: MARKET_CHAIN_IDS.some((chainId) => !!marketClient(config, chainId)),
+  };
+}
+
+/** What the connected wallet has bought, on every network, as catalog ids
+ *  (m-<n>, m-<chain>-<n>). */
+export function useAllMarketPurchases() {
+  const config = useConfig();
+  const { address } = useAccount();
+  const results = useQueries({
+    queries: MARKET_CHAIN_IDS.map((chainId) => {
+      const market = marketClient(config, chainId);
+      return {
+        queryKey: purchasesKey(chainId, address),
+        enabled: !!market && !!address,
+        staleTime: 30_000,
+        queryFn: () => readIdList(market!.client, market!.contract, "purchasesOf", address!),
+      };
+    }),
+  });
+  return {
+    address,
+    ids: marketIdSet(MARKET_CHAIN_IDS.map((chainId, i) => ({ chainId, ids: results[i]?.data }))),
+    loading: results.some((r) => r.isLoading),
+  };
+}
+
+/** A market listing's description, read on demand from its own network: the
+ *  summaries leave the long strings out. */
+export function useMarketDescription(chainId: number, id: number, enabled: boolean) {
+  const config = useConfig();
+  const market = marketClient(config, chainId);
+  return useQuery({
+    queryKey: ["marketplace", "description", chainId, id],
+    enabled: enabled && !!market,
+    staleTime: 5 * 60_000,
+    queryFn: async () =>
+      (await readListing(market!.client, market!.contract, chainId, id))?.description ?? "",
+  });
+}
+
+export function useMarketplace(chainOverride?: number) {
+  const config = useConfig();
   const { address, chainId: walletChainId } = useAccount();
-  const chainId = useNetworkPref((s) => s.preferredChainId);
+  const preferredChainId = useNetworkPref((s) => s.preferredChainId);
+  const chainId = chainOverride ?? preferredChainId;
   const contract = marketplaceAddress(chainId);
   const configured = isContractConfigured(contract);
   const qusdc = qusdcAddress(chainId);
-  const client = usePublicClient({ chainId });
+  const client = usePublicClient({ chainId }) as PublicClient | undefined;
   const { writeContractAsync } = useWriteContract();
+  const { switchChainAsync } = useSwitchChain();
 
   const summaries = useQuery({
-    queryKey: ["marketplace", "summaries", chainId],
+    queryKey: summariesKey(chainId),
     enabled: configured && !!client,
     staleTime: 30_000,
-    queryFn: async (): Promise<MarketSummary[]> => {
-      const page = (await client!.readContract({
-        address: contract,
-        abi: devStationMarketplaceAbi,
-        functionName: "listSummaries",
-        args: [0n, 500n],
-      })) as ReadonlyArray<
-        { id: bigint } & Omit<RawListing, "contentHash" | "description" | "metadataJson">
-      >;
-      return page.map((row) => toSummary(Number(row.id), row));
-    },
+    queryFn: () => readSummaries(client!, contract, chainId),
   });
 
   const fetchListing = useCallback(
     async (id: number): Promise<MarketListing | null> => {
       if (!configured || !client) return null;
-      try {
-        const raw = (await client.readContract({
-          address: contract,
-          abi: devStationMarketplaceAbi,
-          functionName: "getListing",
-          args: [BigInt(id)],
-        })) as RawListing;
-        return {
-          ...toSummary(id, raw),
-          description: raw.description,
-          metadata: parseMetadata(raw.metadataJson),
-          contentHash: raw.contentHash,
-        };
-      } catch {
-        return null;
-      }
+      return readListing(client, contract, chainId, id);
     },
-    [client, configured, contract],
+    [chainId, client, configured, contract],
   );
 
-  const readIds =
-    (functionName: "purchasesOf" | "listingsByCreator") => async (): Promise<number[]> =>
-      (
-        (await client!.readContract({
-          address: contract,
-          abi: devStationMarketplaceAbi,
-          functionName,
-          args: [address!],
-        })) as readonly bigint[]
-      ).map(Number);
+  const readIds = (functionName: "purchasesOf" | "listingsByCreator") => () =>
+    readIdList(client!, contract, functionName, address!);
 
   const purchases = useQuery({
-    queryKey: ["marketplace", "purchases", chainId, address],
+    queryKey: purchasesKey(chainId, address),
     enabled: configured && !!client && !!address,
     staleTime: 30_000,
     queryFn: readIds("purchasesOf"),
@@ -258,16 +386,23 @@ export function useMarketplace() {
     [client],
   );
 
-  // Every write below names `chainId`, the network the page shows. A wallet on
-  // another network is stopped here with a plain message rather than left to
-  // sign for a chain where the marketplace address holds nothing (or a
-  // different contract), which would send the payment to the wrong place.
-  const requireReady = useCallback(() => {
+  // Every write below names `chainId`: the listing's own network, or the one
+  // the page shows. A wallet on another network is asked to switch first
+  // (the button says so: "Switch to QIE Mainnet to buy"), and the network is
+  // checked again afterwards from the wallet's live state, not from this
+  // render's. A wallet that refuses, or ends up anywhere else, is stopped
+  // with a plain message rather than left to sign for a chain where the
+  // marketplace address holds nothing (or a different contract), which would
+  // send the payment to the wrong place.
+  const requireReady = useCallback(async () => {
     if (!configured || !client) throw new Error("The marketplace is not live on this network yet.");
     if (!address) throw new Error("Connect a wallet first.");
-    const mismatch = networkMismatchProblem(walletChainId, chainId);
+    if (needsNetworkSwitch(getAccount(config).chainId, chainId)) {
+      await switchChainAsync({ chainId });
+    }
+    const mismatch = networkMismatchProblem(getAccount(config).chainId, chainId);
     if (mismatch) throw new Error(mismatch);
-  }, [address, chainId, client, configured, walletChainId]);
+  }, [address, chainId, client, config, configured, switchChainAsync]);
 
   /** Whether this network's deployed marketplace has the `…WithMaxPrice`
    *  calls (see pay-call.ts). Read once per contract from its bytecode. */
@@ -325,7 +460,7 @@ export function useMarketplace() {
       currency: Currency,
       amount: bigint,
     ) => {
-      requireReady();
+      await requireReady();
       const maxPrice = await supportsMaxPrice();
       if (currency === "QUSDC") await ensureAllowance(amount, maxPrice);
       const call = payCall({ functionName, args, currency, amount, maxPrice });
@@ -423,7 +558,7 @@ export function useMarketplace() {
       metadata: ListingMetadata;
       files: Bundle;
     }): Promise<{ id: number }> => {
-      requireReady();
+      await requireReady();
       const problem = publishProblem(input.files);
       if (problem) throw new Error(problem);
       const contentHash = await bundleHash(input.files);
@@ -495,7 +630,7 @@ export function useMarketplace() {
           // Retrying the same files cannot succeed, so no Finish upload button.
           await clearPendingUpload(chainId, contentHash);
           throw new Error(
-            `Your listing is on chain as m-${id}, but its files were refused: ${e.message}.`,
+            `Your listing is on chain as ${listingId("market", id, chainId)}, but its files were refused: ${e.message}.`,
           );
         }
         throw new UploadPendingError(
@@ -511,7 +646,7 @@ export function useMarketplace() {
 
   const update = useCallback(
     async (id: number, price: bigint, active: boolean, metadata: ListingMetadata) => {
-      requireReady();
+      await requireReady();
       const metadataJson = serializeMetadata(metadata);
       return mined(
         await writeContractAsync({
@@ -529,7 +664,7 @@ export function useMarketplace() {
 
   const withdraw = useCallback(
     async (currency: Currency) => {
-      requireReady();
+      await requireReady();
       return mined(
         await writeContractAsync({
           chainId,
@@ -583,8 +718,11 @@ export function useMarketplace() {
     configured,
     contract,
     qusdcAvailable: isContractConfigured(qusdc),
-    /** Set while the wallet is on another network: every write refuses. */
+    /** Set while the wallet is on another network: every write asks it to
+     *  switch first, and refuses if it does not. */
     networkProblem: address ? networkMismatchProblem(walletChainId, chainId) : null,
+    /** The wallet must change network before paying here. */
+    needsSwitch: !!address && needsNetworkSwitch(walletChainId, chainId),
     summaries: summaries.data ?? [],
     loading: summaries.isLoading,
     refetchSummaries: summaries.refetch,

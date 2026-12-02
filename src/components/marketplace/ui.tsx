@@ -1,11 +1,12 @@
 import type { ComponentType, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import {
   AppWindow,
+  ArrowRight,
   BadgeCheck,
   Copy,
   FileCode2,
+  Globe,
   Heart,
   LayoutTemplate,
   Rocket,
@@ -15,8 +16,15 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-import { formatPrice, kindInfo, type ListingKind } from "@/lib/marketplace/listing";
-import { useMarketplace } from "@/hooks/useMarketplace";
+import {
+  DEFAULT_MARKET_CHAIN_ID,
+  formatPrice,
+  kindInfo,
+  type ListingKind,
+} from "@/lib/marketplace/listing";
+import { networkFullName, networkShortName } from "@/lib/marketplace/networks";
+import { qieMainnet } from "@/lib/chains";
+import { useMarketDescription } from "@/hooks/useMarketplace";
 import type { CatalogItem } from "./catalog";
 import { BuilderName } from "@/components/builder/BuilderName";
 
@@ -72,6 +80,43 @@ export function KindBadge({ kind, className }: { kind: ListingKind; className?: 
   );
 }
 
+/** The network a listing is sold on. Mainnet and Testnet listings sit side by
+ *  side in the catalog, so every one says which it is. A built-in (no
+ *  network) is free and deploys anywhere, and says that instead. */
+export function NetworkBadge({
+  chainId,
+  className,
+}: {
+  chainId: number | null;
+  className?: string;
+}) {
+  const name = networkShortName(chainId);
+  const mainnet = chainId === qieMainnet.id;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded border border-border bg-surface-2/60 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground",
+        className,
+      )}
+      title={
+        chainId === null
+          ? "Ships with DevStation: deploy it to Mainnet or Testnet"
+          : `Sold on ${networkFullName(chainId)}`
+      }
+    >
+      {name ? (
+        <span
+          aria-hidden
+          className={cn("h-1.5 w-1.5 rounded-full", mainnet ? "bg-success" : "bg-warning")}
+        />
+      ) : (
+        <Globe className="h-3 w-3" />
+      )}
+      {name ?? "Any network"}
+    </span>
+  );
+}
+
 export function PriceTag({
   item,
   className,
@@ -96,16 +141,15 @@ export function PriceTag({
   );
 }
 
-/** A market listing's description, read on demand: the summary page leaves
- *  the long strings out, so a card fetches its own when it renders. */
+/** A market listing's description, read on demand from the listing's own
+ *  network: the summary page leaves the long strings out, so a card or row
+ *  fetches its own when it renders. */
 function useDescription(item: CatalogItem): string {
-  const market = useMarketplace();
-  const { data } = useQuery({
-    queryKey: ["marketplace", "description", market.chainId, item.key],
-    enabled: item.source === "market" && !item.description && market.configured,
-    staleTime: 5 * 60_000,
-    queryFn: async () => (await market.fetchListing(Number(item.key)))?.description ?? "",
-  });
+  const { data } = useMarketDescription(
+    item.chainId ?? DEFAULT_MARKET_CHAIN_ID,
+    Number(item.key),
+    item.source === "market" && !item.description,
+  );
   return item.description || data || kindInfo(item.kind).blurb;
 }
 
@@ -129,7 +173,10 @@ export function ListingCard({ item }: { item: CatalogItem }) {
         )}
       />
       <div className="relative flex items-start justify-between gap-2">
-        <KindBadge kind={item.kind} />
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <KindBadge kind={item.kind} />
+          {item.source !== "builtin" && <NetworkBadge chainId={item.chainId} />}
+        </div>
         <div className="flex items-center gap-1.5">
           {item.featured && (
             <span className="inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-primary-foreground">
@@ -207,6 +254,204 @@ function Stat({
     <span className="inline-flex items-center gap-0.5" title={`${value} ${label}`}>
       <Icon className="h-3 w-3" /> {value}
     </span>
+  );
+}
+
+// --- list layout --------------------------------------------------------------
+//
+// The browse page's default: one row per listing, in a single bordered list,
+// with fixed columns on wide screens (creator, sales, deploys, price) so a
+// long list scans like a table. On a phone each row stacks: icon, name and
+// badges on top, then creator, price and the action on one line below.
+
+/** Column headings over the list, on screens wide enough for the columns. */
+export function ListingListHeader() {
+  return (
+    <div className="hidden items-center gap-4 border-b border-border bg-surface-2/40 px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-meta lg:flex">
+      <span className="min-w-0 flex-1">Listing</span>
+      <span className="w-40 shrink-0">Creator</span>
+      <span className="w-14 shrink-0 text-right">Sales</span>
+      <span className="w-16 shrink-0 text-right">Deploys</span>
+      <span className="w-44 shrink-0 text-right">Price</span>
+    </div>
+  );
+}
+
+function CreatorText({ item, className }: { item: CatalogItem; className?: string }) {
+  if (item.official) {
+    return (
+      <span className={cn("inline-flex min-w-0 items-center gap-1 text-success", className)}>
+        <BadgeCheck className="h-3 w-3 shrink-0" />
+        <span className="truncate">DevStation</span>
+      </span>
+    );
+  }
+  if (!item.creator) return <span className={cn("text-meta", className)}>–</span>;
+  return (
+    <span className={cn("inline-flex min-w-0 items-center", className)}>
+      <BuilderName address={item.creator} link={false} avatar />
+    </span>
+  );
+}
+
+/** One listing as a row. The whole row opens the listing; buying happens on
+ *  its page, which checks access and pays on the listing's own network. */
+export function ListingRow({
+  item,
+  action,
+}: {
+  item: CatalogItem;
+  /** The action's label; "Buy" for a paid listing and "View" otherwise. The
+   *  library passes "Open": what is there is already paid for. */
+  action?: string;
+}) {
+  const style = KIND_STYLE[item.kind];
+  const Icon = style.icon;
+  const description = useDescription(item);
+  const paid = item.price > 0n;
+  // A count that cannot apply (sales of something free, deploys of a skill
+  // that has never had one) is a dash, not a zero.
+  const sales = paid ? item.sales : null;
+  const deploys = item.kind === "template" || item.deploys > 0 ? item.deploys : null;
+  return (
+    <Link
+      to="/launchkit/marketplace/$listingId"
+      params={{ listingId: item.id }}
+      className={cn(
+        "group relative flex flex-col gap-3 px-3 py-3 transition hover:bg-surface-2/60 sm:px-4 lg:flex-row lg:items-center lg:gap-4",
+        item.featured && "bg-primary/[0.03]",
+      )}
+    >
+      {item.featured && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-primary" />}
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span
+          className={cn(
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-md border",
+            style.ring,
+          )}
+        >
+          <Icon className={cn("h-5 w-5", style.tone)} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 className="truncate font-mono text-sm font-bold text-foreground group-hover:text-primary">
+              {item.name}
+            </h3>
+            {item.featured && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase text-primary-foreground">
+                <Star className="h-2.5 w-2.5" /> Featured
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground" title={description}>
+            {description}
+          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <KindBadge kind={item.kind} />
+            <NetworkBadge chainId={item.chainId} />
+            {/* Columns take these over on wide screens. */}
+            <span className="flex items-center gap-2 font-mono text-[10px] text-meta lg:hidden">
+              {sales !== null && <Stat icon={ShoppingBag} value={sales} label="sold" />}
+              {deploys !== null && <Stat icon={Rocket} value={deploys} label="deploys" />}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="hidden w-40 shrink-0 font-mono text-[11px] text-muted-foreground lg:block">
+        <CreatorText item={item} />
+      </div>
+      <RowCount value={sales} label="sold" className="w-14" />
+      <RowCount value={deploys} label="deploys" className="w-16" />
+
+      <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5 lg:w-44 lg:shrink-0 lg:justify-end lg:border-0 lg:pt-0">
+        <CreatorText
+          item={item}
+          className="min-w-0 font-mono text-[10.5px] text-muted-foreground lg:hidden"
+        />
+        <div className="flex shrink-0 items-center gap-2">
+          <PriceTag item={item} />
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[10.5px] font-bold transition",
+              paid && !action
+                ? "bg-primary text-primary-foreground group-hover:bg-primary-hover"
+                : "border border-border text-foreground group-hover:border-primary group-hover:text-primary",
+            )}
+          >
+            {action ?? (paid ? "Buy" : "View")}
+            <ArrowRight className="h-3 w-3" />
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+function RowCount({
+  value,
+  label,
+  className,
+}: {
+  value: number | null;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "hidden shrink-0 text-right font-mono text-xs tabular-nums lg:block",
+        value ? "text-foreground" : "text-meta",
+        className,
+      )}
+      title={value === null ? undefined : `${value} ${label}`}
+    >
+      {value === null ? "–" : value.toLocaleString("en-US")}
+    </span>
+  );
+}
+
+export function RowSkeleton() {
+  return (
+    <div className="flex animate-pulse items-center gap-3 px-3 py-3 sm:px-4">
+      <div className="h-10 w-10 shrink-0 rounded-md bg-surface-2" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="h-3.5 w-1/3 rounded bg-surface-2" />
+        <div className="h-3 w-2/3 rounded bg-surface-2" />
+      </div>
+      <div className="hidden h-5 w-24 rounded bg-surface-2 sm:block" />
+    </div>
+  );
+}
+
+/** A featured listing, small enough to sit in a strip above the list. */
+export function FeaturedChip({ item }: { item: CatalogItem }) {
+  const style = KIND_STYLE[item.kind];
+  const Icon = style.icon;
+  return (
+    <Link
+      to="/launchkit/marketplace/$listingId"
+      params={{ listingId: item.id }}
+      className="group flex w-64 shrink-0 items-center gap-3 rounded-lg border border-primary/40 bg-surface p-2.5 transition hover:border-primary hover:bg-surface-2/60"
+    >
+      <span
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-md border",
+          style.ring,
+        )}
+      >
+        <Icon className={cn("h-4 w-4", style.tone)} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-mono text-xs font-bold text-foreground group-hover:text-primary">
+          {item.name}
+        </span>
+        <span className="mt-1 flex items-center gap-1.5">
+          <PriceTag item={item} className="px-1.5 text-[10.5px]" />
+          <NetworkBadge chainId={item.chainId} />
+        </span>
+      </span>
+    </Link>
   );
 }
 

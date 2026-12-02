@@ -18,6 +18,7 @@ import {
   isContractConfigured,
 } from "@/lib/contracts";
 import { templateRegistryAbi } from "@/lib/abis/templateRegistry";
+import { listingId } from "@/lib/marketplace/listing";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
 import {
   newestFirst,
@@ -465,7 +466,8 @@ async function buildLeaderboard(data: { chainId: number; limit: number }): Promi
   for (const row of market?.rows ?? []) {
     if (row.hidden) continue;
     shown.add(row.id);
-    creatorOf.set(`m-${row.id}`, row.creator);
+    // The activity id names the network (m-<n> Mainnet, m-<chain>-<n> else).
+    creatorOf.set(listingId("market", row.id, data.chainId), row.creator);
     if (row.active) tally.add(row.creator, "listings");
   }
   for (const row of templates?.rows ?? []) {

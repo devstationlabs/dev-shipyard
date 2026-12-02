@@ -835,7 +835,7 @@ function ListingRow({ l }: { l: Listing }) {
       <td className="py-2.5 pr-3">
         <Link
           to="/launchkit/marketplace/$listingId"
-          params={{ listingId: listingId("market", l.id) }}
+          params={{ listingId: listingId("market", l.id, l.chainId) }}
           className="text-foreground hover:text-primary"
         >
           {l.name}

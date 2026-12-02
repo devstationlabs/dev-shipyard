@@ -19,7 +19,8 @@ interface SeenDoc {
   seen: Record<string, 1>;
 }
 
-const LISTING_ID = /^(?:b-[a-z0-9-]{1,80}|m-\d{1,9}|t-\d{1,9})$/;
+// m-<n> is a Mainnet marketplace listing, m-<chain>-<n> one on another network.
+const LISTING_ID = /^(?:b-[a-z0-9-]{1,80}|m-(?:\d{1,9}-)?\d{1,9}|t-\d{1,9})$/;
 /** Visitors remembered per day; past this, later ones are counted again. */
 const MAX_SEEN_PER_DAY = 50_000;
 
