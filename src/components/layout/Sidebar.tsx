@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { ResizeHandle, useResizable } from "./ResizeHandle";
 import {
   ArrowLeftRight,
   Bot,
@@ -211,15 +212,32 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+export const SIDEBAR_WIDTH_KEY = "devstation-sidebar-w";
+
 export function Sidebar() {
   const { mobileNavOpen, closeMobileNav, sidebarCollapsed } = useUi();
+  const width = useResizable(SIDEBAR_WIDTH_KEY, 240, 200, 420);
+  // The page beside the rail pads by the same width (AppShell).
+  useEffect(() => {
+    document.documentElement.style.setProperty("--sidebar-w", `${width.size}px`);
+  }, [width.size]);
 
   return (
     <>
       {/* Desktop fixed rail: hidden when collapsed */}
       {!sidebarCollapsed && (
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-border bg-surface duration-200 animate-in slide-in-from-left-4 fade-in md:flex">
+        <aside className="fixed inset-y-0 left-0 z-40 hidden w-[var(--sidebar-w,15rem)] flex-col border-r border-border bg-surface duration-200 animate-in slide-in-from-left-4 fade-in md:flex">
           <SidebarContent />
+          <ResizeHandle
+            axis="x"
+            label="Resize the sidebar"
+            size={width.size}
+            onSize={width.set}
+            onReset={width.reset}
+            min={width.min}
+            max={width.max}
+            className="absolute inset-y-0 right-0 md:block"
+          />
         </aside>
       )}
 

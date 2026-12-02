@@ -22,8 +22,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col transition-[padding] duration-200",
-          collapsed ? "md:pl-0" : "md:pl-60",
+          "flex min-w-0 flex-1 flex-col",
+          collapsed ? "md:pl-0" : "md:pl-[var(--sidebar-w,15rem)]",
         )}
       >
         {/* Mobile top bar: the toggle opens the drawer */}

@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useBlockNumber } from "wagmi";
 import { FileCode2, Home } from "lucide-react";
 import { qieTestnet } from "@/lib/chains";
 import { cn } from "@/lib/utils";
+import { ResizeHandle, useResizable } from "@/components/layout/ResizeHandle";
 
 // The IDE frame the tutorials live in: a side panel (the tutorial list, or a
 // tutorial's steps), a tab bar over the main area (Home, or the lesson's
@@ -21,17 +22,43 @@ export function WorkspaceShell({
   children: ReactNode;
   bottom: ReactNode;
 }) {
+  // Both remembered per browser; on phones the panels stack and keep their
+  // natural sizes.
+  const side_ = useResizable("devstation-learn-side", 360, 240, 640);
+  const term = useResizable("devstation-learn-terminal", 200, 96, 640);
   return (
-    <div className="flex min-h-screen flex-col lg:h-screen lg:flex-row">
-      <aside className="flex flex-col border-b border-border bg-surface lg:h-full lg:w-[360px] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+    <div
+      className="flex min-h-screen flex-col lg:h-screen lg:flex-row"
+      style={{ "--side-w": `${side_.size}px`, "--term-h": `${term.size}px` } as CSSProperties}
+    >
+      <aside className="flex flex-col border-b border-border bg-surface lg:h-full lg:w-[var(--side-w)] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         {side}
       </aside>
+      <ResizeHandle
+        axis="x"
+        label="Resize the tutorials panel"
+        size={side_.size}
+        onSize={side_.set}
+        onReset={side_.reset}
+        min={side_.min}
+        max={side_.max}
+      />
       <section className="flex min-h-[70vh] min-w-0 flex-1 flex-col lg:h-full">
         <div className="flex items-end gap-px overflow-x-auto border-b border-border bg-surface px-2 pt-1.5">
           {tabs}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-        <div className="flex max-h-[42vh] min-h-[150px] flex-col border-t border-border bg-surface">
+        <ResizeHandle
+          axis="y"
+          invert
+          label="Resize the terminal"
+          size={term.size}
+          onSize={term.set}
+          onReset={term.reset}
+          min={term.min}
+          max={term.max}
+        />
+        <div className="flex max-h-[42vh] min-h-[150px] flex-col border-t border-border bg-surface lg:h-[var(--term-h)] lg:max-h-[75vh] lg:min-h-[96px] lg:shrink-0">
           {bottom}
         </div>
       </section>
