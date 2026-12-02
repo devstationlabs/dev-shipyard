@@ -19,7 +19,7 @@ import { useActiveChain } from "@/hooks/useActiveChain";
 import { useQieName } from "@/hooks/useQieIdentity";
 import { useRemixWalletBridge } from "@/hooks/useRemixWalletBridge";
 import { getRemixIdeOrigin } from "@/lib/remix-ide/config.functions";
-import { useRemixActivity, type RemixTx } from "@/lib/remix-ide/activity";
+import { resumePendingRemixTxs, useRemixActivity, type RemixTx } from "@/lib/remix-ide/activity";
 import { slugForChainId } from "@/lib/explorer/network";
 import { chainConfig } from "@/lib/chains";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
@@ -64,10 +64,8 @@ type FrameState = "loading" | "loaded" | "timed-out";
 
 function RemixIde({ origin }: { origin: string | null }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const { connectOpen, closeConnect, openConnect, bridgeReady, hello } = useRemixWalletBridge(
-    frame,
-    origin,
-  );
+  const { connectOpen, closeConnect, openConnect, bridgeReady, hello, mainnetAsk } =
+    useRemixWalletBridge(frame, origin);
   const [frameKey, setFrameKey] = useState(0);
   const [frameState, setFrameState] = useState<FrameState>("loading");
   const [bridgeLate, setBridgeLate] = useState(false);
@@ -79,6 +77,7 @@ function RemixIde({ origin }: { origin: string | null }) {
 
   useEffect(() => {
     hydrate();
+    resumePendingRemixTxs();
     try {
       setShowHint(localStorage.getItem(HINT_KEY) !== "1");
     } catch {
@@ -228,6 +227,7 @@ function RemixIde({ origin }: { origin: string | null }) {
         {showActivity && <ActivityPanel items={items} onClose={() => setShowActivity(false)} />}
       </div>
       {connectOpen && <ConnectModal onClose={closeConnect} />}
+      {mainnetAsk && <MainnetAsk onAnswer={mainnetAsk} />}
     </div>
   );
 }
@@ -397,7 +397,9 @@ function ActivityRow({ tx }: { tx: RemixTx }) {
       ? { label: "Confirmed", cls: "text-success" }
       : tx.status === "failed"
         ? { label: "Reverted", cls: "text-danger" }
-        : { label: "Pending", cls: "text-warning" };
+        : tx.status === "unknown"
+          ? { label: "Not found yet", cls: "text-meta" }
+          : { label: "Pending", cls: "text-warning" };
   return (
     <li className="space-y-1 px-3 py-2" data-tx={tx.hash}>
       <div className="flex items-center justify-between">
@@ -465,5 +467,49 @@ function ActivityRow({ tx }: { tx: RemixTx }) {
         )}
       </div>
     </li>
+  );
+}
+
+/** Remix asked to move the wallet onto QIE Mainnet. Nothing switches until the
+ *  person says so here: after it, every send from Remix spends real QIE. */
+function MainnetAsk({ onAnswer }: { onAnswer: (ok: boolean) => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onAnswer(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onAnswer]);
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="remix-mainnet-title"
+    >
+      <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-4 shadow-2xl">
+        <h2 id="remix-mainnet-title" className="font-mono text-sm font-bold text-foreground">
+          Switch to QIE Mainnet?
+        </h2>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Remix IDE asked to move DevStation onto QIE Mainnet. Deploys and calls there spend real
+          QIE and cannot be undone. Each one still needs your approval.
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button
+            onClick={() => onAnswer(false)}
+            className="rounded border border-border px-3 py-2 font-mono text-xs font-semibold text-foreground hover:bg-surface-2"
+          >
+            Stay on Testnet
+          </button>
+          <button
+            onClick={() => onAnswer(true)}
+            className="rounded bg-warning px-3 py-2 font-mono text-xs font-semibold text-background hover:opacity-90"
+          >
+            Switch to Mainnet
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

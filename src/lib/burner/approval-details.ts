@@ -76,6 +76,8 @@ export interface ApprovalDetails {
     chainId?: string;
     primaryType?: string;
     fields: Array<{ name: string; value: string }>;
+    /** The typed data could not be read: nothing can be checked. */
+    unreadable?: boolean;
   };
 }
 
@@ -260,11 +262,11 @@ export function approvalDetails(
     return { kind: "message", network, dataBytes: 0, message: { text, readable } };
   }
 
-  // eth_signTypedData_v3 / _v4: [address, json]; the JSON may be a string or
-  // an object, in either position.
-  const raw =
-    p.find((x) => typeof x === "object" && x !== null) ??
-    p.find((x) => typeof x === "string" && String(x).trim().startsWith("{"));
+  // eth_signTypedData_v3 / _v4: exactly [address, typedData], the one shape
+  // the wallet signs (see signing-request.ts). Only params[1] is read: showing
+  // whichever object came first let a decoy be shown while params[1] was
+  // signed.
+  const raw = p.length === 2 ? p[1] : undefined;
   const typed: NonNullable<ApprovalDetails["typed"]> = { fields: [] };
   try {
     const td = (typeof raw === "string" ? JSON.parse(raw) : raw) as {
@@ -285,7 +287,9 @@ export function approvalDetails(
       name: k,
       value: String(JSON.stringify(message[k])).slice(0, 160),
     }));
+    if (!td || typeof td !== "object") throw new Error("unreadable");
   } catch {
+    typed.unreadable = true;
     typed.fields = [{ name: "data", value: String(raw ?? "").slice(0, 600) }];
   }
   return { kind: "typed-data", network, dataBytes: 0, typed };

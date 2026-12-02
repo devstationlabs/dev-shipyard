@@ -18,6 +18,8 @@ export interface PendingApproval {
   /** Set when this is DevStation's review before an external wallet (MetaMask,
    *  QIE Wallet) shows its own confirmation: the wallet's name. */
   external?: string;
+  /** Who asked, when it was not DevStation itself: "Remix IDE", "App preview". */
+  origin?: string;
 }
 
 interface ApprovalState {
@@ -72,6 +74,7 @@ export function askApproval(
   chainId: number,
   from: string,
   external?: string,
+  origin?: string,
 ): Promise<boolean> {
   const details = approvalDetails(method, params, chainId);
   if (!details) return Promise.resolve(true);
@@ -81,7 +84,7 @@ export function askApproval(
       ? (params[0] as Record<string, unknown>)
       : undefined;
   return new Promise((resolve) => {
-    const entry: Waiting = { id: nextId++, from, details, tx, external, resolve };
+    const entry: Waiting = { id: nextId++, from, details, tx, external, origin, resolve };
     queue.push(entry);
     if (queue.length === 1) useApprovalQueue.setState({ current: strip(entry) });
   });

@@ -10,7 +10,10 @@ import { rpcTransport } from "@/lib/chains";
 import { storage, type StoredProject } from "@/lib/storage";
 
 export type RemixTxKind = "deploy" | "call" | "transfer";
-export type RemixTxStatus = "pending" | "success" | "failed";
+export type RemixTxStatus = "pending" | "success" | "failed" | "unknown";
+
+/** How long a transaction is followed before it is shown as not found. */
+export const FOLLOW_FOR_MS = 30 * 60_000;
 
 export interface RemixTx {
   hash: Hex;
@@ -129,29 +132,77 @@ export async function trackRemixTx(
   };
   useRemixActivity.getState().add(entry);
 
-  const chain = chainById(chainId);
-  if (!chain) return;
-  try {
-    const client = createPublicClient({ chain, transport: rpcTransport(chain) });
-    const receipt = await client.waitForTransactionReceipt({ hash, timeout: 180_000 });
-    const ok = receipt.status === "success";
-    const contractAddress = receipt.contractAddress ?? undefined;
-    useRemixActivity.getState().update(hash, {
-      status: ok ? "success" : "failed",
-      contractAddress,
-      gasUsed: receipt.gasUsed.toString(),
-      blockNumber: receipt.blockNumber.toString(),
+  await followRemixTx(entry);
+}
+
+type Receipt = {
+  status: "success" | "reverted";
+  contractAddress?: string | null;
+  gasUsed: bigint;
+  blockNumber: bigint;
+};
+
+/** Apply a receipt: status, gas and block, and a deploy added to Projects. */
+function settle(entry: RemixTx, receipt: Receipt) {
+  const ok = receipt.status === "success";
+  const contractAddress = receipt.contractAddress ?? undefined;
+  useRemixActivity.getState().update(entry.hash, {
+    status: ok ? "success" : "failed",
+    contractAddress,
+    gasUsed: receipt.gasUsed.toString(),
+    blockNumber: receipt.blockNumber.toString(),
+  });
+  if (ok && entry.kind === "deploy" && contractAddress) {
+    const record = {
+      ...projectFromRemix(entry, contractAddress),
+      blockNumber: Number(receipt.blockNumber),
+    };
+    const existing = storage.loadProjects().filter((p) => p.id !== record.id);
+    storage.saveProjects([record, ...existing]);
+  }
+}
+
+/**
+ * Follow a transaction to its receipt. QIE can take longer than one wait, and
+ * the RPC can fail for a while: it is checked again every minute until it is
+ * mined or FOLLOW_FOR_MS have passed since it was sent, and only then shown as
+ * not found. It used to stay "pending" for ever after one timed-out wait.
+ */
+export async function followRemixTx(
+  entry: RemixTx,
+  deps: {
+    receipt?: (entry: RemixTx, waitMs: number) => Promise<Receipt | null>;
+    now?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+  } = {},
+): Promise<void> {
+  const now = deps.now ?? Date.now;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const receipt =
+    deps.receipt ??
+    (async (e: RemixTx, waitMs: number): Promise<Receipt | null> => {
+      const chain = chainById(e.chainId);
+      if (!chain) return null;
+      const client = createPublicClient({ chain, transport: rpcTransport(chain) });
+      try {
+        return await client.waitForTransactionReceipt({ hash: e.hash, timeout: waitMs });
+      } catch {
+        return null;
+      }
     });
-    if (ok && entry.kind === "deploy" && contractAddress) {
-      const record = {
-        ...projectFromRemix(entry, contractAddress),
-        blockNumber: Number(receipt.blockNumber),
-      };
-      const existing = storage.loadProjects().filter((p) => p.id !== record.id);
-      storage.saveProjects([record, ...existing]);
-    }
-  } catch {
-    // Not mined within the wait, or the RPC failed: leave it pending; the
-    // explorer link still shows what happened.
+  let wait = 180_000;
+  while (now() - entry.sentAt < FOLLOW_FOR_MS) {
+    const r = await receipt(entry, wait);
+    if (r) return settle(entry, r);
+    wait = 30_000;
+    await sleep(60_000);
+  }
+  useRemixActivity.getState().update(entry.hash, { status: "unknown" });
+}
+
+/** On load: pick up following the transactions still pending from before. */
+export function resumePendingRemixTxs(): void {
+  for (const entry of useRemixActivity.getState().items) {
+    if (entry.status === "pending") void followRemixTx(entry);
   }
 }

@@ -23,6 +23,7 @@ import { clearBurnerSession, pauseBurnerSession } from "./session";
 import { loadVault } from "./vault";
 import { dripMessage } from "../sponsor/drip";
 import { askApproval } from "./approval";
+import { canonicalSigningRequest, SigningRequestError } from "./signing-request";
 
 let activeAccount: HDAccount | null = null;
 // Starts on the app's default chain, and connect() moves it to the network the
@@ -30,6 +31,23 @@ let activeAccount: HDAccount | null = null;
 // opened every burner session with a network-mismatch prompt.
 let activeChainId: number = DEFAULT_CHAIN.id;
 const listeners = new Set<(account: HDAccount | null) => void>();
+/** Signing requests between arrival and answer. While any is open the network
+ *  cannot be switched: what was approved is what gets signed. */
+let openSigningRequests = 0;
+
+/** True while a signing request is waiting for, or being given, approval. */
+export function signingInProgress(): boolean {
+  return openSigningRequests > 0;
+}
+
+function switchRefused(): Error {
+  return Object.assign(
+    new Error(
+      "A request is waiting for approval in DevStation. Answer it before switching network.",
+    ),
+    { code: -32002 },
+  );
+}
 const disconnectListeners = new Set<() => void>();
 
 /** Called when wagmi disconnects the burner, after the session is cleared. The
@@ -191,14 +209,17 @@ export async function confirmSigningRequest(
   method: string,
   params: unknown,
   chainId: number,
-  ask: (method: string, params: unknown, chainId: number) => boolean | Promise<boolean> = (
-    m,
-    p,
-    c,
-  ) => askApproval(m, p, c, activeAccount?.address ?? ""),
+  ask: (
+    method: string,
+    params: unknown,
+    chainId: number,
+    origin?: string,
+  ) => boolean | Promise<boolean> = (m, p, c, o) =>
+    askApproval(m, p, c, activeAccount?.address ?? "", undefined, o),
+  origin?: string,
 ): Promise<boolean> {
   if (!SIGNING_METHODS.has(method)) return true;
-  return !!(await ask(method, params, chainId));
+  return !!(await ask(method, params, chainId, origin));
 }
 
 /**
@@ -277,19 +298,134 @@ function userRejected(): Error {
   return Object.assign(new Error("User rejected the request."), { code: 4001 });
 }
 
-// Minimal EIP-1193 provider: signing methods use a viem wallet client bound to
-// the local account; everything else is forwarded to the chain's HTTP RPC.
-function makeProvider() {
-  function publicClient(chainId: number) {
+/** A filled-in transaction as JSON-RPC writes it: what the approval screen
+ *  shows, field for field, as what will be signed. */
+export function toRpcTransaction(tx: Record<string, unknown>): Record<string, unknown> {
+  const hex = (v: unknown) => (typeof v === "bigint" ? numberToHex(v) : v);
+  const out: Record<string, unknown> = {
+    to: tx.to ?? undefined,
+    data: tx.data ?? undefined,
+    value: hex(tx.value ?? 0n),
+    gas: hex(tx.gas),
+    gasPrice: hex(tx.gasPrice),
+    maxFeePerGas: hex(tx.maxFeePerGas),
+    maxPriorityFeePerGas: hex(tx.maxPriorityFeePerGas),
+    type:
+      tx.type === "eip1559"
+        ? "0x2"
+        : tx.type === "eip2930"
+          ? "0x1"
+          : tx.type === "legacy"
+            ? "0x0"
+            : tx.type,
+    accessList: tx.accessList,
+  };
+  for (const k of Object.keys(out)) if (out[k] === undefined || out[k] === null) delete out[k];
+  return out;
+}
+
+export interface ProviderDeps {
+  /** Fills in gas, fees and type (not the nonce, so queued requests don't
+   *  collide) on the given chain. */
+  prepare(
+    account: HDAccount,
+    chainId: number,
+    tx: Record<string, unknown>,
+  ): Promise<Record<string, unknown>>;
+  /** Sends exactly the prepared transaction on the given chain. */
+  send(account: HDAccount, chainId: number, tx: Record<string, unknown>): Promise<Hex>;
+  /** Read-only RPC on the given chain. */
+  read(chainId: number, method: string, params: unknown): Promise<unknown>;
+  ask?: Parameters<typeof confirmSigningRequest>[3];
+}
+
+const liveDeps: ProviderDeps = {
+  async prepare(account, chainId, tx) {
     const chain = chainById(chainId);
-    return createPublicClient({ chain, transport: rpcTransport(chain) });
+    const wallet = createWalletClient({ account, chain, transport: rpcTransport(chain) });
+    const prepared = await wallet.prepareTransactionRequest({
+      ...(toViemTransaction(tx) as object),
+      account,
+      chain,
+      parameters: ["fees", "gas", "type"],
+    } as never);
+    return prepared as unknown as Record<string, unknown>;
+  },
+  async send(account, chainId, tx) {
+    const chain = chainById(chainId);
+    const wallet = createWalletClient({ account, chain, transport: rpcTransport(chain) });
+    return wallet.sendTransaction({ ...(tx as object), account, chain } as never);
+  },
+  read(chainId, method, params) {
+    const chain = chainById(chainId);
+    return createPublicClient({ chain, transport: rpcTransport(chain) }).request({
+      method,
+      params,
+    } as never);
+  },
+};
+
+// Minimal EIP-1193 provider: signing methods use the local account; everything
+// else is forwarded to the chain's HTTP RPC.
+//
+// A signing request is bound, when it arrives, to the account and network it
+// will be signed with. The approval screen shows that network, the wallet
+// signs on it, and the network cannot be switched while it is open: a page
+// switching Testnet to Mainnet behind an open approval used to have real QIE
+// sent on Mainnet after "QIE Testnet" was approved. A transaction is filled in
+// (gas, fees, type) before it is shown, so the fee on screen is the fee that
+// can be paid.
+export function makeProvider(deps: ProviderDeps = liveDeps) {
+  async function sign(method: string, params: unknown, origin?: string): Promise<unknown> {
+    const account = activeAccount;
+    if (!account) throw new Error("Wallet locked");
+    const chainId = activeChainId;
+    let request;
+    try {
+      request = canonicalSigningRequest(method, params, account.address, chainId);
+    } catch (error) {
+      if (error instanceof SigningRequestError) {
+        throw Object.assign(new Error(error.message), { code: error.code });
+      }
+      throw error;
+    }
+    openSigningRequests++;
+    let tx: Record<string, unknown> | null = null;
+    try {
+      let shown: unknown = request.params;
+      if (request.method === "eth_sendTransaction") {
+        tx = await deps.prepare(account, chainId, request.params[0]);
+        shown = [toRpcTransaction(tx)];
+      }
+      if (!(await confirmSigningRequest(method, shown, chainId, deps.ask, origin))) {
+        throw userRejected();
+      }
+    } finally {
+      openSigningRequests--;
+    }
+    if (activeAccount?.address !== account.address) {
+      throw Object.assign(new Error("The wallet changed while the request was open."), {
+        code: 4100,
+      });
+    }
+    switch (request.method) {
+      case "eth_sendTransaction":
+        return deps.send(account, chainId, tx!);
+      case "personal_sign":
+        return account.signMessage({
+          message: isHex(request.params[0]) ? { raw: request.params[0] } : request.params[0],
+        });
+      default:
+        return account.signTypedData(request.typed as never);
+    }
   }
 
-  async function request({ method, params }: EIP1193Parameters): Promise<unknown> {
-    if (SIGNING_METHODS.has(method)) {
-      if (!activeAccount) throw new Error("Wallet locked");
-      if (!(await confirmSigningRequest(method, params, activeChainId))) throw userRejected();
-    }
+  async function request({
+    method,
+    params,
+    origin,
+  }: EIP1193Parameters & { origin?: string }): Promise<unknown> {
+    if (SIGNING_METHODS.has(method)) return sign(method, params, origin);
     switch (method) {
       case "eth_requestAccounts":
       case "eth_accounts":
@@ -301,29 +437,9 @@ function makeProvider() {
         if (!SUPPORTED_CHAINS.some((c) => c.id === target)) {
           throw new Error(`Unsupported chain ${target}`);
         }
+        if (target !== activeChainId && openSigningRequests > 0) throw switchRefused();
         activeChainId = target;
         return null;
-      }
-      case "eth_sendTransaction": {
-        if (!activeAccount) throw new Error("Wallet locked");
-        const wallet = createWalletClient({
-          account: activeAccount,
-          chain: chainById(activeChainId),
-          transport: rpcTransport(chainById(activeChainId)),
-        });
-        const tx = (params as [Record<string, unknown>])[0];
-        return wallet.sendTransaction(toViemTransaction(tx) as never);
-      }
-      case "personal_sign": {
-        if (!activeAccount) throw new Error("Wallet locked");
-        const [message] = params as [Hex, string];
-        return activeAccount.signMessage({ message: { raw: message } });
-      }
-      case "eth_signTypedData_v3":
-      case "eth_signTypedData_v4": {
-        if (!activeAccount) throw new Error("Wallet locked");
-        const [, json] = params as [string, string];
-        return activeAccount.signTypedData(JSON.parse(json));
       }
       case "eth_sign":
       case "eth_signTypedData":
@@ -334,11 +450,16 @@ function makeProvider() {
         });
       default:
         // Read-only RPC methods → forward to the node.
-        return publicClient(activeChainId).request({ method, params } as never);
+        return deps.read(activeChainId, method, params);
     }
   }
 
   return { request };
+}
+
+/** Test hook: set the network the wallet is on. */
+export function setBurnerChainForTest(chainId: number) {
+  activeChainId = chainId;
 }
 
 const provider = makeProvider();
@@ -396,6 +517,7 @@ export function burnerConnector() {
       return !!activeAccount;
     },
     async switchChain({ chainId }) {
+      if (chainId !== activeChainId && openSigningRequests > 0) throw switchRefused();
       activeChainId = chainId;
       const chain = chainById(chainId);
       config.emitter.emit("change", { chainId });

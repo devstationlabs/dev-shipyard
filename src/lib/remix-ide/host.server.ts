@@ -14,10 +14,20 @@
 // DevStation shortly after it reaches remix.live.
 
 import { bridgeScript } from "./bridge-script";
-import { REMIX_UPSTREAM, type RemixIdeConfig } from "./config";
+import {
+  REMIX_HEALTH_PATH,
+  REMIX_HOST_PREFIX,
+  REMIX_UPSTREAM,
+  type RemixIdeConfig,
+} from "./config";
+
+export { REMIX_HEALTH_PATH };
 
 const PAGE_TTL_MS = 5 * 60 * 1000;
 let pageCache: { at: number; html: string } | null = null;
+/** The page fetch in progress, shared by everyone asking while it runs: a
+ *  burst of visitors after the cache expires makes one fetch, not one each. */
+let pageInFlight: Promise<string> | null = null;
 
 /** Remix's page with DevStation's wallet script added. Exported for tests. */
 export function patchRemixPage(html: string, parents: string[]): string {
@@ -59,19 +69,26 @@ function frameAncestors(config: RemixIdeConfig): string {
 async function remixPage(config: RemixIdeConfig, fetcher: typeof fetch): Promise<string> {
   const now = Date.now();
   if (pageCache && now - pageCache.at < PAGE_TTL_MS) return pageCache.html;
-  const res = await fetcher(`${REMIX_UPSTREAM}/`, {
-    headers: { accept: "text/html" },
-    redirect: "follow",
+  if (pageInFlight) return pageInFlight;
+  pageInFlight = (async () => {
+    const res = await fetcher(`${REMIX_UPSTREAM}/`, {
+      headers: { accept: "text/html" },
+      redirect: "follow",
+    });
+    if (!res.ok) throw new Error(`Remix answered ${res.status}`);
+    const html = patchRemixPage(await res.text(), config.parents);
+    pageCache = { at: now, html };
+    return html;
+  })().finally(() => {
+    pageInFlight = null;
   });
-  if (!res.ok) throw new Error(`Remix answered ${res.status}`);
-  const html = patchRemixPage(await res.text(), config.parents);
-  pageCache = { at: now, html };
-  return html;
+  return pageInFlight;
 }
 
 /** For tests: forget the cached page. */
 export function resetRemixPageCache() {
   pageCache = null;
+  pageInFlight = null;
 }
 
 export async function serveRemixHost(
@@ -83,6 +100,19 @@ export async function serveRemixHost(
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   }
   const url = new URL(request.url);
+  // On Netlify every path on this host is rewritten to REMIX_HOST_PREFIX + path
+  // (netlify.toml), so the console's own static files can never answer for a
+  // Remix path on this origin. Elsewhere the path arrives as it is.
+  if (url.pathname === REMIX_HOST_PREFIX || url.pathname.startsWith(`${REMIX_HOST_PREFIX}/`)) {
+    url.pathname = url.pathname.slice(REMIX_HOST_PREFIX.length) || "/";
+  }
+
+  if (url.pathname === REMIX_HEALTH_PATH) {
+    return new Response("devstation-remix-host", {
+      status: 200,
+      headers: { "content-type": "text/plain", "cache-control": "no-store" },
+    });
+  }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
     try {
@@ -129,6 +159,12 @@ export async function serveRemixHost(
     headers.set("cache-control", `public, max-age=${ttl}`);
     // Edge caches (Netlify, Vercel) keep it, so Remix is fetched once per file.
     headers.set("cdn-cache-control", `public, max-age=${ttl}, stale-while-revalidate=86400`);
+    // Netlify: one cached copy shared by all its edge nodes, rather than one
+    // fetch from Remix per node.
+    headers.set(
+      "netlify-cdn-cache-control",
+      `public, durable, max-age=${ttl}, stale-while-revalidate=86400`,
+    );
   } else {
     headers.set("cache-control", "no-store");
   }

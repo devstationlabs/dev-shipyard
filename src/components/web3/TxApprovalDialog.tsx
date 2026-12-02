@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePublicClient } from "wagmi";
 import { formatEther, type Hex } from "viem";
@@ -70,6 +70,9 @@ export function TxApprovalDialog() {
   return <ApprovalCard key={current.id} request={current} onAnswer={answer} />;
 }
 
+/** How long Approve stays inactive after a request appears. */
+export const ARM_DELAY_MS = 800;
+
 function ApprovalCard({
   request,
   onAnswer,
@@ -77,8 +80,17 @@ function ApprovalCard({
   request: PendingApproval;
   onAnswer: (approved: boolean) => void;
 }) {
-  const { details, from, tx, external } = request;
+  const { details, from, tx, external, origin } = request;
   const { network } = details;
+  // Approve does nothing for a moment after the request appears, so a click
+  // or key press meant for the page underneath cannot approve a request that
+  // a page timed to pop up under it.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setArmed(true), ARM_DELAY_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const unreadable = details.kind === "typed-data" && !!details.typed?.unreadable;
   const isTx = details.kind === "deploy" || details.kind === "call" || details.kind === "transfer";
   const title =
     details.kind === "deploy"
@@ -115,6 +127,11 @@ function ApprovalCard({
             <div className="truncate font-mono text-[10px] text-meta">
               <WalletText address={from} />
             </div>
+            {origin && (
+              <div className="truncate font-mono text-[10px] font-semibold text-warning">
+                Requested by {origin}
+              </div>
+            )}
           </div>
           <span
             className={cn(
@@ -187,7 +204,8 @@ function ApprovalCard({
           </button>
           <button
             onClick={() => onAnswer(true)}
-            className="rounded bg-primary px-4 py-2.5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+            disabled={!armed || unreadable}
+            className="rounded bg-primary px-4 py-2.5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {external
               ? `Continue in ${external}`
@@ -355,6 +373,9 @@ function TransactionFacts({
   });
 
   const fee = estimate.data?.fee ?? null;
+  // The wallet fills in gas and fee before asking, so these are the limits the
+  // transaction is signed with: the most it can cost.
+  const exactFee = !!details.gas && !!details.maxFeePerGas;
   const total = fee !== null ? value + fee : null;
   const short = estimate.data && total !== null && estimate.data.balance < total;
   const grant = details.grant;
@@ -450,13 +471,13 @@ function TransactionFacts({
             {fmt(value, network.symbol)}
           </span>
         </Row>
-        <Row label="Network fee">
+        <Row label={exactFee ? "Max network fee" : "Network fee"}>
           <span className="inline-flex items-center gap-1">
             <Fuel className="h-3 w-3 text-meta" />
             {estimate.isLoading
               ? "estimating…"
               : fee !== null
-                ? `≈ ${fmt(fee, network.symbol)}`
+                ? `${exactFee ? "up to " : "≈ "}${fmt(fee, network.symbol)}`
                 : "unknown"}
           </span>
         </Row>
@@ -491,6 +512,12 @@ function TypedFacts({ details }: { details: PendingApproval["details"] }) {
   const grants = t?.fields.some((f) => ["spender", "operator"].includes(f.name));
   return (
     <div className="space-y-3">
+      {t?.unreadable && (
+        <Warning tone="danger">
+          <strong>This signature request could not be read</strong>, so it cannot be checked. It
+          cannot be signed here.
+        </Warning>
+      )}
       {grants && (
         <Warning tone="danger">
           <strong>This signature can grant spending rights</strong> (a permit). Anyone holding it

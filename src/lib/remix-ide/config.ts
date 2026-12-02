@@ -12,10 +12,10 @@
 // and plugins by absolute path ("/9059.js", "/assets/css/..."), so a sub-path
 // on the console host would not work even if it were safe.
 //
-//   REMIX_IDE_ORIGIN    e.g. https://devstation-labs-app.netlify.app
+//   REMIX_IDE_ORIGIN    e.g. https://ide.devstation.online
 //   REMIX_IDE_PARENTS   comma-separated console origins allowed to embed it
 //
-// Without REMIX_IDE_ORIGIN: the production site uses its netlify.app address
+// Without REMIX_IDE_ORIGIN: the production site uses ide.devstation.online
 // (the same deployment under a second name); a Vercel preview uses its branch
 // address, with the console opened at the deployment address. Anything else
 // has no Remix host, and the console embeds Remix's public site without the
@@ -26,8 +26,22 @@ import { PUBLIC_SITE_URL, ROOT_DOMAIN } from "@/lib/site-hosts";
 /** Remix's own deployment, which DevStation's Remix host serves from. */
 export const REMIX_UPSTREAM = "https://app.remix.live";
 
-/** The production site's second address: same Netlify site, its own origin. */
-export const PRODUCTION_REMIX_ORIGIN = "https://devstation-labs-app.netlify.app";
+/**
+ * The production site's Remix address: the same Netlify site under a hostname
+ * that has never served the console. It must never have: an origin that once
+ * served DevStation holds wallet vaults and device keys in its storage, and a
+ * DevStation service worker, that Remix's code would share. (The site's
+ * netlify.app address, used before, has served the console.) Netlify must
+ * list it as a domain alias of the site.
+ */
+export const PRODUCTION_REMIX_ORIGIN = "https://ide.devstation.online";
+
+/** Netlify rewrites every path on the Remix host to this prefix + path
+ *  (netlify.toml), so no static file of the console can answer there. */
+export const REMIX_HOST_PREFIX = "/__remix-host";
+
+/** Answered by the Remix host itself, so the console can check it is up. */
+export const REMIX_HEALTH_PATH = "/__devstation-remix-health";
 
 export interface RemixIdeConfig {
   /** https://host[:port], no trailing slash. */
@@ -90,7 +104,20 @@ export function requestHost(request: Request): string {
   return (forwarded || request.headers.get("host") || new URL(request.url).host).toLowerCase();
 }
 
-/** True when this request is for the Remix host rather than the console. */
+/**
+ * True when this request is for the Remix host rather than the console.
+ *
+ * Every host the request names must be the Remix host: the Host header (or
+ * the URL's) and, if present, x-forwarded-host. A client can send any
+ * x-forwarded-host; trusting it alone let a request to the console, carrying
+ * the Remix host in that header, be answered with Remix (and cached at the
+ * edge under the console's address).
+ */
 export function isRemixHostRequest(request: Request, config: RemixIdeConfig | null): boolean {
-  return !!config && requestHost(request) === config.host;
+  if (!config) return false;
+  const names = [
+    request.headers.get("host") || new URL(request.url).host,
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim(),
+  ].filter((h): h is string => !!h);
+  return names.length > 0 && names.every((h) => h.toLowerCase() === config.host);
 }

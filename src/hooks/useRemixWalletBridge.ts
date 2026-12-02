@@ -22,8 +22,14 @@ import { SIGNING, handleRemixRpc, toRpcError, type ConnectedWallet } from "@/lib
 import { trackRemixTx } from "@/lib/remix-ide/activity";
 
 interface Eip1193 {
-  request(args: { method: string; params?: unknown }): Promise<unknown>;
+  request(args: { method: string; params?: unknown; origin?: string }): Promise<unknown>;
 }
+
+/** Shown on DevStation's approval screen for everything Remix asks to sign. */
+export const REMIX_REQUESTER = "Remix IDE";
+/** After the connect screen is dismissed, Remix's next asks to connect are
+ *  declined for this long instead of opening it again straight away. */
+const CONNECT_COOLDOWN_MS = 10_000;
 
 const clients = new Map<number, ReturnType<typeof createPublicClient>>();
 function publicClient(chainId: number) {
@@ -52,6 +58,11 @@ export function useRemixWalletBridge(
   live.current = { address, chainId, connector, isConnected, preferredChainId };
 
   const [connectOpen, setConnectOpen] = useState(false);
+  /** Remix asking to move onto Mainnet, waiting for an answer. */
+  const [mainnetAsk, setMainnetAsk] = useState<((ok: boolean) => void) | null>(null);
+  const connectDeclinedAt = useRef(0);
+  /** The signing request from Remix being answered, if any: one at a time. */
+  const signing = useRef<string | null>(null);
   const connectWaiters = useRef<Array<(ok: boolean) => void>>([]);
   const [requests, setRequests] = useState(0);
   /** The wallet script inside Remix said it is installed and talking. */
@@ -74,7 +85,10 @@ export function useRemixWalletBridge(
     setConnectOpen(false);
     // The connect screen closes as a wallet is created; give wagmi a moment
     // to report it before deciding the person declined.
-    setTimeout(() => settleConnect(!!live.current.isConnected), 800);
+    setTimeout(() => {
+      if (!live.current.isConnected) connectDeclinedAt.current = Date.now();
+      settleConnect(!!live.current.isConnected);
+    }, 800);
   }, [settleConnect]);
 
   const post = useCallback(
@@ -90,7 +104,13 @@ export function useRemixWalletBridge(
     const onMessage = async (event: MessageEvent) => {
       if (event.origin !== remixOrigin) return;
       if (!frame.current || event.source !== frame.current.contentWindow) return;
-      const m = event.data as { type?: unknown; id?: unknown; method?: unknown; params?: unknown };
+      const m = event.data as {
+        type?: unknown;
+        id?: unknown;
+        method?: unknown;
+        params?: unknown;
+        session?: unknown;
+      };
       if (m && m.type === BRIDGE_READY) {
         setBridgeReady(true);
         return;
@@ -99,12 +119,33 @@ export function useRemixWalletBridge(
         !m ||
         m.type !== BRIDGE_REQUEST ||
         typeof m.id !== "number" ||
-        typeof m.method !== "string"
+        typeof m.method !== "string" ||
+        typeof m.session !== "string"
       ) {
         return;
       }
-      const { id, method, params } = m as { id: number; method: string; params: unknown };
+      const { id, method, params, session } = m as {
+        id: number;
+        method: string;
+        params: unknown;
+        session: string;
+      };
+      const reply = (body: Record<string, unknown>) =>
+        post({ type: BRIDGE_RESULT, session, id, ...body });
       setRequests((n) => n + 1);
+      // One signing request from Remix at a time: a script in Remix cannot
+      // queue up a stack of approvals to be clicked through.
+      const isSigning = SIGNING.has(method);
+      if (isSigning && signing.current) {
+        reply({
+          error: {
+            code: -32002,
+            message: "Another request is waiting for approval in DevStation.",
+          },
+        });
+        return;
+      }
+      if (isSigning) signing.current = `${session}:${id}`;
       try {
         const result = await handleRemixRpc(method, params, {
           wallet: (): ConnectedWallet | null => {
@@ -116,15 +157,27 @@ export function useRemixWalletBridge(
               chainId: s.chainId,
               request: async (m2, p2) => {
                 const provider = (await conn.getProvider()) as Eip1193;
-                return provider.request({ method: m2, params: p2 });
+                return provider.request({ method: m2, params: p2, origin: REMIX_REQUESTER });
               },
             };
           },
           connect: () =>
             new Promise<boolean>((resolve) => {
               if (live.current.isConnected) return resolve(true);
+              // Dismissed a moment ago: decline instead of reopening, so Remix
+              // cannot keep the connect screen popping up.
+              if (Date.now() - connectDeclinedAt.current < CONNECT_COOLDOWN_MS) {
+                return resolve(false);
+              }
               connectWaiters.current.push(resolve);
               setConnectOpen(true);
+            }),
+          confirmMainnet: () =>
+            new Promise<boolean>((resolve) => {
+              setMainnetAsk(() => (ok: boolean) => {
+                setMainnetAsk(null);
+                resolve(ok);
+              });
             }),
           selectedChainId: () => live.current.preferredChainId,
           switchChain: async (target) => {
@@ -137,16 +190,18 @@ export function useRemixWalletBridge(
             void trackRemixTx(hash as Hex, c, tx);
           },
         });
-        post({ type: BRIDGE_RESULT, id, result: result === undefined ? null : result });
+        reply({ result: result === undefined ? null : result });
       } catch (error) {
         const rpcError = toRpcError(error);
-        post({ type: BRIDGE_RESULT, id, error: rpcError });
+        reply({ error: rpcError });
         // Remix shows its errors in a terminal that is often collapsed: say
         // why a deploy or call did not go out here too. A rejection needs no
         // explanation.
         if (SIGNING.has(method) && rpcError.code !== 4001) {
           toast.error("Remix's transaction was not sent", { description: rpcError.message });
         }
+      } finally {
+        if (isSigning && signing.current === `${session}:${id}`) signing.current = null;
       }
     };
     window.addEventListener("message", onMessage);
@@ -176,7 +231,12 @@ export function useRemixWalletBridge(
   return {
     connectOpen,
     closeConnect,
-    openConnect: () => setConnectOpen(true),
+    openConnect: () => {
+      connectDeclinedAt.current = 0;
+      setConnectOpen(true);
+    },
+    /** Set while Remix is asking to move onto QIE Mainnet: call with the answer. */
+    mainnetAsk,
     requests,
     bridgeReady,
     hello,

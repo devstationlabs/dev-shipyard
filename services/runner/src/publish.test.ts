@@ -24,6 +24,8 @@ describe("whether an address can be had", () => {
   it("refuses names that cannot be a subdomain, and says why", () => {
     expect(slugStatus("admin", ALICE)).toMatchObject({ state: "unusable", reason: "reserved" });
     expect(slugStatus("docs", ALICE)).toMatchObject({ state: "unusable", reason: "reserved" });
+    expect(slugStatus("ide", ALICE)).toMatchObject({ state: "unusable", reason: "reserved" });
+    expect(slugStatus("remix", ALICE)).toMatchObject({ state: "unusable", reason: "reserved" });
     // The mail records live on these labels; an app there would never resolve.
     for (const label of ["send", "rsend", "resend"]) {
       expect(slugStatus(label, ALICE)).toMatchObject({ state: "unusable", reason: "reserved" });

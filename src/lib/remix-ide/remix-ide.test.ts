@@ -12,15 +12,24 @@ import {
 } from "./bridge-script";
 import { patchRemixPage, resetRemixPageCache, serveRemixHost } from "./host.server";
 import { handleRemixRpc, toRpcError, type RemixRpcDeps } from "./rpc";
-import { kindOf, projectFromRemix } from "./activity";
+import {
+  FOLLOW_FOR_MS,
+  followRemixTx,
+  kindOf,
+  projectFromRemix,
+  useRemixActivity,
+  type RemixTx,
+} from "./activity";
+import { stringToHex } from "viem";
 
 const CONSOLE = "https://console.devstation.online";
 
 describe("remixIdeConfig", () => {
-  it("uses the netlify.app address on the production site", () => {
+  it("uses ide.devstation.online, never an address that served the console", () => {
     const c = remixIdeConfig({}, "devstation.online")!;
     expect(c.origin).toBe(PRODUCTION_REMIX_ORIGIN);
-    expect(c.host).toBe("devstation-labs-app.netlify.app");
+    expect(c.host).toBe("ide.devstation.online");
+    expect(c.host).not.toContain("netlify.app");
     expect(c.parents).toContain(CONSOLE);
   });
 
@@ -61,16 +70,24 @@ describe("remixIdeConfig", () => {
     expect(c.parents).toContain("https://app-abc.vercel.app");
   });
 
-  it("matches requests by their forwarded host", () => {
+  it("matches requests only when every host they name is the Remix host", () => {
     const c = remixIdeConfig({}, "devstation.online");
     const at = (host: string, fwd?: string) =>
       new Request("https://internal/", {
         headers: { host, ...(fwd ? { "x-forwarded-host": fwd } : {}) },
       });
-    expect(isRemixHostRequest(at("devstation-labs-app.netlify.app"), c)).toBe(true);
-    expect(isRemixHostRequest(at("x", "DEVSTATION-LABS-APP.netlify.app"), c)).toBe(true);
+    expect(isRemixHostRequest(at("ide.devstation.online"), c)).toBe(true);
+    expect(isRemixHostRequest(at("IDE.devstation.online", "ide.devstation.online"), c)).toBe(true);
     expect(isRemixHostRequest(at("console.devstation.online"), c)).toBe(false);
-    expect(isRemixHostRequest(at("devstation-labs-app.netlify.app"), null)).toBe(false);
+    expect(isRemixHostRequest(at("ide.devstation.online"), null)).toBe(false);
+    // A client-sent x-forwarded-host cannot turn a console request into a
+    // Remix one (which the edge would then cache under the console's address).
+    expect(isRemixHostRequest(at("console.devstation.online", "ide.devstation.online"), c)).toBe(
+      false,
+    );
+    expect(isRemixHostRequest(at("ide.devstation.online", "console.devstation.online"), c)).toBe(
+      false,
+    );
   });
 });
 
@@ -162,14 +179,19 @@ describe("bridgeScript", () => {
     const sent = requestsOf(w);
     expect(sent).toHaveLength(1);
     expect(sent[0].target).toBe(CONSOLE);
-    const msg = sent[0].msg as { type: string; id: number; method: string };
+    const msg = sent[0].msg as { type: string; id: number; method: string; session: string };
     expect(msg.type).toBe(BRIDGE_REQUEST);
     expect(msg.method).toBe("eth_chainId");
+    expect(msg.session).toMatch(/^[0-9a-f]{8,}$|^\d{8,}$/);
+    const session = msg.session;
 
     // An answer from the wrong origin, or another window, is ignored.
-    w.deliver({ type: BRIDGE_RESULT, id: msg.id, result: "0x1" }, "https://evil.example");
-    w.deliver({ type: BRIDGE_RESULT, id: msg.id, result: "0x1" }, CONSOLE, {});
-    w.deliver({ type: BRIDGE_RESULT, id: msg.id, result: "0x7bf" }, CONSOLE);
+    w.deliver({ type: BRIDGE_RESULT, session, id: msg.id, result: "0x1" }, "https://evil.example");
+    w.deliver({ type: BRIDGE_RESULT, session, id: msg.id, result: "0x1" }, CONSOLE, {});
+    // So is one for an earlier load of Remix (ids restart at 1 on reload).
+    w.deliver({ type: BRIDGE_RESULT, session: "old", id: msg.id, result: "0x1" }, CONSOLE);
+    w.deliver({ type: BRIDGE_RESULT, id: msg.id, result: "0x1" }, CONSOLE);
+    w.deliver({ type: BRIDGE_RESULT, session, id: msg.id, result: "0x7bf" }, CONSOLE);
     expect(await answer).toBe("0x7bf");
   });
 
@@ -177,8 +199,11 @@ describe("bridgeScript", () => {
     const w = fakeRemixWindow({ ancestor: CONSOLE });
     vm.runInContext(bridgeScript([CONSOLE]), w.context);
     const p = w.announced[0].provider.request({ method: "eth_sendTransaction", params: [{}] });
-    const { id } = requestsOf(w)[0].msg as { id: number };
-    w.deliver({ type: BRIDGE_RESULT, id, error: { code: 4001, message: "Rejected" } }, CONSOLE);
+    const { id, session } = requestsOf(w)[0].msg as { id: number; session: string };
+    w.deliver(
+      { type: BRIDGE_RESULT, session, id, error: { code: 4001, message: "Rejected" } },
+      CONSOLE,
+    );
     await expect(p).rejects.toMatchObject({ code: 4001, message: "Rejected" });
   });
 
@@ -200,6 +225,43 @@ describe("bridgeScript", () => {
     const elsewhere = fakeRemixWindow({ ancestor: "https://evil.example" });
     vm.runInContext(bridgeScript([CONSOLE]), elsewhere.context);
     expect(elsewhere.announced).toHaveLength(0);
+  });
+
+  it("gives each load its own session id", () => {
+    const a = fakeRemixWindow({ ancestor: CONSOLE });
+    const b = fakeRemixWindow({ ancestor: CONSOLE });
+    vm.runInContext(bridgeScript([CONSOLE]), a.context);
+    vm.runInContext(bridgeScript([CONSOLE]), b.context);
+    void a.announced[0].provider.request({ method: "eth_chainId" }).catch(() => {});
+    void b.announced[0].provider.request({ method: "eth_chainId" }).catch(() => {});
+    const sa = (requestsOf(a)[0].msg as { session: string }).session;
+    const sb = (requestsOf(b)[0].msg as { session: string }).session;
+    expect(sa).not.toBe(sb);
+  });
+
+  it("learns the console's origin from its first message when the page cannot say", async () => {
+    // Firefox has no ancestorOrigins, and a referrer can be stripped.
+    const w = fakeRemixWindow({});
+    vm.runInContext(bridgeScript([CONSOLE, "https://devstation.online"]), w.context);
+    expect(w.announced).toHaveLength(1);
+    // Ready goes to each allowed origin; the browser delivers only the right one.
+    const readyTargets = w.posted
+      .filter((p) => (p.msg as { type: string }).type === BRIDGE_READY)
+      .map((p) => p.target);
+    expect(readyTargets.sort()).toEqual([CONSOLE, "https://devstation.online"].sort());
+    const answer = w.announced[0].provider.request({ method: "eth_chainId" });
+    expect(requestsOf(w)).toHaveLength(0); // held until the origin is known
+    // A message from a disallowed origin, or another window, teaches nothing.
+    w.deliver({ type: BRIDGE_EVENT, name: "hello" }, "https://evil.example");
+    w.deliver({ type: BRIDGE_EVENT, name: "hello" }, CONSOLE, {});
+    expect(requestsOf(w)).toHaveLength(0);
+    w.deliver({ type: BRIDGE_EVENT, name: "hello" }, CONSOLE);
+    const sent = requestsOf(w);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].target).toBe(CONSOLE);
+    const { id, session } = sent[0].msg as { id: number; session: string };
+    w.deliver({ type: BRIDGE_RESULT, session, id, result: "0x7bf" }, CONSOLE);
+    expect(await answer).toBe("0x7bf");
   });
 
   it("falls back to the referrer when ancestorOrigins is unavailable", () => {
@@ -229,6 +291,57 @@ function fakeFetch(map: Record<string, Response | (() => Response)>) {
 
 describe("Remix host", () => {
   beforeEach(() => resetRemixPageCache());
+
+  it("strips Netlify's rewrite prefix, so a Remix path is never a console file", async () => {
+    const f = fakeFetch({
+      "https://app.remix.live/assets/x.png": new Response("png"),
+      "https://app.remix.live/": new Response(PAGE),
+    });
+    const asset = await serveRemixHost(
+      new Request(`${config.origin}/__remix-host/assets/x.png`),
+      config,
+      f.fn,
+    );
+    expect(await asset.text()).toBe("png");
+    const page = await serveRemixHost(new Request(`${config.origin}/__remix-host/`), config, f.fn);
+    expect(await page.text()).toContain("DevStation Wallet");
+    expect(f.calls).toEqual(["https://app.remix.live/assets/x.png", "https://app.remix.live/"]);
+  });
+
+  it("answers its health check itself, for the console's up check", async () => {
+    const f = fakeFetch({});
+    const res = await serveRemixHost(
+      new Request(`${config.origin}/__remix-host/__devstation-remix-health`),
+      config,
+      f.fn,
+    );
+    expect(await res.text()).toBe("devstation-remix-host");
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("fetches Remix's page once for a burst of visitors", async () => {
+    let fetches = 0;
+    const fn = (async () => {
+      fetches++;
+      await new Promise((r) => setTimeout(r, 10));
+      return new Response(PAGE);
+    }) as unknown as typeof fetch;
+    const all = await Promise.all(
+      Array.from({ length: 5 }, () => serveRemixHost(new Request(`${config.origin}/`), config, fn)),
+    );
+    expect(all.every((r) => r.status === 200)).toBe(true);
+    expect(fetches).toBe(1);
+  });
+
+  it("keeps Remix's files in Netlify's shared durable cache", async () => {
+    const f = fakeFetch({ "https://app.remix.live/main.0123456789abcdef.js": new Response("js") });
+    const res = await serveRemixHost(
+      new Request(`${config.origin}/main.0123456789abcdef.js`),
+      config,
+      f.fn,
+    );
+    expect(res.headers.get("netlify-cdn-cache-control")).toContain("durable");
+  });
 
   it("adds the wallet script first in <head>", () => {
     const out = patchRemixPage(PAGE, [CONSOLE]);
@@ -577,5 +690,152 @@ describe("bridge handshake and failures", () => {
     >;
     expect(v["1983"].verifiers.Blockscout.apiUrl).toBe("https://testnet.qie.digital");
     expect(v["1990"].verifiers.Blockscout.apiUrl).toBe("https://mainnet.qie.digital");
+  });
+});
+
+// --- audit fixes: S1 (Mainnet switch), S5 (DevStation sign-in), revert data,
+// pending transactions ---------------------------------------------------------
+
+describe("Remix and the wallet's network", () => {
+  it("asks before Remix moves DevStation onto Mainnet, and stays put when declined", async () => {
+    let asked = 0;
+    const d = deps({
+      confirmMainnet: async () => {
+        asked++;
+        return false;
+      },
+    });
+    await expect(
+      handleRemixRpc("wallet_switchEthereumChain", [{ chainId: "0x7c6" }], d),
+    ).rejects.toMatchObject({ code: 4001 });
+    expect(asked).toBe(1);
+    expect(d.calls.some(([m]) => m === "switch")).toBe(false);
+  });
+
+  it("switches once the person agrees; Testnet needs no question", async () => {
+    const yes = deps({ confirmMainnet: async () => true });
+    await handleRemixRpc("wallet_switchEthereumChain", [{ chainId: "0x7c6" }], yes);
+    expect(yes.calls).toContainEqual(["switch", 1990]);
+    let asked = false;
+    const down = deps({
+      chainId: 1990,
+      confirmMainnet: async () => {
+        asked = true;
+        return true;
+      },
+    });
+    await handleRemixRpc("wallet_switchEthereumChain", [{ chainId: "0x7bf" }], down);
+    expect(asked).toBe(false);
+    expect(down.calls).toContainEqual(["switch", 1983]);
+  });
+});
+
+describe("Remix cannot ask for DevStation's own signatures", () => {
+  it("refuses DevStation's sign-in message, in text or hex", async () => {
+    const text =
+      "console.devstation.online wants you to sign in with your Ethereum account:\n" + ADDR;
+    for (const msg of [text, stringToHex(text)]) {
+      const d = deps();
+      await expect(handleRemixRpc("personal_sign", [msg, ADDR], d)).rejects.toMatchObject({
+        code: 4100,
+      });
+      expect(d.calls).toHaveLength(0);
+    }
+  });
+
+  it("refuses typed data in DevStation's name, and passes ordinary messages on", async () => {
+    const d = deps();
+    await expect(
+      handleRemixRpc(
+        "eth_signTypedData_v4",
+        [
+          ADDR,
+          JSON.stringify({
+            types: { A: [] },
+            primaryType: "A",
+            domain: { name: "DevStation" },
+            message: {},
+          }),
+        ],
+        d,
+      ),
+    ).rejects.toMatchObject({ code: 4100 });
+    expect(await handleRemixRpc("personal_sign", [stringToHex("hello remix"), ADDR], d)).toBe(
+      "0xread",
+    );
+  });
+});
+
+describe("revert data reaches Remix", () => {
+  it("passes revert data on from anywhere in the error's cause chain", () => {
+    const data = "0x08c379a0" + "00".repeat(32);
+    const err = Object.assign(new Error("execution reverted"), {
+      code: 3,
+      cause: { cause: { data } },
+    });
+    expect(toRpcError(err)).toMatchObject({ code: 3, data });
+    expect(toRpcError(new Error("plain")).data).toBeUndefined();
+  });
+});
+
+describe("following a Remix transaction", () => {
+  const entry = (sentAt: number): RemixTx => ({
+    hash: "0xfeed",
+    chainId: 1983,
+    kind: "call",
+    from: ADDR,
+    status: "pending",
+    sentAt,
+  });
+
+  beforeEach(() => useRemixActivity.setState({ items: [], hydrated: true }));
+
+  it("keeps checking after a timed-out wait, and settles when it is mined", async () => {
+    const e = entry(0);
+    useRemixActivity.getState().add(e);
+    let calls = 0;
+    let clock = 0;
+    await followRemixTx(e, {
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      receipt: async () =>
+        ++calls < 3
+          ? null
+          : { status: "success", gasUsed: 21000n, blockNumber: 5n, contractAddress: null },
+    });
+    expect(calls).toBe(3);
+    expect(useRemixActivity.getState().items[0].status).toBe("success");
+  });
+
+  it("shows it as not found after the follow window, not pending for ever", async () => {
+    const e = entry(0);
+    useRemixActivity.getState().add(e);
+    let clock = 0;
+    await followRemixTx(e, {
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      receipt: async () => null,
+    });
+    expect(clock).toBeGreaterThanOrEqual(FOLLOW_FOR_MS);
+    expect(useRemixActivity.getState().items[0].status).toBe("unknown");
+  });
+});
+
+describe("console's check that the Remix host is up", () => {
+  it("is up only when the host answers as DevStation's Remix host", async () => {
+    const { remixHostUp } = await import("./config.functions");
+    const ok = (async () => new Response("devstation-remix-host")) as unknown as typeof fetch;
+    const other = (async () =>
+      new Response("<html>someone else</html>")) as unknown as typeof fetch;
+    const down = (async () => {
+      throw new Error("ENOTFOUND");
+    }) as unknown as typeof fetch;
+    expect(await remixHostUp("https://a.example", ok)).toBe(true);
+    expect(await remixHostUp("https://b.example", other)).toBe(false);
+    expect(await remixHostUp("https://c.example", down)).toBe(false);
   });
 });

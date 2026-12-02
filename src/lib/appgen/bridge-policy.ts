@@ -88,6 +88,29 @@ const RISKY_TYPED =
  * read is refused rather than passed on, because the wallet may read it in a
  * way this code did not.
  */
+/**
+ * Why code running outside DevStation (an app preview, the Remix IDE) may not
+ * ask for this signature, or null: DevStation's own sign-in and gas top-up
+ * messages. Users approve those routinely, and a captured one is a 24-hour
+ * session as them (their purchases, sites and workspaces).
+ */
+export function devStationSignatureProblem(method: string, params: unknown[]): string | null {
+  if (method === "personal_sign") {
+    for (const p of params) {
+      if (typeof p === "string" && readings(p).some((text) => AUTH_MARKERS.test(text))) {
+        return "Only DevStation itself can ask for a DevStation sign-in signature.";
+      }
+    }
+  }
+  if (method === "eth_signTypedData_v4" || method === "eth_signTypedData_v3") {
+    const typed = typedDataOf(params);
+    if (typed && AUTH_MARKERS.test(String(typed.domain?.name ?? ""))) {
+      return "Only DevStation itself can ask for a DevStation signature.";
+    }
+  }
+  return null;
+}
+
 export function previewRequestProblem(method: string, params: unknown[]): string | null {
   if (method === "personal_sign") {
     if (params.length < 1 || params.length > 3 || params.some((p) => typeof p !== "string")) {

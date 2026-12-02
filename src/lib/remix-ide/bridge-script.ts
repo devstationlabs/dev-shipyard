@@ -13,6 +13,13 @@
 //
 // Both directions check origin and source: requests go only to an allowed
 // console origin, answers are accepted only from that window at that origin.
+// Each load of the script has its own random session id, sent with every
+// request and required on every answer: request ids restart at 1 when Remix
+// reloads, and an answer meant for the previous page must not settle a new
+// request. When the console's origin cannot be read from the page (no
+// ancestorOrigins in Firefox, no referrer), the script learns it from the
+// console's first message, accepted only from the parent window and only from
+// an allowed origin, and holds requests until then.
 // Two things apply whether or not Remix is inside the console: phones and
 // tablets get the IDE rather than Remix's "not supported on mobile" page (the
 // flag Remix itself keeps for "Go to Remix anyway"), and QIE's networks carry
@@ -143,13 +150,16 @@ var parent=null;
 try{var a=window.location.ancestorOrigins;if(a&&a.length){parent=C.parents.indexOf(a[0])>=0?a[0]:null;if(!parent)return;}}catch(e){}
 if(!parent){try{var r=document.referrer?new URL(document.referrer).origin:"";if(C.parents.indexOf(r)>=0)parent=r;}catch(e){}}
 if(!parent&&C.parents.length===1)parent=C.parents[0];
-if(!parent)return;
-var seq=0,pending={},listeners={};
+var S="";try{var rb=new Uint8Array(16);window.crypto.getRandomValues(rb);for(var bi=0;bi<rb.length;bi++)S+=("0"+rb[bi].toString(16)).slice(-2);}catch(e){S=String(Math.random()).slice(2)+String(Date.now());}
+var seq=0,pending={},listeners={},queued=[];
+function send(msg){if(parent){window.parent.postMessage(msg,parent);}else{queued.push(msg);}}
 function emit(name,arg){var l=(listeners[name]||[]).slice();for(var i=0;i<l.length;i++){try{l[i](arg);}catch(e){}}}
 window.addEventListener("message",function(e){
-if(e.source!==window.parent||e.origin!==parent)return;
+if(e.source!==window.parent)return;
+if(!parent&&C.parents.indexOf(e.origin)>=0){parent=e.origin;var q=queued.splice(0);for(var qi=0;qi<q.length;qi++)window.parent.postMessage(q[qi],parent);}
+if(e.origin!==parent)return;
 var m=e.data;if(!m||typeof m!=="object")return;
-if(m.type===C.result&&typeof m.id==="number"&&pending[m.id]){
+if(m.type===C.result&&m.session===S&&typeof m.id==="number"&&pending[m.id]){
 var p=pending[m.id];delete pending[m.id];
 if(m.error){var err=new Error(String(m.error.message||"Request failed"));err.code=m.error.code;if(m.error.data!==undefined)err.data=m.error.data;p.reject(err);}
 else p.resolve(m.result);
@@ -169,7 +179,7 @@ var timer=setTimeout(function(){if(pending[id]){delete pending[id];reject(Object
 pending[id]={resolve:function(v){clearTimeout(timer);resolve(v);},reject:function(e){clearTimeout(timer);reject(e);}};
 var params=args.params;
 try{params=params===undefined?undefined:JSON.parse(JSON.stringify(params));}catch(e){delete pending[id];reject(Object.assign(new Error("Parameters cannot be sent"),{code:-32602}));return;}
-window.parent.postMessage({type:C.request,id:id,method:args.method,params:params},parent);
+send({type:C.request,session:S,id:id,method:args.method,params:params});
 });
 },
 on:function(name,fn){(listeners[name]=listeners[name]||[]).push(fn);return provider;},
@@ -180,7 +190,7 @@ var detail=Object.freeze({info:Object.freeze(C.info),provider:provider});
 function announce(){window.dispatchEvent(new CustomEvent("eip6963:announceProvider",{detail:detail}));}
 window.addEventListener("eip6963:requestProvider",announce);
 announce();
-function ready(){try{window.parent.postMessage({type:C.ready},parent);}catch(e){}}
+function ready(){var to=parent?[parent]:C.parents;for(var ri=0;ri<to.length;ri++){try{window.parent.postMessage({type:C.ready,session:S},to[ri]);}catch(e){}}}
 ready();
 })();`;
 }

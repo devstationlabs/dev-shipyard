@@ -58,6 +58,10 @@ const RESERVED = new Set([
   "dns",
   "docs",
   "doc",
+  // The Remix IDE's host (ide.devstation.online) must never serve anything
+  // else: an origin that ever served other code shares its storage with Remix.
+  "ide",
+  "remix",
   "blog",
   "dashboard",
   "status",

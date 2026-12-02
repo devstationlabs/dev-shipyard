@@ -13,6 +13,7 @@
 // Anything else is refused: Remix gets a standard "unsupported" error.
 
 import { formatEther, numberToHex, type Hex } from "viem";
+import { devStationSignatureProblem } from "@/lib/appgen/bridge-policy";
 
 /** Asks that move funds or sign. Never answered without the wallet. */
 export const SIGNING = new Set([
@@ -48,6 +49,25 @@ export const QIE_CHAIN_IDS = [1983, 1990] as const;
 export interface RpcError {
   code: number;
   message: string;
+  /** Revert data, when the node returned some. */
+  data?: Hex;
+}
+
+/** The revert data in an error or anywhere down its cause chain. */
+export function revertData(error: unknown): Hex | undefined {
+  let e = error as { data?: unknown; cause?: unknown } | undefined;
+  for (let depth = 0; e && depth < 8; depth++) {
+    const d = e.data;
+    if (typeof d === "string" && /^0x[0-9a-f]*$/i.test(d) && d.length > 2) return d as Hex;
+    if (d && typeof d === "object") {
+      const inner = (d as { data?: unknown }).data;
+      if (typeof inner === "string" && /^0x[0-9a-f]*$/i.test(inner) && inner.length > 2) {
+        return inner as Hex;
+      }
+    }
+    e = e.cause as typeof e;
+  }
+  return undefined;
 }
 
 export class RemixRpcError extends Error {
@@ -79,6 +99,9 @@ export interface RemixRpcDeps {
   selectedChainId(): number;
   /** Switches DevStation (and the wallet, if any) to a QIE network. */
   switchChain(chainId: number): Promise<void>;
+  /** Asks the person before Remix moves DevStation onto QIE Mainnet, where
+   *  transactions spend real QIE. True to go ahead. */
+  confirmMainnet?(): Promise<boolean>;
   /** A read on QIE's RPC for the given chain. */
   read(chainId: number, method: string, params: unknown): Promise<unknown>;
   /** Told about every transaction sent, for DevStation's activity list. */
@@ -200,7 +223,13 @@ export async function handleRemixRpc(
     case "wallet_addEthereumChain": {
       const target = chainParam(params);
       requireQie(target);
-      if (target !== chainId) await deps.switchChain(target);
+      if (target === chainId) return null;
+      // Remix (or code running in it) moving the wallet onto Mainnet is asked
+      // about first: after that, every send spends real QIE.
+      if (target === 1990 && deps.confirmMainnet && !(await deps.confirmMainnet())) {
+        throw rejected();
+      }
+      await deps.switchChain(target);
       return null;
     }
   }
@@ -215,6 +244,8 @@ export async function handleRemixRpc(
       );
     }
     requireQie(wallet.chainId);
+    const problem = devStationSignatureProblem(method, Array.isArray(params) ? params : []);
+    if (problem) throw new RemixRpcError(4100, problem);
     if (method === "eth_sendTransaction") await requireFunds(wallet, params);
     const result = await wallet.request(method, params);
     if (method === "eth_sendTransaction" && typeof result === "string") {
@@ -250,5 +281,10 @@ export function toRpcError(error: unknown): RpcError {
   if (/insufficient funds|exceeds the balance/i.test(full)) {
     return { code: -32000, message: "insufficient funds for gas * price + value" };
   }
-  return { code, message: message.slice(0, 500) };
+  // Revert data (a custom error or require message, ABI-encoded) is what Remix
+  // decodes to say why a call failed: passed on, from wherever viem put it.
+  const data = revertData(error);
+  return data
+    ? { code, message: message.slice(0, 500), data }
+    : { code, message: message.slice(0, 500) };
 }
