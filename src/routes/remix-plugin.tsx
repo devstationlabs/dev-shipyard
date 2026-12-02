@@ -16,6 +16,7 @@ import { useVerifyContract } from "@/hooks/useVerifyContract";
 import { devstationExplorerBase, slugForChainId } from "@/lib/explorer/network";
 import { txErrorMessage } from "@/lib/web3/tx-error";
 import { consoleHref } from "@/lib/site-hosts";
+import { carryQuery } from "@/lib/hackathons/carry";
 import { REMIX_ORIGINS } from "@/lib/security/frame-headers";
 import {
   compileErrors,
@@ -444,6 +445,18 @@ function Deployed({
           className="text-muted-foreground hover:text-foreground"
         >
           QIE explorer <ExternalLink className="inline h-3 w-3" />
+        </a>
+        {/* Inside Remix this page is another site's frame: the console opens
+            in a new tab with the contract filled in. */}
+        <a
+          href={consoleHref(
+            `/hackathons${carryQuery({ chainId, contract: address, title: contract.name })}`,
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary hover:underline"
+        >
+          Submit to a hackathon <ExternalLink className="inline h-3 w-3" />
         </a>
       </div>
     </div>

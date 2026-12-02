@@ -29,6 +29,7 @@ import { useTerminology } from "@/lib/terminology";
 import { contractNameOf } from "@/lib/solidity-name";
 import { cn } from "@/lib/utils";
 import { ContractInteractor } from "@/components/editor/ContractInteractor";
+import { carryParams } from "@/lib/hackathons/carry";
 
 // Autonomous build surface for the Code with AI page: the AI generates,
 // compiles, auto-fixes, and (with the user's wallet) deploys a contract,
@@ -435,6 +436,15 @@ function StepCard({ step, explorerSlug }: { step: ToolStep; explorerSlug: string
           >
             View on DevStation explorer <ExternalLink className="h-3 w-3" />
           </Link>
+          {step.kind === "deploy" && step.status === "ok" && step.chainId && (
+            <Link
+              to="/hackathons"
+              search={carryParams({ chainId: step.chainId, contract: step.address })}
+              className="inline-flex items-center gap-1 text-primary hover:underline"
+            >
+              Submit to a hackathon
+            </Link>
+          )}
         </div>
       )}
       {step.kind === "deploy" && step.address && step.abi && step.chainId && (
