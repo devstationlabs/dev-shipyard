@@ -1,8 +1,10 @@
-// One deployment, three front doors.
+// One deployment, four front doors.
 //
-//   devstation.online           the landing page
-//   docs.devstation.online      the documentation, at clean URLs (/cli, not /docs/cli)
-//   console.devstation.online   the console
+//   devstation.online             the landing page
+//   docs.devstation.online        the documentation, at clean URLs (/cli, not /docs/cli)
+//   console.devstation.online     the console
+//   hackathon.devstation.online   DevStation Hackathons, at clean URLs (/qie-3,
+//                                 not /hackathons/qie-3), with its own accounts
 //
 // Netlify serves every hostname from the same site, so the hostname decides
 // which part of the app a visitor sees. The router rewrites rather than
@@ -14,7 +16,7 @@
 // every page at its plain path, so nothing points at a domain that is not
 // serving the code being worked on.
 
-export type HostKind = "site" | "docs" | "console";
+export type HostKind = "site" | "docs" | "console" | "hackathon";
 
 /** The Coding Agent lives on its own site. Every "Coding Agent" entry point in
  *  the console, and the old /launchkit/coding-agent address, goes here. */
@@ -92,6 +94,8 @@ export function isPassthrough(pathname: string): boolean {
 }
 
 const isDocsPath = (p: string) => p === "/docs" || p.startsWith("/docs/");
+/** The hackathon app's routes all live under /hackathons. */
+export const isHackathonPath = (p: string) => p === "/hackathons" || p.startsWith("/hackathons/");
 
 export function hostKind(host: string, root = ROOT_DOMAIN): HostKind | null {
   if (!root) return null;
@@ -99,6 +103,7 @@ export function hostKind(host: string, root = ROOT_DOMAIN): HostKind | null {
   if (name === root || name === `www.${root}`) return "site";
   if (name === `docs.${root}`) return "docs";
   if (name === `console.${root}`) return "console";
+  if (name === `hackathon.${root}`) return "hackathon";
   return null;
 }
 
@@ -113,6 +118,10 @@ export function toInternalPath(kind: HostKind | null, pathname: string): string 
     if (isPassthrough(pathname) || isDocsPath(pathname)) return pathname;
     return pathname === "/" ? "/docs" : `/docs${pathname}`;
   }
+  if (kind === "hackathon") {
+    if (isPassthrough(pathname) || isHackathonPath(pathname)) return pathname;
+    return pathname === "/" ? "/hackathons" : `/hackathons${pathname}`;
+  }
   if (kind === "console" && pathname === "/") return CONSOLE_HOME;
   return pathname;
 }
@@ -120,11 +129,14 @@ export function toInternalPath(kind: HostKind | null, pathname: string): string 
 /** Router output: a route, to the address shown for it on this hostname. */
 export function toPublicPath(kind: HostKind | null, pathname: string): string {
   if (kind === "docs" && isDocsPath(pathname)) return pathname.slice("/docs".length) || "/";
+  if (kind === "hackathon" && isHackathonPath(pathname)) {
+    return pathname.slice("/hackathons".length) || "/";
+  }
   if (kind === "console" && pathname === CONSOLE_HOME) return "/";
   return pathname;
 }
 
-function on(sub: "" | "docs" | "console", path: string, root: string): string {
+function on(sub: "" | "docs" | "console" | "hackathon", path: string, root: string): string {
   const clean = path.startsWith("/") ? path : `/${path}`;
   if (!root) return clean;
   return `https://${sub ? `${sub}.` : ""}${root}${clean === "/" ? "" : clean}`;
@@ -141,6 +153,14 @@ export function docsHref(path = "/docs", root = ROOT_DOMAIN): string {
 export function consoleHref(path = CONSOLE_HOME, root = ROOT_DOMAIN): string {
   if (!root) return path;
   return on("console", path === CONSOLE_HOME ? "/" : path, root);
+}
+
+/** A hackathon app route (/hackathons/...) as a link that works from any
+ *  hostname: hackathon.<root>/... in production. */
+export function hackathonHref(path = "/hackathons", root = ROOT_DOMAIN): string {
+  const internal = isHackathonPath(path) ? path : `/hackathons${path === "/" ? "" : path}`;
+  if (!root) return internal;
+  return on("hackathon", internal.slice("/hackathons".length) || "/", root);
 }
 
 /** The landing page. */
@@ -164,6 +184,16 @@ export function crossHostTarget(
   const kind = hostKind(host, root);
   if (!kind || isPassthrough(internalPath)) return null;
   const query = search && search !== "?" ? (search.startsWith("?") ? search : `?${search}`) : "";
+  // The hackathon app lives on its own host; its pages asked for anywhere
+  // else go there, and other pages asked for there go where they live.
+  if (kind !== "hackathon" && isHackathonPath(internalPath)) {
+    return hackathonHref(internalPath, root) + query;
+  }
+  if (kind === "hackathon") {
+    if (isHackathonPath(internalPath)) return null;
+    if (isDocsPath(internalPath)) return docsHref(internalPath, root) + query;
+    return consoleHref(internalPath, root) + query;
+  }
   if (kind === "site") {
     if (isDocsPath(internalPath)) return docsHref(internalPath, root) + query;
     if (internalPath !== "/") return consoleHref(internalPath, root) + query;

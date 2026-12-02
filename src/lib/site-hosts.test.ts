@@ -3,6 +3,7 @@ import {
   consoleHref,
   crossHostTarget,
   docsHref,
+  hackathonHref,
   hostKind,
   siteHref,
   toInternalPath,
@@ -110,5 +111,34 @@ describe("published app addresses", () => {
       appSlugFromUrl("https://a.b.devstation.qie.digital", "devstation.qie.digital"),
     ).toBeNull();
     expect(appSlugFromUrl("not a url")).toBeNull();
+  });
+});
+
+describe("hackathon.devstation.online", () => {
+  const root = "devstation.online";
+  it("is its own host, at clean URLs", () => {
+    expect(hostKind("hackathon.devstation.online", root)).toBe("hackathon");
+    expect(toInternalPath("hackathon", "/")).toBe("/hackathons");
+    expect(toInternalPath("hackathon", "/qie-hackathon-3")).toBe("/hackathons/qie-hackathon-3");
+    expect(toInternalPath("hackathon", "/api/auth")).toBe("/api/auth");
+    expect(toPublicPath("hackathon", "/hackathons")).toBe("/");
+    expect(toPublicPath("hackathon", "/hackathons/signin")).toBe("/signin");
+  });
+
+  it("sends hackathon pages there from any other host, and others back", () => {
+    expect(crossHostTarget("console.devstation.online", "/hackathons", "", root)).toBe(
+      "https://hackathon.devstation.online",
+    );
+    expect(crossHostTarget("devstation.online", "/hackathons/x", "?a=1", root)).toBe(
+      "https://hackathon.devstation.online/x?a=1",
+    );
+    expect(crossHostTarget("hackathon.devstation.online", "/hackathons/x", "", root)).toBeNull();
+    expect(crossHostTarget("hackathon.devstation.online", "/overview", "", root)).toBe(
+      "https://console.devstation.online/overview",
+    );
+    expect(hackathonHref("/hackathons/signup", root)).toBe(
+      "https://hackathon.devstation.online/signup",
+    );
+    expect(hackathonHref("/hackathons", "")).toBe("/hackathons");
   });
 });

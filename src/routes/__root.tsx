@@ -171,6 +171,9 @@ function RootComponent() {
   const isDocs = pathname === "/docs" || pathname.startsWith("/docs/");
   // The QIE plugin for Remix runs in Remix's side panel: no console chrome.
   const isRemixPlugin = pathname === "/remix-plugin";
+  // DevStation Hackathons is its own app (hackathon.devstation.online), with
+  // its own header, accounts and navigation.
+  const isHackathonApp = pathname === "/hackathons" || pathname.startsWith("/hackathons/");
 
   // Re-apply the persisted theme on mount (covers client navigation / hydration).
   useEffect(() => {
@@ -193,7 +196,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <Web3Provider>
-        {isLanding || isDocs || isRemixPlugin ? (
+        {isLanding || isDocs || isRemixPlugin || isHackathonApp ? (
           <Outlet />
         ) : (
           <AppShell>
