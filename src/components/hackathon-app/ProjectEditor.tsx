@@ -9,9 +9,11 @@ import {
   deleteProjectImage,
   projectAction,
   uploadProjectImage,
+  useMyTeams,
   useRefreshProjects,
   type ProjectView,
 } from "@/lib/hackathons/client";
+import { peopleOf } from "@/lib/hackathons/teams";
 import {
   IMAGE_MAX_BYTES,
   PROJECT_DESCRIPTION_MAX,
@@ -54,6 +56,22 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
   // project page afterwards).
   const [teamMode, setTeamMode] = useState<"solo" | "team">("solo");
   const [teamEmails, setTeamEmails] = useState("");
+  // One of your standing teams (teams.ts) fills the emails in.
+  const myTeams = useMyTeams(!project && !!me.data?.user);
+  const standingTeams = myTeams.data?.teams ?? [];
+  const [fromTeam, setFromTeam] = useState("");
+  const pickTeam = (id: string) => {
+    setFromTeam(id);
+    const t = standingTeams.find((x) => x.id === id);
+    if (!t) return;
+    const self = me.data?.user?.id;
+    setTeamEmails(
+      peopleOf(t)
+        .filter((p) => p !== self)
+        .map((p) => t.emails[p] ?? p)
+        .join("\n"),
+    );
+  };
   const setContact = (k: keyof typeof form.contact) => (v: string) =>
     setForm((f) => ({ ...f, contact: { ...f.contact, [k]: v } }));
   const [tag, setTag] = useState("");
@@ -434,6 +452,25 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
               </button>
             ))}
           </div>
+          {teamMode === "team" && standingTeams.length > 0 && (
+            <Field
+              label="Start from one of your teams (optional)"
+              hint="Fills the emails in with everyone on that team. Each still accepts on the project page."
+            >
+              <select
+                className={inputCls}
+                value={fromTeam}
+                onChange={(e) => pickTeam(e.target.value)}
+              >
+                <option value="">Choose a team</option>
+                {standingTeams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           {teamMode === "team" && (
             <Field
               label="Teammates' emails"

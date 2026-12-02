@@ -42,6 +42,7 @@ import { Route as ApiShareRouteImport } from './routes/api.share'
 import { Route as ApiShowcaseRouteImport } from './routes/api.showcase'
 import { Route as ApiSponsorTopupRouteImport } from './routes/api.sponsor-topup'
 import { Route as ApiStatusRouteImport } from './routes/api.status'
+import { Route as ApiTeamsRouteImport } from './routes/api.teams'
 import { Route as ApiTestnetDripRouteImport } from './routes/api.testnet-drip'
 import { Route as DevAddressRouteImport } from './routes/dev.$address'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
@@ -115,6 +116,9 @@ import { Route as HackathonsIdIndexRouteImport } from './routes/hackathons.$id.i
 import { Route as HackathonsIdJudgeRouteImport } from './routes/hackathons.$id.judge'
 import { Route as HackathonsIdSubmitRouteImport } from './routes/hackathons.$id.submit'
 import { Route as HackathonsPNewRouteImport } from './routes/hackathons.p.new'
+import { Route as HackathonsTeamsIndexRouteImport } from './routes/hackathons.teams.index'
+import { Route as HackathonsTeamsTeamIdRouteImport } from './routes/hackathons.teams.$teamId'
+import { Route as HackathonsTeamsNewRouteImport } from './routes/hackathons.teams.new'
 import { Route as HackathonsUUserIdRouteImport } from './routes/hackathons.u.$userId'
 import { Route as LaunchkitAppsIndexRouteImport } from './routes/launchkit.apps.index'
 import { Route as LaunchkitAppsIdRouteImport } from './routes/launchkit.apps.$id'
@@ -296,6 +300,11 @@ const ApiSponsorTopupRoute = ApiSponsorTopupRouteImport.update({
 const ApiStatusRoute = ApiStatusRouteImport.update({
   id: '/api/status',
   path: '/api/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTeamsRoute = ApiTeamsRouteImport.update({
+  id: '/api/teams',
+  path: '/api/teams',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTestnetDripRoute = ApiTestnetDripRouteImport.update({
@@ -663,6 +672,21 @@ const HackathonsPNewRoute = HackathonsPNewRouteImport.update({
   path: '/p/new',
   getParentRoute: () => HackathonsRoute,
 } as any)
+const HackathonsTeamsIndexRoute = HackathonsTeamsIndexRouteImport.update({
+  id: '/teams/',
+  path: '/teams/',
+  getParentRoute: () => HackathonsRoute,
+} as any)
+const HackathonsTeamsTeamIdRoute = HackathonsTeamsTeamIdRouteImport.update({
+  id: '/teams/$teamId',
+  path: '/teams/$teamId',
+  getParentRoute: () => HackathonsRoute,
+} as any)
+const HackathonsTeamsNewRoute = HackathonsTeamsNewRouteImport.update({
+  id: '/teams/new',
+  path: '/teams/new',
+  getParentRoute: () => HackathonsRoute,
+} as any)
 const HackathonsUUserIdRoute = HackathonsUUserIdRouteImport.update({
   id: '/u/$userId',
   path: '/u/$userId',
@@ -794,6 +818,7 @@ export interface FileRoutesByFullPath {
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
+  '/api/teams': typeof ApiTeamsRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/dev/$address': typeof DevAddressRoute
   '/docs/ai': typeof DocsAiRoute
@@ -864,6 +889,8 @@ export interface FileRoutesByFullPath {
   '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
   '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
   '/hackathons/p/new': typeof HackathonsPNewRoute
+  '/hackathons/teams/$teamId': typeof HackathonsTeamsTeamIdRoute
+  '/hackathons/teams/new': typeof HackathonsTeamsNewRoute
   '/hackathons/u/$userId': typeof HackathonsUUserIdRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
@@ -875,6 +902,7 @@ export interface FileRoutesByFullPath {
   '/docs/cli/': typeof DocsCliIndexRoute
   '/explorer/$network/': typeof ExplorerNetworkIndexRoute
   '/hackathons/$id/': typeof HackathonsIdIndexRoute
+  '/hackathons/teams/': typeof HackathonsTeamsIndexRoute
   '/launchkit/apps/': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace/': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates/': typeof LaunchkitTemplatesIndexRoute
@@ -916,6 +944,7 @@ export interface FileRoutesByTo {
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
+  '/api/teams': typeof ApiTeamsRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/dev/$address': typeof DevAddressRoute
   '/docs/ai': typeof DocsAiRoute
@@ -984,6 +1013,8 @@ export interface FileRoutesByTo {
   '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
   '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
   '/hackathons/p/new': typeof HackathonsPNewRoute
+  '/hackathons/teams/$teamId': typeof HackathonsTeamsTeamIdRoute
+  '/hackathons/teams/new': typeof HackathonsTeamsNewRoute
   '/hackathons/u/$userId': typeof HackathonsUUserIdRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
@@ -995,6 +1026,7 @@ export interface FileRoutesByTo {
   '/docs/cli': typeof DocsCliIndexRoute
   '/explorer/$network': typeof ExplorerNetworkIndexRoute
   '/hackathons/$id': typeof HackathonsIdIndexRoute
+  '/hackathons/teams': typeof HackathonsTeamsIndexRoute
   '/launchkit/apps': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates': typeof LaunchkitTemplatesIndexRoute
@@ -1040,6 +1072,7 @@ export interface FileRoutesById {
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
+  '/api/teams': typeof ApiTeamsRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/dev/$address': typeof DevAddressRoute
   '/docs/ai': typeof DocsAiRoute
@@ -1110,6 +1143,8 @@ export interface FileRoutesById {
   '/hackathons/$id/judge': typeof HackathonsIdJudgeRoute
   '/hackathons/$id/submit': typeof HackathonsIdSubmitRoute
   '/hackathons/p/new': typeof HackathonsPNewRoute
+  '/hackathons/teams/$teamId': typeof HackathonsTeamsTeamIdRoute
+  '/hackathons/teams/new': typeof HackathonsTeamsNewRoute
   '/hackathons/u/$userId': typeof HackathonsUUserIdRoute
   '/launchkit/apps/$id': typeof LaunchkitAppsIdRoute
   '/launchkit/marketplace/$listingId': typeof LaunchkitMarketplaceListingIdRoute
@@ -1121,6 +1156,7 @@ export interface FileRoutesById {
   '/docs/cli/': typeof DocsCliIndexRoute
   '/explorer/$network/': typeof ExplorerNetworkIndexRoute
   '/hackathons/$id/': typeof HackathonsIdIndexRoute
+  '/hackathons/teams/': typeof HackathonsTeamsIndexRoute
   '/launchkit/apps/': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace/': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates/': typeof LaunchkitTemplatesIndexRoute
@@ -1167,6 +1203,7 @@ export interface FileRouteTypes {
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
+    | '/api/teams'
     | '/api/testnet-drip'
     | '/dev/$address'
     | '/docs/ai'
@@ -1237,6 +1274,8 @@ export interface FileRouteTypes {
     | '/hackathons/$id/judge'
     | '/hackathons/$id/submit'
     | '/hackathons/p/new'
+    | '/hackathons/teams/$teamId'
+    | '/hackathons/teams/new'
     | '/hackathons/u/$userId'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
@@ -1248,6 +1287,7 @@ export interface FileRouteTypes {
     | '/docs/cli/'
     | '/explorer/$network/'
     | '/hackathons/$id/'
+    | '/hackathons/teams/'
     | '/launchkit/apps/'
     | '/launchkit/marketplace/'
     | '/launchkit/templates/'
@@ -1289,6 +1329,7 @@ export interface FileRouteTypes {
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
+    | '/api/teams'
     | '/api/testnet-drip'
     | '/dev/$address'
     | '/docs/ai'
@@ -1357,6 +1398,8 @@ export interface FileRouteTypes {
     | '/hackathons/$id/judge'
     | '/hackathons/$id/submit'
     | '/hackathons/p/new'
+    | '/hackathons/teams/$teamId'
+    | '/hackathons/teams/new'
     | '/hackathons/u/$userId'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
@@ -1368,6 +1411,7 @@ export interface FileRouteTypes {
     | '/docs/cli'
     | '/explorer/$network'
     | '/hackathons/$id'
+    | '/hackathons/teams'
     | '/launchkit/apps'
     | '/launchkit/marketplace'
     | '/launchkit/templates'
@@ -1412,6 +1456,7 @@ export interface FileRouteTypes {
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
+    | '/api/teams'
     | '/api/testnet-drip'
     | '/dev/$address'
     | '/docs/ai'
@@ -1482,6 +1527,8 @@ export interface FileRouteTypes {
     | '/hackathons/$id/judge'
     | '/hackathons/$id/submit'
     | '/hackathons/p/new'
+    | '/hackathons/teams/$teamId'
+    | '/hackathons/teams/new'
     | '/hackathons/u/$userId'
     | '/launchkit/apps/$id'
     | '/launchkit/marketplace/$listingId'
@@ -1493,6 +1540,7 @@ export interface FileRouteTypes {
     | '/docs/cli/'
     | '/explorer/$network/'
     | '/hackathons/$id/'
+    | '/hackathons/teams/'
     | '/launchkit/apps/'
     | '/launchkit/marketplace/'
     | '/launchkit/templates/'
@@ -1538,6 +1586,7 @@ export interface RootRouteChildren {
   ApiShowcaseRoute: typeof ApiShowcaseRoute
   ApiSponsorTopupRoute: typeof ApiSponsorTopupRoute
   ApiStatusRoute: typeof ApiStatusRoute
+  ApiTeamsRoute: typeof ApiTeamsRoute
   ApiTestnetDripRoute: typeof ApiTestnetDripRoute
   DevAddressRoute: typeof DevAddressRoute
   LaunchkitAiRoute: typeof LaunchkitAiRoute
@@ -1792,6 +1841,13 @@ declare module '@tanstack/react-router' {
       path: '/api/status'
       fullPath: '/api/status'
       preLoaderRoute: typeof ApiStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/teams': {
+      id: '/api/teams'
+      path: '/api/teams'
+      fullPath: '/api/teams'
+      preLoaderRoute: typeof ApiTeamsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/testnet-drip': {
@@ -2305,6 +2361,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HackathonsPNewRouteImport
       parentRoute: typeof HackathonsRoute
     }
+    '/hackathons/teams/': {
+      id: '/hackathons/teams/'
+      path: '/teams'
+      fullPath: '/hackathons/teams/'
+      preLoaderRoute: typeof HackathonsTeamsIndexRouteImport
+      parentRoute: typeof HackathonsRoute
+    }
+    '/hackathons/teams/$teamId': {
+      id: '/hackathons/teams/$teamId'
+      path: '/teams/$teamId'
+      fullPath: '/hackathons/teams/$teamId'
+      preLoaderRoute: typeof HackathonsTeamsTeamIdRouteImport
+      parentRoute: typeof HackathonsRoute
+    }
+    '/hackathons/teams/new': {
+      id: '/hackathons/teams/new'
+      path: '/teams/new'
+      fullPath: '/hackathons/teams/new'
+      preLoaderRoute: typeof HackathonsTeamsNewRouteImport
+      parentRoute: typeof HackathonsRoute
+    }
     '/hackathons/u/$userId': {
       id: '/hackathons/u/$userId'
       path: '/u/$userId'
@@ -2558,8 +2635,11 @@ interface HackathonsRouteChildren {
   HackathonsIdJudgeRoute: typeof HackathonsIdJudgeRoute
   HackathonsIdSubmitRoute: typeof HackathonsIdSubmitRoute
   HackathonsPNewRoute: typeof HackathonsPNewRoute
+  HackathonsTeamsTeamIdRoute: typeof HackathonsTeamsTeamIdRoute
+  HackathonsTeamsNewRoute: typeof HackathonsTeamsNewRoute
   HackathonsUUserIdRoute: typeof HackathonsUUserIdRoute
   HackathonsIdIndexRoute: typeof HackathonsIdIndexRoute
+  HackathonsTeamsIndexRoute: typeof HackathonsTeamsIndexRoute
   HackathonsPProjectIdEditRoute: typeof HackathonsPProjectIdEditRoute
   HackathonsPProjectIdIndexRoute: typeof HackathonsPProjectIdIndexRoute
 }
@@ -2579,8 +2659,11 @@ const HackathonsRouteChildren: HackathonsRouteChildren = {
   HackathonsIdJudgeRoute: HackathonsIdJudgeRoute,
   HackathonsIdSubmitRoute: HackathonsIdSubmitRoute,
   HackathonsPNewRoute: HackathonsPNewRoute,
+  HackathonsTeamsTeamIdRoute: HackathonsTeamsTeamIdRoute,
+  HackathonsTeamsNewRoute: HackathonsTeamsNewRoute,
   HackathonsUUserIdRoute: HackathonsUUserIdRoute,
   HackathonsIdIndexRoute: HackathonsIdIndexRoute,
+  HackathonsTeamsIndexRoute: HackathonsTeamsIndexRoute,
   HackathonsPProjectIdEditRoute: HackathonsPProjectIdEditRoute,
   HackathonsPProjectIdIndexRoute: HackathonsPProjectIdIndexRoute,
 }
@@ -2656,6 +2739,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiShowcaseRoute: ApiShowcaseRoute,
   ApiSponsorTopupRoute: ApiSponsorTopupRoute,
   ApiStatusRoute: ApiStatusRoute,
+  ApiTeamsRoute: ApiTeamsRoute,
   ApiTestnetDripRoute: ApiTestnetDripRoute,
   DevAddressRoute: DevAddressRoute,
   LaunchkitAiRoute: LaunchkitAiRoute,

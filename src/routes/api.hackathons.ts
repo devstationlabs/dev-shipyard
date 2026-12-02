@@ -301,15 +301,20 @@ async function publicProjects(store: DocStore, now = Date.now()): Promise<Public
   return list;
 }
 
-/** The status of `viewer`'s build in an event (theirs or their team's), or
- *  null when they have none there. */
-async function myBuildStatus(store: DocStore, id: string, viewer: string) {
+/** Whether `viewer` is registered for an event (an entry of their own, or a
+ *  place on another entrant's team), and the status of their build there
+ *  (theirs or their team's), null when they have none. */
+async function myPart(store: DocStore, id: string, viewer: string) {
   const event = await readEvent(store, id);
-  if (!event) return null;
+  if (!event) return { registered: false, myStatus: null };
   const entries = await readEntries(store, id);
   const me = pid(viewer);
-  const sub = entries[me]?.submission ?? entries[memberOfAnother(entries, me) ?? ""]?.submission;
-  return sub ? buildStatus(event, sub) : null;
+  const captain = memberOfAnother(entries, me);
+  const sub = entries[me]?.submission ?? entries[captain ?? ""]?.submission;
+  return {
+    registered: !!entries[me] || !!captain,
+    myStatus: sub ? buildStatus(event, sub) : null,
+  };
 }
 
 async function mustRead(store: DocStore, id: string): Promise<HackEvent> {
@@ -417,7 +422,9 @@ export const Route = createFileRoute("/api/hackathons")({
                 .map(async (e) => ({
                   ...listItem(e, now),
                   organiser: isOrganiser(e, viewer),
-                  myStatus: ids.has(e.id) ? await myBuildStatus(store, e.id, viewer) : null,
+                  ...(ids.has(e.id)
+                    ? await myPart(store, e.id, viewer)
+                    : { registered: false, myStatus: null }),
                 })),
             );
             return Response.json(

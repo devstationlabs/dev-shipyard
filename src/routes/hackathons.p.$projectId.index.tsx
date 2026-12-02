@@ -36,9 +36,12 @@ import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { PhaseChip, inputCls } from "@/components/hackathons/bits";
 import {
   featuredBuildsAction,
+  hackathonAction,
   projectAction,
   useHackathons,
+  useMyHackathons,
   useProject,
+  useRefreshHackathon,
   useRefreshProjects,
   type ProjectComment,
   type ProjectEntry,
@@ -47,7 +50,8 @@ import {
 import { useMe } from "@/lib/users/client";
 import { chainConfig } from "@/lib/chains";
 import { truncateAddress } from "@/lib/wallet";
-import type { Phase } from "@/lib/hackathons/model";
+import type { ListItem, Phase } from "@/lib/hackathons/model";
+import { relative, when } from "@/lib/hackathons/format";
 import { cn } from "@/lib/utils";
 
 // A project's page (a Devpost project, a DoraHacks BUIDL): what it is, the
@@ -517,12 +521,21 @@ function TeamCard({
 }
 
 /** Choosing an open hackathon to enter the project in, or adding it to a
- *  featured hackathon's builds (that event takes entries on its own site). */
+ *  featured hackathon's builds (that event takes entries on its own site).
+ *  Hosted hackathons take entries from registered builders only (model.ts):
+ *  the list holds the open ones you are registered for, and those whose
+ *  registration is still open, which this registers you for first. */
 function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () => void }) {
   const projectId = project.id;
   const list = useHackathons();
-  const open = (list.data?.events ?? []).filter((e) => e.phase === "open");
+  const me = useMe();
+  const mine = useMyHackathons(!!me.data?.user);
+  const registered = new Set((mine.data ?? []).filter((e) => e.registered).map((e) => e.id));
+  const allOpen = (list.data?.events ?? []).filter((e) => e.phase === "open");
+  const open = allOpen.filter((e) => registered.has(e.id) || e.registrationOpen);
+  const closedToMe = allOpen.length - open.length;
   const featured = FEATURED_HACKATHONS.filter((h) => takesBuilds(h, Date.now()));
+  const loading = list.isLoading || mine.isLoading;
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 backdrop-blur-sm sm:items-center"
@@ -544,18 +557,18 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           The entry form opens with your project filled in. Review it against the hackathon's rules,
-          then submit.
+          then submit. Hackathons on DevStation take entries from registered builders only.
         </p>
         <div className="mt-5 max-h-[50vh] space-y-2 overflow-y-auto">
           {featured.map((h) => (
             <FeaturedOption key={h.id} h={h} project={project} />
           ))}
-          {list.isLoading ? (
+          {loading ? (
             <p className="text-sm text-meta">Loading…</p>
           ) : open.length === 0 ? (
             featured.length === 0 && (
               <p className="rounded-xl bg-surface-2 p-4 text-sm text-muted-foreground">
-                No hackathon on DevStation is taking submissions right now.{" "}
+                No hackathon on DevStation is taking submissions from you right now.{" "}
                 <Link to="/hackathons" className="font-medium text-primary hover:underline">
                   See what's coming up
                 </Link>
@@ -563,23 +576,35 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
               </p>
             )
           ) : (
-            open.map((e) => (
-              <Link
-                key={e.id}
-                to="/hackathons/$id/submit"
-                params={{ id: e.id }}
-                search={{ project: projectId }}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 hover:border-primary/50 hover:bg-surface-2/50"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-foreground">
-                    {e.title}
+            open.map((e) =>
+              registered.has(e.id) ? (
+                <Link
+                  key={e.id}
+                  to="/hackathons/$id/submit"
+                  params={{ id: e.id }}
+                  search={{ project: projectId }}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 hover:border-primary/50 hover:bg-surface-2/50"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-foreground">
+                      {e.title}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      by {e.host} · You're registered
+                    </span>
                   </span>
-                  <span className="text-xs text-muted-foreground">by {e.host}</span>
-                </span>
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-meta" />
-              </Link>
-            ))
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-meta" />
+                </Link>
+              ) : (
+                <RegisterFirstOption key={e.id} event={e} projectId={projectId} />
+              ),
+            )
+          )}
+          {!loading && closedToMe > 0 && (
+            <p className="px-1 pt-1 text-xs text-meta">
+              {closedToMe} more {closedToMe === 1 ? "hackathon is" : "hackathons are"} open, but
+              registration has closed and you did not register in time.
+            </p>
           )}
         </div>
       </div>
@@ -587,8 +612,52 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
   );
 }
 
-/** A featured hackathon in the submit dialog: add the project to its
- *  builds, or take it out again. Published projects only. */
+/** An open hackathon you have not registered for, whose registration is
+ *  still open: register (solo; change the team on the event page), then
+ *  open the entry form. */
+function RegisterFirstOption({ event: e, projectId }: { event: ListItem; projectId: string }) {
+  const navigate = useNavigate();
+  const refresh = useRefreshHackathon();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const register = async () => {
+    setBusy(true);
+    try {
+      await hackathonAction({ action: "register", id: e.id });
+      toast.success(`You're registered for ${e.title}`);
+      refresh(e.id);
+      void qc.invalidateQueries({ queryKey: ["my-hackathons"] });
+      void navigate({
+        to: "/hackathons/$id/submit",
+        params: { id: e.id },
+        search: { project: projectId },
+      });
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const closes = e.registrationEndsAt ?? e.deadline;
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium text-foreground">{e.title}</span>
+        <span className="text-xs text-muted-foreground" title={when(closes)}>
+          by {e.host} · Register first, registration closes {relative(closes)}
+        </span>
+      </span>
+      <button
+        disabled={busy}
+        onClick={register}
+        className={cn(pill.primary, "shrink-0 px-4 py-2 disabled:opacity-60")}
+      >
+        Register and submit
+      </button>
+    </div>
+  );
+}
+
 function FeaturedOption({ h, project }: { h: FeaturedHackathon; project: ProjectView }) {
   const refresh = useRefreshProjects();
   const qc = useQueryClient();

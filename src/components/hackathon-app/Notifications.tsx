@@ -266,6 +266,17 @@ function NoteLinkRow({ note, onOpen }: { note: NoteView; onOpen: () => void }) {
     note.unread && "bg-primary/[0.04]",
   );
   const l = note.link;
+  if (l.to === "team")
+    return (
+      <Link
+        to="/hackathons/teams/$teamId"
+        params={{ teamId: l.id }}
+        onClick={onOpen}
+        className={cls}
+      >
+        {body}
+      </Link>
+    );
   if (l.to === "project")
     return (
       <Link

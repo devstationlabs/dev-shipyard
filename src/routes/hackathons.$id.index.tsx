@@ -5,8 +5,10 @@ import { z } from "zod";
 import {
   EVENT_TABS,
   EventTabs,
+  EventTimeline,
   Participants,
   RegisterDialog,
+  RegistrationClosedNote,
   SeekingPanel,
   Updates,
 } from "@/components/hackathon-app/EventExtras";
@@ -15,6 +17,7 @@ import { featuredById } from "@/lib/hackathons/featured";
 import { FeaturedEvent } from "@/components/hackathon-app/FeaturedEvent";
 import { toast } from "sonner";
 import {
+  CalendarClock,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -109,7 +112,13 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
   const navigate = useNavigate();
   const refresh = useRefreshHackathon();
   const [busy, setBusy] = useState(false);
-  const canJoin = (e.phase === "upcoming" || e.phase === "open") && !e.registered;
+  // Registration has its own window (model.ts): open from publication until
+  // registrationEndsAt, or the deadline when the organisers set none.
+  const regOpen = e.registrationOpen && !e.external;
+  const canJoin = regOpen && !e.registered;
+  // Registration has closed and this viewer is not in: a calm closed state
+  // instead of Register and Submit. External events register elsewhere.
+  const closedToMe = !regOpen && !e.registered && !e.external && e.role !== "organiser";
   const judge = e.role === "judge" || e.role === "organiser";
 
   const act = async (body: Record<string, unknown>, done: string) => {
@@ -140,7 +149,6 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
     }
     setRegistering(true);
   };
-  const regOpen = e.phase === "upcoming" || e.phase === "open";
 
   const winnerOf = (s: SubmissionView) => e.winners.filter((w) => w.submissionId === s.id);
 
@@ -185,17 +193,22 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                 {e.kind === "bounty" ? "Take on this bounty" : "Register for this hackathon"}
               </button>
             )}
-            {!regOpen && !e.registered && e.kind !== "bounty" && (
-              <span className={cn(pill.glass, "cursor-default opacity-70 hover:bg-white/15")}>
+            {closedToMe && e.phase !== "draft" && (
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className={cn(pill.glass, "cursor-not-allowed opacity-70 hover:bg-white/15")}
+              >
                 Registration closed
-              </span>
+              </button>
             )}
             {e.registered && e.phase !== "ended" && (
               <span className={cn(pill.glass, "cursor-default")}>
                 <CheckCircle2 className="h-4 w-4 text-success" /> You're registered
               </span>
             )}
-            {e.phase === "open" && !e.memberOf && (
+            {e.phase === "open" && e.registered && !e.memberOf && (
               <Link to="/hackathons/$id/submit" params={{ id: e.id }} className={pill.primary}>
                 <Send className="h-4 w-4" />{" "}
                 {e.mine
@@ -216,6 +229,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
               </Link>
             )}
           </div>
+          {closedToMe && <RegistrationClosedNote event={e} />}
         </div>
         <HeroMeta
           items={[
@@ -229,6 +243,20 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                 </span>
               ),
             },
+            ...(e.registrationEndsAt && e.phase !== "ended" && e.phase !== "draft"
+              ? [
+                  {
+                    icon: <CalendarClock />,
+                    text: (
+                      <span title={utc(e.registrationEndsAt)}>
+                        {e.registrationOpen
+                          ? `Registration closes ${when(e.registrationEndsAt)}`
+                          : `Registration closed ${when(e.registrationEndsAt)}`}
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
             {
               icon: <Globe />,
               text: e.chains.map((c) => (c === 1990 ? "QIE Mainnet" : "QIE Testnet")).join(" or "),
@@ -368,6 +396,8 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                 <Prose text={e.description} />
               </Section>
             )}
+
+            <EventTimeline event={e} />
 
             {e.prizes.length > 0 && (
               <Section title={e.kind === "bounty" ? "Reward" : "Prizes"}>

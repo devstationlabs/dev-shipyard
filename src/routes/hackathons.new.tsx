@@ -61,6 +61,8 @@ interface FormState {
   criteria: string;
   startsAt: string;
   deadline: string;
+  /** Empty: registration closes at the deadline. */
+  registrationEndsAt: string;
   resultsBy: string;
   testnet: boolean;
   mainnet: boolean;
@@ -93,6 +95,7 @@ const blank = (): FormState => {
     criteria: "",
     startsAt: toLocal(now),
     deadline: toLocal(now + 14 * 86_400_000),
+    registrationEndsAt: "",
     resultsBy: "",
     testnet: true,
     mainnet: true,
@@ -141,6 +144,7 @@ function NewEventPage() {
       criteria: loaded.criteria,
       startsAt: toLocal(loaded.startsAt),
       deadline: toLocal(loaded.deadline),
+      registrationEndsAt: loaded.registrationEndsAt ? toLocal(loaded.registrationEndsAt) : "",
       resultsBy: loaded.resultsBy ? toLocal(loaded.resultsBy) : "",
       testnet: loaded.chains.includes(1983),
       mainnet: loaded.chains.includes(1990),
@@ -167,6 +171,19 @@ function NewEventPage() {
 
   const save = async () => {
     setError(null);
+    const regEnds = form.registrationEndsAt ? fromLocal(form.registrationEndsAt) : undefined;
+    if (regEnds !== undefined) {
+      // The server checks these too; saying so here saves a round trip.
+      if (!Number.isFinite(regEnds)) return setError("Registration closes: enter a date and time.");
+      if (regEnds <= (loaded?.createdAt ?? Date.now()))
+        return setError(
+          loaded
+            ? "Registration closes: pick a time after the event was created."
+            : "Registration closes: pick a time in the future.",
+        );
+      if (regEnds > fromLocal(form.deadline))
+        return setError("Registration closes: pick a time on or before the submission deadline.");
+    }
     const chains = [...(form.testnet ? [1983] : []), ...(form.mainnet ? [1990] : [])];
     const parsed = eventInputSchema.safeParse({
       kind: form.kind,
@@ -179,6 +196,7 @@ function NewEventPage() {
       criteria: form.criteria,
       startsAt: fromLocal(form.startsAt),
       deadline: fromLocal(form.deadline),
+      registrationEndsAt: regEnds,
       resultsBy: form.resultsBy ? fromLocal(form.resultsBy) : undefined,
       chains,
       tracks: form.tracks,
@@ -288,7 +306,7 @@ function NewEventPage() {
         <p className="font-mono text-[10px] text-meta">
           Times are in your time zone, {localZone()}. Builders see them in theirs.
         </p>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Submissions open" hint={asUtc(form.startsAt)}>
             <input
               type="datetime-local"
@@ -304,6 +322,36 @@ function NewEventPage() {
               value={form.deadline}
               onChange={(v) => set("deadline", v.target.value)}
             />
+          </Field>
+          <Field
+            label="Registration closes (optional)"
+            group
+            hint={
+              form.registrationEndsAt
+                ? `${asUtc(form.registrationEndsAt) ?? ""}. People who register by then can submit until the deadline; nobody new can register or join a team after it.`
+                : "Empty: the same as the submission deadline. Signed-in people still have to register by then to submit."
+            }
+          >
+            <div className="flex gap-2">
+              <input
+                type="datetime-local"
+                aria-label="Registration closes"
+                className={inputCls}
+                value={form.registrationEndsAt}
+                max={form.deadline || undefined}
+                onChange={(v) => set("registrationEndsAt", v.target.value)}
+              />
+              {form.registrationEndsAt && (
+                <button
+                  type="button"
+                  onClick={() => set("registrationEndsAt", "")}
+                  className={cn(ghostCls, "shrink-0 px-3")}
+                  title="Close registration at the deadline instead"
+                >
+                  <X className="h-3.5 w-3.5" /> Clear
+                </button>
+              )}
+            </div>
           </Field>
           <Field label="Results by (optional)" hint={asUtc(form.resultsBy)}>
             <input

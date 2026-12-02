@@ -133,6 +133,7 @@ describe("hosted events: the organisers decide who sees the builds", () => {
       ["ana", 1],
       ["ben", 2],
     ] as const) {
+      expect((await H(who, { action: "register", id })).status).toBe(200);
       const r = await H(who, {
         action: "submit",
         id,

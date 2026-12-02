@@ -14,7 +14,11 @@
 //     person withdraw: see below
 //   - its host applications (they hold an email and a name) and approved-host
 //     status
-//   - its lists: projects-by, projects-invites, events-by, images-by
+//   - standing teams (teams.ts): the ones it owns are deleted (their members
+//     simply lose them), it leaves the ones it is on, and invitations to it
+//     are dropped
+//   - its lists: projects-by, projects-invites, events-by, images-by,
+//     teams-by, teams-invites
 //
 // Kept, with nothing that names the person (the account id they carry now
 // resolves to "Deleted user"):
@@ -35,6 +39,7 @@
 //   - judges' scores they gave on other people's entries
 
 import { forgetNotifications } from "./notifications.server";
+import { forgetTeams } from "./teams.server";
 import { UNCHANGED, type DocStore } from "@/lib/records/doc-store.server";
 import { featuredById } from "./featured";
 import type { HostRequest } from "./hosting";
@@ -263,6 +268,7 @@ export async function deleteAccountData(
   }
 
   await forgetHosting(store, me);
+  await forgetTeams(store, me, now);
   await forgetNotifications(store, me).catch(() => undefined);
   for (const key of [`projects-by/${me}`, `projects-invites/${me}`, `events-by/${me}`])
     await store.updateIf<{ ids: string[] }>(key, (cur) =>

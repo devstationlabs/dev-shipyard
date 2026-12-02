@@ -23,6 +23,8 @@ function HackathonDocs() {
           "Entries are visible to judges straight away, and to everyone once the organisers make the builds public.",
           "Prizes in QUSDC or QIE are paid to the entrant's wallet, on the network shown with each prize. USDT prizes are paid by QIE directly.",
           "Each event has a limit on entries; registration closes when it is reached.",
+          "Being signed in is not being registered: register for each event within its registration window (from publication until the registration close the organisers set, or the submission deadline when they set none). Only registered builders, and teammates who accepted an invitation in time, can submit; once registration closes, those who registered keep submitting and editing until the deadline.",
+          "Standing teams (Your teams, in the account menu) keep the people you build with together: register for an event as one of your teams and its members are invited to your event team. Each still accepts on the event page.",
         ]}
       />
       <H2>Teams</H2>
