@@ -150,6 +150,28 @@ describe("bridge", () => {
     expect(!argc.ok && argc.error).toMatch(/taking 1 argument/);
   });
 
+  it("simulates a write only with the wallet permission, never a view, never another sender", () => {
+    const req = {
+      chainId: 1990,
+      address: A,
+      abi: erc20,
+      functionName: "approve",
+      args: [A, "5"],
+      // A panel cannot pick the sender: the field is ignored.
+      from: "0x000000000000000000000000000000000000dEaD",
+    };
+    expect(checkBridgeRequest(dex, [], "chain_simulate", req).ok).toBe(false);
+    const ok = checkBridgeRequest(dex, ["wallet"], "chain_simulate", req);
+    expect(ok.ok && ok.op.method).toBe("chain_simulate");
+    expect(ok.ok && "from" in ok.op).toBe(false);
+    const view = checkBridgeRequest(dex, ["wallet"], "chain_simulate", {
+      ...req,
+      functionName: "balanceOf",
+      args: [A],
+    });
+    expect(!view.ok && view.error).toMatch(/only reads/);
+  });
+
   it("keeps editor files in the plugin's folder", () => {
     expect(pluginFilePath("qiedex", "IQiedexRouter.sol")).toBe("plugins/qiedex/IQiedexRouter.sol");
     expect(pluginFilePath("qiedex", "examples/Swap.sol")).toBe("plugins/qiedex/examples/Swap.sol");

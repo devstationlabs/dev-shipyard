@@ -25,6 +25,8 @@ import { requestTestnetFunds } from "@/lib/burner/drip-client";
 import { dripMessage } from "@/lib/sponsor/drip";
 import { useWorkspaceStore } from "@/lib/workspace-store";
 import { registerKnownAbi } from "@/lib/burner/approval-details";
+import { askNetworkSwitch } from "@/lib/burner/approval";
+import { padGasEstimate } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 import { PluginLoading } from "./PluginMonogram";
 
@@ -183,7 +185,29 @@ export function PluginFrame({
             blockNumber: r.blockNumber,
             contractAddress: r.contractAddress ?? null,
             transactionHash: r.transactionHash,
+            // So a panel can tell a call that "succeeded" but did nothing
+            // (Compound's markets emit Failure instead of reverting).
+            logs: r.logs.slice(0, 64).map((l) => ({
+              address: l.address,
+              topics: l.topics,
+              data: l.data,
+            })),
           });
+        }
+        case "chain_simulate": {
+          if (!account) throw new Error("Connect a wallet first.");
+          const fn = op.abi[0] as AbiFunction;
+          // Always from the connected wallet: the answer is what sending it
+          // would do for this person, and nothing else can be probed.
+          const { result } = await clientFor(op.chainId).simulateContract({
+            account,
+            address: op.address,
+            abi: op.abi,
+            functionName: op.functionName,
+            args: prepareArgs(fn, op.args) as never,
+            value: BigInt(op.value),
+          } as never);
+          return toPlain(result);
         }
         case "wallet_write": {
           if (!account) throw new Error("Connect a wallet first.");
@@ -192,7 +216,13 @@ export function PluginFrame({
           }
           busy.current.write = true;
           try {
-            if (live.current.chainId !== op.chainId) {
+            const current = live.current.chainId;
+            if (current !== op.chainId) {
+              // Never move the wallet silently: the review screen says "This
+              // will switch your wallet to QIE Mainnet" first, and nothing
+              // switches unless the person agrees.
+              const ok = await askNetworkSwitch(current ?? 0, op.chainId, account, manifest.name);
+              if (!ok) throw new Error("Network switch declined: nothing was sent.");
               await switchChain(config, { chainId: op.chainId as 1983 | 1990 });
             }
             const fn = op.abi[0] as AbiFunction;
@@ -203,12 +233,32 @@ export function PluginFrame({
               functionName: op.functionName,
               args: prepareArgs(fn, op.args) as never,
             });
+            const value = BigInt(op.value);
+            // An explicit gas limit, padded from the estimate (padGasEstimate,
+            // the same policy as every deploy path): QIE's estimator lowballs
+            // storage writes, so the raw estimate runs them out of gas. If
+            // estimating fails the wallet estimates (and the review screen
+            // warns that it will probably fail).
+            let gas: bigint | undefined;
+            try {
+              gas = padGasEstimate(
+                await clientFor(op.chainId).estimateGas({
+                  account,
+                  to: op.address,
+                  data,
+                  value,
+                }),
+              );
+            } catch {
+              /* the wallet estimates */
+            }
             return await sendTransaction(config, {
               account,
               chainId: op.chainId as 1983 | 1990,
               to: op.address,
               data,
-              value: BigInt(op.value),
+              value,
+              gas,
             });
           } finally {
             busy.current.write = false;

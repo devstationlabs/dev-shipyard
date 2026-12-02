@@ -4,6 +4,7 @@ import { usePublicClient } from "wagmi";
 import { formatEther, type Hex } from "viem";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   BadgeCheck,
   FileCode2,
   Fuel,
@@ -92,6 +93,7 @@ function ApprovalCard({
   }, []);
   const unreadable = details.kind === "typed-data" && !!details.typed?.unreadable;
   const isTx = details.kind === "deploy" || details.kind === "call" || details.kind === "transfer";
+  const isSwitch = details.kind === "switch-network";
   const title =
     details.kind === "deploy"
       ? "Deploy a contract"
@@ -99,7 +101,9 @@ function ApprovalCard({
         ? `Send ${network.symbol}`
         : details.kind === "call"
           ? "Approve transaction"
-          : "Sign a message";
+          : isSwitch
+            ? "Switch network"
+            : "Sign a message";
   const Icon =
     details.kind === "deploy"
       ? Rocket
@@ -107,7 +111,9 @@ function ApprovalCard({
         ? Send
         : details.kind === "call"
           ? FileCode2
-          : PenLine;
+          : isSwitch
+            ? ArrowLeftRight
+            : PenLine;
 
   return (
     <div
@@ -183,7 +189,16 @@ function ApprovalCard({
             </div>
           </div>
 
-          {isTx ? (
+          {isSwitch ? (
+            <div className="space-y-3">
+              <Warning>
+                <strong>This will switch your wallet to {network.name}.</strong>{" "}
+                {details.switchFrom ? `It is on ${details.switchFrom.name} now. ` : ""}
+                {origin ? `${origin} asks for this before sending a transaction there. ` : ""}
+                You will review that transaction next.
+              </Warning>
+            </div>
+          ) : isTx ? (
             <TransactionFacts request={request} tx={tx} />
           ) : details.kind === "message" ? (
             <MessageFacts
@@ -207,19 +222,23 @@ function ApprovalCard({
             disabled={!armed || unreadable}
             className="rounded bg-primary px-4 py-2.5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {external
-              ? `Continue in ${external}`
-              : isTx
-                ? details.kind === "deploy"
-                  ? "Deploy"
-                  : "Approve"
-                : "Sign"}
+            {isSwitch
+              ? `Switch to ${network.name}`
+              : external
+                ? `Continue in ${external}`
+                : isTx
+                  ? details.kind === "deploy"
+                    ? "Deploy"
+                    : "Approve"
+                  : "Sign"}
           </button>
         </div>
         <p className="px-4 pb-3 text-center font-mono text-[10px] text-meta">
-          {external
-            ? `${external} asks you to confirm next. DevStation never sees your key.`
-            : "Signed in this browser. DevStation never sees your key."}
+          {isSwitch
+            ? "Nothing is signed or sent by switching."
+            : external
+              ? `${external} asks you to confirm next. DevStation never sees your key.`
+              : "Signed in this browser. DevStation never sees your key."}
         </p>
       </div>
     </div>

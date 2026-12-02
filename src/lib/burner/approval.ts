@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { approvalDetails, type ApprovalDetails } from "./approval-details";
+import { approvalDetails, networkOf, type ApprovalDetails } from "./approval-details";
 
 // The built-in wallet's approval queue.
 //
@@ -85,6 +85,33 @@ export function askApproval(
       : undefined;
   return new Promise((resolve) => {
     const entry: Waiting = { id: nextId++, from, details, tx, external, origin, resolve };
+    queue.push(entry);
+    if (queue.length === 1) useApprovalQueue.setState({ current: strip(entry) });
+  });
+}
+
+/**
+ * Ask before moving the wallet to another network for someone else (a
+ * plugin about to send a transaction there). The review screen says "This
+ * will switch your wallet to QIE Mainnet" and nothing switches unless the
+ * person agrees. Resolves false when no review screen is mounted: a switch
+ * nobody was shown does not happen.
+ */
+export function askNetworkSwitch(
+  fromChainId: number,
+  toChainId: number,
+  from: string,
+  origin?: string,
+): Promise<boolean> {
+  if (dialogMounted === 0) return Promise.resolve(false);
+  const details: ApprovalDetails = {
+    kind: "switch-network",
+    network: networkOf(toChainId),
+    switchFrom: networkOf(fromChainId),
+    dataBytes: 0,
+  };
+  return new Promise((resolve) => {
+    const entry: Waiting = { id: nextId++, from, details, origin, resolve };
     queue.push(entry);
     if (queue.length === 1) useApprovalQueue.setState({ current: strip(entry) });
   });

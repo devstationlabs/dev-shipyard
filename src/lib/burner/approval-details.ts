@@ -26,7 +26,15 @@ import { templateRegistryAbi } from "@/lib/abis/templateRegistry";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { typedIsRisky, typedRows } from "./typed-fields";
 
-export type RequestKind = "deploy" | "call" | "transfer" | "message" | "typed-data";
+export type RequestKind =
+  | "deploy"
+  | "call"
+  | "transfer"
+  | "message"
+  | "typed-data"
+  /** Not a signature: a request to move the wallet to another network,
+   *  shown before it happens (see askNetworkSwitch). */
+  | "switch-network";
 
 export interface DecodedCall {
   name: string;
@@ -54,6 +62,9 @@ export interface ApprovalDetails {
      *  be on any network, and nothing about it should read as QIE. */
     supported: boolean;
   };
+  /** switch-network: the network the wallet is on now (`network` is where it
+   *  is asked to go). */
+  switchFrom?: ApprovalDetails["network"];
   /** Contract or wallet the transaction goes to; absent for a deploy. */
   to?: string;
   /** Native token sent, as an exact decimal string, and in wei. */

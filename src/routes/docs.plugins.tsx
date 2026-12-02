@@ -179,7 +179,16 @@ function Plugins() {
             "The transaction hash, after the review screen",
             "wallet",
           ],
-          ["DevStation.wait({ chainId, hash })", "{ status, blockNumber, contractAddress }", ""],
+          [
+            "DevStation.simulate({ chainId, address, abi, functionName, args, value })",
+            "What the write would return from the connected wallet, without sending it (or its revert)",
+            "wallet",
+          ],
+          [
+            "DevStation.wait({ chainId, hash })",
+            "{ status, blockNumber, contractAddress, logs }",
+            "",
+          ],
           ["DevStation.writeFile(path, content)", "Where it landed: plugins/<id>/<path>", "editor"],
           ["DevStation.print(text, status)", "Prints in the editor terminal", "terminal"],
           [

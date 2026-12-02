@@ -8,7 +8,8 @@
 //   devstation_context  who is connected, on which chain        (always)
 //   chain_read          call a view function on a QIE chain      (always)
 //   chain_balance       a QIE balance                            (always)
-//   chain_receipt       wait for a transaction                   (always)
+//   chain_receipt       wait for a transaction, with its logs    (always)
+//   chain_simulate      dry-run a write from the connected wallet ("wallet")
 //   open_url            open an https page in a new tab          (always)
 //   wallet_write        send a transaction                       ("wallet")
 //   editor_write        add a file under plugins/<id>/           ("editor")
@@ -30,6 +31,7 @@ export type BridgeMethod =
   | "chain_read"
   | "chain_balance"
   | "chain_receipt"
+  | "chain_simulate"
   | "open_url"
   | "wallet_write"
   | "editor_write"
@@ -39,6 +41,7 @@ export type BridgeMethod =
 
 const NEEDS: Partial<Record<BridgeMethod, Permission>> = {
   wallet_write: "wallet",
+  chain_simulate: "wallet",
   editor_write: "editor",
   terminal_print: "terminal",
   command_done: "terminal",
@@ -60,6 +63,20 @@ export type BridgeOp =
     }
   | { method: "chain_balance"; chainId: number; address: `0x${string}` | null }
   | { method: "chain_receipt"; chainId: number; hash: `0x${string}` }
+  | {
+      /** eth_call of a state-changing function from the connected wallet,
+       *  exactly as wallet_write would send it: its return value (Compound's
+       *  error code, say) or its revert, without a transaction. Always from
+       *  the connected wallet, never an address the panel names. */
+      method: "chain_simulate";
+      chainId: number;
+      address: `0x${string}`;
+      abi: Abi;
+      functionName: string;
+      args: unknown[];
+      /** Wei, as a decimal string. */
+      value: string;
+    }
   | { method: "open_url"; url: string }
   | {
       method: "wallet_write";
@@ -159,6 +176,7 @@ export function checkBridgeRequest(
       return { ok: true, op: { method: "faucet_drip" } };
 
     case "chain_read":
+    case "chain_simulate":
     case "wallet_write": {
       const chainId = chainOf(manifest, p.chainId);
       if (typeof chainId === "string") return fail(chainId);
@@ -197,7 +215,7 @@ export function checkBridgeRequest(
       return {
         ok: true,
         op: {
-          method: "wallet_write",
+          method: method as "wallet_write" | "chain_simulate",
           chainId,
           address: p.address as `0x${string}`,
           abi: picked.abi,
