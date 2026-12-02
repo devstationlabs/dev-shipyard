@@ -440,6 +440,8 @@ export const Route = createFileRoute("/api/hackathons")({
               .sort((a, b) => b.deadline - a.deadline);
             const events = await inChunks(all.slice(0, MINE_MAX), 8, async (e) => ({
               ...listItem(e, now),
+              // Organisers see how many have submitted, private or not.
+              ...(isOrganiser(e, viewer) ? { entries: e.entries } : {}),
               organiser: isOrganiser(e, viewer),
               ...(ids.has(e.id)
                 ? await myPart(store, e.id, viewer)
@@ -633,6 +635,8 @@ export const Route = createFileRoute("/api/hackathons")({
                     at: sub.at,
                   }),
                 ).catch((err) => console.error("hackathons: project link:", err));
+              // A shown entry may have changed: this instance lists it afresh.
+              shownChanged(store);
               return answer(event, entries);
             }
 
@@ -662,9 +666,9 @@ export const Route = createFileRoute("/api/hackathons")({
                     (await changeEvent(store, event.id, (e) =>
                       forgetSubmission(e, before.id, now),
                     )) ?? event;
-                  shownChanged(store);
                 }
               }
+              shownChanged(store);
               await recount();
               return answer(current, entries);
             }

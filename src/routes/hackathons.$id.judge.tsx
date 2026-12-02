@@ -79,7 +79,7 @@ function Judging({ event: e, viewer }: { event: EventView; viewer: string | null
       <PageHeader
         breadcrumb={["DevStation", "Hackathons", e.title, "Judging"]}
         title="Judging"
-        subtitle={`${e.title} · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`}
+        subtitle={`${e.title} · ${e.entryCount ?? 0} ${e.entryCount === 1 ? "entry" : "entries"}`}
       />
       <div className="space-y-8 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
         <Section

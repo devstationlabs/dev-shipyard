@@ -573,6 +573,14 @@ export function isJudge(
   return isOrganiser(e, who) || e.judges.includes(pid(who));
 }
 
+/** Organisers and judges run the event, so they cannot enter it (register,
+ *  join a team or submit): they would be judging their own work. */
+export function notStaff(e: Pick<HackEvent, "judges" | "organisers" | "createdBy">, who: string) {
+  if (isOrganiser(e, who))
+    throw new RuleError(403, "You organise this event, so you can't enter it.");
+  if (isJudge(e, who)) throw new RuleError(403, "You judge this event, so you can't enter it.");
+}
+
 /** Whether a participant is on the server's organiser list (may create events). */
 export function mayCreate(who: string | null, allowList: string[]): boolean {
   return !!who && allowList.map(pid).includes(pid(who));
@@ -810,6 +818,7 @@ export function register(
   stats: EntryStats,
 ): Entry {
   registrationOpen(e, now);
+  notStaff(e, by);
   roomFor(e, current, stats);
   const w = pid(by);
   if (current?.memberOf && input.invite?.length)
@@ -955,6 +964,7 @@ export function submit(
           : "Submissions are closed.",
     );
   }
+  notStaff(e, by);
   if (!(e.chains as number[]).includes(input.chainId)) {
     throw new RuleError(400, "This event does not accept contracts on that network.");
   }
@@ -1059,6 +1069,7 @@ export function acceptInvite(
   stats: EntryStats,
 ): { mine: Entry; captain: Entry } {
   registrationOpen(e, now);
+  notStaff(e, by);
   const w = pid(by);
   if (!captainEntry || !captainEntry.team.invited.includes(w))
     throw new RuleError(404, "There is no invitation for you.");
@@ -1117,6 +1128,7 @@ export function score(
   if (!entry?.submission || entry.submission.id !== input.submissionId)
     throw new RuleError(404, "No such entry.");
   const j = pid(by);
+  if (teamOf(entry).includes(j)) throw new RuleError(403, "You can't score an entry you're on.");
   const others = entry.scores.filter((s) => s.judge !== j);
   return { ...entry, scores: [...others, { ...input, judge: j, at: now }] };
 }
@@ -1335,7 +1347,8 @@ export function listItem(s: EventSummary, now = Date.now()) {
     registrationOpen: registrationIsOpen(s, now),
     prizePool: s.prizePool,
     participants: s.participants,
-    entries: s.entries,
+    /** Null while builds are private (see viewFor's entryCount). */
+    entries: s.entriesPublic || s.winnersPublishedAt ? s.entries : null,
     chains: s.chains ?? [],
     createdAt: s.createdAt ?? s.startsAt,
   };
@@ -1441,7 +1454,9 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
     submissions: visible.map((x) =>
       viewSubmission(e, x, judge || x.id === me || x.id === memberOf),
     ),
-    entryCount: withSubs.length,
+    /** How many have submitted: null for anyone but organisers and judges
+     *  while builds are private (how many are in is the organisers' to share). */
+    entryCount: staff || e.entriesPublic === true || e.winnersPublishedAt ? withSubs.length : null,
     registrations: organiser
       ? list.map((x) => ({
           id: x.id,

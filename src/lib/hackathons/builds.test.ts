@@ -152,7 +152,8 @@ describe("hosted events: the organisers decide who sees the builds", () => {
       const anon = await H(null, undefined, `?id=${id}`);
       expect(anon.body.event.phase).toBe("judging");
       expect(anon.body.event.submissions).toEqual([]);
-      expect(anon.body.event.entryCount).toBe(2);
+      // Not even how many, while the builds are private.
+      expect(anon.body.event.entryCount).toBeNull();
       expect(titles((await H("ana", undefined, `?id=${id}`)).body.event.submissions)).toEqual([
         "ana build",
       ]);
@@ -226,7 +227,16 @@ describe("hosted events: the organisers decide who sees the builds", () => {
     const store = (await hackathonStore())!;
     const before = (await H("ana", undefined, `?id=${id}`)).body.event.mine;
     expect(before.status).toBe("shortlisted");
+    // Public, it is in the projects list; withdrawn, it leaves at once.
+    await H("admin", { action: "entries-visibility", id, public: true });
+    const listed = async () =>
+      ((await H(null, undefined, "?projects=1")).body.projects as Array<{ id: string }>).some(
+        (p) => p.id === before.id,
+      );
+    expect(await listed()).toBe(true);
     expect((await H("ana", { action: "withdraw", id })).status).toBe(200);
+    expect(await listed()).toBe(false);
+    await H("admin", { action: "entries-visibility", id, public: false });
     expect((await readEvent(store, id))?.statuses?.[before.id]).toBeUndefined();
     const again = await H("ana", {
       action: "submit",

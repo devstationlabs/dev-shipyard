@@ -123,11 +123,12 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
   // Registration has its own window (model.ts): open from publication until
   // registrationEndsAt, or the deadline when the organisers set none.
   const regOpen = e.registrationOpen && !e.external;
-  const canJoin = regOpen && !e.registered;
+  const judge = e.role === "judge" || e.role === "organiser";
+  // Organisers and judges run the event; they do not enter it (model.ts).
+  const canJoin = regOpen && !e.registered && !judge;
   // Registration has closed and this viewer is not in: a calm closed state
   // instead of Register and Submit. External events register elsewhere.
-  const closedToMe = !regOpen && !e.registered && !e.external && e.role !== "organiser";
-  const judge = e.role === "judge" || e.role === "organiser";
+  const closedToMe = !regOpen && !e.registered && !e.external && !judge;
 
   /** Do an action on this event. True when it was done; false when it was
    *  not (the error is shown), so a form can keep what was typed. */
@@ -277,7 +278,10 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
             },
             {
               icon: <Users />,
-              text: `${participantsLabel(e.participantCount)} · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`,
+              text:
+                e.entryCount === null
+                  ? participantsLabel(e.participantCount)
+                  : `${participantsLabel(e.participantCount)} · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`,
             },
             ...(e.resultsBy ? [{ icon: <Trophy />, text: `Results by ${when(e.resultsBy)}` }] : []),
           ]}
@@ -485,6 +489,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                 isPublic={e.entriesPublic}
                 busy={busy}
                 whoSees="organisers, judges and each team"
+                stillOpen={e.phase === "open" || e.phase === "upcoming"}
                 onChange={(on) =>
                   act(
                     { action: "entries-visibility", public: on },
@@ -497,7 +502,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
               <BuildsPrivate>
                 {e.mine || e.memberOf
                   ? "Your team's build is listed below. Only your team sees it for now."
-                  : `${e.entryCount} ${e.entryCount === 1 ? "build" : "builds"} so far.`}
+                  : undefined}
               </BuildsPrivate>
             )}
             {organiser && e.submissions.length > 0 && (

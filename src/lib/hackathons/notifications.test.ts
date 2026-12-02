@@ -315,7 +315,8 @@ describe("notifications from what happens", () => {
     const list = await H(null);
     const item = list.body.events.find((e: { id: string }) => e.id === eventId);
     expect(item.participants).toBe(3);
-    expect(item.entries).toBe(0);
+    // How many have submitted stays hidden while the builds are private.
+    expect(item.entries).toBeNull();
     tick();
     await H("eve", { action: "register", id: eventId });
     const again = (await H(null)).body.events.find((e: { id: string }) => e.id === eventId);
@@ -360,8 +361,14 @@ describe("notifications from what happens", () => {
       },
     });
     expect(sub.status).toBe(200);
-    const listed = (await H(null)).body.events.find((e: { id: string }) => e.id === eventId);
+    const listed = (await H("admin", undefined, "?mine=1")).body.events.find(
+      (e: { id: string }) => e.id === eventId,
+    );
+    // The organisers see the count in their list; the public does not.
     expect(listed.entries).toBe(1);
+    expect(
+      (await H(null)).body.events.find((e: { id: string }) => e.id === eventId).entries,
+    ).toBeNull();
     const r = await H("admin", {
       action: "status",
       id: eventId,
