@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Cover } from "@/components/hackathon-app/Cover";
 import { useState, type ReactNode } from "react";
 import { z } from "zod";
 import {
@@ -33,6 +34,7 @@ import {
   BuildsPrivate,
   BuildsVisibility,
   PRIVATE_NOTE,
+  UNLISTED_NOTE,
   StatusActions,
   StatusFilters,
   type StatusFilter,
@@ -463,7 +465,11 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
             )}
             {e.submissions.length === 0 ? (
               (e.entriesPublic || judge) && (
-                <p className="font-mono text-xs text-meta">No builds yet.</p>
+                <p className="text-sm text-muted-foreground">
+                  {judge || organiser
+                    ? "No builds yet."
+                    : "Shortlisted builds and winners will appear here."}
+                </p>
               )
             ) : builds.length === 0 ? (
               <p className="font-mono text-xs text-meta">No builds with this status.</p>
@@ -477,7 +483,15 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                       s={s}
                       event={e}
                       prizes={prizes}
-                      note={!e.entriesPublic && !judge && !prizes.length ? PRIVATE_NOTE : undefined}
+                      note={
+                        judge || organiser || prizes.length
+                          ? undefined
+                          : !e.entriesPublic
+                            ? PRIVATE_NOTE
+                            : s.status === "submitted"
+                              ? UNLISTED_NOTE
+                              : undefined
+                      }
                       actions={
                         organiser && !e.external ? (
                           <StatusActions
@@ -613,60 +627,79 @@ export function EntryCard({
   const net = slugForChainId(s.chainId);
   const track = event.tracks.find((t) => t.id === s.track);
   return (
-    <li className="rounded border border-border bg-surface p-3">
-      <div className="flex items-start justify-between gap-2">
-        <span className="font-mono text-sm font-semibold text-foreground">{s.title}</span>
-        {s.status && <StatusPill status={s.status} className="ml-auto" />}
-        {prizes.map((p) => (
-          <span
-            key={p}
-            className="rounded border border-primary/40 px-1.5 py-0.5 font-mono text-[10px] text-primary"
-          >
-            {p}
-          </span>
-        ))}
-      </div>
-      <div className="mt-0.5 font-mono text-[10.5px] text-meta">
-        {s.team || <Person address={s.wallet ?? s.entrant} />}
-        {s.members.length > 0 && ` · team of ${s.members.length + 1}`}
-        {track ? ` · ${track.name}` : ""}
-        {s.claim && (
-          <span
-            className={
-              s.claim.status === "accepted"
-                ? "text-success"
-                : s.claim.status === "rejected"
-                  ? "text-danger"
-                  : "text-meta"
-            }
-          >
-            {" · claim "}
-            {s.claim.status}
-          </span>
-        )}
-      </div>
-      {note && (
-        <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
-          <Lock className="h-3 w-3" /> {note}
-        </div>
-      )}
-      {s.tagline && <p className="mt-2 text-sm text-muted-foreground">{s.tagline}</p>}
-      <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-foreground">
-        {s.description}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
-        <Link
-          to="/explorer/$network/address/$hash"
-          params={{ network: net, hash: s.contract }}
-          className="text-primary hover:underline"
-        >
-          Contract {truncateAddress(s.contract)}
+    <li className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+      {s.projectId ? (
+        <Link to="/hackathons/p/$projectId" params={{ projectId: s.projectId }} tabIndex={-1}>
+          <Cover image={s.image || undefined} title={s.title} />
         </Link>
-        {s.appUrl && <OutLink href={s.appUrl}>Live app</OutLink>}
-        {s.repoUrl && <OutLink href={s.repoUrl}>Code</OutLink>}
-        {s.videoUrl && <OutLink href={s.videoUrl}>Video</OutLink>}
+      ) : (
+        <Cover image={s.image || undefined} title={s.title} />
+      )}
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-start justify-between gap-2">
+          {s.projectId ? (
+            <Link
+              to="/hackathons/p/$projectId"
+              params={{ projectId: s.projectId }}
+              className="font-semibold text-foreground hover:text-primary"
+            >
+              {s.title}
+            </Link>
+          ) : (
+            <span className="font-semibold text-foreground">{s.title}</span>
+          )}
+          {s.status && <StatusPill status={s.status} className="ml-auto" />}
+          {prizes.map((p) => (
+            <span
+              key={p}
+              className="rounded border border-primary/40 px-1.5 py-0.5 font-mono text-[10px] text-primary"
+            >
+              {p}
+            </span>
+          ))}
+        </div>
+        <div className="mt-0.5 text-xs text-meta">
+          {s.team || <Person address={s.wallet ?? s.entrant} />}
+          {s.members.length > 0 && ` · team of ${s.members.length + 1}`}
+          {track ? ` · ${track.name}` : ""}
+          {s.claim && (
+            <span
+              className={
+                s.claim.status === "accepted"
+                  ? "text-success"
+                  : s.claim.status === "rejected"
+                    ? "text-danger"
+                    : "text-meta"
+              }
+            >
+              {" · claim "}
+              {s.claim.status}
+            </span>
+          )}
+        </div>
+        {note && (
+          <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+            <Lock className="h-3 w-3" /> {note}
+          </div>
+        )}
+        {s.tagline && <p className="mt-2 text-sm text-muted-foreground">{s.tagline}</p>}
+        <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-foreground">
+          {s.description}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
+          <Link
+            to="/explorer/$network/address/$hash"
+            params={{ network: net, hash: s.contract }}
+            className="text-primary hover:underline"
+          >
+            Contract {truncateAddress(s.contract)}
+          </Link>
+          {s.appUrl && <OutLink href={s.appUrl}>Live app</OutLink>}
+          {s.repoUrl && <OutLink href={s.repoUrl}>Code</OutLink>}
+          {s.videoUrl && <OutLink href={s.videoUrl}>Video</OutLink>}
+        </div>
+        {actions && <div className="mt-3 border-t border-border pt-3">{actions}</div>}
       </div>
-      {actions && <div className="mt-3 border-t border-border pt-3">{actions}</div>}
     </li>
   );
 }

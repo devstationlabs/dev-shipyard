@@ -22,6 +22,9 @@ import { STATUS_LABEL } from "./StatusPill";
 // until the host makes them public; each builder always sees their own.
 
 export const PRIVATE_NOTE = "Private until the host publishes";
+/** Your own build while it is only submitted: the public sees shortlisted
+ *  builds and winners only. */
+export const UNLISTED_NOTE = "Only your team sees this until it is shortlisted";
 
 /** The host's switch: builds private or public, with a line on what it means. */
 export function BuildsVisibility({
@@ -44,8 +47,8 @@ export function BuildsVisibility({
         </div>
         <p className="mt-0.5 text-sm text-muted-foreground">
           {isPublic
-            ? "Everyone can see every build."
-            : `Only ${whoSees} see them. Switch on to show them to everyone.`}
+            ? "Everyone sees the shortlisted builds and winners."
+            : `Only ${whoSees} see them. Switch on to show the shortlisted builds and winners to everyone.`}
         </p>
       </div>
       <button
@@ -240,7 +243,13 @@ export function FeaturedBuilds({ h }: { h: FeaturedHackathon }) {
   };
 
   const open = v ? v.buildsPublic || v.admin : false;
-  const list = v ? (open ? v.builds : v.mine) : [];
+  // Your own build is always listed for you, even while the public sees only
+  // the shortlisted ones.
+  const list = v
+    ? open
+      ? [...v.builds, ...v.mine.filter((m) => !v.builds.some((b) => b.id === m.id))]
+      : v.mine
+    : [];
   const shown = list.filter(
     (b) => matches(b, search.trim()) && (filter === "all" || b.status === filter),
   );
@@ -299,7 +308,7 @@ export function FeaturedBuilds({ h }: { h: FeaturedHackathon }) {
             )}
             {open && list.length === 0 && (
               <p className="rounded-2xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted-foreground">
-                No builds yet.
+                {v.admin ? "No builds yet." : "Shortlisted builds and winners will appear here."}
               </p>
             )}
             {list.length > 0 && shown.length === 0 && (
@@ -318,7 +327,15 @@ export function FeaturedBuilds({ h }: { h: FeaturedHackathon }) {
                     linkTitle
                     showEvent={false}
                     showStatus
-                    note={!v.buildsPublic && mine.has(b.id) ? PRIVATE_NOTE : undefined}
+                    note={
+                      !mine.has(b.id) || v.admin
+                        ? undefined
+                        : !v.buildsPublic
+                          ? PRIVATE_NOTE
+                          : b.status === "submitted"
+                            ? UNLISTED_NOTE
+                            : undefined
+                    }
                     actions={
                       v.admin ? (
                         <StatusActions

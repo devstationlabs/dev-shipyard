@@ -681,9 +681,18 @@ describe("what each viewer sees", () => {
     // Private after the deadline too, until the organisers make them public.
     expect(viewFor(e, entries, null, closed)!.submissions).toHaveLength(0);
     expect(viewFor(e, entries, null, closed)!.entriesPublic).toBe(false);
+    // Public shows shortlisted builds only, never ones just submitted.
     const shown = setEntriesVisibility(e, ORG, true, closed);
-    expect(viewFor(shown, entries, null, closed)!.submissions).toHaveLength(1);
-    expect(viewFor(shown, entries, BOB, open)!.submissions).toHaveLength(1);
+    expect(viewFor(shown, entries, null, closed)!.submissions).toHaveLength(0);
+    const short = setBuildStatus(
+      shown,
+      entries,
+      ORG,
+      { submissionId: subOf(entries, ALICE).id, status: "shortlisted" },
+      closed,
+    );
+    expect(viewFor(short, entries, null, closed)!.submissions).toHaveLength(1);
+    expect(viewFor(short, entries, BOB, open)!.submissions).toHaveLength(1);
     // Drafts stay hidden.
     expect(viewFor({ ...e, published: false }, entries, BOB, open)).toBeNull();
     expect(viewFor({ ...e, published: false }, entries, ORG, open)?.role).toBe("organiser");
@@ -729,9 +738,20 @@ describe("builds visibility", () => {
     expect(titles(viewFor(e, entries, JUDGE, closed)).sort()).toEqual([ALICE, BOB].sort());
   });
 
-  it("made public, everyone sees all; made private again, they go", () => {
+  it("made public, everyone sees the shortlisted ones; made private again, they go", () => {
     const { e, entries } = two();
-    const shown = setEntriesVisibility(e, ORG, true, closed);
+    const listed = [ALICE, BOB].reduce(
+      (ev, who) =>
+        setBuildStatus(
+          ev,
+          entries,
+          ORG,
+          { submissionId: subOf(entries, who).id, status: "shortlisted" },
+          closed,
+        ),
+      e,
+    );
+    const shown = setEntriesVisibility(listed, ORG, true, closed);
     expect(shown.entriesPublic).toBe(true);
     expect(titles(viewFor(shown, entries, null, closed))).toHaveLength(2);
     expect(titles(viewFor(shown, entries, CAROL, open))).toHaveLength(2);
@@ -849,7 +869,8 @@ describe("build status", () => {
     const shown = setEntriesVisibility(short, ORG, true, closed);
     const v = viewFor(shown, entries, CAROL, closed);
     expect(statusOf(v, a.id)).toBe("shortlisted");
-    expect(statusOf(v, b.id)).toBe("submitted");
+    // Only submitted: not shown to the public.
+    expect(statusOf(v, b.id)).toBeUndefined();
   });
 
   it("a withdrawn build forgets its status", () => {

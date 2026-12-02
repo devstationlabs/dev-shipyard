@@ -170,13 +170,15 @@ describe("hosted events: the organisers decide who sees the builds", () => {
     expect((await H("cai", undefined, `?id=${id}`)).body.event.submissions).toEqual([]);
   });
 
-  it("made public, everyone sees every entry; private again, they go", async () => {
+  it("made public, everyone sees the shortlisted entries; private again, they go", async () => {
     const r = await H("admin", { action: "entries-visibility", id, public: true });
     expect(r.status).toBe(200);
     expect(r.body.event.entriesPublic).toBe(true);
-    expect(titles((await H(null, undefined, `?id=${id}`)).body.event.submissions)).toEqual([
+    // Only submitted so far: nothing for the public yet, but the team still
+    // sees its own.
+    expect((await H(null, undefined, `?id=${id}`)).body.event.submissions).toEqual([]);
+    expect(titles((await H("ana", undefined, `?id=${id}`)).body.event.submissions)).toEqual([
       "ana build",
-      "ben build",
     ]);
     const back = await H("admin", { action: "entries-visibility", id, public: false });
     expect(back.body.event.entriesPublic).toBe(false);
@@ -204,16 +206,15 @@ describe("hosted events: the organisers decide who sees the builds", () => {
     expect(myList.body.events.find((e: { id: string }) => e.id === id).myStatus).toBe(
       "shortlisted",
     );
-    // Public builds carry their status.
+    // In public, only shortlisted builds show, with their status.
     await H("admin", { action: "entries-visibility", id, public: true });
     const subs = (await H(null, undefined, `?id=${id}`)).body.event.submissions as Array<{
       title: string;
       status: string;
     }>;
-    expect(subs.map((s) => [s.title, s.status]).sort()).toEqual([
-      ["ana build", "shortlisted"],
-      ["ben build", "submitted"],
-    ]);
+    expect(subs.map((s) => [s.title, s.status])).toEqual([["ana build", "shortlisted"]]);
+    // Organisers still see every build.
+    expect((await H("admin", undefined, `?id=${id}`)).body.event.submissions).toHaveLength(2);
     await H("admin", { action: "entries-visibility", id, public: false });
   });
 });
@@ -292,10 +293,12 @@ describe("featured event: builds", () => {
     const r = await B("admin", { action: "visibility", id: EVENT, public: true });
     expect(r.status).toBe(200);
     expect(r.body.buildsPublic).toBe(true);
-    const anon = await B(null);
-    expect(titles(anon.body.builds)).toEqual([`Ana Pay ${T}`, `Ben Swap ${T}`].sort());
+    // Public, but nothing is shortlisted yet: a build only submitted stays
+    // off the public list.
+    expect((await B(null)).body.builds).toEqual([]);
     // Each card links to its project.
-    expect(anon.body.builds.every((b: { projectId: string }) => b.projectId)).toBe(true);
+    const admin = await B("admin");
+    expect(admin.body.builds.every((b: { projectId: string }) => b.projectId)).toBe(true);
   });
 
   it("each build has a status; only admins change it", async () => {
@@ -312,7 +315,7 @@ describe("featured event: builds", () => {
     expect(statusOf(r.body.builds, anaP)).toBe("shortlisted");
     // Public builds show their status.
     expect(statusOf((await B(null)).body.builds, anaP)).toBe("shortlisted");
-    expect(statusOf((await B(null)).body.builds, benP)).toBe("submitted");
+    expect(statusOf((await B(null)).body.builds, benP)).toBeUndefined();
     await B("admin", { ...shortlist, status: "winner" });
     // The team sees it on the project page and on "my projects"; others do not.
     const page = await P("ana", undefined, `?id=${anaP}`);
@@ -335,13 +338,12 @@ describe("featured event: builds", () => {
   it("drafts and deleted projects never show", async () => {
     // Unpublished after it was added.
     await P("ben", { action: "publish", id: benP, published: false });
-    expect(titles((await B(null)).body.builds)).toEqual([`Ana Pay ${T}`]);
-    expect((await B("admin")).body.builds).toHaveLength(1);
+    expect(titles((await B("admin")).body.builds)).toEqual([`Ana Pay ${T}`]);
     await P("ben", { action: "publish", id: benP, published: true });
-    expect((await B(null)).body.builds).toHaveLength(2);
+    expect((await B("admin")).body.builds).toHaveLength(2);
     // Deleted: the tombstone is skipped.
     expect((await P("ben", { action: "delete", id: benP })).status).toBe(200);
-    expect(titles((await B(null)).body.builds)).toEqual([`Ana Pay ${T}`]);
+    expect(titles((await B("admin")).body.builds)).toEqual([`Ana Pay ${T}`]);
     expect((await B("admin")).body.count).toBe(1);
   });
 

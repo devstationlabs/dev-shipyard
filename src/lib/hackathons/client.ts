@@ -134,6 +134,8 @@ export interface PublicProject {
   projectId: string;
   /** Where the build stands, where shown. */
   status?: BuildStatus;
+  /** The project's first screenshot, "" or absent when it has none. */
+  image?: string;
 }
 
 /** Projects anyone may see (events in judging or ended), optionally by one

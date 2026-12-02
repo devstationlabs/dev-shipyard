@@ -234,6 +234,20 @@ export interface PublicProject {
   winner: string | null;
   /** The project page it was submitted from, if any. */
   projectId: string;
+  /** That project's first screenshot, "" when there is none. */
+  image: string;
+}
+
+/** The first screenshot of each project these entries were submitted from. */
+async function imagesOf(store: DocStore, ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter(Boolean))].slice(0, 200);
+  const found = await Promise.all(
+    unique.map(async (id) => {
+      const p = await readProject(store, id);
+      return [id, p?.published ? (p.images[0] ?? "") : ""] as const;
+    }),
+  );
+  return new Map(found);
 }
 
 const PROJECTS_TTL_MS = 60_000;
@@ -251,6 +265,10 @@ async function publicProjects(store: DocStore, now = Date.now()): Promise<Public
     if (!event) continue;
     const view = viewFor(event, await readEntries(store, event.id), null, now);
     if (!view) continue;
+    const images = await imagesOf(
+      store,
+      view.submissions.map((s) => s.projectId ?? ""),
+    );
     for (const s of view.submissions) {
       const won = view.winners.find((w) => w.submissionId === s.id);
       const prize = won ? view.prizes.find((p) => p.id === won.prizeId) : undefined;
@@ -271,6 +289,7 @@ async function publicProjects(store: DocStore, now = Date.now()): Promise<Public
         submittedAt: s.at,
         winner: prize?.label ?? (won ? "Winner" : null),
         projectId: s.projectId ?? "",
+        image: images.get(s.projectId ?? "") ?? "",
       });
     }
   }
@@ -388,7 +407,18 @@ export const Route = createFileRoute("/api/hackathons")({
             }
             // Keep the list's counts roughly current without a write per view.
             await putSummary(store, event, countsOf(entries), true).catch(() => undefined);
-            return Response.json({ ok: true, event: view, canCreate, viewer });
+            const images = await imagesOf(
+              store,
+              view.submissions.map((s) => s.projectId ?? ""),
+            );
+            const withImages = {
+              ...view,
+              submissions: view.submissions.map((s) => ({
+                ...s,
+                image: images.get(s.projectId ?? "") ?? "",
+              })),
+            };
+            return Response.json({ ok: true, event: withImages, canCreate, viewer });
           }
 
           const now = Date.now();

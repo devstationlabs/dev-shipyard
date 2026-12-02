@@ -1252,6 +1252,9 @@ export interface SubmissionView extends Submission {
   claim?: { status: "pending" | "accepted" | "rejected"; note: string };
   /** Where the build stands (see buildStatus). */
   status: BuildStatus;
+  /** The first screenshot of the project it was submitted from (the API
+   *  fills it in; "" when there is none). */
+  image?: string;
 }
 
 function viewSubmission(e: HackEvent, entry: Entry, full: boolean): SubmissionView {
@@ -1280,9 +1283,10 @@ function viewSubmission(e: HackEvent, entry: Entry, full: boolean): SubmissionVi
 /**
  * The event as `viewer` may see it:
  *   - drafts: organisers only (null for anyone else)
- *   - entries: everyone's once the organisers make them public; until then
- *     only your own or your team's (organisers and judges see all). Winning
- *     entries are shown with the published winners.
+ *   - entries: organisers and judges see all. Everyone else sees their own or
+ *     their team's, published winners, and, once the organisers make builds
+ *     public, the shortlisted ones: a build that is only submitted is never
+ *     shown to the public.
  *   - scores: organisers and judges only
  *   - winners: once published (organisers see their working list)
  *   - invitations: the invitee sees who invited them
@@ -1299,8 +1303,14 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
   const myEntry = me ? (entries[me] ?? null) : null;
   const memberOf = me ? memberOfAnother(entries, me) : null;
   const won = new Set(e.winnersPublishedAt ? e.winners.map((w) => w.submissionId) : []);
+  const staff = judge || organiser;
   const visible = withSubs.filter(
-    (x) => showAll || x.id === me || x.id === memberOf || won.has(x.submission!.id),
+    (x) =>
+      staff ||
+      x.id === me ||
+      x.id === memberOf ||
+      won.has(x.submission!.id) ||
+      (showAll && buildStatus(e, x.submission!) !== "submitted"),
   );
   const live = new Set(withSubs.map((x) => x.submission!.id));
   const winners = (e.winnersPublishedAt || organiser ? e.winners : []).filter(

@@ -50,6 +50,8 @@ export interface FeaturedBuild {
   projectId: string;
   builtWith: string[];
   status: BuildStatus;
+  /** The project's first screenshot, "" when it has none. */
+  image: string;
 }
 
 /** The id a featured event's build is recorded under on the project. */
@@ -105,11 +107,13 @@ export function buildOf(
     projectId: p.id,
     builtWith: p.builtWith,
     status: link.status ?? "submitted",
+    image: p.images[0] ?? "",
   };
 }
 
 /** What `viewer` sees of a featured event's builds:
- *   - public: every build
+ *   - public: shortlisted builds and winners (a build only submitted is
+ *     never shown to the public)
  *   - private: admins see every build; everyone else sees only the builds of
  *     projects they are on (`mine`), marked private */
 export function viewBuilds(
@@ -124,7 +128,11 @@ export function viewBuilds(
     buildsPublic,
     admin,
     count: sorted.length,
-    builds: buildsPublic || admin ? sorted.map((x) => x.build) : [],
+    builds: admin
+      ? sorted.map((x) => x.build)
+      : buildsPublic
+        ? sorted.filter((x) => x.build.status !== "submitted").map((x) => x.build)
+        : [],
     mine: sorted.filter((x) => onTeam(x.project, viewer)).map((x) => x.build),
   };
 }
