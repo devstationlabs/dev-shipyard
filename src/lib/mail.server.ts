@@ -1,3 +1,6 @@
+// No name or other text a requester chose goes into these emails: anyone can
+// ask for a code to any address, so the message must be one we wrote.
+//
 // Email from the console: verification and password-reset codes for
 // DevStation Hackathons accounts.
 //
@@ -57,7 +60,6 @@ export async function sendMail(
 export function codeMessage(
   code: string,
   purpose: "verify" | "reset",
-  name: string,
 ): { subject: string; text: string; html: string } {
   const what =
     purpose === "verify"
@@ -67,10 +69,9 @@ export function codeMessage(
     purpose === "verify"
       ? `${code} is your DevStation Hackathons code`
       : `${code} resets your DevStation Hackathons password`;
-  const text = `Hi ${name},\n\nUse this code to ${what}:\n\n${code}\n\nIt expires in 10 minutes. If you didn't ask for it, ignore this email.\n\nDevStation Hackathons\nhttps://hackathon.devstation.online`;
-  const safeName = name.replace(/[<>&"]/g, "");
+  const text = `Hello,\n\nUse this code to ${what}:\n\n${code}\n\nIt expires in 10 minutes. If you didn't ask for it, ignore this email.\n\nDevStation Hackathons\nhttps://hackathon.devstation.online`;
   const html = `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto;padding:24px;color:#111">
-<p>Hi ${safeName},</p><p>Use this code to ${what}:</p>
+<p>Hello,</p><p>Use this code to ${what}:</p>
 <p style="font-size:28px;font-weight:700;letter-spacing:6px;font-family:ui-monospace,monospace">${code}</p>
 <p style="color:#555">It expires in 10 minutes. If you didn't ask for it, ignore this email.</p>
 <p style="color:#555">DevStation Hackathons · <a href="https://hackathon.devstation.online">hackathon.devstation.online</a></p></div>`;

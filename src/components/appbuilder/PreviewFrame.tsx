@@ -45,7 +45,10 @@ export function PreviewFrame({ files, dir = "app", assets, chainName, onError, c
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [runtimeErrors, setRuntimeErrors] = useState<PreviewError[]>([]);
-  const { isConnected } = useAccount();
+  const { isConnected, chainId: walletChain } = useAccount();
+  // Read by the message handler, which must see the network as it is now.
+  const chainRef = useRef(walletChain);
+  chainRef.current = walletChain;
   const { data: connectorClient } = useConnectorClient();
 
   // Rebuild whenever the files change, and revoke the previous blob URLs.
@@ -102,6 +105,23 @@ export function PreviewFrame({ files, dir = "app", assets, chainName, onError, c
         return;
       }
       const params = Array.isArray(msg.params) ? msg.params : [];
+      // A preview may move the wallet between QIE networks only towards
+      // Testnet. Moving onto Mainnet, where sends spend real QIE, is the
+      // person's own choice in DevStation's network switch, never a page's.
+      if (method === "wallet_switchEthereumChain" || method === "wallet_addEthereumChain") {
+        const raw = (params[0] as { chainId?: unknown } | undefined)?.chainId;
+        const target =
+          typeof raw === "string"
+            ? Number.parseInt(raw, raw.startsWith("0x") ? 16 : 10)
+            : Number(raw);
+        if (target === 1990 && chainRef.current !== 1990) {
+          reply({
+            error:
+              "Switch DevStation to QIE Mainnet yourself (the network switch at the top) to use this app on Mainnet.",
+          });
+          return;
+        }
+      }
       const refused = previewRequestProblem(method, params);
       if (refused) {
         reply({ error: refused });

@@ -123,13 +123,19 @@ describe("/api/auth", () => {
   });
 
   it("refuses a wrong code, then signs in with the right one", async () => {
+    // The password chosen at sign-up is needed too: the code alone proves
+    // the inbox, not who chose the password.
+    expect(
+      (await call({ action: "verify", email, code: lastCode(), password: "not it at all!" }))
+        .status,
+    ).toBe(401);
     const wrong = await call({
       action: "verify",
       email,
       code: "000000" === lastCode() ? "111111" : "000000",
     });
     expect(wrong.status).toBe(400);
-    const res = await call({ action: "verify", email, code: lastCode() });
+    const res = await call({ action: "verify", email, code: lastCode(), password });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { user: { email: string; emailVerified: boolean } };
     expect(body.user.emailVerified).toBe(true);
@@ -137,7 +143,7 @@ describe("/api/auth", () => {
     expect(cookie).toContain("dsh_session=");
     expect(res.headers.get("set-cookie")).toContain("HttpOnly");
     // A code works once.
-    expect((await call({ action: "verify", email, code: lastCode() })).status).toBe(400);
+    expect((await call({ action: "verify", email, code: lastCode(), password })).status).toBe(400);
   });
 
   it("knows who is signed in", async () => {
@@ -227,5 +233,68 @@ describe("registration needs the terms accepted", () => {
     });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBe("Accept the terms to continue.");
+  });
+});
+
+describe("codes and sign-ups under attack", () => {
+  it("counts parallel wrong guesses: at most 5 are judged per code", async () => {
+    const victim = `victim.${Date.now()}@example.com`;
+    const pw = "victim's long passphrase";
+    await call({ action: "register", name: "Vic", email: victim, password: pw, acceptTerms: true });
+    const real = lastCode();
+    const guesses = Array.from({ length: 40 }, (_, i) => String(i).padStart(6, "0")).filter(
+      (g) => g !== real,
+    );
+    const answers = await Promise.all(
+      guesses.map(async (g) => {
+        const r = await call({ action: "verify", email: victim, code: g, password: pw });
+        return ((await r.json()) as { error?: string }).error ?? "";
+      }),
+    );
+    const judged = answers.filter((a) => a === "That code isn't right.").length;
+    expect(judged).toBeLessThanOrEqual(5);
+    // The real code is now locked out too: ask for a new one.
+    const late = await call({ action: "verify", email: victim, code: real, password: pw });
+    expect(late.status).toBe(400);
+  });
+
+  it("does not let a second sign-up replace a pending sign-up's password", async () => {
+    const owner = `owner.${Date.now()}@example.com`;
+    await call({
+      action: "register",
+      name: "Own",
+      email: owner,
+      password: "owner passphrase 1",
+      acceptTerms: true,
+    });
+    const hijack = await call({
+      action: "register",
+      name: "Mallory",
+      email: owner,
+      password: "attacker passphrase",
+      acceptTerms: true,
+    });
+    expect(hijack.status).toBe(409);
+    // The owner signing up again with their own password just gets a code.
+    const again = await call({
+      action: "register",
+      name: "Own",
+      email: owner,
+      password: "owner passphrase 1",
+      acceptTerms: true,
+    });
+    expect(again.status).toBe(200);
+  });
+
+  it("puts no requester-chosen text in code emails", async () => {
+    const e = `named.${Date.now()}@example.com`;
+    await call({
+      action: "register",
+      name: "Click evil.example now",
+      email: e,
+      password: "a fine passphrase",
+      acceptTerms: true,
+    });
+    expect(mails[mails.length - 1]).not.toContain("evil.example");
   });
 });

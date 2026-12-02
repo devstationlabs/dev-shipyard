@@ -69,6 +69,13 @@ describe("what the approval screen shows", () => {
 
   it("puts a permit's spender and amount first", () => {
     const td = {
+      types: {
+        Permit: [
+          { name: "padding", type: "string" },
+          { name: "spender", type: "address" },
+          { name: "value", type: "uint256" },
+        ],
+      },
       domain: { name: "Token", chainId: 1990, verifyingContract: TOKEN },
       primaryType: "Permit",
       message: { padding: "x".repeat(50), spender: SPENDER, value: "100" },

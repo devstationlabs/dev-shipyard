@@ -244,6 +244,8 @@ export async function releaseContract(
 // --- payouts: one prize per transaction, across every event ----------------------------
 
 interface PayoutClaim {
+  /** Which request made the reservation: only it may release it. */
+  token?: string;
   eventId: string;
   winnerId: string;
   at: number;
@@ -252,6 +254,13 @@ interface PayoutClaim {
 
 /** Reserve a transaction for one prize. Refused when it backs another prize
  *  anywhere on DevStation. */
+/**
+ * Reserve a payment transaction for one prize. Returns a release function
+ * for a reservation THIS call created, or null when the same prize had already
+ * reserved it (a retry, or a duplicate request running at the same time):
+ * only the request that made a reservation may give it back. Throws when the
+ * transaction is reserved for any other prize, in any event.
+ */
 export async function reservePayoutTx(
   store: DocStore,
   chainId: number,
@@ -259,26 +268,27 @@ export async function reservePayoutTx(
   eventId: string,
   winnerId: string,
   now: number,
-): Promise<void> {
+): Promise<(() => Promise<void>) | null> {
+  let created = false;
+  const token = `${now}-${Math.random().toString(36).slice(2, 10)}`;
   await store.update<PayoutClaim>(payoutKey(chainId, hash), (cur) => {
-    if (cur && !cur.released && (cur.eventId !== eventId || cur.winnerId !== winnerId))
-      throw new RuleError(409, "That transaction is already recorded as another prize's payout.");
-    return { eventId, winnerId, at: now };
+    created = false;
+    if (cur && !cur.released) {
+      if (cur.eventId !== eventId || cur.winnerId !== winnerId)
+        throw new RuleError(409, "That transaction is already recorded as another prize's payout.");
+      return cur;
+    }
+    created = true;
+    return { eventId, winnerId, at: now, token };
   });
-}
-
-export async function releasePayoutTx(
-  store: DocStore,
-  chainId: number,
-  hash: string,
-  eventId: string,
-  winnerId: string,
-): Promise<void> {
-  await store.update<PayoutClaim>(payoutKey(chainId, hash), (cur) =>
-    cur && cur.eventId === eventId && cur.winnerId === winnerId
-      ? { ...cur, released: true }
-      : (cur ?? { eventId, winnerId, at: 0, released: true }),
-  );
+  if (!created) return null;
+  return async () => {
+    await store.update<PayoutClaim>(payoutKey(chainId, hash), (cur) =>
+      cur && cur.token === token && !cur.released
+        ? { ...cur, released: true }
+        : (cur ?? { eventId, winnerId, at: 0, released: true }),
+    );
+  };
 }
 
 // --- judges' proofs ------------------------------------------------------------------

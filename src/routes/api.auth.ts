@@ -9,7 +9,6 @@ import {
   afterFailedLogin,
   afterGoodLogin,
   applyProfile,
-  checkCode,
   emptyProfile,
   isLocked,
   normaliseEmail,
@@ -31,8 +30,6 @@ import {
 } from "@/lib/users/session.server";
 import {
   EmailTakenError,
-  codesMatch,
-  hashCode,
   newCode,
   newUserId,
   userStore,
@@ -53,10 +50,17 @@ import {
 // paid to it and deploys be credited to it.
 
 const HOUR = 60 * 60_000;
+/** An unconfirmed sign-up older than this may be replaced by a new one. */
+const UNCONFIRMED_TTL_MS = 24 * HOUR;
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("register") }).passthrough(),
-  z.object({ action: z.literal("verify"), email: z.string().max(254), code: z.string().max(12) }),
+  z.object({
+    action: z.literal("verify"),
+    email: z.string().max(254),
+    code: z.string().max(12),
+    password: z.string().max(300),
+  }),
   z.object({
     action: z.literal("resend"),
     email: z.string().max(254),
@@ -101,8 +105,10 @@ async function sendCode(
     return null; // a code went out moment ago: that one still works
   }
   const code = newCode();
-  await store.putCode(user.email, purpose, code, now);
-  const sent = await sendMail({ to: user.email, ...codeMessage(code, purpose, user.name) });
+  if (!(await store.putCode(user.email, purpose, code, now))) {
+    return fail(429, "Too many codes for this email today. Try again tomorrow.");
+  }
+  const sent = await sendMail({ to: user.email, ...codeMessage(code, purpose) });
   if (!sent.ok) {
     return fail(
       503,
@@ -121,17 +127,9 @@ async function checkAndSpend(
   code: string,
   now: number,
 ): Promise<Response | null> {
-  const challenge = await store.code(email);
-  const matches =
-    !!challenge &&
-    /^\d{6}$/.test(code) &&
-    codesMatch(challenge.codeHash, hashCode(purpose, email, code));
-  const result = checkCode(challenge, purpose, matches, now);
-  if (result === "ok") {
-    await store.clearCode(email);
-    return null;
-  }
-  if (result === "wrong") await store.countAttempt(email);
+  // One atomic write checks the guess and spends or counts it (store.server).
+  const result = await store.spendCode(email, purpose, code, now);
+  if (result === "ok") return null;
   return fail(
     400,
     {
@@ -197,14 +195,30 @@ export const Route = createFileRoute("/api/auth")({
             if (existing?.emailVerified) {
               return fail(409, "An account with this email already exists. Sign in instead.");
             } else if (existing) {
-              // Never confirmed: whoever proves the address now owns it.
-              user = await store.update(existing.id, (u) => ({
-                ...u,
-                name: r.data.name,
-                passwordHash,
-                updatedAt: now,
-                sessionEpoch: u.sessionEpoch + 1,
-              }));
+              // Not confirmed yet. The same person signing up again (same
+              // password) gets a new code. Anyone else may not replace the
+              // password of a sign-up in progress: confirming would then hand
+              // the account to them. A sign-up left unconfirmed for a day is
+              // stale and may be replaced; the address's owner can also claim
+              // it at any time with "Forgot password" (a code to the inbox).
+              const same = await verifyPassword(r.data.password, existing.passwordHash);
+              if (same) {
+                user = existing;
+              } else if (now - existing.createdAt > UNCONFIRMED_TTL_MS) {
+                user = await store.update(existing.id, (u) => ({
+                  ...u,
+                  name: r.data.name,
+                  passwordHash,
+                  createdAt: now,
+                  updatedAt: now,
+                  sessionEpoch: u.sessionEpoch + 1,
+                }));
+              } else {
+                return fail(
+                  409,
+                  "A sign-up for this email is waiting to be confirmed. If it's yours, use Forgot password to set a new one.",
+                );
+              }
             } else {
               try {
                 user = await store.create({
@@ -234,6 +248,12 @@ export const Route = createFileRoute("/api/auth")({
             const email = normaliseEmail(input.email);
             const user = await store.byEmail(email);
             if (!user) return fail(400, "Ask for a new code first.");
+            // The code proves the inbox; the password proves this is the
+            // person who chose it. Without it, someone who registered the
+            // address first could have its owner confirm their password.
+            if (!(await verifyPassword(input.password, user.passwordHash))) {
+              return fail(401, "That isn't the password chosen at sign-up.");
+            }
             const problem = await checkAndSpend(store, email, "verify", input.code.trim(), now);
             if (problem) return problem;
             const verified = await store.update(user.id, (u) => ({

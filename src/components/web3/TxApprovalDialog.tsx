@@ -509,7 +509,7 @@ function MessageFacts({ text, readable }: { text: string; readable: boolean }) {
 
 function TypedFacts({ details }: { details: PendingApproval["details"] }) {
   const t = details.typed;
-  const grants = t?.fields.some((f) => ["spender", "operator"].includes(f.name));
+  const grants = !!t?.risky;
   return (
     <div className="space-y-3">
       {t?.unreadable && (
@@ -520,8 +520,9 @@ function TypedFacts({ details }: { details: PendingApproval["details"] }) {
       )}
       {grants && (
         <Warning tone="danger">
-          <strong>This signature can grant spending rights</strong> (a permit). Anyone holding it
-          can use it until it expires. Only sign for an app you trust.
+          <strong>This signature can hand over tokens or act for you</strong> (a permit, order or
+          authorisation). Anyone holding it can use it until it expires. Only sign for an app you
+          trust, and check every field below.
         </Warning>
       )}
       <div className="rounded border border-border bg-background/60 px-3">
@@ -529,6 +530,13 @@ function TypedFacts({ details }: { details: PendingApproval["details"] }) {
         {t?.contract && (
           <Row label="Contract">
             <Counterparty address={t.contract} chainId={details.network.chainId} />
+          </Row>
+        )}
+        {t?.version && <Row label="Version">{t.version}</Row>}
+        {t?.chainId && <Row label="Chain ID">{t.chainId}</Row>}
+        {t?.salt && (
+          <Row label="Salt">
+            <span className="break-all">{t.salt}</span>
           </Row>
         )}
         {t?.primaryType && <Row label="Type">{t.primaryType}</Row>}

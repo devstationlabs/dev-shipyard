@@ -12,6 +12,13 @@
 
 export function configuredHosts(): Set<string> {
   const hosts = new Set<string>();
+  // DevStation Hackathons (hackathon.<root>) is part of this deployment: when
+  // hosts are pinned and the console's is among them, it is trusted too, so
+  // pinning PUBLIC_ORIGINS to the console does not lock the hackathon app out.
+  const root = (process.env.VITE_ROOT_DOMAIN ?? import.meta.env?.VITE_ROOT_DOMAIN ?? "")
+    .toString()
+    .trim()
+    .toLowerCase();
   for (const raw of (process.env.PUBLIC_ORIGINS ?? "").split(",")) {
     const value = raw.trim();
     if (!value) continue;
@@ -21,6 +28,7 @@ export function configuredHosts(): Set<string> {
       /* ignore a malformed entry rather than accept everything */
     }
   }
+  if (root && hosts.has(`console.${root}`)) hosts.add(`hackathon.${root}`);
   return hosts;
 }
 

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { ClientOnly } from "@/components/shared/ClientOnly";
 import { ConnectModal } from "@/components/web3/ConnectModal";
+import { ARM_DELAY_MS } from "@/components/web3/TxApprovalDialog";
 import { useActiveChain } from "@/hooks/useActiveChain";
 import { useQieName } from "@/hooks/useQieIdentity";
 import { useRemixWalletBridge } from "@/hooks/useRemixWalletBridge";
@@ -473,6 +474,13 @@ function ActivityRow({ tx }: { tx: RemixTx }) {
 /** Remix asked to move the wallet onto QIE Mainnet. Nothing switches until the
  *  person says so here: after it, every send from Remix spends real QIE. */
 function MainnetAsk({ onAnswer }: { onAnswer: (ok: boolean) => void }) {
+  // As on the approval screen: the yes button does nothing for a moment, so
+  // a question timed to pop up under a click cannot be answered by it.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setArmed(true), ARM_DELAY_MS);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onAnswer(false);
@@ -504,7 +512,8 @@ function MainnetAsk({ onAnswer }: { onAnswer: (ok: boolean) => void }) {
           </button>
           <button
             onClick={() => onAnswer(true)}
-            className="rounded bg-warning px-3 py-2 font-mono text-xs font-semibold text-background hover:opacity-90"
+            disabled={!armed}
+            className="rounded bg-warning px-3 py-2 font-mono text-xs font-semibold text-background hover:opacity-90 disabled:opacity-50"
           >
             Switch to Mainnet
           </button>

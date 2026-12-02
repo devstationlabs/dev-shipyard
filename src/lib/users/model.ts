@@ -204,9 +204,20 @@ export interface CodeChallenge {
   expiresAt: number;
   sentAt: number;
   attempts: number;
+  /** Per address, per UTC day, across every code sent that day: codes sent
+   *  and wrong guesses. A new code does not reset them. */
+  day?: string;
+  dayIssued?: number;
+  dayWrong?: number;
 }
 
+/** Codes one address can be sent per day, and wrong guesses it can take. */
+export const CODES_PER_DAY = 10;
+export const WRONG_PER_DAY = 20;
+
 export type CodeCheck = "ok" | "none" | "expired" | "too_many" | "wrong";
+
+export const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 /** Compare a code against a challenge (the caller compares the hashes). */
 export function checkCode(
@@ -218,5 +229,6 @@ export function checkCode(
   if (!c || c.purpose !== purpose) return "none";
   if (c.expiresAt <= now) return "expired";
   if (c.attempts >= CODE_MAX_ATTEMPTS) return "too_many";
+  if (c.day === utcDay(now) && (c.dayWrong ?? 0) >= WRONG_PER_DAY) return "too_many";
   return matches ? "ok" : "wrong";
 }

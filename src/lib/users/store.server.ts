@@ -12,10 +12,14 @@
 // usable session either.
 
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { docStore, type DocStore } from "@/lib/records/doc-store.server";
+import { UNCHANGED, docStore, type DocStore } from "@/lib/records/doc-store.server";
 import {
+  CODES_PER_DAY,
   CODE_TTL_MS,
   SESSION_TTL_MS,
+  checkCode,
+  utcDay,
+  type CodeCheck,
   normaliseEmail,
   type CodeChallenge,
   type CodePurpose,
@@ -154,21 +158,72 @@ export class UserStore {
     return this.docs.get<CodeChallenge>(`code/${sha(normaliseEmail(email))}`);
   }
 
+  /**
+   * Send-side: store a new code for this address. Null when the address has
+   * had CODES_PER_DAY codes today already (the counters carry over from the
+   * previous code, so asking again does not reset them).
+   */
   async putCode(
     email: string,
     purpose: CodePurpose,
     code: string,
     now: number,
-  ): Promise<CodeChallenge> {
-    const challenge: CodeChallenge = {
-      purpose,
-      codeHash: hashCode(purpose, email, code),
-      expiresAt: now + CODE_TTL_MS,
-      sentAt: now,
-      attempts: 0,
-    };
-    await this.docs.update<CodeChallenge>(`code/${sha(normaliseEmail(email))}`, () => challenge);
-    return challenge;
+  ): Promise<CodeChallenge | null> {
+    const day = utcDay(now);
+    const saved = await this.docs.updateIf<CodeChallenge>(
+      `code/${sha(normaliseEmail(email))}`,
+      (prev) => {
+        const sameDay = prev?.day === day;
+        const issued = sameDay ? (prev?.dayIssued ?? 0) : 0;
+        if (issued >= CODES_PER_DAY) return UNCHANGED;
+        return {
+          purpose,
+          codeHash: hashCode(purpose, email, code),
+          expiresAt: now + CODE_TTL_MS,
+          sentAt: now,
+          attempts: 0,
+          day,
+          dayIssued: issued + 1,
+          dayWrong: sameDay ? (prev?.dayWrong ?? 0) : 0,
+        };
+      },
+    );
+    return saved && saved.sentAt === now && saved.codeHash === hashCode(purpose, email, code)
+      ? saved
+      : null;
+  }
+
+  /**
+   * Check a guess and record the outcome in ONE compare-and-swap write: a
+   * right guess spends the code, a wrong one counts. Parallel guesses each
+   * see the count the one before wrote, so the attempt limit holds however
+   * many arrive at once, and a code works once.
+   */
+  async spendCode(
+    email: string,
+    purpose: CodePurpose,
+    guess: string,
+    now: number,
+  ): Promise<CodeCheck> {
+    let result: CodeCheck = "none";
+    const key = `code/${sha(normaliseEmail(email))}`;
+    await this.docs.updateIf<CodeChallenge>(key, (c) => {
+      const matches =
+        !!c && /^\d{6}$/.test(guess) && codesMatch(c.codeHash, hashCode(purpose, email, guess));
+      result = checkCode(c, purpose, matches, now);
+      if (!c || result === "none" || result === "expired" || result === "too_many") {
+        return UNCHANGED;
+      }
+      if (result === "ok") return { ...c, expiresAt: 0 };
+      const day = utcDay(now);
+      return {
+        ...c,
+        attempts: c.attempts + 1,
+        day,
+        dayWrong: (c.day === day ? (c.dayWrong ?? 0) : 0) + 1,
+      };
+    });
+    return result;
   }
 
   /** Change an existing document; does nothing when there is none. */
@@ -182,20 +237,6 @@ export class UserStore {
       .catch((error) => {
         if (!(error instanceof Missing)) throw error;
       });
-  }
-
-  countAttempt(email: string): Promise<void> {
-    return this.patch<CodeChallenge>(`code/${sha(normaliseEmail(email))}`, (c) => ({
-      ...c,
-      attempts: c.attempts + 1,
-    }));
-  }
-
-  clearCode(email: string): Promise<void> {
-    return this.patch<CodeChallenge>(`code/${sha(normaliseEmail(email))}`, (c) => ({
-      ...c,
-      expiresAt: 0,
-    }));
   }
 
   /** Start a session; returns the token for the cookie. */

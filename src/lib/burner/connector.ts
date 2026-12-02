@@ -47,6 +47,9 @@ function switchRefused(): Error {
   );
 }
 const disconnectListeners = new Set<() => void>();
+/** Told when a page switches the wallet's network through the provider, so
+ *  wagmi (and everything that reads the network from it) follows. */
+const chainListeners = new Set<(chainId: number) => void>();
 
 /** Called when wagmi disconnects the burner, after the session is cleared. The
  *  store subscribes so its `unlocked` flag follows (it imports this module, so
@@ -266,6 +269,9 @@ export function makeProvider(deps: ProviderDeps = liveDeps) {
     const account = activeAccount;
     if (!account) throw new Error("Wallet locked");
     const chainId = activeChainId;
+    if (!SUPPORTED_CHAINS.some((c) => c.id === chainId)) {
+      throw Object.assign(new Error(`Unsupported chain ${chainId}`), { code: 4901 });
+    }
     // An instant wallet (no password, kept unlocked by a device key) is for
     // test QIE. Real funds need a wallet secured with a password first.
     if (isQuickWallet() && chainById(chainId).id === qieMainnet.id) {
@@ -334,7 +340,10 @@ export function makeProvider(deps: ProviderDeps = liveDeps) {
           throw new Error(`Unsupported chain ${target}`);
         }
         if (target !== activeChainId && openSigningRequests > 0) throw switchRefused();
-        activeChainId = target;
+        if (target !== activeChainId) {
+          activeChainId = target;
+          for (const fn of chainListeners) fn(target);
+        }
         return null;
       }
       case "eth_sign":
@@ -366,6 +375,7 @@ export function burnerConnector() {
     name: "DevStation Wallet",
     type: "burner",
     async setup() {
+      chainListeners.add((chainId) => config.emitter.emit("change", { chainId }));
       listeners.add((account) => {
         if (account) {
           config.emitter.emit("change", {
@@ -413,6 +423,11 @@ export function burnerConnector() {
       return !!activeAccount;
     },
     async switchChain({ chainId }) {
+      // Only the networks this wallet supports: an unknown id must never
+      // fall back to another chain at send time.
+      if (!SUPPORTED_CHAINS.some((c) => c.id === chainId)) {
+        throw Object.assign(new Error(`Unsupported chain ${chainId}`), { code: 4902 });
+      }
       if (chainId !== activeChainId && openSigningRequests > 0) throw switchRefused();
       activeChainId = chainId;
       const chain = chainById(chainId);

@@ -179,3 +179,79 @@ describe("an instant wallet stays on test networks", () => {
     expect(await pending).toMatch(/^0x/);
   });
 });
+
+describe("typed data shows every signed field, and only those", () => {
+  const permit2 = {
+    types: {
+      EIP712Domain: [
+        { name: "name", type: "string" },
+        { name: "chainId", type: "uint256" },
+        { name: "verifyingContract", type: "address" },
+      ],
+      PermitDetails: [
+        { name: "token", type: "address" },
+        { name: "amount", type: "uint160" },
+        { name: "expiration", type: "uint48" },
+        { name: "nonce", type: "uint48" },
+      ],
+      PermitSingle: [
+        { name: "details", type: "PermitDetails" },
+        { name: "spender", type: "address" },
+        { name: "sigDeadline", type: "uint256" },
+      ],
+    },
+    primaryType: "PermitSingle",
+    domain: { name: "Permit2", chainId: 1983, verifyingContract: TO },
+    message: {
+      details: {
+        token: TO,
+        amount: "1461501637330902918203684832716283019655932542975",
+        expiration: "1",
+        nonce: "0",
+      },
+      spender: TO,
+      sigDeadline: "99999999999",
+    },
+  };
+
+  it("lists nested fields from the types, with the permit warning", () => {
+    const d = approvalDetails(
+      "eth_signTypedData_v4",
+      [account.address, JSON.stringify(permit2)],
+      1983,
+    )!;
+    const names = d.typed!.fields.map((f) => f.name);
+    expect(names).toContain("details.amount");
+    expect(names).toContain("details.token");
+    expect(names).toContain("sigDeadline");
+    expect(d.typed!.risky).toBe(true);
+    // Values in full, not cut off.
+    expect(d.typed!.fields.find((f) => f.name === "details.amount")!.value).toBe(
+      permit2.message.details.amount,
+    );
+  });
+
+  it("refuses junk keys the signature would ignore (they could bury real fields)", async () => {
+    const padded = {
+      ...permit2,
+      message: {
+        ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`note${i}`, "x"])),
+        ...permit2.message,
+      },
+    };
+    const h = harness();
+    await expect(
+      h.provider.request({
+        method: "eth_signTypedData_v4",
+        params: [account.address, JSON.stringify(padded)],
+      } as never),
+    ).rejects.toMatchObject({ code: -32602 });
+    expect(h.asked).toHaveLength(0);
+    const d = approvalDetails(
+      "eth_signTypedData_v4",
+      [account.address, JSON.stringify(padded)],
+      1983,
+    )!;
+    expect(d.typed!.unreadable).toBe(true);
+  });
+});

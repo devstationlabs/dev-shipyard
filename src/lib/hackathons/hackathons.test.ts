@@ -42,7 +42,6 @@ import {
   insertEvent,
   readEntries,
   releaseContract,
-  releasePayoutTx,
   reservePayoutTx,
   shardCap,
   shardOf,
@@ -734,16 +733,19 @@ describe("store", () => {
 
   it("one transaction backs one prize across every event", async () => {
     const tx = `0x${"ab".repeat(32)}`;
-    await reservePayoutTx(store, 1990, tx, "event-a", "w1", 1);
-    await reservePayoutTx(store, 1990, tx, "event-a", "w1", 2);
+    const release = await reservePayoutTx(store, 1990, tx, "event-a", "w1", 1);
+    expect(release).not.toBeNull();
+    // A duplicate request for the same prize gets no release: it cannot give
+    // back the first request's reservation.
+    expect(await reservePayoutTx(store, 1990, tx, "event-a", "w1", 2)).toBeNull();
     await expect(reservePayoutTx(store, 1990, tx, "event-b", "w1", 3)).rejects.toThrow(
       "another prize",
     );
     await expect(
       reservePayoutTx(store, 1990, tx.toUpperCase().replace("0X", "0x"), "event-a", "w2", 3),
     ).rejects.toThrow("another prize");
-    // A recording that failed releases it.
-    await releasePayoutTx(store, 1990, tx, "event-a", "w1");
+    // A recording that failed releases it (only the request that reserved).
+    await release!();
     await reservePayoutTx(store, 1990, tx, "event-b", "w1", 4);
   });
 

@@ -55,6 +55,14 @@ function ErrorLine({ error }: { error: string | null }) {
   );
 }
 
+/** The password just typed at sign-up or sign-in, kept in memory only (never
+ *  stored or put in the address) so confirming the email does not ask for it
+ *  again. After a reload the confirm form asks for it. */
+let justTyped: { email: string; password: string } | null = null;
+const remember = (email: string, password: string) => {
+  justTyped = { email: email.trim().toLowerCase(), password };
+};
+
 function useSubmit() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +94,7 @@ export function SignUpForm({ next }: { next?: string }) {
     void run(async () => {
       if (!accept) throw new Error("Accept the terms to continue.");
       await authAction("register", { name, email, password, acceptTerms: accept });
+      remember(email, password);
       navigate({ to: "/hackathons/verify", search: { email, next } });
     });
   };
@@ -170,6 +179,7 @@ export function SignInForm({ next }: { next?: string }) {
     void run(async () => {
       const r = await authAction<{ needsVerification?: boolean }>("login", { email, password });
       if (r.needsVerification) {
+        remember(email, password);
         navigate({ to: "/hackathons/verify", search: { email, next } });
         return;
       }
@@ -250,12 +260,15 @@ export function VerifyForm({ email, next }: { email: string; next?: string }) {
   const refresh = useRefreshMe();
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
+  const known = justTyped?.email === email.trim().toLowerCase() ? justTyped.password : "";
+  const [password, setPassword] = useState(known);
   const { busy, error, run } = useSubmit();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      await authAction("verify", { email, code });
+      await authAction("verify", { email, code, password });
+      justTyped = null;
       await refresh();
       navigate({ to: next && next.startsWith("/hackathons") ? next : "/hackathons/account" });
     });
@@ -267,6 +280,20 @@ export function VerifyForm({ email, next }: { email: string; next?: string }) {
         <Label htmlFor="v-code">6-digit code</Label>
         <CodeInput id="v-code" value={code} onChange={setCode} />
       </div>
+      {!known && (
+        <div>
+          <Label htmlFor="v-password">Password you chose at sign-up</Label>
+          <input
+            id="v-password"
+            type="password"
+            className={input}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+      )}
       <ErrorLine error={error} />
       <button type="submit" className={primary} disabled={busy || code.length !== 6}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" />} Confirm email

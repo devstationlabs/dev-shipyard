@@ -63,6 +63,7 @@ export function useRemixWalletBridge(
   const connectDeclinedAt = useRef(0);
   /** The signing request from Remix being answered, if any: one at a time. */
   const signing = useRef<string | null>(null);
+  const askingMainnet = useRef(false);
   const connectWaiters = useRef<Array<(ok: boolean) => void>>([]);
   const [requests, setRequests] = useState(0);
   /** The wallet script inside Remix said it is installed and talking. */
@@ -174,15 +175,22 @@ export function useRemixWalletBridge(
             }),
           confirmMainnet: () =>
             new Promise<boolean>((resolve) => {
+              // One question at a time: a second ask while one is open is
+              // declined rather than replacing (and stranding) the first.
+              if (askingMainnet.current) return resolve(false);
+              askingMainnet.current = true;
               setMainnetAsk(() => (ok: boolean) => {
+                askingMainnet.current = false;
                 setMainnetAsk(null);
                 resolve(ok);
               });
             }),
           selectedChainId: () => live.current.preferredChainId,
           switchChain: async (target) => {
-            setPreferred(target);
+            // The wallet first: if it refuses (an approval is open), DevStation's
+            // selected network stays where the wallet is.
             if (live.current.isConnected) await switchChainAsync({ chainId: target });
+            setPreferred(target);
           },
           read: (target, m2, p2) =>
             publicClient(target).request({ method: m2, params: p2 } as never) as Promise<unknown>,

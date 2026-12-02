@@ -24,6 +24,7 @@ import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import { contractLabelRegistryAbi } from "@/lib/abis/contractLabelRegistry";
 import { templateRegistryAbi } from "@/lib/abis/templateRegistry";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
+import { typedIsRisky, typedRows } from "./typed-fields";
 
 export type RequestKind = "deploy" | "call" | "transfer" | "message" | "typed-data";
 
@@ -78,6 +79,10 @@ export interface ApprovalDetails {
     fields: Array<{ name: string; value: string }>;
     /** The typed data could not be read: nothing can be checked. */
     unreadable?: boolean;
+    /** Can hand over tokens, orders or execution rights. */
+    risky?: boolean;
+    version?: string;
+    salt?: string;
   };
 }
 
@@ -270,27 +275,47 @@ export function approvalDetails(
   const typed: NonNullable<ApprovalDetails["typed"]> = { fields: [] };
   try {
     const td = (typeof raw === "string" ? JSON.parse(raw) : raw) as {
-      domain?: { name?: string; chainId?: unknown; verifyingContract?: string };
+      types?: Record<string, Array<{ name: string; type: string }>>;
+      domain?: {
+        name?: string;
+        version?: unknown;
+        chainId?: unknown;
+        verifyingContract?: string;
+        salt?: unknown;
+      };
       primaryType?: string;
       message?: Record<string, unknown>;
     };
-    const message = td.message ?? {};
+    if (!td || typeof td !== "object" || !td.types || !td.primaryType)
+      throw new Error("unreadable");
     typed.app = td.domain?.name ? String(td.domain.name).slice(0, 80) : undefined;
+    typed.version =
+      td.domain?.version !== undefined ? String(td.domain.version).slice(0, 40) : undefined;
+    typed.salt = td.domain?.salt !== undefined ? String(td.domain.salt) : undefined;
     typed.contract = td.domain?.verifyingContract;
     typed.chainId = td.domain?.chainId !== undefined ? String(td.domain.chainId) : undefined;
-    typed.primaryType = td.primaryType ? String(td.primaryType).slice(0, 80) : undefined;
-    const keys = [
-      ...TYPED_KEYS.filter((k) => k in message),
-      ...Object.keys(message).filter((k) => !TYPED_KEYS.includes(k)),
-    ];
-    typed.fields = keys.slice(0, 16).map((k) => ({
-      name: k,
-      value: String(JSON.stringify(message[k])).slice(0, 160),
-    }));
-    if (!td || typeof td !== "object") throw new Error("unreadable");
+    typed.primaryType = String(td.primaryType).slice(0, 80);
+    // Every field the signature covers, read from the types, in full.
+    const rows = typedRows(td.types, td.primaryType, td.message ?? {});
+    const key = (n: string) => {
+      const i = TYPED_KEYS.indexOf(
+        n
+          .split(".")
+          .pop()!
+          .replace(/\[\d+\]$/, ""),
+      );
+      return i < 0 ? TYPED_KEYS.length : i;
+    };
+    typed.fields = [...rows].sort((a, b) => key(a.name) - key(b.name));
+    typed.risky = typedIsRisky(td.types, td.primaryType, rows);
   } catch {
     typed.unreadable = true;
-    typed.fields = [{ name: "data", value: String(raw ?? "").slice(0, 600) }];
+    typed.fields = [
+      {
+        name: "data",
+        value: String(typeof raw === "string" ? raw : JSON.stringify(raw ?? "")).slice(0, 600),
+      },
+    ];
   }
   return { kind: "typed-data", network, dataBytes: 0, typed };
 }

@@ -8,6 +8,7 @@
 // once, and handed on in a canonical form. Anything else is refused.
 
 import { isAddress, type Hex } from "viem";
+import { TypedShapeError, typedRows } from "./typed-fields";
 
 export class SigningRequestError extends Error {
   constructor(
@@ -78,6 +79,14 @@ function parseTyped(raw: unknown): TypedDataPayload {
   if (!isPlainObject(message)) throw bad("The typed data has no message.");
   if (!(primaryType in types) && primaryType !== "EIP712Domain") {
     throw bad(`The typed data does not define its primary type ${primaryType}.`);
+  }
+  // The message must be exactly what its types define: keys the signature
+  // would ignore are refused, so the screen can show every signed field.
+  try {
+    typedRows(types as never, primaryType, message);
+  } catch (error) {
+    if (error instanceof TypedShapeError) throw bad(error.message);
+    throw error;
   }
   return value as unknown as TypedDataPayload;
 }

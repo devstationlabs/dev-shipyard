@@ -57,7 +57,6 @@ import {
   readEvent,
   readProof,
   releaseContract,
-  releasePayoutTx,
   reservePayoutTx,
   saveProof,
   updateEntry,
@@ -582,7 +581,10 @@ export const Route = createFileRoute("/api/hackathons")({
               const winner = event.winners.find((w) => w.id === body.winner);
               const owner = winner && ownerOfSubmission(entries, winner.submissionId);
               if (!winner || !owner) throw new RuleError(404, "No such winner.");
-              const recipient = entries[owner]?.wallet ?? null;
+              // Paid to the winner's wallet as linked now (it may have been
+              // linked or changed after the deadline), else the one on entry.
+              const ownerAccount = await (await userStore())?.byId(owner);
+              const recipient = ownerAccount?.wallet?.address ?? entries[owner]?.wallet ?? null;
               if (!isWallet(recipient))
                 throw new RuleError(409, "The winner has not linked a wallet for payouts yet.");
               const payer = myWallet;
@@ -603,7 +605,7 @@ export const Route = createFileRoute("/api/hackathons")({
               if (!check.ok) throw new RuleError(422, check.message);
               const hash = body.txHash.toLowerCase();
               const chainId = winner.chainId!;
-              await reservePayoutTx(store, chainId, hash, event.id, winner.id, now);
+              const release = await reservePayoutTx(store, chainId, hash, event.id, winner.id, now);
               try {
                 const saved = await changeEvent(store, event.id, (e) =>
                   recordPayout(e, me, winner.id, {
@@ -616,9 +618,7 @@ export const Route = createFileRoute("/api/hackathons")({
                 );
                 return answer(saved!, entries);
               } catch (error) {
-                await releasePayoutTx(store, chainId, hash, event.id, winner.id).catch(
-                  () => undefined,
-                );
+                if (release) await release().catch(() => undefined);
                 throw error;
               }
             }
