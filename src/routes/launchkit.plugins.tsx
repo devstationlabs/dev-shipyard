@@ -4,7 +4,6 @@ import { z } from "zod";
 import { toast } from "sonner";
 import {
   ArrowRight,
-  BookOpen,
   Code2,
   Columns2,
   Droplets,
@@ -14,9 +13,11 @@ import {
   Link2,
   Loader2,
   Lock,
+  Menu,
   Network,
-  PanelRightOpen,
+  Power,
   Puzzle,
+  Settings2,
   ShieldAlert,
   ShieldCheck,
   SquareTerminal,
@@ -24,13 +25,11 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { ClientOnly } from "@/components/shared/ClientOnly";
 import { PluginFrame } from "@/components/plugins/PluginFrame";
 import { PluginMonogram } from "@/components/plugins/PluginMonogram";
 import { cn } from "@/lib/utils";
 import { PERMISSIONS, type Permission, type PluginManifest } from "@/lib/plugins/manifest";
-import { brandOf } from "@/lib/plugins/official/brand";
 import { fetchManifest, usePluginStore, usePlugins, type PluginEntry } from "@/lib/plugins/store";
 import { useWorkspaceStore } from "@/lib/workspace-store";
 import { LISTED_PLUGINS } from "@/lib/plugins/listed";
@@ -38,9 +37,23 @@ import { LISTED_PLUGINS } from "@/lib/plugins/listed";
 // Plugins: QIE's tools inside DevStation. The official ones come installed;
 // partners publish a manifest and anyone can add it by URL (or by an
 // "Add to DevStation" link: /launchkit/plugins?install=<manifest URL>).
+//
+// Two panes: the list of plugins on the left (a slim rail when collapsed, a
+// sheet on phones) and the selected plugin's own panel on the right, inline
+// in the page. ?p=<id> is the selection; ?p=manage shows installing, enabling
+// and building plugins instead.
+
+const MANAGE = "manage";
 
 export const Route = createFileRoute("/launchkit/plugins")({
-  validateSearch: z.object({ install: z.string().max(500).optional() }),
+  validateSearch: z.object({
+    install: z.string().max(500).optional(),
+    p: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .optional()
+      .catch(undefined),
+  }),
   head: () => ({ meta: [{ title: "Plugins: DevStation" }] }),
   component: () => (
     <ClientOnly fallback={null}>
@@ -51,7 +64,7 @@ export const Route = createFileRoute("/launchkit/plugins")({
 
 const NETWORK: Record<number, string> = { 1983: "QIE Testnet", 1990: "QIE Mainnet" };
 
-/** What each permission looks like on a card: an icon and a word. */
+/** What each permission looks like: an icon and a word. */
 const PERMISSION_UI: Record<Permission, { icon: typeof Wallet; label: string }> = {
   wallet: { icon: Wallet, label: "Wallet" },
   editor: { icon: FileCode2, label: "Editor" },
@@ -60,185 +73,614 @@ const PERMISSION_UI: Record<Permission, { icon: typeof Wallet; label: string }> 
 };
 const READS = "Reads QIE contracts and balances";
 
+/** The list collapsed to a rail, remembered in this browser. */
+const COLLAPSED_KEY = "devstation-plugins-list-collapsed";
+function loadCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function PluginsPage() {
-  const { install } = Route.useSearch();
+  const { install, p } = Route.useSearch();
   const navigate = useNavigate();
   const hydrate = usePluginStore((s) => s.hydrate);
   useEffect(() => hydrate(), [hydrate]);
   const plugins = usePlugins();
-  const [open, setOpen] = useState<PluginEntry | null>(null);
+  const [collapsed, setCollapsed] = useState(loadCollapsed);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
-  const official = plugins.filter((p) => p.official);
-  const added = plugins.filter((p) => !p.official);
-  const listed = LISTED_PLUGINS.filter((l) => !plugins.some((p) => p.manifest.id === l.id));
+  const official = plugins.filter((x) => x.official);
+  const added = plugins.filter((x) => !x.official);
+  const firstEnabled = plugins.find((x) => x.enabled && x.manifest.panel)?.manifest.id;
+  // An install link opens Manage, where its review screen is.
+  const selected = p ?? (install ? MANAGE : (firstEnabled ?? MANAGE));
+  const entry = plugins.find((x) => x.manifest.id === selected) ?? null;
+  const view = selected === MANAGE || !entry ? MANAGE : selected;
+
+  // The address always names what is shown, the default included.
+  const hydrated = usePluginStore((s) => s.hydrated);
+  useEffect(() => {
+    if (hydrated && !p && !install) {
+      void navigate({ to: "/launchkit/plugins", search: { p: selected }, replace: true });
+    }
+  }, [hydrated, p, install, selected, navigate]);
+
+  const select = (id: string) => {
+    setSheetOpen(false);
+    void navigate({ to: "/launchkit/plugins", search: { p: id }, replace: true });
+  };
+  const toggleList = () => {
+    // One button: the rail on wide screens, the sheet on phones.
+    if (window.matchMedia("(min-width: 768px)").matches) {
+      setCollapsed((c) => {
+        try {
+          localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+        } catch {
+          /* storage blocked: lasts for this visit */
+        }
+        return !c;
+      });
+    } else setSheetOpen((o) => !o);
+  };
+
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheetOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetOpen]);
+
+  const list = (rail: boolean) => (
+    <PluginList official={official} added={added} selected={view} rail={rail} onSelect={select} />
+  );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 md:px-8">
-      <PageHeader
-        breadcrumb={["LaunchKit", "Plugins"]}
-        title="Plugins"
-        subtitle="QIE tools inside DevStation: swap, lend, names and test QIE, next to your code."
-        className="px-0 sm:px-0 lg:px-0"
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/docs/plugins"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
-            >
-              <BookOpen className="h-4 w-4" /> Build a plugin
-            </Link>
-            <Link
-              to="/launchkit/editor"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover"
-            >
-              <Columns2 className="h-4 w-4" /> Plugins in the editor
-            </Link>
-          </div>
-        }
-      />
+    <div className="flex h-[calc(100dvh-49px)] min-h-[480px] md:h-dvh">
+      {/* Left: the list, or a slim rail. */}
+      <aside
+        aria-label="Plugins"
+        className={cn(
+          "hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 motion-reduce:transition-none md:flex",
+          collapsed ? "w-[60px]" : "w-64",
+        )}
+      >
+        {list(collapsed)}
+      </aside>
 
-      {/* Hero row: what a plugin is allowed to do, at a glance. */}
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        <Fact
-          icon={<ShieldCheck className="h-4 w-4" />}
-          tone="success"
-          title={`${official.length} official plugins`}
-          text="Reviewed by DevStation and installed for you."
-        />
-        <Fact
-          icon={<Lock className="h-4 w-4" />}
-          tone="info"
-          title="Sandboxed"
-          text="No access to your files, keys or pages."
-        />
-        <Fact
-          icon={<Wallet className="h-4 w-4" />}
-          tone="primary"
-          title="You approve every transaction"
-          text="Each one shows on DevStation's review screen."
-        />
-      </div>
+      {/* Phones: the same list as a sheet. */}
+      {sheetOpen && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-black/50 animate-in fade-in duration-200 motion-reduce:animate-none"
+            onClick={() => setSheetOpen(false)}
+          />
+          <aside
+            aria-label="Plugins"
+            className="absolute inset-y-0 left-0 flex w-[82%] max-w-[300px] flex-col border-r border-border bg-surface shadow-2xl animate-in slide-in-from-left duration-200 motion-reduce:animate-none"
+          >
+            <div className="flex h-12 items-center justify-between border-b border-border px-3">
+              <span className="text-sm font-semibold text-foreground">Plugins</span>
+              <button
+                onClick={() => setSheetOpen(false)}
+                aria-label="Close the list"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {list(false)}
+          </aside>
+        </div>
+      )}
 
-      <SectionTitle title="Official" sub="Built and reviewed by DevStation for QIE" />
-      <div className="grid gap-4 md:grid-cols-2">
-        {official.map((p) => (
-          <PluginCard key={p.manifest.id} entry={p} onOpen={() => setOpen(p)} />
+      {/* Right: the selected plugin, inline. */}
+      <section className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-2.5">
+          <button
+            onClick={toggleList}
+            aria-label="Show or hide the plugin list"
+            title="Plugin list"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          {view === MANAGE || !entry ? (
+            <h1 className="truncate text-sm font-semibold text-foreground">Manage plugins</h1>
+          ) : (
+            <PluginBar entry={entry} />
+          )}
+        </div>
+        <div className="relative min-h-0 flex-1">
+          {view === MANAGE || !entry ? (
+            <ManageView
+              plugins={plugins}
+              install={install}
+              onInstalled={() =>
+                void navigate({ to: "/launchkit/plugins", search: { p: MANAGE }, replace: true })
+              }
+            />
+          ) : !entry.enabled ? (
+            <TurnedOff entry={entry} />
+          ) : entry.manifest.panel ? (
+            <PluginFrame
+              // A fresh frame per plugin, and when its manifest or grants change.
+              key={`${entry.manifest.id}@${entry.manifest.version}:${entry.granted.join(",")}`}
+              entry={entry}
+              host={{}}
+            />
+          ) : (
+            <NoPanel entry={entry} />
+          )}
+        </div>
+        {view !== MANAGE && entry && !entry.official && entry.enabled && (
+          <p className="flex items-center gap-1.5 border-t border-border bg-warning/5 px-4 py-2 text-xs text-warning">
+            <ShieldAlert className="h-3.5 w-3.5" /> Unreviewed plugin · sandboxed: it cannot read
+            your files, keys or pages.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function PluginList({
+  official,
+  added,
+  selected,
+  rail,
+  onSelect,
+}: {
+  official: PluginEntry[];
+  added: PluginEntry[];
+  selected: string;
+  rail: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const group = (title: string, items: PluginEntry[]) =>
+    items.length > 0 && (
+      <div className="space-y-0.5">
+        {rail ? (
+          <div className="mx-auto my-2 h-px w-6 bg-border" aria-hidden="true" />
+        ) : (
+          <p className="px-2.5 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-meta">
+            {title}
+          </p>
+        )}
+        {items.map((x) => (
+          <ListItem
+            key={x.manifest.id}
+            entry={x}
+            rail={rail}
+            active={selected === x.manifest.id}
+            onSelect={() => onSelect(x.manifest.id)}
+          />
         ))}
       </div>
+    );
+  return (
+    <nav className="flex min-h-0 flex-1 flex-col">
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", rail ? "px-2 py-1" : "px-2 py-1")}>
+        {group("Official", official)}
+        {group("Added by you", added)}
+      </div>
+      <div className="border-t border-border p-2">
+        <button
+          onClick={() => onSelect(MANAGE)}
+          aria-current={selected === MANAGE ? "page" : undefined}
+          title="Manage: add, turn on or off, build"
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-[10px] text-sm transition-colors",
+            rail ? "h-10 justify-center" : "h-10 px-2.5",
+            selected === MANAGE
+              ? "bg-primary/10 font-medium text-primary"
+              : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+          )}
+        >
+          <Settings2 className="h-4 w-4 shrink-0" />
+          {!rail && <span>Manage</span>}
+        </button>
+      </div>
+    </nav>
+  );
+}
 
-      <SectionTitle title="Added by you" sub="Partner plugins you installed by URL" />
-      {added.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-[16px] border border-dashed border-border px-6 py-8 text-center">
-          <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-surface-2">
-            <Puzzle className="h-5 w-5 text-meta" />
-          </span>
-          <p className="text-sm font-medium text-foreground">No plugins added yet</p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            Partners publish a manifest. Paste its URL below: you see what it is and what it asks
-            for before anything is installed.
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {added.map((p) => (
-            <PluginCard key={p.manifest.id} entry={p} onOpen={() => setOpen(p)} />
-          ))}
-        </div>
+function ListItem({
+  entry,
+  rail,
+  active,
+  onSelect,
+}: {
+  entry: PluginEntry;
+  rail: boolean;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const { manifest, enabled } = entry;
+  const networks = manifest.networks.map((n) => NETWORK[n]).join(", ");
+  return (
+    <button
+      onClick={onSelect}
+      aria-current={active ? "page" : undefined}
+      title={
+        rail ? `${manifest.name}${enabled ? "" : " (off)"} · ${networks}` : manifest.description
+      }
+      className={cn(
+        "relative flex w-full items-center gap-2.5 rounded-[10px] text-left transition-colors",
+        rail ? "h-11 justify-center" : "h-12 px-2",
+        active ? "bg-surface-2 ring-1 ring-border" : "hover:bg-surface-2/60",
       )}
-
-      {listed.length > 0 && (
+    >
+      {active && (
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary"
+        />
+      )}
+      <PluginMonogram
+        manifest={manifest}
+        size={30}
+        className={cn(!enabled && "opacity-40 grayscale")}
+      />
+      {!rail && (
         <>
-          <SectionTitle title="Partner plugins" sub="Reviewed for listing; still sandboxed" />
-          <div className="grid gap-4 md:grid-cols-2">
-            {listed.map((l) => (
-              <div
-                key={l.id}
-                className="flex items-start gap-3 rounded-[16px] border border-border bg-surface p-5"
-              >
-                <PluginMonogram manifest={{ id: l.id, name: l.name }} size={40} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[15px] font-semibold text-foreground">{l.name}</p>
-                  <p className="text-xs text-muted-foreground">{l.publisher}</p>
-                  <p
-                    className="mt-1.5 line-clamp-2 text-sm text-muted-foreground"
-                    title={l.description}
-                  >
-                    {l.description}
-                  </p>
-                  <Link
-                    to="/launchkit/plugins"
-                    search={{ install: l.manifestUrl }}
-                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-primary/60 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
-                  >
-                    Review and add
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
+          <span className="min-w-0 flex-1">
+            <span
+              className={cn(
+                "block truncate text-sm font-medium",
+                enabled ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {manifest.name}
+            </span>
+            <span className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+              {manifest.networks.map((n) => (
+                <span
+                  key={n}
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ background: `var(--series-${n})` }}
+                />
+              ))}
+              <span className="truncate">{networks.replace(/QIE /g, "")}</span>
+            </span>
+          </span>
+          {enabled ? (
+            <span className="h-2 w-2 shrink-0 rounded-full bg-success" title="On" />
+          ) : (
+            <span className="shrink-0 rounded-full bg-surface-2 px-1.5 text-[10.5px] text-muted-foreground">
+              Off
+            </span>
+          )}
         </>
       )}
+    </button>
+  );
+}
 
-      <AddPlugin
-        initialUrl={install}
-        onDone={() => void navigate({ to: "/launchkit/plugins", search: {}, replace: true })}
-      />
-
-      <div className="mt-4 grid gap-4 md:grid-cols-[1.6fr_1fr]">
-        <div className="rounded-[16px] border border-border bg-surface p-5">
-          <div className="flex items-start gap-3">
-            <IconTile>
-              <Code2 className="h-4 w-4" />
-            </IconTile>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[15px] font-semibold text-foreground">Build a plugin</p>
-                <Link
-                  to="/docs/plugins"
-                  className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                >
-                  Guide <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                A manifest and a sandboxed page using DevStation&apos;s SDK. Submit it to be listed
-                here.
-              </p>
-            </div>
-          </div>
-          <SubmitPlugin />
-        </div>
+/** The bar above a plugin: its name and what you can do with it. */
+function PluginBar({ entry }: { entry: PluginEntry }) {
+  const { manifest, enabled } = entry;
+  const setEnabled = usePluginStore((s) => s.setEnabled);
+  return (
+    <>
+      <h1 className="min-w-0 truncate text-sm font-semibold text-foreground">{manifest.name}</h1>
+      <span className="hidden sm:inline-flex">
+        <TrustBadge official={entry.official} />
+      </span>
+      <span className="flex-1" />
+      {enabled && manifest.panel && (
         <Link
-          to="/launchkit/remix"
-          className="group flex flex-col justify-between gap-4 rounded-[16px] border border-border bg-surface p-5 transition-colors hover:border-primary/50"
+          to="/launchkit/editor"
+          search={{ plugin: manifest.id }}
+          title="Open it beside the editor"
+          className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-border px-2.5 text-sm text-muted-foreground transition-colors hover:border-primary/60 hover:text-primary"
         >
-          <div className="flex items-start gap-3">
-            <IconTile>
-              <Puzzle className="h-4 w-4" />
-            </IconTile>
-            <div>
-              <p className="text-[15px] font-semibold text-foreground">QIE for Remix</p>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                The same QIE tools inside the Remix IDE.
-              </p>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
-            Open Remix IDE{" "}
-            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-          </span>
+          <Columns2 className="h-4 w-4" />
+          <span className="hidden md:inline">Beside editor</span>
+        </Link>
+      )}
+      {manifest.homepage && (
+        <a
+          href={manifest.homepage}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`Open ${manifest.homepage} in a new tab`}
+          className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2 text-sm text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+        >
+          <ExternalLink className="h-4 w-4" />
+          <span className="hidden lg:inline">Open in new tab</span>
+        </a>
+      )}
+      <Switch
+        checked={enabled}
+        onChange={(on) => setEnabled(manifest.id, on)}
+        label={`${manifest.name} on`}
+      />
+    </>
+  );
+}
+
+function TurnedOff({ entry }: { entry: PluginEntry }) {
+  const setEnabled = usePluginStore((s) => s.setEnabled);
+  const { manifest } = entry;
+  return (
+    <div className="flex h-full items-center justify-center p-6">
+      <div className="flex max-w-sm flex-col items-center text-center">
+        <PluginMonogram manifest={manifest} size={56} className="opacity-50 grayscale" />
+        <p className="mt-4 text-base font-semibold text-foreground">
+          {manifest.name} is turned off
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{manifest.description}</p>
+        <button
+          onClick={() => setEnabled(manifest.id, true)}
+          className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover"
+        >
+          <Power className="h-4 w-4" /> Enable
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NoPanel({ entry }: { entry: PluginEntry }) {
+  const { manifest } = entry;
+  return (
+    <div className="flex h-full items-center justify-center p-6">
+      <div className="flex max-w-sm flex-col items-center text-center">
+        <PluginMonogram manifest={manifest} size={56} />
+        <p className="mt-4 text-base font-semibold text-foreground">{manifest.name}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          This plugin has no panel: it adds{" "}
+          {manifest.commands?.length ? "terminal commands" : "code and context"} in the editor.
+        </p>
+        <Link
+          to="/launchkit/editor"
+          className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-border px-4 text-sm font-medium text-foreground hover:border-primary/60 hover:text-primary"
+        >
+          Open the editor
         </Link>
       </div>
+    </div>
+  );
+}
 
-      {open && <PanelDrawer entry={open} onClose={() => setOpen(null)} />}
+/** Manage: trust notes, every plugin's switch, adding by URL, building. */
+function ManageView({
+  plugins,
+  install,
+  onInstalled,
+}: {
+  plugins: PluginEntry[];
+  install?: string;
+  onInstalled: () => void;
+}) {
+  const official = plugins.filter((x) => x.official);
+  const added = plugins.filter((x) => !x.official);
+  const listed = LISTED_PLUGINS.filter((l) => !plugins.some((x) => x.manifest.id === l.id));
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-4xl px-4 pb-16 pt-6 md:px-8">
+        <h2 className="text-xl font-semibold tracking-tight text-foreground">Plugins</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          QIE tools inside DevStation: swap, lend, names and test QIE, next to your code.
+        </p>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <Fact
+            icon={<ShieldCheck className="h-4 w-4" />}
+            tone="success"
+            title={`${official.length} official plugins`}
+            text="Reviewed by DevStation and installed for you."
+          />
+          <Fact
+            icon={<Lock className="h-4 w-4" />}
+            tone="info"
+            title="Sandboxed"
+            text="No access to your files, keys or pages."
+          />
+          <Fact
+            icon={<Wallet className="h-4 w-4" />}
+            tone="primary"
+            title="You approve every transaction"
+            text="Each one shows on DevStation's review screen."
+          />
+        </div>
+
+        <SectionTitle title="Installed" sub="Switch any off; official ones stay installed" />
+        <div className="divide-y divide-border overflow-hidden rounded-[16px] border border-border bg-surface">
+          {[...official, ...added].map((x) => (
+            <ManageRow key={x.manifest.id} entry={x} />
+          ))}
+        </div>
+
+        {listed.length > 0 && (
+          <>
+            <SectionTitle title="Partner plugins" sub="Reviewed for listing; still sandboxed" />
+            <div className="grid gap-3 md:grid-cols-2">
+              {listed.map((l) => (
+                <div
+                  key={l.id}
+                  className="flex items-start gap-3 rounded-[16px] border border-border bg-surface p-4"
+                >
+                  <PluginMonogram manifest={{ id: l.id, name: l.name }} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-semibold text-foreground">{l.name}</p>
+                    <p className="text-xs text-muted-foreground">{l.publisher}</p>
+                    <p
+                      className="mt-1.5 line-clamp-2 text-sm text-muted-foreground"
+                      title={l.description}
+                    >
+                      {l.description}
+                    </p>
+                    <Link
+                      to="/launchkit/plugins"
+                      search={{ install: l.manifestUrl, p: MANAGE }}
+                      className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-primary/60 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                    >
+                      Review and add
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        <AddPlugin initialUrl={install} onDone={onInstalled} />
+
+        <div className="mt-4 grid gap-4 md:grid-cols-[1.6fr_1fr]">
+          <div className="rounded-[16px] border border-border bg-surface p-5">
+            <div className="flex items-start gap-3">
+              <IconTile>
+                <Code2 className="h-4 w-4" />
+              </IconTile>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[15px] font-semibold text-foreground">Build a plugin</p>
+                  <Link
+                    to="/docs/plugins"
+                    className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                  >
+                    Guide <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  A manifest and a sandboxed page using DevStation&apos;s SDK. Submit it to be
+                  listed here.
+                </p>
+              </div>
+            </div>
+            <SubmitPlugin />
+          </div>
+          <Link
+            to="/launchkit/remix"
+            className="group flex flex-col justify-between gap-4 rounded-[16px] border border-border bg-surface p-5 transition-colors hover:border-primary/50"
+          >
+            <div className="flex items-start gap-3">
+              <IconTile>
+                <Puzzle className="h-4 w-4" />
+              </IconTile>
+              <div>
+                <p className="text-[15px] font-semibold text-foreground">QIE for Remix</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  The same QIE tools inside the Remix IDE.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
+              Open Remix IDE{" "}
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One installed plugin in Manage: its switch, permissions, code and commands. */
+function ManageRow({ entry }: { entry: PluginEntry }) {
+  const { manifest, official, enabled } = entry;
+  const setEnabled = usePluginStore((s) => s.setEnabled);
+  const remove = usePluginStore((s) => s.remove);
+  const navigate = useNavigate();
+  const perms = manifest.permissions.filter((perm) => entry.granted.includes(perm));
+
+  const addSnippet = (path: string, code: string) => {
+    const ws = useWorkspaceStore.getState();
+    ws.hydrate();
+    const full = `plugins/${manifest.id}/${path}`;
+    // Snippets that import a sibling come with it.
+    const siblings = (manifest.snippets ?? []).filter(
+      (s) => s.path !== path && code.includes(`"./${s.path}"`),
+    );
+    ws.importEntries([
+      { path: full, content: code },
+      ...siblings.map((s) => ({ path: `plugins/${manifest.id}/${s.path}`, content: s.code })),
+    ]);
+    toast.success(`Added ${full}`, {
+      action: { label: "Open editor", onClick: () => void navigate({ to: "/launchkit/editor" }) },
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
+      <div className={cn("flex min-w-0 flex-1 gap-3", !enabled && "opacity-60")}>
+        <PluginMonogram manifest={manifest} size={40} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-[15px] font-semibold text-foreground">{manifest.name}</span>
+            <span className="font-mono text-[11px] text-meta">v{manifest.version}</span>
+            <TrustBadge official={official} />
+            {manifest.networks.map((n) => (
+              <NetworkBadge key={n} chainId={n} />
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{manifest.publisher}</p>
+          <p className="mt-1.5 text-sm text-muted-foreground">{manifest.description}</p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <PermissionChip icon={Network} label="Read chain" title={READS} />
+            {perms.map((perm) => (
+              <PermissionChip
+                key={perm}
+                icon={PERMISSION_UI[perm].icon}
+                label={PERMISSION_UI[perm].label}
+                title={PERMISSIONS[perm]}
+              />
+            ))}
+            {manifest.commands?.map((c) => (
+              <code
+                key={c.name}
+                title={`${c.usage}: ${c.about}`}
+                className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+              >
+                {manifest.id} {c.name}
+              </code>
+            ))}
+            {manifest.snippets?.map((s) => (
+              <button
+                key={s.path}
+                onClick={() => addSnippet(s.path, s.code)}
+                title={`Add ${s.name} to the editor`}
+                className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                <FilePlus className="h-3 w-3 shrink-0" />
+                <span className="truncate">{s.path}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 pl-[52px] sm:pl-0">
+        {!official && (
+          <button
+            onClick={() => {
+              remove(manifest.id);
+              toast.success(`Removed ${manifest.name}`);
+            }}
+            className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-xs text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Remove
+          </button>
+        )}
+        <Switch
+          checked={enabled}
+          onChange={(on) => setEnabled(manifest.id, on)}
+          label={`${manifest.name} on`}
+        />
+      </div>
     </div>
   );
 }
 
 function SectionTitle({ title, sub }: { title: string; sub?: string }) {
   return (
-    <div className="mb-3 mt-10 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h2 className="text-lg font-semibold tracking-tight text-foreground">{title}</h2>
+    <div className="mb-3 mt-8 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <h2 className="text-base font-semibold tracking-tight text-foreground">{title}</h2>
       {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
     </div>
   );
@@ -340,191 +782,6 @@ function Switch({
   );
 }
 
-function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void }) {
-  const { manifest, official, enabled } = entry;
-  const setEnabled = usePluginStore((s) => s.setEnabled);
-  const remove = usePluginStore((s) => s.remove);
-  const navigate = useNavigate();
-  const { from, to } = brandOf(manifest.id);
-  const perms = manifest.permissions.filter((perm) => entry.granted.includes(perm));
-
-  const addSnippet = (path: string, code: string) => {
-    const ws = useWorkspaceStore.getState();
-    ws.hydrate();
-    const full = `plugins/${manifest.id}/${path}`;
-    // Snippets that import a sibling come with it.
-    const siblings = (manifest.snippets ?? []).filter(
-      (s) => s.path !== path && code.includes(`"./${s.path}"`),
-    );
-    ws.importEntries([
-      { path: full, content: code },
-      ...siblings.map((s) => ({ path: `plugins/${manifest.id}/${s.path}`, content: s.code })),
-    ]);
-    toast.success(`Added ${full}`, {
-      action: { label: "Open editor", onClick: () => void navigate({ to: "/launchkit/editor" }) },
-    });
-  };
-
-  return (
-    <article
-      data-plugin={manifest.id}
-      className={cn(
-        "group relative flex min-w-0 flex-col overflow-hidden rounded-[16px] border bg-surface shadow-sm transition-all duration-200 motion-reduce:transition-none",
-        enabled
-          ? "border-border hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0"
-          : "border-border/60",
-      )}
-    >
-      {/* Brand accent: a top line and a soft glow. */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[3px]"
-        style={{ background: `linear-gradient(90deg, ${from}, ${to})` }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full opacity-[0.13] blur-3xl transition-opacity duration-300 group-hover:opacity-25"
-        style={{ background: `radial-gradient(closest-side, ${from}, ${to})` }}
-      />
-
-      <div className={cn("relative flex flex-1 flex-col p-5", !enabled && "opacity-60")}>
-        <div className="flex items-start gap-3.5">
-          <PluginMonogram manifest={manifest} size={46} />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="text-[17px] font-semibold tracking-tight text-foreground">
-                {manifest.name}
-              </h3>
-              <span className="font-mono text-[11px] text-meta">v{manifest.version}</span>
-            </div>
-            <p className="text-xs text-muted-foreground">{manifest.publisher}</p>
-          </div>
-          <Switch
-            checked={enabled}
-            onChange={(on) => setEnabled(manifest.id, on)}
-            label={`${manifest.name} on`}
-          />
-        </div>
-
-        <p
-          className="mt-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground"
-          title={manifest.description}
-        >
-          {manifest.description}
-        </p>
-
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <TrustBadge official={official} />
-          {manifest.networks.map((n) => (
-            <NetworkBadge key={n} chainId={n} />
-          ))}
-        </div>
-
-        {/* What it may do, beyond reading the chain. */}
-        <div className="mt-4 flex flex-wrap items-center gap-1.5">
-          <span className="mr-0.5 text-[11px] font-medium uppercase tracking-wider text-meta">
-            Can
-          </span>
-          <PermissionChip icon={Network} label="Read chain" title={READS} />
-          {perms.map((perm) => (
-            <PermissionChip
-              key={perm}
-              icon={PERMISSION_UI[perm].icon}
-              label={PERMISSION_UI[perm].label}
-              title={PERMISSIONS[perm]}
-            />
-          ))}
-        </div>
-
-        {((manifest.commands?.length ?? 0) > 0 || (manifest.snippets?.length ?? 0) > 0) && (
-          <div className="mt-4 space-y-2 rounded-[12px] border border-border bg-background/50 p-3">
-            {(manifest.commands?.length ?? 0) > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <SquareTerminal className="h-3.5 w-3.5 text-meta" aria-label="Terminal commands" />
-                {manifest.commands?.map((c) => (
-                  <code
-                    key={c.name}
-                    title={`${c.usage}: ${c.about}`}
-                    className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
-                  >
-                    {manifest.id} {c.name}
-                  </code>
-                ))}
-              </div>
-            )}
-            {(manifest.snippets?.length ?? 0) > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <FilePlus className="h-3.5 w-3.5 text-meta" aria-label="Add to the editor" />
-                {manifest.snippets?.map((s) => (
-                  <button
-                    key={s.path}
-                    onClick={() => addSnippet(s.path, s.code)}
-                    title={`Add ${s.name} to the editor`}
-                    className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-                  >
-                    <span className="truncate">{s.path}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="relative flex flex-wrap items-center gap-2 border-t border-border bg-background/40 px-5 py-3">
-        {manifest.panel && (
-          <>
-            <button
-              data-open
-              onClick={onOpen}
-              disabled={!enabled}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <PanelRightOpen className="h-4 w-4" /> Open
-            </button>
-            {enabled ? (
-              <Link
-                to="/launchkit/editor"
-                search={{ plugin: manifest.id }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
-              >
-                <Columns2 className="h-4 w-4" /> Open beside editor
-              </Link>
-            ) : (
-              <span className="text-xs text-muted-foreground">Turn it on to open it</span>
-            )}
-          </>
-        )}
-        <div className="ml-auto flex items-center gap-1">
-          {manifest.homepage && (
-            <a
-              href={manifest.homepage}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={manifest.homepage}
-              className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-xs text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{new URL(manifest.homepage).hostname}</span>
-            </a>
-          )}
-          {!official && (
-            <button
-              onClick={() => {
-                remove(manifest.id);
-                toast.success(`Removed ${manifest.name}`);
-              }}
-              className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-xs text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Remove
-            </button>
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
-
 function PermissionChip({
   icon: Icon,
   label,
@@ -541,93 +798,6 @@ function PermissionChip({
     >
       <Icon className="h-3 w-3" /> {label}
     </span>
-  );
-}
-
-function PanelDrawer({ entry, onClose }: { entry: PluginEntry; onClose: () => void }) {
-  const { manifest } = entry;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-black/55 backdrop-blur-[2px] animate-in fade-in duration-200 motion-reduce:animate-none"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={manifest.name}
-        className="relative flex h-full w-full flex-col bg-background shadow-2xl animate-in slide-in-from-right-8 fade-in duration-300 motion-reduce:animate-none md:w-[min(780px,94vw)] md:border-l md:border-border"
-      >
-        {/* Window bar: where you are and what you can do with the window. The
-            plugin's own header, inside the frame, carries its identity. */}
-        <div className="flex h-12 items-center gap-2 border-b border-border bg-surface px-3">
-          <button
-            onClick={onClose}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-sm text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
-          >
-            <Puzzle className="h-4 w-4" />
-            <span className="hidden sm:inline">Plugins</span>
-          </button>
-          <span className="text-meta" aria-hidden="true">
-            /
-          </span>
-          <h2 className="min-w-0 truncate text-sm font-semibold text-foreground">
-            {manifest.name}
-          </h2>
-          <span className="hidden sm:inline-flex">
-            <TrustBadge official={entry.official} />
-          </span>
-          <span className="flex-1" />
-          <Link
-            to="/launchkit/editor"
-            search={{ plugin: manifest.id }}
-            title="Open beside the editor"
-            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-border px-2.5 text-sm text-muted-foreground transition-colors hover:border-primary/60 hover:text-primary"
-          >
-            <Columns2 className="h-4 w-4" />
-            <span className="hidden md:inline">Beside editor</span>
-          </Link>
-          {manifest.homepage && (
-            <a
-              href={manifest.homepage}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={manifest.homepage}
-              className="hidden h-8 w-8 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground sm:inline-flex"
-            >
-              <ExternalLink className="h-4 w-4" />
-            </a>
-          )}
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
-          >
-            <X className="h-4.5 w-4.5" />
-          </button>
-        </div>
-        <div className="relative min-h-0 flex-1">
-          <PluginFrame entry={entry} host={{}} />
-        </div>
-        {!entry.official && (
-          <p className="flex items-center gap-1.5 border-t border-border bg-warning/5 px-4 py-2 text-xs text-warning">
-            <ShieldAlert className="h-3.5 w-3.5" /> Unreviewed plugin · sandboxed: it cannot read
-            your files, keys or pages.
-          </p>
-        )}
-      </div>
-    </div>
   );
 }
 
