@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Person } from "@/components/hackathon-app/Person";
+import { Comments } from "@/components/hackathon-app/Comments";
 import { Eyebrow } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { PhaseChip, inputCls } from "@/components/hackathons/bits";
@@ -27,6 +28,7 @@ import {
   useHackathons,
   useProject,
   useRefreshProjects,
+  type ProjectComment,
   type ProjectEntry,
   type ProjectView,
 } from "@/lib/hackathons/client";
@@ -66,10 +68,20 @@ function ProjectPage() {
         </Link>
       </div>
     );
-  return <ProjectBody p={q.data.project} entries={q.data.entries} />;
+  return (
+    <ProjectBody p={q.data.project} entries={q.data.entries} comments={q.data.comments ?? []} />
+  );
 }
 
-function ProjectBody({ p, entries }: { p: ProjectView; entries: ProjectEntry[] }) {
+function ProjectBody({
+  p,
+  entries,
+  comments,
+}: {
+  p: ProjectView;
+  entries: ProjectEntry[];
+  comments: ProjectComment[];
+}) {
   const me = useMe();
   const navigate = useNavigate();
   const refresh = useRefreshProjects();
@@ -288,6 +300,7 @@ function ProjectBody({ p, entries }: { p: ProjectView; entries: ProjectEntry[] }
               </>
             )}
           </section>
+          <Comments project={p} comments={comments} />
         </div>
 
         <aside className="space-y-4">

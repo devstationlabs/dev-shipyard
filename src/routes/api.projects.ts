@@ -5,6 +5,11 @@ import type { User } from "@/lib/users/model";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { PROJECT_ID, RuleError, phaseOf, pid } from "@/lib/hackathons/model";
 import {
+  COMMENT_ID,
+  addComment,
+  commentInputSchema,
+  deleteComment,
+  newCommentId,
   createProject,
   editProject,
   inviteToProject,
@@ -29,7 +34,11 @@ import {
   noteInvites,
   projectsOf,
   readProject,
+  changeComments,
+  readComments,
 } from "@/lib/hackathons/projects.server";
+import { userStore } from "@/lib/users/store.server";
+import { sendMail } from "@/lib/mail.server";
 import { hackathonStore, listSummaries, readEvent } from "@/lib/hackathons/store.server";
 import { resolvePeople } from "@/lib/hackathons/people.server";
 import type { DocStore } from "@/lib/records/doc-store.server";
@@ -58,6 +67,12 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("leave"), id }),
   z.object({ action: z.literal("like"), id, like: z.boolean() }),
   z.object({ action: z.literal("delete"), id }),
+  z.object({ action: z.literal("comment"), id, comment: z.unknown() }),
+  z.object({
+    action: z.literal("delete-comment"),
+    id,
+    commentId: z.string().regex(COMMENT_ID),
+  }),
 ]);
 
 const fail = (status: number, message: string) => Response.json({ ok: false, message }, { status });
@@ -102,6 +117,24 @@ async function entriesOf(store: DocStore, p: Project) {
   );
 }
 
+/** Email the project's owner about a new comment, at most once every ten
+ *  minutes per project, and never about their own. */
+const lastTold = new Map<string, number>();
+async function tellTheTeam(p: Project, from: User, text: string) {
+  if (from.id === p.owner) return;
+  const now = Date.now();
+  if (now - (lastTold.get(p.id) ?? 0) < 10 * 60_000) return;
+  lastTold.set(p.id, now);
+  const owner = await (await userStore())?.byId(p.owner);
+  if (!owner?.emailVerified) return;
+  const quote = text.length > 300 ? `${text.slice(0, 299)}…` : text;
+  await sendMail({
+    to: owner.email,
+    subject: `New comment on ${p.title}`,
+    text: `${from.name} commented on ${p.title}:\n\n${quote}\n\nReply at https://hackathon.devstation.online/p/${p.id}`,
+  });
+}
+
 export const Route = createFileRoute("/api/projects")({
   server: {
     handlers: {
@@ -119,7 +152,11 @@ export const Route = createFileRoute("/api/projects")({
             const p = await readProject(store, one);
             const view = p ? viewProject(p, viewer) : null;
             if (!p || !view) return fail(404, "No such project.");
-            return Response.json({ ok: true, project: view, entries: await entriesOf(store, p) });
+            const [entries, comments] = await Promise.all([
+              entriesOf(store, p),
+              readComments(store, p.id),
+            ]);
+            return Response.json({ ok: true, project: view, entries, comments });
           }
           if (url.searchParams.has("mine")) {
             if (!viewer) return fail(401, "Sign in to see your projects.");
@@ -211,6 +248,26 @@ export const Route = createFileRoute("/api/projects")({
               return answer(
                 await changeProject(store, body.id, (p) => likeProject(p, me, body.like)),
               );
+            case "comment": {
+              if (!checkRateLimit(`proj:comment:${me}`, 30, HOUR))
+                throw new RuleError(429, "You are commenting a lot. Try again in a while.");
+              const input = parse(commentInputSchema, body.comment);
+              const p = await readProject(store, body.id);
+              if (!p || !viewProject(p, me)) throw new RuleError(404, "No such project.");
+              const comments = await changeComments(store, p.id, (items) =>
+                addComment(items, p, me, input, newCommentId(), now),
+              );
+              void tellTheTeam(p, actor, input.body).catch(() => undefined);
+              return Response.json({ ok: true, project: viewProject(p, me), comments });
+            }
+            case "delete-comment": {
+              const p = await readProject(store, body.id);
+              if (!p || !viewProject(p, me)) throw new RuleError(404, "No such project.");
+              const comments = await changeComments(store, p.id, (items) =>
+                deleteComment(items, p, me, body.commentId),
+              );
+              return Response.json({ ok: true, project: viewProject(p, me), comments });
+            }
             case "delete": {
               const p = await readProject(store, body.id);
               if (!p) throw new RuleError(404, "No such project.");

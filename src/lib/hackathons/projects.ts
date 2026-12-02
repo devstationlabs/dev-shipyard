@@ -38,9 +38,9 @@ export const projectInputSchema = z.object({
   appUrl: optionalUrl,
   repoUrl: optionalUrl,
   videoUrl: optionalUrl,
-  /** Screenshots, as https links to images. */
+  /** Screenshots: images uploaded to DevStation, or https links. */
   images: z
-    .array(httpsUrl)
+    .array(z.union([z.string().regex(/^\/api\/project-images\?id=img-[a-z0-9]{16,40}$/), httpsUrl]))
     .max(PROJECT_IMAGES_MAX, `At most ${PROJECT_IMAGES_MAX} images`)
     .default([]),
   chainId: z.union([z.literal(1983), z.literal(1990), z.literal(0)]).default(0),
@@ -226,4 +226,105 @@ export function newProjectId(title: string): string {
   const id = `p-${projectSlug(title)}-${rand}`;
   if (!PROJECT_ID.test(id)) throw new RuleError(500, "Could not make a project id.");
   return id;
+}
+
+// --- comments ------------------------------------------------------------------------
+
+export const COMMENTS_MAX = 1000;
+export const COMMENT_ID = /^c-[a-z0-9]{8,24}$/;
+
+export const commentInputSchema = z.object({
+  body: z.string().trim().min(1, "Write a comment").max(2000, "Keep it under 2,000 characters"),
+  /** Replying to a comment (one level of replies). */
+  parentId: z.string().regex(COMMENT_ID).optional(),
+});
+export type CommentInput = z.output<typeof commentInputSchema>;
+
+export interface ProjectComment {
+  id: string;
+  by: string;
+  body: string;
+  at: number;
+  parentId?: string;
+  /** Removed by its author or the project's owner while it had replies: the
+   *  replies stay, the text goes. */
+  deleted?: boolean;
+}
+
+export function addComment(
+  comments: ProjectComment[],
+  p: Project,
+  by: string,
+  input: CommentInput,
+  id: string,
+  now: number,
+): ProjectComment[] {
+  if (!p.published) throw new RuleError(409, "Comments open once the project is published.");
+  if (comments.length >= COMMENTS_MAX)
+    throw new RuleError(409, "This project has reached its comment limit.");
+  if (input.parentId) {
+    const parent = comments.find((c) => c.id === input.parentId);
+    if (!parent || parent.deleted) throw new RuleError(404, "That comment is gone.");
+    if (parent.parentId) throw new RuleError(400, "Reply to the first comment in the thread.");
+  }
+  return [
+    ...comments,
+    {
+      id,
+      by: pid(by),
+      body: input.body,
+      at: now,
+      ...(input.parentId ? { parentId: input.parentId } : {}),
+    },
+  ];
+}
+
+/** The author, or the project's owner (moderation), removes a comment. One
+ *  with replies keeps its place, emptied; one without goes. */
+export function deleteComment(
+  comments: ProjectComment[],
+  p: Project,
+  by: string,
+  commentId: string,
+): ProjectComment[] {
+  const me = pid(by);
+  const c = comments.find((x) => x.id === commentId);
+  if (!c || c.deleted) throw new RuleError(404, "No such comment.");
+  if (c.by !== me && p.owner !== me)
+    throw new RuleError(403, "Only its author or the project's owner can remove a comment.");
+  const hasReplies = comments.some((x) => x.parentId === c.id);
+  const next = hasReplies
+    ? comments.map((x) => (x.id === c.id ? { ...x, body: "", deleted: true } : x))
+    : comments.filter((x) => x.id !== c.id);
+  // A reply's removal can leave an emptied parent with nothing under it.
+  return next.filter((x) => !(x.deleted && !next.some((y) => y.parentId === x.id)));
+}
+
+export function newCommentId(): string {
+  return `c-${Array.from(crypto.getRandomValues(new Uint8Array(8)))
+    .map((b) => b.toString(36).padStart(2, "0"))
+    .join("")
+    .slice(0, 14)}`;
+}
+
+// --- uploaded images ------------------------------------------------------------------
+
+/** Images uploaded to DevStation are served from here (api/project-images). */
+export const UPLOADED_IMAGE = /^\/api\/project-images\?id=img-[a-z0-9]{16,40}$/;
+export const IMAGE_MAX_BYTES = 3 * 1024 * 1024;
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+export type ImageType = (typeof IMAGE_TYPES)[number];
+
+/** What an image really is, from its first bytes (never from the name or the
+ *  type the browser claims). SVG and anything else is refused. */
+export function sniffImage(bytes: Uint8Array): ImageType | null {
+  const b = (i: number) => bytes[i];
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to));
+  if (bytes.length >= 8 && b(0) === 0x89 && ascii(1, 4) === "PNG" && b(4) === 0x0d && b(5) === 0x0a)
+    return "image/png";
+  if (bytes.length >= 3 && b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return "image/jpeg";
+  if (bytes.length >= 6 && (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a"))
+    return "image/gif";
+  if (bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  return null;
 }

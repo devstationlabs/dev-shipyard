@@ -8,7 +8,13 @@
 
 import type { DocStore } from "@/lib/records/doc-store.server";
 import { PROJECT_ID, RuleError, pid } from "./model";
-import { PROJECTS_PER_OWNER, projectSummary, type Project, type ProjectSummary } from "./projects";
+import {
+  PROJECTS_PER_OWNER,
+  projectSummary,
+  type Project,
+  type ProjectComment,
+  type ProjectSummary,
+} from "./projects";
 
 const key = (id: string) => `projects/${id}`;
 const byKey = (account: string) => `projects-by/${pid(account)}`;
@@ -169,4 +175,29 @@ export async function noteEvent(store: DocStore, account: string, eventId: strin
 
 export async function eventsOf(store: DocStore, account: string): Promise<string[]> {
   return (await store.get<Ids>(eventsByKey(account)))?.ids ?? [];
+}
+
+// --- comments ---------------------------------------------------------------------
+
+const commentsKey = (id: string) => `projects/${id}/comments`;
+
+interface Comments {
+  items: ProjectComment[];
+}
+
+export async function readComments(store: DocStore, id: string): Promise<ProjectComment[]> {
+  if (!PROJECT_ID.test(id)) return [];
+  return (await store.get<Comments>(commentsKey(id)))?.items ?? [];
+}
+
+export async function changeComments(
+  store: DocStore,
+  id: string,
+  change: (items: ProjectComment[]) => ProjectComment[],
+): Promise<ProjectComment[]> {
+  if (!PROJECT_ID.test(id)) throw new RuleError(404, "No such project.");
+  const saved = await store.update<Comments>(commentsKey(id), (cur) => ({
+    items: change(cur?.items ?? []),
+  }));
+  return saved.items;
 }

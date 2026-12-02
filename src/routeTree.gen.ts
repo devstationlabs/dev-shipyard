@@ -35,6 +35,7 @@ import { Route as ApiHackathonHostsRouteImport } from './routes/api.hackathon-ho
 import { Route as ApiHackathonsRouteImport } from './routes/api.hackathons'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
 import { Route as ApiPluginsRouteImport } from './routes/api.plugins'
+import { Route as ApiProjectImagesRouteImport } from './routes/api.project-images'
 import { Route as ApiProjectsRouteImport } from './routes/api.projects'
 import { Route as ApiPublishRouteImport } from './routes/api.publish'
 import { Route as ApiRepoAgentRouteImport } from './routes/api.repo-agent'
@@ -262,6 +263,11 @@ const ApiListingsRoute = ApiListingsRouteImport.update({
 const ApiPluginsRoute = ApiPluginsRouteImport.update({
   id: '/api/plugins',
   path: '/api/plugins',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProjectImagesRoute = ApiProjectImagesRouteImport.update({
+  id: '/api/project-images',
+  path: '/api/project-images',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiProjectsRoute = ApiProjectsRouteImport.update({
@@ -793,6 +799,7 @@ export interface FileRoutesByFullPath {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
+  '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
@@ -916,6 +923,7 @@ export interface FileRoutesByTo {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
+  '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
@@ -1041,6 +1049,7 @@ export interface FileRoutesById {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/plugins': typeof ApiPluginsRoute
+  '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
   '/api/repo-agent': typeof ApiRepoAgentRoute
@@ -1169,6 +1178,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
+    | '/api/project-images'
     | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
@@ -1292,6 +1302,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
+    | '/api/project-images'
     | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
@@ -1416,6 +1427,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/plugins'
+    | '/api/project-images'
     | '/api/projects'
     | '/api/publish'
     | '/api/repo-agent'
@@ -1543,6 +1555,7 @@ export interface RootRouteChildren {
   ApiHackathonsRoute: typeof ApiHackathonsRoute
   ApiListingsRoute: typeof ApiListingsRoute
   ApiPluginsRoute: typeof ApiPluginsRoute
+  ApiProjectImagesRoute: typeof ApiProjectImagesRoute
   ApiProjectsRoute: typeof ApiProjectsRoute
   ApiPublishRoute: typeof ApiPublishRoute
   ApiRepoAgentRoute: typeof ApiRepoAgentRoute
@@ -1756,6 +1769,13 @@ declare module '@tanstack/react-router' {
       path: '/api/plugins'
       fullPath: '/api/plugins'
       preLoaderRoute: typeof ApiPluginsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/project-images': {
+      id: '/api/project-images'
+      path: '/api/project-images'
+      fullPath: '/api/project-images'
+      preLoaderRoute: typeof ApiProjectImagesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/projects': {
@@ -2669,6 +2689,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHackathonsRoute: ApiHackathonsRoute,
   ApiListingsRoute: ApiListingsRoute,
   ApiPluginsRoute: ApiPluginsRoute,
+  ApiProjectImagesRoute: ApiProjectImagesRoute,
   ApiProjectsRoute: ApiProjectsRoute,
   ApiPublishRoute: ApiPublishRoute,
   ApiRepoAgentRoute: ApiRepoAgentRoute,

@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it } from "bun:test";
 type Handler = (ctx: { request: Request }) => Promise<Response>;
 let projects: Record<string, Handler>;
 let hacks: Record<string, Handler>;
+let images: Record<string, Handler>;
 const sessions: Record<string, string> = {};
 const ids: Record<string, string> = {};
 const T = Date.now();
@@ -40,6 +41,7 @@ beforeAll(async () => {
     (r as { options: { server: { handlers: Record<string, Handler> } } }).options.server.handlers;
   projects = handlers((await import("@/routes/api.projects")).Route);
   hacks = handlers((await import("@/routes/api.hackathons")).Route);
+  images = handlers((await import("@/routes/api.project-images")).Route);
   for (const who of ["host", "ana", "ben", "cai"]) await account(who);
 });
 
@@ -240,5 +242,124 @@ describe("projects", () => {
     expect(list.body.projects.map((p: { id: string }) => p.id)).not.toContain(id);
     const bens = await P("ben", undefined, "?mine=1");
     expect(bens.body.projects.map((p: { id: string }) => p.id)).not.toContain(id);
+  });
+});
+
+// A 1x1 PNG.
+const PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  ),
+  (c) => c.charCodeAt(0),
+);
+const upload = async (who: string | null, project: string, bytes: Uint8Array, name = "a.png") => {
+  const form = new FormData();
+  form.set("file", new Blob([bytes as unknown as BlobPart]), name);
+  form.set("project", project);
+  const res = await images.POST({
+    request: new Request("https://hackathon.example/api/project-images", {
+      method: "POST",
+      headers: who ? { cookie: sessions[who] } : {},
+      body: form,
+    }),
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return { status: res.status, body: (await res.json()) as any };
+};
+
+describe("project comments and images", () => {
+  let id = "";
+
+  it("uploads screenshots for the team only, and never SVG", async () => {
+    const r = await P("ana", { action: "create", project: { ...draft, images: [] } });
+    id = r.body.project.id;
+    expect((await upload(null, id, PNG)).status).toBe(401);
+    expect((await upload("cai", id, PNG)).status).toBe(403);
+    const svg = new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+    );
+    expect((await upload("ana", id, svg, "a.png")).status).toBe(415);
+    expect((await upload("ana", id, new Uint8Array(4 * 1024 * 1024))).status).toBe(413);
+
+    const ok = await upload("ana", id, PNG);
+    expect(ok.status).toBe(200);
+    expect(ok.body.url).toMatch(/^\/api\/project-images\?id=img-/);
+
+    // Served as what it is, and nothing more.
+    const res = await images.GET({
+      request: new Request(`https://hackathon.example${ok.body.url}`),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
+
+    // The project keeps it as a screenshot.
+    const saved = await P("ana", {
+      action: "update",
+      id,
+      project: { ...draft, images: [ok.body.url, "https://example.com/b.png"] },
+    });
+    expect(saved.body.project.images[0]).toBe(ok.body.url);
+    // Other site paths are not images.
+    const bad = await P("ana", {
+      action: "update",
+      id,
+      project: { ...draft, images: ["/api/auth"] },
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it("takes comments once published, with replies", async () => {
+    // A draft is private: strangers do not see it, and its team cannot
+    // comment until it is published.
+    expect((await P("ben", { action: "comment", id, comment: { body: "Nice!" } })).status).toBe(
+      404,
+    );
+    expect((await P("ana", { action: "comment", id, comment: { body: "Note" } })).status).toBe(409);
+    await P("ana", { action: "publish", id, published: true });
+    expect((await P(null, { action: "comment", id, comment: { body: "Hi" } })).status).toBe(401);
+    const c = await P("ben", {
+      action: "comment",
+      id,
+      comment: { body: "How do you handle refunds?" },
+    });
+    expect(c.status).toBe(200);
+    const parentId = c.body.comments[0].id;
+    const reply = await P("ana", {
+      action: "comment",
+      id,
+      comment: { body: "Streams stop and the balance returns.", parentId },
+    });
+    expect(reply.body.comments).toHaveLength(2);
+    expect(reply.body.comments[1].parentId).toBe(parentId);
+    // No replies to replies.
+    const deep = await P("cai", {
+      action: "comment",
+      id,
+      comment: { body: "And?", parentId: reply.body.comments[1].id },
+    });
+    expect(deep.status).toBe(400);
+    const page = await P(null, undefined, `?id=${id}`);
+    expect(page.body.comments.map((x: { body: string }) => x.body)).toEqual([
+      "How do you handle refunds?",
+      "Streams stop and the balance returns.",
+    ]);
+  });
+
+  it("lets the author or the owner remove a comment, nobody else", async () => {
+    const list = (await P(null, undefined, `?id=${id}`)).body.comments;
+    const [parent, reply] = list;
+    expect((await P("cai", { action: "delete-comment", id, commentId: parent.id })).status).toBe(
+      403,
+    );
+    // The parent has a reply: it stays, emptied.
+    const r1 = await P("ben", { action: "delete-comment", id, commentId: parent.id });
+    expect(r1.body.comments).toHaveLength(2);
+    expect(r1.body.comments[0]).toMatchObject({ deleted: true, body: "" });
+    // The owner removes the reply; the emptied parent goes with it.
+    const r2 = await P("ana", { action: "delete-comment", id, commentId: reply.id });
+    expect(r2.body.comments).toEqual([]);
   });
 });

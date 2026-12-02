@@ -1,10 +1,15 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ImagePlus, Loader2, Plus, X } from "lucide-react";
+import { ImagePlus, Loader2, Plus, UploadCloud, X } from "lucide-react";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
-import { projectAction, useRefreshProjects, type ProjectView } from "@/lib/hackathons/client";
-import { PROJECT_IMAGES_MAX, projectInputSchema } from "@/lib/hackathons/projects";
+import {
+  projectAction,
+  uploadProjectImage,
+  useRefreshProjects,
+  type ProjectView,
+} from "@/lib/hackathons/client";
+import { IMAGE_MAX_BYTES, PROJECT_IMAGES_MAX, projectInputSchema } from "@/lib/hackathons/projects";
 import { card } from "./summit-styles";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +55,43 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
     setImage("");
     setError(null);
   };
+
+  // Uploading screenshots: chosen, dropped or pasted files, a few at a time.
+  const [uploading, setUploading] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const upload = async (files: FileList | File[]) => {
+    setError(null);
+    const room = PROJECT_IMAGES_MAX - form.images.length;
+    const list = [...files].filter((f) => f.type.startsWith("image/")).slice(0, Math.max(0, room));
+    if (!list.length) {
+      if (room <= 0) setError(`A project has at most ${PROJECT_IMAGES_MAX} images.`);
+      return;
+    }
+    for (const file of list) {
+      if (file.size > IMAGE_MAX_BYTES) {
+        setError(`${file.name} is over 3 MB.`);
+        continue;
+      }
+      setUploading((n) => n + 1);
+      try {
+        const url = await uploadProjectImage(file, project?.id);
+        setForm((f) =>
+          f.images.length < PROJECT_IMAGES_MAX ? { ...f, images: [...f.images, url] } : f,
+        );
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  };
+  const move = (from: number, to: number) =>
+    setForm((f) => {
+      const images = [...f.images];
+      const [x] = images.splice(from, 1);
+      images.splice(to, 0, x);
+      return { ...f, images };
+    });
 
   const save = async () => {
     setError(null);
@@ -178,7 +220,8 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
       <section className={cn(card, "space-y-5 p-6")}>
         <h2 className="text-lg font-medium text-foreground">Screenshots</h2>
         <p className="-mt-3 text-sm text-muted-foreground">
-          Links to images (https), up to {PROJECT_IMAGES_MAX}. The first one is the cover.
+          Up to {PROJECT_IMAGES_MAX} images: PNG, JPEG, WebP or GIF, 3 MB each. The first one is the
+          cover.
         </p>
         {form.images.length > 0 && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -199,6 +242,15 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
                     Cover
                   </span>
                 )}
+                {i > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => move(i, 0)}
+                    className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-[#0b0b0e] opacity-0 shadow transition group-hover:opacity-100 focus:opacity-100"
+                  >
+                    Make cover
+                  </button>
+                )}
                 <button
                   type="button"
                   aria-label="Remove image"
@@ -212,24 +264,66 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
           </div>
         )}
         {form.images.length < PROJECT_IMAGES_MAX && (
-          <div className="flex gap-2">
-            <input
-              className={inputCls}
-              value={image}
-              onChange={(e) => setImage(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addImage();
-                }
+          <>
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
               }}
-              placeholder="https://…/screenshot.png"
-              aria-label="Image link"
-            />
-            <button type="button" onClick={addImage} className={cn(ghostCls, "shrink-0")}>
-              <ImagePlus className="h-4 w-4" /> Add
-            </button>
-          </div>
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                void upload(e.dataTransfer.files);
+              }}
+              className={cn(
+                "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-6 py-8 text-center transition",
+                dragging
+                  ? "border-primary bg-primary/5"
+                  : "border-border hover:border-primary/50 hover:bg-surface-2/50",
+              )}
+            >
+              {uploading > 0 ? (
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              ) : (
+                <UploadCloud className="h-6 w-6 text-meta" />
+              )}
+              <span className="text-sm font-medium text-foreground">
+                {uploading > 0 ? "Uploading…" : "Drop screenshots here, or choose files"}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {PROJECT_IMAGES_MAX - form.images.length} more allowed
+              </span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                multiple
+                className="sr-only"
+                onChange={(e) => {
+                  if (e.target.files) void upload(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <div className="flex gap-2">
+              <input
+                className={inputCls}
+                value={image}
+                onChange={(e) => setImage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addImage();
+                  }
+                }}
+                placeholder="Or paste an image link: https://…"
+                aria-label="Image link"
+              />
+              <button type="button" onClick={addImage} className={cn(ghostCls, "shrink-0")}>
+                <ImagePlus className="h-4 w-4" /> Add
+              </button>
+            </div>
+          </>
         )}
       </section>
 
@@ -261,7 +355,7 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
 
       {error && <p className="text-sm text-danger">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={save} disabled={busy} className={buttonCls}>
+        <button type="button" onClick={save} disabled={busy || uploading > 0} className={buttonCls}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
           {project ? "Save changes" : "Create project"}
         </button>

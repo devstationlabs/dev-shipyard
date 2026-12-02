@@ -6,7 +6,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EventView, ListItem } from "./model";
 import type { EntryProof } from "./proof.server";
-import type { ProjectSummary, ProjectView } from "./projects";
+import type { ProjectComment, ProjectSummary, ProjectView } from "./projects";
 
 export interface ListAnswer {
   events: ListItem[];
@@ -150,7 +150,7 @@ export function useProjects(by?: string) {
 
 // --- projects (api/projects) ------------------------------------------------------
 
-export type { ProjectSummary, ProjectView } from "./projects";
+export type { ProjectComment, ProjectSummary, ProjectView } from "./projects";
 export interface ProjectEntry {
   eventId: string;
   eventTitle: string;
@@ -187,7 +187,7 @@ export function useProject(id: string) {
     enabled: !!id,
     staleTime: 15_000,
     queryFn: () =>
-      getJson<{ project: ProjectView; entries: ProjectEntry[] }>(
+      getJson<{ project: ProjectView; entries: ProjectEntry[]; comments: ProjectComment[] }>(
         `/api/projects?id=${encodeURIComponent(id)}`,
       ),
   });
@@ -250,4 +250,41 @@ export function useRefreshProjects() {
     void qc.invalidateQueries({ queryKey: ["project-gallery"] });
     if (id) void qc.invalidateQueries({ queryKey: ["project", id] });
   };
+}
+
+/** Post or remove a comment; resolves with the project's comments now. */
+export async function commentAction(body: Record<string, unknown>): Promise<ProjectComment[]> {
+  const res = await fetch("/api/projects", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const answer = (await res.json().catch(() => null)) as {
+    comments?: ProjectComment[];
+    message?: string;
+  } | null;
+  if (!res.ok || !answer?.comments) {
+    throw new Error(
+      res.status === 401
+        ? "Sign in to DevStation Hackathons to comment."
+        : (answer?.message ?? "Could not post that. Try again."),
+    );
+  }
+  return answer.comments;
+}
+
+/** Upload a screenshot; resolves with the address to use as an image. */
+export async function uploadProjectImage(file: File, projectId?: string): Promise<string> {
+  const form = new FormData();
+  form.set("file", file);
+  if (projectId) form.set("project", projectId);
+  const res = await fetch("/api/project-images", {
+    method: "POST",
+    credentials: "same-origin",
+    body: form,
+  });
+  const answer = (await res.json().catch(() => null)) as { url?: string; message?: string } | null;
+  if (!res.ok || !answer?.url) throw new Error(answer?.message ?? "Could not upload that image.");
+  return answer.url;
 }
