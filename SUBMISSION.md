@@ -9,7 +9,7 @@
 
 | Field                | Value                              |
 | -------------------- | ---------------------------------- |
-| **Team Name**        | _[your team / handle]_             |
+| **Team Name**        | DevStation Labs                    |
 | **Project Name**     | DevStation                         |
 | **Project Category** | Developer Tooling / Infrastructure |
 | **Live App**         | https://devstation.online          |
@@ -18,10 +18,12 @@
 
 DevStation is the complete developer console for the QIE blockchain. It brings
 everything a builder needs to write, deploy, debug, and understand smart
-contracts into a single web app, with no setup and no backend, all running
-against the live QIE chain.
+contracts into a single web app, with nothing to install, all running against
+the live QIE chain. Compilation, signing and chain reads happen in the
+browser; a small server holds only what cannot: the AI key, the gas-sponsor
+and testnet-faucet wallets, publishing, GitHub sign-in and hackathon records.
 
-The platform unifies seven tools that usually live in separate products:
+The platform unifies tools that usually live in separate products:
 
 - **Code with AI**: an autonomous build agent. Describe a contract in plain
   English and it generates production-grade Solidity, compiles it in the
@@ -46,6 +48,15 @@ The platform unifies seven tools that usually live in separate products:
   across the ecosystem and powering the named contracts shown in Inspect.
 - **My Projects & Activity**: personal and ecosystem-wide deployment history,
   recorded onchain in a Project Registry.
+- **Remix IDE inside DevStation**: the full Remix IDE, on its own origin, using
+  the DevStation wallet: every Remix deploy and call is approved on
+  DevStation's screen, on QIE Testnet or Mainnet only.
+- **Hackathons and bounties**: organisers run events end to end, with
+  registration, submissions backed by on-chain deploy proof, judging, and
+  prize payouts checked on chain.
+- **Marketplace**: templates, apps and agent skills sold for QIE or QUSDC
+  through an on-chain marketplace contract, with paid files released only to
+  wallets the contract says have paid.
 
 DevStation is genuinely onchain: every deployment is recorded to onchain
 registries, all reads come from live QIE RPC, and it ships as an installable
@@ -60,16 +71,15 @@ single browser tab.
 | ------------------- | ---------------------------------------------- |
 | **Live App / Demo** | https://devstation.online                      |
 | **GitHub Repo**     | https://github.com/devstationlabs/dev-shipyard |
-| **Demo Video**      | _[paste your video URL once recorded]_         |
-| **Docs**            | https://devstation.online/docs                 |
+| **Demo Video**      | Script in [VIDEO_SCRIPT.md](./VIDEO_SCRIPT.md) |
+| **Docs**            | https://docs.devstation.online                 |
 
 ---
 
 ## 3. Social
 
-- **X / Twitter:** _[your handle]_
 - Launch thread covering Code with AI, Inspect, QIE Explorer, Contract Editor,
-  Templates, and the Label Registry.
+  Templates, the Label Registry, the Remix IDE and the hackathon hub.
 
 ---
 
@@ -95,10 +105,14 @@ and explore smart contracts from a single browser tab, fully onchain.
 - **Onchain:** viem / wagmi against live QIE Testnet and Mainnet RPC
 - **Compilation:** solc running in a browser Web Worker, with OpenZeppelin v5
   imports resolved from CDN
-- **AI:** pluggable provider (Anthropic / OpenAI-compatible / OpenRouter) via a
-  server proxy, with a text-protocol agent loop driving compile + deploy tools
+- **AI:** Qwen3.8 27B on the Fortytwo network through the app's `/api/ai`
+  server proxy (the key never reaches the browser), with an agent loop driving
+  compile + deploy tools
 - **Onchain registries:** ProjectRegistry (deployments) and
   ContractLabelRegistry (labels), deployed on QIE
+- **Server:** TanStack Start server routes on Netlify Functions; small JSON
+  records (usage quotas, the paying wallets' send ledger, hackathons) in
+  Netlify Blobs with compare-and-swap
 - **Delivery:** installable PWA, deployed on Netlify
 
 ## What Makes It Unique
@@ -112,7 +126,8 @@ and explore smart contracts from a single browser tab, fully onchain.
 
 ## What's Next
 
-- Onchain source verification once QIE's verifier supports it.
+- Enforce the full Content-Security-Policy (now report-only) once its reports
+  are quiet.
 - Multi-file project deploys and richer template categories.
 - Deeper analytics on the Explorer and ecosystem Activity feed.
 

@@ -10,11 +10,10 @@
 // concurrent function instance keeps its OWN map, so the effective limit is
 // (configured limit x live instances), and it resets whenever an instance is
 // recycled. Treat these numbers as friction, never as a security boundary.
-// For /api/sponsor-topup the real controls are the wallet signature
-// (lib/sponsor/request-auth.ts) and the rolling 24h on-chain budget; for
-// /api/ai it is the wallet grant plus per-wallet limits and the upstream
-// provider's own quota. If you need a hard
-// guarantee, move this to a shared store (Redis/Postgres) keyed the same way.
+// The hard, shared limits live elsewhere: daily quotas in
+// records/usage.server.ts and, for the paying wallets (gas sponsor, testnet
+// faucet), the send ledger in sponsor/ledger.server.ts, both on the shared
+// document store.
 
 interface Bucket {
   hits: number[]; // request timestamps (ms) within the current window

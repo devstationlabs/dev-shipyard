@@ -60,12 +60,29 @@ setup:
 - `[build.environment]`: `NODE_OPTIONS=--max-old-space-size=8192` (this
   app's dependency graph: wagmi, WalletConnect, Coinbase/MetaMask SDKs,
   Monaco: exceeds Node's default ~2 GB old-space heap during Nitro's final
-  bundling step without this) and `NITRO_PRESET=netlify` (pinned so a stray
-  build command can't fall back to the wrong preset).
+  bundling step without this), `NITRO_PRESET=netlify` (pinned so a stray
+  build command can't fall back to the wrong preset) and `BUN_VERSION`
+  (the same Bun as CI; keep the two in step).
 - `[functions]`: `directory = ".netlify/functions-internal"`,
   `node_bundler = "none"` (the Nitro bundle ships its own deps; don't let
   Netlify re-bundle them).
-- A long-cache header for hashed `/assets/*` files.
+- A long-cache header for hashed `/assets/*` files, and the security headers
+  for static files (the same set `src/lib/security/frame-headers.ts` adds to
+  rendered pages; a test keeps the report-only CSP identical in both).
+
+**Required on the production site:** `SESSION_SECRET` (32+ random bytes).
+It signs the wallet grant cookie and signs and encrypts the GitHub session;
+in production there is no fallback, so without it GitHub sign-in is off.
+
+**Netlify Blobs** is the document store for usage quotas, the paying
+wallets' send ledger, published apps and hackathons. It is available to
+Netlify functions with no setup. Gas sponsorship, the testnet drip and the
+QIE faucet fallback refuse to send when it is unavailable (they fail closed).
+
+**Netlify scans the repository for secrets after every build** and fails the
+deploy on a token-shaped string, even a fake one in a test. CI runs
+`scripts/check-secrets.ts` first so that fails in a pull request instead;
+build test fixtures from parts at runtime.
 
 All client-readable env vars use the **`VITE_`** prefix: Vite inlines them
 into the browser bundle at **build time**, so set them in the host dashboard
@@ -307,10 +324,13 @@ own faucet has no public API, so this sends from a DevStation testnet wallet:
 | `TESTNET_DRIP_DAILY_BUDGET_QIE` | `200`   | Rolling 24h ceiling (stops at 90%)   |
 
 Each request is signed by the wallet being funded; a wallet that already has
-test QIE gets nothing; a wallet is funded once per 24h (read from the faucet
-wallet's on-chain history, so it holds across instances); and there are
-per-IP and global limits. Without the key, new wallets are pointed at
-https://www.qie.digital/faucet instead.
+test QIE gets nothing; there are per-IP and global limits and a shared daily
+quota; and a wallet is funded once per 24h within the rolling budget, both
+kept in the send ledger (below), so they hold across instances. Without the
+key, or when the faucet wallet is low or over budget, the drip asks QIE's own
+faucet API (`https://www.qie.digital/api/faucet`, 2 test QIE per wallet per
+24h) instead, at most once per wallet per day and 60 times a day in all
+(`USAGE_CAP_QIEFAUCET_*`).
 
 **This is genuinely new infrastructure, not a config toggle to flip lightly.**
 Unlike `PRIVATE_KEY` above (which holds the contracts' privileged roles but
@@ -325,14 +345,20 @@ a gas payer.** Requests are authenticated: the caller must sign a message
 is sent to, and that signature is bound to the address + chain and expires
 after 5 minutes, so it cannot be replayed. Signing costs no gas, so a wallet
 with a zero balance can still request. On top of that, requests are
-rate-limited per wallet, per IP and globally, and `src/routes/api.sponsor-topup.ts`
-enforces three hard limits:
+rate-limited per wallet, per IP and globally. The caller must also be signed
+in to DevStation (the grant cookie from `/api/access`) as that same wallet.
+`src/routes/api.sponsor-topup.ts` then enforces these hard limits:
 
-- **One top-up per wallet per 24 hours**, read from the sponsor wallet's own
-  on-chain transaction history, so it holds across server instances and
-  restarts (unlike the in-process rate limiter).
-- **Deploys estimated above 6,000,000 gas are not sponsored** (`too_large`),
-  so a constructor written to burn gas cannot inflate its own payout.
+- **One top-up per wallet per 24 hours**, and **five per wallet per 30 days**,
+  kept in the shared document store, so they hold across server instances
+  and restarts (unlike the in-process rate limiter).
+- **The payout is sized from a gas figure the server computes from the
+  code's size** (`boundedDeployGas` in `src/lib/sponsor/pricing.ts`:
+  intrinsic gas, the CREATE, calldata, code deposit and a constructor
+  allowance). The requester's own estimate counts only when it is lower, and
+  creation code above EIP-3860's 49,152 bytes or deploys estimated above
+  6,000,000 gas are refused (`too_large`), so a constructor written to burn
+  gas cannot inflate its own payout.
 - **No single top-up may exceed 1/20 of the chain's daily budget**
   (`too_large`).
 
@@ -342,14 +368,18 @@ requester's wallet _before_ any deploy happens, so nothing forces it to be
 spent on one: someone with many fresh wallets can still farm one capped
 top-up per wallet per day, up to the daily budget. Note also that the rate limiter is in-process (see
 `src/lib/rateLimit.server.ts`), so on serverless it is friction rather than a
-hard guarantee. The durable backstop remains that chain's daily
-budget var (default `5`): a rolling 24h spend ceiling per chain, computed by
-summing that chain's sponsor wallet's own outgoing value _and_ gas fees from
-the chain's explorer tx history (no separate database: consistent with the
-rest of this app). Sponsorship stops once spend crosses **90% of this
-value**, not 100%: the 10% headroom exists because this check isn't atomic
-across concurrent requests; it reduces, not eliminates, the chance of a
-burst of simultaneous requests overshooting the configured cap. Once a
+hard guarantee. The durable backstop is that chain's daily budget var
+(default `5`): a rolling 24h spend ceiling per chain, kept in a **send
+ledger** (`src/lib/sponsor/ledger.server.ts`, one Netlify Blobs document per
+paying wallet). Every top-up is reserved in the ledger with compare-and-swap
+_before_ it is broadcast, so concurrent requests on any number of instances
+cannot pass the budget together; a reservation is released if the send fails
+and kept (counted) once broadcast. The explorer's history is read as a second
+opinion and can only make the check stricter: it asks for the wallet's
+outgoing transactions only and pages back until it has covered 24 hours, so
+transfers _to_ the sponsor address cannot hide its own sends. Sponsorship
+stops at **90% of the budget**. With no document store, sponsorship refuses
+rather than run unmetered. Once a
 chain's daily cap is hit, top-up requests on that chain start failing with
 `budget_exhausted` until spend rolls off the 24h window: the other chain is
 unaffected, since each has its own independent budget. The app can't lose
@@ -405,17 +435,17 @@ same deployment so it never shares an origin with the wallet. On the
 production site that address is `devstation-labs-app.netlify.app` (built in);
 elsewhere set:
 
-| Variable | Example | Meaning |
-| --- | --- | --- |
-| `REMIX_IDE_ORIGIN` | `https://ide.example.com` | Where Remix is served (a host of this deployment that serves nothing else) |
-| `REMIX_IDE_PARENTS` | `https://console.example.com` | Console origins allowed to embed it (comma-separated) |
+| Variable            | Example                       | Meaning                                                                                                                                               |
+| ------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REMIX_IDE_ORIGIN`  | `https://ide.example.com`     | Where Remix is served (a host of this deployment that serves nothing else, and has never served the console: browsers keep a wallet vault per origin) |
+| `REMIX_IDE_PARENTS` | `https://console.example.com` | Console origins allowed to embed it (comma-separated)                                                                                                 |
 
 **Hackathons and bounties** (/hackathons) keep their events in the console's
 records store (Netlify Blobs). Creating events is limited to organiser
 wallets:
 
-| Variable | Example | Meaning |
-| --- | --- | --- |
+| Variable               | Example         | Meaning                                                                                                |
+| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
 | `HACKATHON_ORGANISERS` | `0xabc…,0xdef…` | Wallets that may create events (comma-separated). Each event then names its own organisers and judges. |
 
 With the variable unset nobody can create events; existing events keep
@@ -427,13 +457,13 @@ Nothing in the code names a domain: every link, check and address comes from
 configuration (`src/lib/site-hosts.ts`, and `services/runner/src/domains.ts`
 for the runner). To run DevStation on a QIE domain, set these and redeploy.
 
-| Variable | Where | What |
-| --- | --- | --- |
-| `VITE_ROOT_DOMAIN` | console build | Three hosts: landing at `<root>`, `console.<root>`, `docs.<root>`. Leave empty for one host. |
-| `VITE_PUBLIC_DOMAIN` | console build | With one host: the host itself, e.g. `devstation.qie.digital`. |
-| `VITE_APPS_DOMAIN` | console build | Published apps at `<name>.<domain>`. Defaults to the root domain. |
-| `PUBLIC_ORIGINS` | console runtime | The site's own origin(s), e.g. `https://devstation.qie.digital`: the only hosts the request-security check and wallet sign-in accept. |
-| `APPS_DOMAIN`, `PUBLIC_DOMAIN`, `CONSOLE_ORIGIN` | runner | The same, for the runner that hosts published apps. |
+| Variable                                         | Where           | What                                                                                                                                  |
+| ------------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_ROOT_DOMAIN`                               | console build   | Three hosts: landing at `<root>`, `console.<root>`, `docs.<root>`. Leave empty for one host.                                          |
+| `VITE_PUBLIC_DOMAIN`                             | console build   | With one host: the host itself, e.g. `devstation.qie.digital`.                                                                        |
+| `VITE_APPS_DOMAIN`                               | console build   | Published apps at `<name>.<domain>`. Defaults to the root domain.                                                                     |
+| `PUBLIC_ORIGINS`                                 | console runtime | The site's own origin(s), e.g. `https://devstation.qie.digital`: the only hosts the request-security check and wallet sign-in accept. |
+| `APPS_DOMAIN`, `PUBLIC_DOMAIN`, `CONSOLE_ORIGIN` | runner          | The same, for the runner that hosts published apps.                                                                                   |
 
 Also outside the code:
 
