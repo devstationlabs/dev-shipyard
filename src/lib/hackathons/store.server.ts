@@ -275,6 +275,7 @@ export async function holdContract(
   address: string,
   participant: string,
 ): Promise<void> {
+  if (!address) return; // an entry without a contract (requireContract off)
   const w = pid(participant);
   await store.update<{ holder: string | null }>(contractKey(id, chainId, address), (cur) => {
     if (cur?.holder && cur.holder !== w)
@@ -290,6 +291,7 @@ export async function releaseContract(
   address: string,
   participant: string,
 ): Promise<void> {
+  if (!address) return;
   const w = pid(participant);
   await store.update<{ holder: string | null }>(contractKey(id, chainId, address), (cur) =>
     cur?.holder === w ? { holder: null } : (cur ?? { holder: null }),

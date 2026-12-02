@@ -467,9 +467,21 @@ describe("project details", () => {
     expect(videoEmbed("https://youtu.be/dQw4w9WgXcQ?t=10")).toBe(yt);
     expect(videoEmbed("https://youtube.com/shorts/dQw4w9WgXcQ")).toBe(yt);
     expect(videoEmbed("https://m.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(yt);
-    expect(videoEmbed("https://vimeo.com/123456789")).toBe(
-      "https://player.vimeo.com/video/123456789?dnt=1",
-    );
+    const vimeo = "https://player.vimeo.com/video/123456789?dnt=1";
+    expect(videoEmbed("https://vimeo.com/123456789")).toBe(vimeo);
+    // The player's own address, and channel, group and showcase links.
+    expect(videoEmbed("https://player.vimeo.com/video/123456789")).toBe(vimeo);
+    expect(videoEmbed("https://player.vimeo.com/video/123456789?autoplay=1")).toBe(vimeo);
+    expect(videoEmbed("https://vimeo.com/channels/staffpicks/123456789")).toBe(vimeo);
+    expect(videoEmbed("https://vimeo.com/groups/motion/videos/123456789")).toBe(vimeo);
+    expect(videoEmbed("https://vimeo.com/showcase/42/video/123456789")).toBe(vimeo);
+    // An unlisted video keeps its hash, in either form.
+    const unlisted = "https://player.vimeo.com/video/123456789?h=abc123def0&dnt=1";
+    expect(videoEmbed("https://vimeo.com/123456789/abc123def0")).toBe(unlisted);
+    expect(videoEmbed("https://player.vimeo.com/video/123456789?h=abc123def0")).toBe(unlisted);
+    expect(videoEmbed("https://player.vimeo.com/video/123456789?h=<x>")).toBe(vimeo);
+    expect(videoEmbed("https://vimeo.com/channels/staffpicks")).toBeNull();
+    expect(videoEmbed("https://player.vimeo.com/123456789")).toBeNull();
     expect(videoEmbed("http://youtube.com/watch?v=dQw4w9WgXcQ")).toBeNull();
     expect(videoEmbed("https://evil.example/watch?v=dQw4w9WgXcQ")).toBeNull();
     expect(videoEmbed("https://youtube.com/watch?v=<script>")).toBeNull();

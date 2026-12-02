@@ -80,6 +80,7 @@ interface FormState {
   published: boolean;
   maxEntries: string;
   multipleWinners: boolean;
+  requireContract: boolean;
 }
 
 const blank = (): FormState => {
@@ -106,6 +107,7 @@ const blank = (): FormState => {
     published: false,
     maxEntries: String(DEFAULT_MAX_ENTRIES),
     multipleWinners: false,
+    requireContract: true,
   };
 };
 
@@ -162,6 +164,7 @@ function NewEventPage() {
       published: loaded.published,
       maxEntries: String(loaded.maxEntries ?? DEFAULT_MAX_ENTRIES),
       multipleWinners: !!loaded.multipleWinners,
+      requireContract: loaded.requireContract !== false,
     });
   }, [loaded]);
 
@@ -216,6 +219,7 @@ function NewEventPage() {
       published: form.published,
       maxEntries: Number(form.maxEntries) || DEFAULT_MAX_ENTRIES,
       multipleWinners: form.kind === "bounty" && form.multipleWinners,
+      requireContract: form.requireContract,
     });
     if (!parsed.success) {
       const i = parsed.error.issues[0];
@@ -624,6 +628,15 @@ function NewEventPage() {
             </label>
           )}
         </div>
+        <label className="flex items-center gap-2 font-mono text-xs text-foreground">
+          <input
+            type="checkbox"
+            checked={form.requireContract}
+            onChange={(v) => set("requireContract", v.target.checked)}
+          />
+          Every entry needs a deployed contract address (off: an entry may leave it out if it links
+          its live app or repository)
+        </label>
         <label className="flex items-center gap-2 font-mono text-xs text-foreground">
           <input
             type="checkbox"

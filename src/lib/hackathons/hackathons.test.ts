@@ -401,6 +401,56 @@ describe("entries", () => {
   });
 });
 
+describe("the contract address", () => {
+  it("is required by default, and for events made before the setting", async () => {
+    const e = fresh();
+    expect(e.requireContract).toBe(true);
+    const entries = enter(e, {}, ALICE);
+    expect(() =>
+      submit(e, entries[ALICE], ALICE, entry({ contract: "" }), open, ids, noCtx(entries)),
+    ).toThrow("deployed contract");
+    // A stored event without the field reads as requiring one.
+    const { normaliseEvent } = await import("./model");
+    const { requireContract: _r, ...old } = e;
+    expect(normaliseEvent(old as HackEvent).requireContract).toBe(true);
+  });
+
+  it("can be optional, if the entry links its app or repository instead", () => {
+    const e = fresh({ requireContract: false });
+    let entries = enter(e, {}, ALICE, { contract: "" });
+    expect(subOf(entries, ALICE).contract).toBe("");
+    entries = enter(e, entries, BOB, {
+      contract: "",
+      appUrl: "",
+      repoUrl: "https://git.example/b",
+    });
+    expect(subOf(entries, BOB).repoUrl).toBe("https://git.example/b");
+    expect(() =>
+      submit(
+        e,
+        register(e, null, CAROL, {}, open - 1, entryStats(entries)),
+        CAROL,
+        entry({ contract: "", appUrl: "", repoUrl: "" }),
+        open,
+        ids,
+        noCtx(entries),
+      ),
+    ).toThrow("live app or your repository");
+    // A contract is still welcome.
+    entries = enter(e, entries, CAROL, { contract: CAROL });
+    expect(subOf(entries, CAROL).contract).toBe(CAROL.toLowerCase());
+  });
+
+  it("an entry without one holds no contract", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "contract-"));
+    const store = diskDocStore(dir);
+    await holdContract(store, "ev-none", 1983, "", ALICE);
+    await holdContract(store, "ev-none", 1983, "", BOB);
+    await releaseContract(store, "ev-none", 1983, "", ALICE);
+    expect(await store.get("events/ev-none/contracts/1983-")).toBeNull();
+  });
+});
+
 describe("teams", () => {
   it("only teammates who accept count; the entrant cannot add them by typing", () => {
     const e = fresh();

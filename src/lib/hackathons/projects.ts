@@ -190,9 +190,22 @@ export function videoEmbed(url: string): string | null {
     }
   }
   if (yt) return `https://www.youtube-nocookie.com/embed/${yt}?rel=0`;
-  if (host === "vimeo.com") {
-    const m = u.pathname.match(/^\/(\d{5,12})/);
-    if (m) return `https://player.vimeo.com/video/${m[1]}?dnt=1`;
+  // Vimeo: vimeo.com/<id> (and /<id>/<hash> for an unlisted video),
+  // vimeo.com/channels/<name>/<id>, vimeo.com/groups/<name>/videos/<id>,
+  // vimeo.com/showcase/<n>/video/<id>, and the player's own address,
+  // player.vimeo.com/video/<id> (with ?h=<hash> when unlisted).
+  let vimeo: RegExpMatchArray | null = null;
+  if (host === "vimeo.com")
+    vimeo =
+      u.pathname.match(/^\/(\d{5,12})(?:\/([0-9a-f]{6,20}))?\/?$/) ??
+      u.pathname.match(
+        /^\/(?:channels\/[\w-]{1,60}|groups\/[\w-]{1,60}\/videos|showcase\/\d{1,12}\/video|video)\/(\d{5,12})\/?$/,
+      );
+  else if (host === "player.vimeo.com") vimeo = u.pathname.match(/^\/video\/(\d{5,12})\/?$/);
+  if (vimeo) {
+    const hash = vimeo[2] ?? u.searchParams.get("h");
+    const h = hash && /^[0-9a-f]{6,20}$/.test(hash) ? `h=${hash}&` : "";
+    return `https://player.vimeo.com/video/${vimeo[1]}?${h}dnt=1`;
   }
   return null;
 }

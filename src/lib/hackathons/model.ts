@@ -205,6 +205,10 @@ export const eventInputSchema = z
     maxEntries: z.number().int().min(1).max(MAX_ENTRIES_LIMIT).default(DEFAULT_MAX_ENTRIES),
     /** Bounty: more than one accepted claim may be paid. */
     multipleWinners: z.boolean().default(false),
+    /** Every entry must give a deployed contract address (the default, and
+     *  what events made before this setting had). Off: an entry may leave it
+     *  out, but then must link its live app or repository (see submit). */
+    requireContract: z.boolean().default(true),
     /** Run on another platform: listed here, entered there. */
     external: z
       .object({
@@ -265,7 +269,8 @@ export const submissionInputSchema = z.object({
   description: text(20_000).min(20, "Say what it does in at least a sentence or two"),
   track: text(60).default(""),
   chainId: chain,
-  contract: wallet,
+  /** Empty only where the event does not require a contract (submit). */
+  contract: z.union([wallet, z.literal("")]).default(""),
   appUrl: optionalUrl,
   repoUrl: optionalUrl,
   videoUrl: optionalUrl,
@@ -956,6 +961,19 @@ export function submit(
   if (e.tracks.length && input.track && !e.tracks.some((t) => t.id === input.track)) {
     throw new RuleError(400, "Unknown track.");
   }
+  if (!input.contract) {
+    if (e.requireContract !== false)
+      throw new RuleError(
+        400,
+        "Add the address of your deployed contract: this event asks for one.",
+      );
+    // Something judges can look at instead.
+    if (!input.appUrl && !input.repoUrl)
+      throw new RuleError(
+        400,
+        "Without a contract address, link your live app or your repository so judges can see what you built.",
+      );
+  }
   if (ctx.memberOf) {
     throw new RuleError(
       409,
@@ -1473,6 +1491,8 @@ export function normaliseEvent(raw: HackEvent): HackEvent {
     prizes,
     maxEntries: raw.maxEntries ?? DEFAULT_MAX_ENTRIES,
     multipleWinners: raw.multipleWinners ?? false,
+    // Events made before the setting always required a contract.
+    requireContract: raw.requireContract ?? true,
     winners: (raw.winners ?? []).filter((w) => typeof w.id === "string"),
     claims: raw.claims ?? {},
     updates: raw.updates ?? [],

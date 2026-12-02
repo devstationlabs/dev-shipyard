@@ -393,6 +393,7 @@ async function proofFor(store: DocStore, event: HackEvent, entries: Entries, sub
   const owner = ownerOfSubmission(entries, submissionId);
   const entry = owner ? entries[owner] : null;
   if (!entry?.submission) throw new RuleError(404, "No such entry.");
+  if (!entry.submission.contract) throw new RuleError(404, "This entry has no contract to check.");
   const { entryProof, proofBasis, proofComplete, proofTtl } =
     await import("@/lib/hackathons/proof.server");
   // Only linked wallets of the entrant and accepted teammates count.
@@ -650,14 +651,19 @@ export const Route = createFileRoute("/api/hackathons")({
                   await changeProject(store, before.projectId, (p) =>
                     unlinkSubmission(p, event.id),
                   ).catch(() => undefined);
+                // Its winner places, claim and build status (shortlisted)
+                // go with it, so a new entry starts as submitted.
                 if (
                   event.winners.some((w) => w.submissionId === before.id) ||
-                  event.claims[before.id]
-                )
+                  event.claims[before.id] ||
+                  event.statuses?.[before.id]
+                ) {
                   current =
                     (await changeEvent(store, event.id, (e) =>
                       forgetSubmission(e, before.id, now),
                     )) ?? event;
+                  shownChanged(store);
+                }
               }
               await recount();
               return answer(current, entries);

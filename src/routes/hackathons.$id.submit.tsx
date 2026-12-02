@@ -316,8 +316,14 @@ function SubmitForm({ event: e }: { event: EventView }) {
               </select>
             </Field>
             <Field
-              label="Contract address"
-              hint="The deployed contract judges will check: verified source and real use count."
+              label={
+                e.requireContract === false ? "Contract address (optional)" : "Contract address"
+              }
+              hint={
+                e.requireContract === false
+                  ? "If you deployed one, judges check its verified source and real use. Without one, link your live app or repository."
+                  : "The deployed contract judges will check: verified source and real use count."
+              }
             >
               <input
                 className={inputCls}

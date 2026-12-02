@@ -101,9 +101,16 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-export function useEntryProof(eventId: string, submissionId: string, basis: string) {
+export function useEntryProof(
+  eventId: string,
+  submissionId: string,
+  basis: string,
+  /** False for an entry without a contract: there is nothing to check. */
+  enabled = true,
+) {
   return useQuery({
     queryKey: ["hackathon-proof", eventId, submissionId, basis],
+    enabled,
     staleTime: 5 * 60_000,
     // A failed check is asked again on the next visit, not remembered.
     retry: false,

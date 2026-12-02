@@ -220,6 +220,75 @@ describe("hosted events: the organisers decide who sees the builds", () => {
     expect((await H("admin", undefined, `?id=${id}`)).body.event.submissions).toHaveLength(2);
     await H("admin", { action: "entries-visibility", id, public: false });
   });
+
+  it("withdrawing clears the build's status; a new entry starts as submitted", async () => {
+    const { hackathonStore, readEvent } = await import("./store.server");
+    const store = (await hackathonStore())!;
+    const before = (await H("ana", undefined, `?id=${id}`)).body.event.mine;
+    expect(before.status).toBe("shortlisted");
+    expect((await H("ana", { action: "withdraw", id })).status).toBe(200);
+    expect((await readEvent(store, id))?.statuses?.[before.id]).toBeUndefined();
+    const again = await H("ana", {
+      action: "submit",
+      id,
+      submission: {
+        title: "ana build again",
+        description: "Lending on QIE with QUSDC collateral and a liquidation bot.",
+        chainId: 1983,
+        contract: contract(1),
+      },
+    });
+    expect(again.status).toBe(200);
+    expect((await H("ana", undefined, `?id=${id}`)).body.event.mine.status).toBe("submitted");
+    // Made public, it is not shown as shortlisted.
+    await H("admin", { action: "entries-visibility", id, public: true });
+    expect((await H(null, undefined, `?id=${id}`)).body.event.submissions).toEqual([]);
+    await H("admin", { action: "entries-visibility", id, public: false });
+  });
+});
+
+describe("hosted events: entries without a contract", () => {
+  it("are taken where the organisers made the contract optional, and the default asks for one", async () => {
+    const now = Date.now();
+    const make = async (title: string, requireContract?: boolean) => {
+      const r = await H("admin", {
+        action: "create",
+        event: {
+          kind: "hackathon",
+          title,
+          host: "Test host",
+          startsAt: now - 1000,
+          deadline: now + 86400_000,
+          published: true,
+          ...(requireContract === undefined ? {} : { requireContract }),
+        },
+      });
+      expect(r.status).toBe(200);
+      return r.body.event as { id: string; requireContract: boolean };
+    };
+    const strict = await make(`Strict Cup ${T}`);
+    const loose = await make(`Loose Cup ${T}`, false);
+    expect(strict.requireContract).toBe(true);
+    expect(loose.requireContract).toBe(false);
+    const entry = {
+      title: "No contract build",
+      description: "An off-chain indexer and dashboard for QIE validators.",
+      chainId: 1983,
+      contract: "",
+      repoUrl: "https://github.com/example/indexer",
+    };
+    for (const e of [strict, loose])
+      expect((await H("ben", { action: "register", id: e.id })).status).toBe(200);
+    const refused = await H("ben", { action: "submit", id: strict.id, submission: entry });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toContain("contract");
+    const taken = await H("ben", { action: "submit", id: loose.id, submission: entry });
+    expect(taken.status).toBe(200);
+    expect(taken.body.event.mine.contract).toBe("");
+    // Judges have nothing to check on chain for it.
+    const sub = taken.body.event.mine.id;
+    expect((await H("admin", undefined, `?id=${loose.id}&proof=${sub}`)).status).toBe(404);
+  });
 });
 
 describe("featured event: builds", () => {

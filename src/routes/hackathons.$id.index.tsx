@@ -731,13 +731,15 @@ export function EntryCard({
           {s.description}
         </p>
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
-          <Link
-            to="/explorer/$network/address/$hash"
-            params={{ network: net, hash: s.contract }}
-            className="text-primary hover:underline"
-          >
-            Contract {truncateAddress(s.contract)}
-          </Link>
+          {s.contract && (
+            <Link
+              to="/explorer/$network/address/$hash"
+              params={{ network: net, hash: s.contract }}
+              className="text-primary hover:underline"
+            >
+              Contract {truncateAddress(s.contract)}
+            </Link>
+          )}
           {s.appUrl && <OutLink href={s.appUrl}>Live app</OutLink>}
           {s.repoUrl && <OutLink href={s.repoUrl}>Code</OutLink>}
           {s.videoUrl && <OutLink href={s.videoUrl}>Video</OutLink>}
