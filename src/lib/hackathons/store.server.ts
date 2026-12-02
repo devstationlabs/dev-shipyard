@@ -3,16 +3,17 @@
 // compare-and-swap, so two people acting at once cannot overwrite each other,
 // and the pieces are small so they rarely collide:
 //
-//   index                               ids plus a summary of each event, so
-//                                       listing reads one document
+//   index                               the ids of every event
 //   events/<id>                         the event (organisers' writes)
+//   events/<id>/summary                 what the list of events shows of it,
+//                                       with its counts (see "the index")
 //   events/<id>/entries/<0..SHARDS-1>   entries, spread by participant
 //   events/<id>/contracts/<chain>-<a>   which entrant holds a contract
 //   events/<id>/proofs/<submissionId>   judges' on-chain checks, kept
 //   payout-tx/<chain>-<hash>            which prize a payment was recorded for,
 //                                       across every event
 
-import { docStore, type DocStore } from "@/lib/records/doc-store.server";
+import { UNCHANGED, docStore, type DocStore } from "@/lib/records/doc-store.server";
 import {
   EVENT_ID,
   RuleError,
@@ -25,6 +26,7 @@ import {
   type HackEvent,
 } from "./model";
 import type { EntryProof } from "./proof.server";
+import { inChunks, withRetry } from "./retry.server";
 
 const STORE = "hackathons";
 const INDEX = "index";
@@ -38,6 +40,8 @@ const payoutKey = (chainId: number, hash: string) => `payout-tx/${chainId}-${has
 
 interface Index {
   ids: string[];
+  /** Summaries as older stores kept them; read only when an event's own
+   *  summary document is missing. */
   summaries?: Record<string, EventSummary & { countsAt?: number }>;
 }
 interface Shard {
@@ -88,6 +92,7 @@ export async function insertEvent(store: DocStore, event: HackEvent): Promise<Ha
   });
   const normal = normaliseEvent(saved);
   await putSummary(store, normal, { participants: 0, entries: 0 }, false);
+  await addToIndex(store, normal.id);
   return normal;
 }
 
@@ -106,16 +111,50 @@ export async function changeEvent(
       return change(normaliseEvent(cur));
     }),
   );
-  await putSummary(store, saved, null, false).catch((err) =>
-    console.error("hackathons: index summary not updated:", err),
-  );
+  // Logged by putSummary; listing repairs a summary that did not follow.
+  await putSummary(store, saved, null, false).catch(() => undefined);
   return saved;
 }
 
 // --- the index ---------------------------------------------------------------------
+//
+// Each event's summary has a document of its own (events/<id>/summary), so
+// keeping one event's counts current never contends with another event's
+// writes; the index document holds only the ids (written when an event is
+// created). Older stores kept every summary inside the index: those are read
+// when an event's own summary is missing, and replaced by it.
+//
+// Summaries are derived, so they can drift from the record (a write that
+// failed after the event was saved). Listing repairs them: each refresh of
+// the list (at most once per SUMMARIES_TTL_MS on an instance) reads every
+// event's record, answers from it (only the counts come from the summary),
+// rewrites a summary that differs, and leaves out an id with no record.
 
-/** Write an event's summary into the index. `counts` null keeps the counts
- *  already there; `onlyIfStale` skips a write when the counts are recent. */
+type StoredSummary = EventSummary & { countsAt?: number };
+const summaryKey = (id: string) => `events/${id}/summary`;
+
+export const SUMMARIES_TTL_MS = 30_000;
+const listCache = new WeakMap<DocStore, { at: number; list: EventSummary[] }>();
+
+/** Whether two summaries say the same, the counts aside. */
+function sameButCounts(a: StoredSummary, b: StoredSummary): boolean {
+  const strip = ({ participants: _p, entries: _e, countsAt: _c, ...rest }: StoredSummary) => rest;
+  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+}
+
+async function addToIndex(store: DocStore, id: string): Promise<void> {
+  await withRetry(`events index: adding ${id}`, () =>
+    store.updateIf<Index>(INDEX, (cur) =>
+      cur?.ids.includes(id) ? UNCHANGED : { ...cur, ids: [...(cur?.ids ?? []), id] },
+    ),
+  );
+  listCache.delete(store);
+}
+
+/** Write an event's summary. `counts` null keeps the counts already there;
+ *  `onlyIfStale` skips the write when the summary already says the same as
+ *  the record and its counts are equal or were written in the last minute
+ *  (event pages call this on every view). Retries, and logs a failure. */
 export async function putSummary(
   store: DocStore,
   event: HackEvent,
@@ -123,52 +162,68 @@ export async function putSummary(
   onlyIfStale: boolean,
   now = Date.now(),
 ): Promise<void> {
-  const current = await store.get<Index>(INDEX);
-  const prev = current?.summaries?.[event.id];
+  const prev =
+    (await store.get<StoredSummary>(summaryKey(event.id))) ??
+    (await store.get<Index>(INDEX))?.summaries?.[event.id] ??
+    null;
   if (onlyIfStale && prev && counts) {
-    const same = prev.participants === counts.participants && prev.entries === counts.entries;
-    if (same || now - (prev.countsAt ?? 0) < 60_000) return;
+    const next = summarise(event, counts);
+    const sameCounts = prev.participants === counts.participants && prev.entries === counts.entries;
+    if (sameButCounts(prev, next) && (sameCounts || now - (prev.countsAt ?? 0) < 60_000)) return;
   }
-  await store.update<Index>(INDEX, (cur) => {
-    const was = cur?.summaries?.[event.id];
-    const c = counts ?? {
-      participants: was?.participants ?? 0,
-      entries: was?.entries ?? 0,
-    };
-    return {
-      ids: [...new Set([...(cur?.ids ?? []), event.id])],
-      summaries: {
-        ...(cur?.summaries ?? {}),
-        [event.id]: { ...summarise(event, c), countsAt: counts ? now : (was?.countsAt ?? 0) },
-      },
-    };
-  });
-}
-
-/** Every event's summary. Events from before summaries were kept are read
- *  once and summarised into the index. */
-export async function listSummaries(store: DocStore): Promise<EventSummary[]> {
-  const index = (await store.get<Index>(INDEX)) ?? { ids: [] };
-  const have = index.summaries ?? {};
-  const missing = index.ids.filter((id) => !have[id]);
-  const filled = await Promise.all(
-    missing.map(async (id) => {
-      const e = await readEvent(store, id);
-      if (!e) return null;
-      const entries = await readEntries(store, id);
-      const list = Object.values(entries);
-      const counts = {
-        participants: list.length,
-        entries: list.filter((x) => x.submission).length,
-      };
-      await putSummary(store, e, counts, false).catch(() => undefined);
-      return summarise(e, counts);
+  await withRetry(`events index: summary of ${event.id}`, () =>
+    store.update<StoredSummary>(summaryKey(event.id), (cur) => {
+      const was = cur ?? prev;
+      const c = counts ?? { participants: was?.participants ?? 0, entries: was?.entries ?? 0 };
+      return { ...summarise(event, c), countsAt: counts ? now : (was?.countsAt ?? 0) };
     }),
   );
-  return [
-    ...index.ids.map((id) => have[id]).filter((s): s is EventSummary => !!s),
-    ...filled.filter((s): s is EventSummary => !!s),
-  ].map(({ countsAt: _c, ...s }: EventSummary & { countsAt?: number }) => s);
+  listCache.delete(store);
+}
+
+/** Every event's summary, checked against its record (see above). Kept on
+ *  this instance for SUMMARIES_TTL_MS; this instance's own writes drop it. */
+export async function listSummaries(store: DocStore, now = Date.now()): Promise<EventSummary[]> {
+  const hit = listCache.get(store);
+  if (hit && now >= hit.at && now - hit.at < SUMMARIES_TTL_MS) return hit.list;
+  const index = (await store.get<Index>(INDEX)) ?? { ids: [] };
+  const legacy = index.summaries ?? {};
+  const read = await inChunks([...new Set(index.ids)], 8, async (id) => {
+    let own: StoredSummary | null = null;
+    try {
+      let event: HackEvent | null;
+      [event, own] = await Promise.all([
+        readEvent(store, id),
+        store.get<StoredSummary>(summaryKey(id)),
+      ]);
+      if (!event) {
+        console.error(`hackathons: the events index lists ${id}, which has no record`);
+        return null;
+      }
+      const stored = own ?? legacy[id] ?? null;
+      let counts = stored ? { participants: stored.participants, entries: stored.entries } : null;
+      if (!counts) {
+        const list = Object.values(await readEntries(store, id));
+        counts = { participants: list.length, entries: list.filter((x) => x.submission).length };
+      }
+      const fresh = summarise(event, counts);
+      if (!own || !sameButCounts(own, fresh)) {
+        if (own) console.error(`hackathons: the summary of ${id} was out of date; repairing`);
+        await putSummary(store, event, stored ? null : counts, false, now).catch(() => undefined);
+      }
+      return fresh;
+    } catch (err) {
+      // One unreadable event must not empty the list: answer what is stored.
+      console.error(`hackathons: could not check the summary of ${id}:`, err);
+      const stored = own ?? legacy[id];
+      if (!stored) return null;
+      const { countsAt: _c, ...summary } = stored;
+      return summary;
+    }
+  });
+  const list = read.filter((s): s is EventSummary => !!s);
+  listCache.set(store, { at: now, list });
+  return list;
 }
 
 // --- entries -----------------------------------------------------------------------

@@ -179,7 +179,7 @@ async function syncGallery(store: DocStore, p: Project) {
  *  own changes drop it. */
 export async function gallery(store: DocStore, now = Date.now()): Promise<ProjectSummary[]> {
   const hit = galleryCache.get(store);
-  if (hit && now - hit.at < GALLERY_TTL_MS) return hit.items;
+  if (hit && now >= hit.at && now - hit.at < GALLERY_TTL_MS) return hit.items;
   const g = await store.get<Gallery>(GALLERY);
   const items = Object.values(g?.items ?? {});
   galleryCache.set(store, { at: now, items });
@@ -207,7 +207,7 @@ export async function checkGallery(
   const out = await Promise.all(
     items.map(async (s): Promise<ProjectSummary | null> => {
       const at = seen.get(s.id);
-      if (at !== undefined && now - at < GALLERY_TTL_MS) return s;
+      if (at !== undefined && now >= at && now - at < GALLERY_TTL_MS) return s;
       const p = await readProject(store, s.id);
       if (!p || !p.published) {
         console.error(`projects: the gallery listed ${s.id}, which is ${p ? "a draft" : "gone"}`);

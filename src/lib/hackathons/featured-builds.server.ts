@@ -162,7 +162,7 @@ export async function readBuilds(
 ): Promise<BuildRow[]> {
   let byEvent = cache.get(store);
   const hit = byEvent?.get(h.id);
-  if (hit && now - hit.at < BUILDS_TTL_MS) return hit.rows;
+  if (hit && now >= hit.at && now - hit.at < BUILDS_TTL_MS) return hit.rows;
   const rows = await rowsOf(store, h, await readBuildLinks(store, h.id));
   if (!byEvent) cache.set(store, (byEvent = new Map()));
   byEvent.set(h.id, { at: now, rows });

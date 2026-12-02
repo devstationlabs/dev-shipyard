@@ -266,7 +266,8 @@ function shownChanged(store: DocStore) {
 }
 
 async function publicProjects(store: DocStore, now = Date.now()): Promise<PublicProject[]> {
-  if (projectsCache && now - projectsCache.at < PROJECTS_TTL_MS) return projectsCache.list;
+  if (projectsCache && now >= projectsCache.at && now - projectsCache.at < PROJECTS_TTL_MS)
+    return projectsCache.list;
   const events = (await listSummaries(store))
     .filter((e) => phaseOf(e, now) !== "draft" && (e.entriesPublic || e.winnersPublishedAt))
     .sort((a, b) => b.deadline - a.deadline)
@@ -462,7 +463,8 @@ export const Route = createFileRoute("/api/hackathons")({
                 proof: await proofFor(store, event, entries, proof),
               });
             }
-            // Keep the list's counts roughly current without a write per view.
+            // Keep the list's counts roughly current without a write per view
+            // (a failure is logged by putSummary and repaired by listing).
             await putSummary(store, event, countsOf(entries), true).catch(() => undefined);
             const images = await imagesOf(
               store,

@@ -114,7 +114,7 @@ export function invalidatePublicBuilds(store: DocStore): void {
  *  and the status there. Kept per instance for PUBLIC_BUILDS_TTL_MS. */
 export async function publicBuilds(store: DocStore, now = Date.now()): Promise<PublicBuilds> {
   const hit = cache.get(store);
-  if (hit && now - hit.at < PUBLIC_BUILDS_TTL_MS) return hit.builds;
+  if (hit && now >= hit.at && now - hit.at < PUBLIC_BUILDS_TTL_MS) return hit.builds;
   const builds: PublicBuilds = new Map();
   const add = (projectId: string, eventId: string, status: BuildStatus) => {
     const list = builds.get(projectId) ?? [];
