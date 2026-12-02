@@ -30,6 +30,13 @@ export interface DocStore {
   /** As update, but `change` may return UNCHANGED to write nothing; then the
    *  current document (possibly null) is returned. */
   updateIf<T>(key: string, change: (current: T | null) => T | typeof UNCHANGED): Promise<T | null>;
+  /** Write a document outright, with no compare-and-swap. Only for keys that
+   *  one writer owns, such as a published app's files under a fresh version. */
+  set<T>(key: string, value: T): Promise<void>;
+  /** Remove a document. Removing one that is not there is not an error. */
+  delete(key: string): Promise<void>;
+  /** The keys that start with `prefix`, in no particular order. */
+  list(prefix: string): Promise<string[]>;
 }
 
 const KEY = /^[a-z0-9][a-z0-9/_.-]{0,200}$/;
@@ -72,6 +79,19 @@ async function blobDocStore(name: string): Promise<DocStore> {
     updateIf,
     update: async <T>(key: string, change: (current: T | null) => T) =>
       (await updateIf<T>(key, change)) as T,
+    async set<T>(key: string, value: T) {
+      checkKey(key);
+      await blobs().setJSON(key, value);
+    },
+    async delete(key: string) {
+      checkKey(key);
+      await blobs().delete(key);
+    },
+    async list(prefix: string) {
+      // Every page: without `paginate` the client follows the cursor itself.
+      const { blobs: found } = await blobs().list({ prefix });
+      return found.map((b) => b.key);
+    },
   };
 }
 
@@ -96,11 +116,20 @@ export function diskDocStore(root: string): DocStore {
       return null;
     }
   };
+  /** Runs `work` in the key's queue, after any update already waiting. */
+  const queued = <R>(key: string, work: () => Promise<R>): Promise<R> => {
+    const run = (queues.get(key) ?? Promise.resolve()).then(work);
+    queues.set(
+      key,
+      run.catch(() => undefined),
+    );
+    return run;
+  };
   const updateIf = <T>(
     key: string,
     change: (current: T | null) => T | typeof UNCHANGED,
-  ): Promise<T | null> => {
-    const run = (queues.get(key) ?? Promise.resolve()).then(async (): Promise<T | null> => {
+  ): Promise<T | null> =>
+    queued(key, async (): Promise<T | null> => {
       const current = await read<T>(key);
       const next = change(current);
       if (next === UNCHANGED) return current;
@@ -112,17 +141,40 @@ export function diskDocStore(root: string): DocStore {
       await fs.rename(tmp, file);
       return next;
     });
-    queues.set(
-      key,
-      run.catch(() => undefined),
-    );
-    return run;
-  };
   return {
     get: read,
     updateIf,
     update: async <T>(key: string, change: (current: T | null) => T) =>
       (await updateIf<T>(key, change)) as T,
+    set: <T>(key: string, value: T) => updateIf<T>(key, () => value).then(() => undefined),
+    delete: async (key: string) => {
+      const file = await pathFor(key);
+      await queued(key, async () => {
+        const { fs } = await node();
+        await fs.rm(file, { force: true });
+      });
+    },
+    list: async (prefix: string) => {
+      const { fs, path } = await node();
+      const base = path.resolve(root);
+      const out: string[] = [];
+      const walk = async (dir: string): Promise<void> => {
+        const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+        for (const e of entries) {
+          const full = path.join(dir, e.name);
+          if (e.isDirectory()) await walk(full);
+          else if (e.name.endsWith(".json")) {
+            const key = path.relative(base, full).split(path.sep).join("/").slice(0, -5);
+            if (key.startsWith(prefix)) out.push(key);
+          }
+        }
+      };
+      // Start in the folder the prefix names, not at the root.
+      const dir = prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : "";
+      if (dir && (dir.includes("..") || !KEY.test(dir))) throw new Error(`Bad prefix: ${prefix}`);
+      await walk(dir ? path.join(base, dir) : base);
+      return out;
+    },
   };
 }
 

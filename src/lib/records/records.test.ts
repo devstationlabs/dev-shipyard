@@ -42,6 +42,22 @@ describe("doc store", () => {
     await expect(store.update("../x", () => 1)).rejects.toThrow();
     expect(await store.get("missing/doc")).toBeNull();
   });
+
+  it("sets, lists by prefix and deletes", async () => {
+    const store = diskDocStore(dir);
+    await Promise.all([
+      store.set("files/a/1", { body: "one" }),
+      store.set("files/a/2", { body: "two" }),
+      store.set("files/b/1", { body: "other" }),
+    ]);
+    expect((await store.list("files/a/")).sort()).toEqual(["files/a/1", "files/a/2"]);
+    expect(await store.list("nothing/here/")).toEqual([]);
+    await store.delete("files/a/1");
+    // Deleting what is already gone is not an error.
+    await store.delete("files/a/1");
+    expect(await store.get("files/a/1")).toBeNull();
+    expect(await store.list("files/")).toHaveLength(2);
+  });
 });
 
 describe("daily usage", () => {
