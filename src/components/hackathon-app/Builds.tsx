@@ -283,7 +283,7 @@ export function FeaturedBuilds({ h }: { h: FeaturedHackathon }) {
               <BuildsPrivate>
                 {v.mine.length
                   ? "Your build is listed below. Only your team sees it for now."
-                  : `${v.count} ${v.count === 1 ? "build" : "builds"} so far.`}
+                  : "Shortlisted builds and winners appear here once the host publishes them."}
               </BuildsPrivate>
             )}
             {v.admin && list.length > 0 && (

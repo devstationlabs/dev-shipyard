@@ -274,7 +274,9 @@ describe("featured event: builds", () => {
     const anon = await B(null);
     expect(anon.status).toBe(200);
     expect(anon.body).toMatchObject({ buildsPublic: false, admin: false, builds: [], mine: [] });
-    expect(anon.body.count).toBe(2);
+    // The public does not even learn how many builds there are.
+    expect(anon.body.count).toBeNull();
+    expect((await B("admin")).body.count).toBe(2);
     const ana = await B("ana");
     expect(ana.body.builds).toEqual([]);
     expect(titles(ana.body.mine)).toEqual([`Ana Pay ${T}`]);

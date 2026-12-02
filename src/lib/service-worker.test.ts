@@ -69,17 +69,17 @@ describe("service worker", () => {
   it("caches hashed assets per build, and only successful responses", async () => {
     let status = 500;
     const w = await loadWorker("b1", () => new Response("x", { status }));
-    await w.request("https://console.devstation.online/assets/app-1.js");
+    await w.request("https://console.devstation.online/_ds/app-1.js");
     expect(w.stores.get("devstation-assets-b1")?.size ?? 0).toBe(0);
     status = 200;
-    await w.request("https://console.devstation.online/assets/app-1.js");
+    await w.request("https://console.devstation.online/_ds/app-1.js");
     await new Promise((r) => setTimeout(r, 0));
     expect(w.stores.get("devstation-assets-b1")?.size).toBe(1);
   });
 
   it("activating drops every other build's cache", async () => {
     const w = await loadWorker("b2", ok);
-    await w.request("https://console.devstation.online/assets/app-2.js");
+    await w.request("https://console.devstation.online/_ds/app-2.js");
     await w.activate();
     expect([...w.stores.keys()]).toEqual(["devstation-assets-b2"]);
   });

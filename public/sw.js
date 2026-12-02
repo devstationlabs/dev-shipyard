@@ -2,7 +2,7 @@
 // Home Screen") and to keep the hashed build files a page needs on hand.
 //
 // What it caches, and nothing else:
-//  - /assets/* only: Vite's content-hashed build files, which never change
+//  - /_ds/* only: Vite's content-hashed build files, which never change
 //    under the same name. Successful same-origin responses only; an error,
 //    a redirect or an opaque response is never stored.
 //  - One cache per build. The page registers /sw.js?v=<build id>, so a new
@@ -33,7 +33,7 @@ self.addEventListener("activate", (event) => {
 });
 
 function isHashedAsset(url) {
-  return url.origin === self.location.origin && url.pathname.startsWith("/assets/");
+  return url.origin === self.location.origin && url.pathname.startsWith("/_ds/");
 }
 
 self.addEventListener("fetch", (event) => {

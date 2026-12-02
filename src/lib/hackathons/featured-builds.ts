@@ -127,7 +127,9 @@ export function viewBuilds(
   return {
     buildsPublic,
     admin,
-    count: sorted.length,
+    // How many builds there are is for admins only: while builds are private
+    // the public learns nothing about them, not even a count.
+    count: admin ? sorted.length : null,
     builds: admin
       ? sorted.map((x) => x.build)
       : buildsPublic

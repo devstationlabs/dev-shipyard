@@ -1,6 +1,6 @@
 # The Remix IDE's host (ide.devstation.online, see src/lib/remix-ide/config.ts):
 # EVERY path there goes to the server, which proxies Remix. Forced (200!) and
-# first, so none of the console's own static files (sw.js, /assets/*, icons)
+# first, so none of the console's own static files (sw.js, /_ds/*, icons)
 # can answer on Remix's origin. The server matches the host and serves Remix.
 # This file is read before netlify.toml's redirects, so the rule lives here.
 https://ide.devstation.online/*  /.netlify/functions/server  200!
@@ -8,5 +8,5 @@ https://ide.devstation.online/*  /.netlify/functions/server  200!
 # SSR fallback: any path that isn't a static file in dist/ is handled by the
 # Nitro server function (200 = rewrite, URL preserved). This is what makes deep
 # links and page refreshes render instead of returning Netlify's 404.
-# Static assets in /assets/* are matched from the filesystem before this rule.
+# Static files (the build in /_ds/*, icons) are matched from the filesystem before this rule.
 /*  /.netlify/functions/server  200

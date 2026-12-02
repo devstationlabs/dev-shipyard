@@ -49,5 +49,10 @@ export default defineConfig({
   vite: {
     server: { allowedHosts: true },
     define: { __DEVSTATION_BUILD__: JSON.stringify(buildId) },
+    // The console's hashed build files live under /_ds/, not /assets/: apps
+    // published at <name>.devstation.online are served by this same site, and
+    // their own /assets/ files must not inherit the console's one-year
+    // immutable cache (netlify.toml), or a republish would show stale code.
+    build: { assetsDir: "_ds" },
   },
 });

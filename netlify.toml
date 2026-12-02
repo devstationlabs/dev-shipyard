@@ -34,9 +34,11 @@
   # The Nitro server bundle ships its own deps; don't let Netlify re-bundle.
   node_bundler = "none"
 
-# Long-cache hashed assets.
+# Long-cache the console's hashed build files. They live under /_ds/ (see
+# vite.config.ts), not /assets/: published apps are served by this same site,
+# and their /assets/ must not be cached for a year.
 [[headers]]
-  for = "/assets/*"
+  for = "/_ds/*"
   [headers.values]
     cache-control = "public, max-age=31536000, immutable"
 
