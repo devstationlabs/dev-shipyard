@@ -41,7 +41,7 @@ const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 
 let processKey: string | null = null;
 function codeKey(): string {
-  const configured = process.env.SESSION_SECRET || process.env.RUNNER_TOKEN;
+  const configured = process.env.SESSION_SECRET;
   if (configured) return configured;
   if (!processKey) {
     processKey = randomBytes(32).toString("hex");
@@ -55,6 +55,14 @@ function codeKey(): string {
 export function hashCode(purpose: CodePurpose, email: string, code: string): string {
   return createHmac("sha256", codeKey())
     .update(`hackathon-code:${purpose}:${normaliseEmail(email)}:${code}`)
+    .digest("hex");
+}
+
+/** The same keyed hash, for the code that proves a wallet's email
+ *  (accounts.server.ts). Scoped so neither kind of code works as the other. */
+export function hashWalletCode(wallet: string, email: string, code: string): string {
+  return createHmac("sha256", codeKey())
+    .update(`wallet-email:${wallet.toLowerCase()}:${normaliseEmail(email)}:${code}`)
     .digest("hex");
 }
 

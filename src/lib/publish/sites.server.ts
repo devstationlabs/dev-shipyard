@@ -10,7 +10,6 @@
 // a half-replaced site being served. Only the wallet in the manifest may
 // replace or remove a site.
 
-import { createHash, randomBytes } from "node:crypto";
 import { docStore, type DocStore } from "@/lib/records/doc-store.server";
 import {
   MAX_PUBLISH_BYTES,
@@ -27,8 +26,18 @@ import {
 
 const STORE = "published-sites";
 const siteKey = (slug: string) => `site/${slug}`;
-const fileKey = (slug: string, version: string, path: string) =>
-  `file/${slug}/${version}/${createHash("sha256").update(path).digest("hex")}`;
+/** Web Crypto rather than node:crypto: the builder dashboard's module graph
+ *  reaches this file from code the browser bundle also contains. */
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+const fileKey = async (slug: string, version: string, path: string) =>
+  `file/${slug}/${version}/${await sha256(path)}`;
+const randomHex = (bytes: number) =>
+  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 const ownerKey = (wallet: string) => `owner/${wallet.toLowerCase()}`;
 
 /** A removed site leaves this behind (the store cannot delete keys). */
@@ -97,7 +106,8 @@ export async function publishSite(
   if (entries.length === 0) return { ok: false, message: "There is nothing to publish yet." };
   if (entries.length > MAX_PUBLISH_FILES)
     return { ok: false, message: `Too many files (limit ${MAX_PUBLISH_FILES}).` };
-  const bytes = entries.reduce((n, [, c]) => n + Buffer.byteLength(c), 0);
+  const encoder = new TextEncoder();
+  const bytes = entries.reduce((n, [, c]) => n + encoder.encode(c).length, 0);
   if (bytes > MAX_PUBLISH_BYTES)
     return { ok: false, message: "That app is too large to publish (limit 4 MB)." };
   const files: Array<[string, string]> = [];
@@ -124,9 +134,9 @@ export async function publishSite(
   }
 
   // Files first, under a version nobody serves yet.
-  const version = `${now.toString(36)}${randomBytes(4).toString("hex")}`;
+  const version = `${now.toString(36)}${randomHex(4)}`;
   for (const [path, body] of files) {
-    await store.update(fileKey(slug, version, path), () => ({ path, body }));
+    await store.update(await fileKey(slug, version, path), () => ({ path, body }));
   }
   // Then the switch, refused if someone else claimed the name meanwhile.
   try {
@@ -199,7 +209,7 @@ export async function serveSiteFile(
   if (!site) return null;
   const wanted = requestedFile(urlPath);
   const read = async (path: string) =>
-    store.get<{ path: string; body: string }>(fileKey(site.slug, site.version, path));
+    store.get<{ path: string; body: string }>(await fileKey(site.slug, site.version, path));
   let path = wanted;
   let file = path ? await read(path) : null;
   if (!file || file.path !== path) {

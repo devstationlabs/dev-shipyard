@@ -24,11 +24,9 @@ import { Route as StartRouteImport } from './routes/start'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as ApiAccessRouteImport } from './routes/api.access'
 import { Route as ApiAccountRouteImport } from './routes/api.account'
-import { Route as ApiAgentRouteImport } from './routes/api.agent'
 import { Route as ApiAiRouteImport } from './routes/api.ai'
 import { Route as ApiAppsDeployRouteImport } from './routes/api.apps-deploy'
 import { Route as ApiAuthRouteImport } from './routes/api.auth'
-import { Route as ApiBuildRouteImport } from './routes/api.build'
 import { Route as ApiCspReportRouteImport } from './routes/api.csp-report'
 import { Route as ApiGithubRouteImport } from './routes/api.github'
 import { Route as ApiHackathonHostsRouteImport } from './routes/api.hackathon-hosts'
@@ -38,13 +36,11 @@ import { Route as ApiPluginsRouteImport } from './routes/api.plugins'
 import { Route as ApiProjectImagesRouteImport } from './routes/api.project-images'
 import { Route as ApiProjectsRouteImport } from './routes/api.projects'
 import { Route as ApiPublishRouteImport } from './routes/api.publish'
-import { Route as ApiRepoAgentRouteImport } from './routes/api.repo-agent'
 import { Route as ApiShareRouteImport } from './routes/api.share'
 import { Route as ApiShowcaseRouteImport } from './routes/api.showcase'
 import { Route as ApiSponsorTopupRouteImport } from './routes/api.sponsor-topup'
 import { Route as ApiStatusRouteImport } from './routes/api.status'
 import { Route as ApiTestnetDripRouteImport } from './routes/api.testnet-drip'
-import { Route as ApiWorkspaceRouteImport } from './routes/api.workspace'
 import { Route as DevAddressRouteImport } from './routes/dev.$address'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as DocsAiRouteImport } from './routes/docs.ai'
@@ -210,11 +206,6 @@ const ApiAccountRoute = ApiAccountRouteImport.update({
   path: '/api/account',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiAgentRoute = ApiAgentRouteImport.update({
-  id: '/api/agent',
-  path: '/api/agent',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiAiRoute = ApiAiRouteImport.update({
   id: '/api/ai',
   path: '/api/ai',
@@ -228,11 +219,6 @@ const ApiAppsDeployRoute = ApiAppsDeployRouteImport.update({
 const ApiAuthRoute = ApiAuthRouteImport.update({
   id: '/api/auth',
   path: '/api/auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBuildRoute = ApiBuildRouteImport.update({
-  id: '/api/build',
-  path: '/api/build',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCspReportRoute = ApiCspReportRouteImport.update({
@@ -280,11 +266,6 @@ const ApiPublishRoute = ApiPublishRouteImport.update({
   path: '/api/publish',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiRepoAgentRoute = ApiRepoAgentRouteImport.update({
-  id: '/api/repo-agent',
-  path: '/api/repo-agent',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiShareRoute = ApiShareRouteImport.update({
   id: '/api/share',
   path: '/api/share',
@@ -308,11 +289,6 @@ const ApiStatusRoute = ApiStatusRouteImport.update({
 const ApiTestnetDripRoute = ApiTestnetDripRouteImport.update({
   id: '/api/testnet-drip',
   path: '/api/testnet-drip',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWorkspaceRoute = ApiWorkspaceRouteImport.update({
-  id: '/api/workspace',
-  path: '/api/workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevAddressRoute = DevAddressRouteImport.update({
@@ -788,11 +764,9 @@ export interface FileRoutesByFullPath {
   '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
-  '/api/agent': typeof ApiAgentRoute
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
-  '/api/build': typeof ApiBuildRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
@@ -802,13 +776,11 @@ export interface FileRoutesByFullPath {
   '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
-  '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
-  '/api/workspace': typeof ApiWorkspaceRoute
   '/dev/$address': typeof DevAddressRoute
   '/docs/ai': typeof DocsAiRoute
   '/docs/apps': typeof DocsAppsRoute
@@ -912,11 +884,9 @@ export interface FileRoutesByTo {
   '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
-  '/api/agent': typeof ApiAgentRoute
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
-  '/api/build': typeof ApiBuildRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
@@ -926,13 +896,11 @@ export interface FileRoutesByTo {
   '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
-  '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
-  '/api/workspace': typeof ApiWorkspaceRoute
   '/dev/$address': typeof DevAddressRoute
   '/docs/ai': typeof DocsAiRoute
   '/docs/apps': typeof DocsAppsRoute
@@ -1038,11 +1006,9 @@ export interface FileRoutesById {
   '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
-  '/api/agent': typeof ApiAgentRoute
   '/api/ai': typeof ApiAiRoute
   '/api/apps-deploy': typeof ApiAppsDeployRoute
   '/api/auth': typeof ApiAuthRoute
-  '/api/build': typeof ApiBuildRoute
   '/api/csp-report': typeof ApiCspReportRoute
   '/api/github': typeof ApiGithubRouteWithChildren
   '/api/hackathon-hosts': typeof ApiHackathonHostsRoute
@@ -1052,13 +1018,11 @@ export interface FileRoutesById {
   '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
   '/api/publish': typeof ApiPublishRoute
-  '/api/repo-agent': typeof ApiRepoAgentRoute
   '/api/share': typeof ApiShareRoute
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
-  '/api/workspace': typeof ApiWorkspaceRoute
   '/dev/$address': typeof DevAddressRoute
   '/docs/ai': typeof DocsAiRoute
   '/docs/apps': typeof DocsAppsRoute
@@ -1167,11 +1131,9 @@ export interface FileRouteTypes {
     | '/status'
     | '/api/access'
     | '/api/account'
-    | '/api/agent'
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/auth'
-    | '/api/build'
     | '/api/csp-report'
     | '/api/github'
     | '/api/hackathon-hosts'
@@ -1181,13 +1143,11 @@ export interface FileRouteTypes {
     | '/api/project-images'
     | '/api/projects'
     | '/api/publish'
-    | '/api/repo-agent'
     | '/api/share'
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
     | '/api/testnet-drip'
-    | '/api/workspace'
     | '/dev/$address'
     | '/docs/ai'
     | '/docs/apps'
@@ -1291,11 +1251,9 @@ export interface FileRouteTypes {
     | '/status'
     | '/api/access'
     | '/api/account'
-    | '/api/agent'
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/auth'
-    | '/api/build'
     | '/api/csp-report'
     | '/api/github'
     | '/api/hackathon-hosts'
@@ -1305,13 +1263,11 @@ export interface FileRouteTypes {
     | '/api/project-images'
     | '/api/projects'
     | '/api/publish'
-    | '/api/repo-agent'
     | '/api/share'
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
     | '/api/testnet-drip'
-    | '/api/workspace'
     | '/dev/$address'
     | '/docs/ai'
     | '/docs/apps'
@@ -1416,11 +1372,9 @@ export interface FileRouteTypes {
     | '/status'
     | '/api/access'
     | '/api/account'
-    | '/api/agent'
     | '/api/ai'
     | '/api/apps-deploy'
     | '/api/auth'
-    | '/api/build'
     | '/api/csp-report'
     | '/api/github'
     | '/api/hackathon-hosts'
@@ -1430,13 +1384,11 @@ export interface FileRouteTypes {
     | '/api/project-images'
     | '/api/projects'
     | '/api/publish'
-    | '/api/repo-agent'
     | '/api/share'
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
     | '/api/testnet-drip'
-    | '/api/workspace'
     | '/dev/$address'
     | '/docs/ai'
     | '/docs/apps'
@@ -1544,11 +1496,9 @@ export interface RootRouteChildren {
   StatusRoute: typeof StatusRoute
   ApiAccessRoute: typeof ApiAccessRoute
   ApiAccountRoute: typeof ApiAccountRoute
-  ApiAgentRoute: typeof ApiAgentRoute
   ApiAiRoute: typeof ApiAiRoute
   ApiAppsDeployRoute: typeof ApiAppsDeployRoute
   ApiAuthRoute: typeof ApiAuthRoute
-  ApiBuildRoute: typeof ApiBuildRoute
   ApiCspReportRoute: typeof ApiCspReportRoute
   ApiGithubRoute: typeof ApiGithubRouteWithChildren
   ApiHackathonHostsRoute: typeof ApiHackathonHostsRoute
@@ -1558,13 +1508,11 @@ export interface RootRouteChildren {
   ApiProjectImagesRoute: typeof ApiProjectImagesRoute
   ApiProjectsRoute: typeof ApiProjectsRoute
   ApiPublishRoute: typeof ApiPublishRoute
-  ApiRepoAgentRoute: typeof ApiRepoAgentRoute
   ApiShareRoute: typeof ApiShareRoute
   ApiShowcaseRoute: typeof ApiShowcaseRoute
   ApiSponsorTopupRoute: typeof ApiSponsorTopupRoute
   ApiStatusRoute: typeof ApiStatusRoute
   ApiTestnetDripRoute: typeof ApiTestnetDripRoute
-  ApiWorkspaceRoute: typeof ApiWorkspaceRoute
   DevAddressRoute: typeof DevAddressRoute
   LaunchkitAiRoute: typeof LaunchkitAiRoute
   LaunchkitAppBuilderRoute: typeof LaunchkitAppBuilderRoute
@@ -1694,13 +1642,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/agent': {
-      id: '/api/agent'
-      path: '/api/agent'
-      fullPath: '/api/agent'
-      preLoaderRoute: typeof ApiAgentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/ai': {
       id: '/api/ai'
       path: '/api/ai'
@@ -1720,13 +1661,6 @@ declare module '@tanstack/react-router' {
       path: '/api/auth'
       fullPath: '/api/auth'
       preLoaderRoute: typeof ApiAuthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/build': {
-      id: '/api/build'
-      path: '/api/build'
-      fullPath: '/api/build'
-      preLoaderRoute: typeof ApiBuildRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/csp-report': {
@@ -1792,13 +1726,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublishRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/repo-agent': {
-      id: '/api/repo-agent'
-      path: '/api/repo-agent'
-      fullPath: '/api/repo-agent'
-      preLoaderRoute: typeof ApiRepoAgentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/share': {
       id: '/api/share'
       path: '/api/share'
@@ -1832,13 +1759,6 @@ declare module '@tanstack/react-router' {
       path: '/api/testnet-drip'
       fullPath: '/api/testnet-drip'
       preLoaderRoute: typeof ApiTestnetDripRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workspace': {
-      id: '/api/workspace'
-      path: '/api/workspace'
-      fullPath: '/api/workspace'
-      preLoaderRoute: typeof ApiWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/$address': {
@@ -2678,11 +2598,9 @@ const rootRouteChildren: RootRouteChildren = {
   StatusRoute: StatusRoute,
   ApiAccessRoute: ApiAccessRoute,
   ApiAccountRoute: ApiAccountRoute,
-  ApiAgentRoute: ApiAgentRoute,
   ApiAiRoute: ApiAiRoute,
   ApiAppsDeployRoute: ApiAppsDeployRoute,
   ApiAuthRoute: ApiAuthRoute,
-  ApiBuildRoute: ApiBuildRoute,
   ApiCspReportRoute: ApiCspReportRoute,
   ApiGithubRoute: ApiGithubRouteWithChildren,
   ApiHackathonHostsRoute: ApiHackathonHostsRoute,
@@ -2692,13 +2610,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiProjectImagesRoute: ApiProjectImagesRoute,
   ApiProjectsRoute: ApiProjectsRoute,
   ApiPublishRoute: ApiPublishRoute,
-  ApiRepoAgentRoute: ApiRepoAgentRoute,
   ApiShareRoute: ApiShareRoute,
   ApiShowcaseRoute: ApiShowcaseRoute,
   ApiSponsorTopupRoute: ApiSponsorTopupRoute,
   ApiStatusRoute: ApiStatusRoute,
   ApiTestnetDripRoute: ApiTestnetDripRoute,
-  ApiWorkspaceRoute: ApiWorkspaceRoute,
   DevAddressRoute: DevAddressRoute,
   LaunchkitAiRoute: LaunchkitAiRoute,
   LaunchkitAppBuilderRoute: LaunchkitAppBuilderRoute,

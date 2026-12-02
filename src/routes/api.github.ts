@@ -13,7 +13,6 @@ import {
   stateCookie,
 } from "@/lib/github-oauth.server";
 import { accountOf, githubUser, grantedOwner } from "@/lib/accounts.server";
-import { clientKeyFromRequest } from "@/lib/rateLimit.server";
 
 // GitHub sign-in status, start, and sign-out.
 //
@@ -77,7 +76,7 @@ export const Route = createFileRoute("/api/github")({
         // A GitHub session alone is not a connection any more: it counts when
         // the connected wallet is the one that linked this account.
         const owner = grantedOwner(request);
-        const account = owner ? await accountOf(owner, clientKeyFromRequest(request)) : null;
+        const account = owner ? await accountOf(owner) : null;
         const linked = account?.github ?? null;
         return Response.json({
           configured: true,

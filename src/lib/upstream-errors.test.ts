@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { githubMessage } from "@/routes/api.repo-agent";
+import { githubMessage } from "@/lib/github-errors";
 
 describe("errors sent to the browser", () => {
   it("passes GitHub's own short messages through", () => {

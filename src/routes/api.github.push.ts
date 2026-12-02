@@ -3,7 +3,6 @@ import { z } from "zod";
 import { COOKIE_NAME, openSession, readCookie } from "@/lib/github-oauth.server";
 import { pushApp, repoNameFrom } from "@/lib/github";
 import { accountOf, githubUser, grantedOwner } from "@/lib/accounts.server";
-import { clientKeyFromRequest } from "@/lib/rateLimit.server";
 
 // Pushes an app to GitHub using the signed-in session.
 //
@@ -41,7 +40,7 @@ export const Route = createFileRoute("/api/github/push")({
         }
         const user = await githubUser(token);
         if (!user) return fail("not_signed_in", "Connect your GitHub account first.", 401);
-        const account = await accountOf(owner, clientKeyFromRequest(request));
+        const account = await accountOf(owner);
         if (!account) {
           return fail("unreachable", "Your account could not be read right now.", 502);
         }

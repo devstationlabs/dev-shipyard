@@ -262,9 +262,7 @@ deployment a single wallet holds every privileged role, because
 
 The same key is also used beyond the one-time deploy:
 `scripts/publish-marketplace.ts` reads `PRIVATE_KEY` (environment or
-`.env.local`) to publish DevStation's own marketplace listings, alongside
-`RUNNER_TOKEN` from `/etc/devstation-runner.env`, so it is used on the
-machine that runs the build runner, not only on a developer laptop.
+`.env.local`) to publish DevStation's own marketplace listings.
 
 Recommendations:
 
@@ -472,26 +470,27 @@ hackathon.qie.digital.
 ## Running on another domain
 
 Nothing in the code names a domain: every link, check and address comes from
-configuration (`src/lib/site-hosts.ts`, and `services/runner/src/domains.ts`
-for the runner). To run DevStation on a QIE domain, set these and redeploy.
+configuration (`src/lib/site-hosts.ts`). To run DevStation on a QIE domain, set these and redeploy.
 
-| Variable                                         | Where           | What                                                                                                                                  |
-| ------------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_ROOT_DOMAIN`                               | console build   | Three hosts: landing at `<root>`, `console.<root>`, `docs.<root>`. Leave empty for one host.                                          |
-| `VITE_PUBLIC_DOMAIN`                             | console build   | With one host: the host itself, e.g. `devstation.qie.digital`.                                                                        |
-| `VITE_APPS_DOMAIN`                               | console build   | Published apps at `<name>.<domain>`. Defaults to the root domain.                                                                     |
-| `PUBLIC_ORIGINS`                                 | console runtime | The site's own origin(s), e.g. `https://devstation.qie.digital`: the only hosts the request-security check and wallet sign-in accept. |
-| `APPS_DOMAIN`, `PUBLIC_DOMAIN`, `CONSOLE_ORIGIN` | runner          | The same, for the runner that hosts published apps.                                                                                   |
+| Variable             | Where           | What                                                                                                                                  |
+| -------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_ROOT_DOMAIN`   | console build   | Three hosts: landing at `<root>`, `console.<root>`, `docs.<root>`. Leave empty for one host.                                          |
+| `VITE_PUBLIC_DOMAIN` | console build   | With one host: the host itself, e.g. `devstation.qie.digital`.                                                                        |
+| `VITE_APPS_DOMAIN`   | console build   | Published apps at `<name>.<domain>`. Defaults to the root domain.                                                                     |
+| `PUBLIC_ORIGINS`     | console runtime | The site's own origin(s), e.g. `https://devstation.qie.digital`: the only hosts the request-security check and wallet sign-in accept. |
 
 Also outside the code:
 
 - **DNS**: the domain (and `console.`/`docs.` with a root domain) as CNAMEs to
-  the Netlify site; for published apps on the runner, a wildcard
-  `*.<apps domain>` to the runner.
+  the Netlify site; for published apps, a wildcard `*.<apps domain>` to the
+  same Netlify site. The console stores published apps (Netlify Blobs) and
+  serves them by hostname (`src/lib/publish/serve.server.ts`), so no other
+  server is involved.
 - **GitHub sign-in**: the OAuth app's callback must be
   `https://<console host>/api/github/callback` (one OAuth app per host).
-- **Netlify**: add the domain under Domain management; Netlify issues the
-  certificate once DNS points at it.
+- **Netlify**: add the domain under Domain management, and
+  `*.<apps domain>` as a domain alias; Netlify issues the certificates once
+  DNS points at it.
 
 ### Staging at devstation.qie.digital
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { CLAIM_COOKIE, sealClaims, withOwner } from "@/lib/agent-access/claims.server";
 import { Route as PublishRoute } from "@/routes/api.publish";
 import { Route as ShowcaseRoute } from "@/routes/api.showcase";
@@ -7,7 +7,7 @@ import { usageToday } from "@/lib/records/usage.server";
 
 // A publish through the console is recorded with its owner (records/apps),
 // counted against today's capacity (records/usage), and only that owner can
-// put it on the showcase. The runner is stubbed; the records are real, in the
+// put it on the showcase. The site store and the records are real, in the
 // run's own folder (test/preload.ts).
 
 process.env.SESSION_SECRET ??= "test-secret-for-publish-tests-000000000000";
@@ -21,23 +21,6 @@ const showcase = handlers(ShowcaseRoute);
 const ME = "0x3333333333333333333333333333333333333333";
 const OTHER = "0x4444444444444444444444444444444444444444";
 const cookie = (owner: string) => `${CLAIM_COOKIE}=${sealClaims(withOwner(null, owner))}`;
-
-const realFetch = globalThis.fetch;
-const env = { url: process.env.RUNNER_URL, token: process.env.RUNNER_TOKEN };
-afterEach(() => {
-  globalThis.fetch = realFetch;
-  process.env.RUNNER_URL = env.url;
-  process.env.RUNNER_TOKEN = env.token;
-});
-
-function stubRunner(answer: { status: number; body: unknown }) {
-  process.env.RUNNER_URL = "https://runner.test";
-  process.env.RUNNER_TOKEN = "t";
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify(answer.body), {
-      status: answer.status,
-    })) as unknown as typeof fetch;
-}
 
 const post = (handler: Handler, path: string, owner: string, body: unknown) =>
   handler({
@@ -54,7 +37,6 @@ const post = (handler: Handler, path: string, owner: string, body: unknown) =>
 
 describe("published apps, the showcase and today's capacity", () => {
   test("a publish is recorded for its owner and counted", async () => {
-    stubRunner({ status: 200, body: { ok: true, url: "https://tip-jar.devstation.online" } });
     const res = await post(publish, "/api/publish", ME, {
       owner: ME,
       slug: "tip-jar",
@@ -66,14 +48,13 @@ describe("published apps, the showcase and today's capacity", () => {
   });
 
   test("a failed publish gives the use back", async () => {
-    stubRunner({ status: 500, body: { ok: false } });
     const before = (await usageToday())?.publish.used ?? 0;
     const res = await post(publish, "/api/publish", ME, {
       owner: ME,
       slug: "broken-app",
-      files: { "index.html": "<h1>x</h1>" },
+      files: { "main.js": "no index.html here" },
     });
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
     expect((await usageToday())?.publish.used).toBe(before);
   });
 

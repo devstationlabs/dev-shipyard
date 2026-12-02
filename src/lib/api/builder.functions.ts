@@ -391,24 +391,17 @@ async function readWallet(chainId: number, address: string): Promise<BuilderChai
 }
 
 async function readSites(address: string): Promise<BuilderOverview["sites"]> {
-  const url = (process.env.RUNNER_URL ?? "").replace(/\/+$/, "");
-  const token = process.env.RUNNER_TOKEN ?? "";
-  if (!url || !token) return null;
-  const res = await fetch(`${url}/publish`, {
-    headers: { authorization: `Bearer ${token}`, "x-devstation-owner": address },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) return null;
-  const body = (await res.json()) as {
-    sites?: Array<{
-      slug: string;
-      createdAt: number;
-      updatedAt: number;
-      fileCount: number;
-      bytes: number;
-    }>;
-  };
-  return (body.sites ?? []).map((s) => ({ ...s, url: appUrl(s.slug) }));
+  const { siteStore, sitesFor } = await import("@/lib/publish/sites.server");
+  const store = await siteStore();
+  if (!store) return null;
+  return (await sitesFor(store, address)).map((s) => ({
+    slug: s.slug,
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+    fileCount: s.fileCount,
+    bytes: s.bytes,
+    url: appUrl(s.slug),
+  }));
 }
 
 /** The networks worth reading: any with a DevStation contract on it. */

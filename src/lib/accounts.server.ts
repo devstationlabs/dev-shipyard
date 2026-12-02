@@ -1,11 +1,15 @@
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import { createHash } from "node:crypto";
 import { docStore } from "@/lib/records/doc-store.server";
+import { codeMessage, mailConfigured, sendMail } from "@/lib/mail.server";
+import { normaliseEmail, validEmail } from "@/lib/users/model";
+import { codesMatch, hashWalletCode, newCode } from "@/lib/users/store.server";
 
-// The wallet behind a request, and what it is linked to on the runner.
+// The wallet behind a request, and what it is linked to: one GitHub account
+// and one verified email, both kept in the console's own store.
 //
 // Shared by /api/account, the GitHub callback and the push route: all three
-// need the same two facts (which wallet signed, which GitHub account it owns)
-// and none of them may see the runner token in a browser.
+// need the same facts (which wallet signed, what it is linked to).
 
 export interface GithubLink {
   id: number;
@@ -26,52 +30,28 @@ export function grantedOwner(request: Request): string | null {
   return ownerOf(openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE)));
 }
 
-function runnerConfig() {
-  const e = process.env;
-  return { url: (e.RUNNER_URL ?? "").replace(/\/+$/, ""), token: e.RUNNER_TOKEN ?? "" };
-}
-
-export async function toAccounts(
-  path: string,
-  init: RequestInit,
-  owner: string,
-  caller: string,
-): Promise<{ ok: boolean; status: number; body: Record<string, unknown> } | null> {
-  const cfg = runnerConfig();
-  if (!cfg.url || !cfg.token) return null;
-  try {
-    const res = await fetch(`${cfg.url}${path}`, {
-      // An unreachable runner answers "unavailable" quickly instead of
-      // holding the page for the network's own timeout.
-      signal: AbortSignal.timeout(6_000),
-      ...init,
-      headers: {
-        "content-type": "application/json",
-        ...(init.headers ?? {}),
-        authorization: `Bearer ${cfg.token}`,
-        "x-devstation-owner": owner,
-        "x-devstation-caller": caller,
-      },
-    });
-    const body = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-    return { ok: res.ok, status: res.status, body };
-  } catch {
-    return null;
-  }
-}
-
 // --- GitHub links, kept by the console itself ----------------------------------
 //
 // Which GitHub account a wallet is linked to lives in the console's own store
-// (Netlify Blobs), so connecting GitHub works whether or not the runner is up.
-// The rule is the runner's: one GitHub account per wallet and one wallet per
-// GitHub account. Links made before this, which only the runner holds, are
-// still read from it while it is reachable.
+// (Netlify Blobs). One GitHub account per wallet and one wallet per GitHub
+// account.
 
 const walletKey = (w: string) => `wallet/${w.toLowerCase()}`;
 const githubKey = (id: number) => `github/${id}`;
+interface PendingEmail {
+  address: string;
+  codeHash: string;
+  expiresAt: number;
+  sentAt: number;
+  attempts: number;
+  /** Codes sent today (UTC), so one wallet cannot mail an inbox all day. */
+  day: string;
+  dayIssued: number;
+}
 interface WalletRow {
   github: GithubLink | null;
+  email?: { address: string; verifiedAt: number } | null;
+  pending?: PendingEmail | null;
 }
 interface GithubRow {
   wallet: string | null;
@@ -87,7 +67,7 @@ export type LinkResult =
 
 export async function githubLinkOf(owner: string): Promise<GithubLink | null> {
   const store = await docStore("accounts");
-  if (!store || !/^0x[a-fA-F0-9]{40}$/.test(owner)) return null;
+  if (!store || !WALLET.test(owner)) return null;
   return (await store.get<WalletRow>(walletKey(owner)))?.github ?? null;
 }
 
@@ -130,7 +110,7 @@ export async function linkGithub(
     login: account.login,
     linkedAt: mine?.linkedAt ?? now,
   };
-  await store.update<WalletRow>(walletKey(wallet), () => ({ github }));
+  await store.update<WalletRow>(walletKey(wallet), (cur) => ({ ...cur, github }));
   return { ok: true, github };
 }
 
@@ -139,29 +119,191 @@ export async function unlinkGithub(owner: string): Promise<void> {
   if (!store) return;
   const wallet = owner.toLowerCase();
   const mine = (await store.get<WalletRow>(walletKey(wallet)))?.github ?? null;
-  await store.update<WalletRow>(walletKey(wallet), () => ({ github: null }));
+  await store.update<WalletRow>(walletKey(wallet), (cur) => ({ ...cur, github: null }));
   if (mine)
     await store.update<GithubRow>(githubKey(mine.id), (cur) =>
       cur?.wallet === wallet ? { wallet: null } : (cur ?? { wallet: null }),
     );
 }
 
-/** What a wallet is linked to: its GitHub link from the console's store,
- *  email (and any older GitHub link) from the runner when it answers. Null
- *  only when neither knows anything. */
-export async function accountOf(owner: string, caller: string): Promise<AccountView | null> {
-  const [local, result] = await Promise.all([
-    githubLinkOf(owner),
-    toAccounts("/account", { method: "GET" }, owner, caller),
-  ]);
-  const remote = result?.ok ? ((result.body.account as AccountView) ?? null) : null;
-  if (!remote && !local) return null;
+/** What a wallet is linked to. Null only when the store is unavailable. */
+export async function accountOf(owner: string): Promise<AccountView | null> {
+  const store = await docStore("accounts");
+  if (!store || !WALLET.test(owner)) return null;
+  const row = await store.get<WalletRow>(walletKey(owner));
+  return view(owner, row);
+}
+
+function view(owner: string, row: WalletRow | null): AccountView {
   return {
     wallet: owner.toLowerCase(),
-    email: remote?.email ?? null,
-    pendingEmail: remote?.pendingEmail ?? null,
-    github: local ?? remote?.github ?? null,
+    github: row?.github ?? null,
+    email: row?.email ?? null,
+    pendingEmail: row?.pending?.address ?? null,
   };
+}
+
+// --- Email links ---------------------------------------------------------------
+//
+// A wallet proves an inbox with a six-digit code sent by Resend (mail.server).
+// Only a keyed hash of the code is stored; it expires in 10 minutes, takes five
+// guesses, and a wallet can ask for ten codes a day, one a minute. An address
+// belongs to one wallet at a time.
+
+const WALLET = /^0x[a-fA-F0-9]{40}$/;
+const EMAIL_TTL_MS = 10 * 60_000;
+const EMAIL_RESEND_MS = 60_000;
+const EMAIL_ATTEMPTS = 5;
+const EMAIL_PER_DAY = 10;
+const emailKey = (address: string) =>
+  `email/${createHash("sha256").update(normaliseEmail(address)).digest("hex")}`;
+const today = (now: number) => new Date(now).toISOString().slice(0, 10);
+
+export type EmailResult =
+  | { ok: true; account: AccountView }
+  | { ok: false; status: number; reason: string; message: string };
+
+const no = (status: number, reason: string, message: string): EmailResult => ({
+  ok: false,
+  status,
+  reason,
+  message,
+});
+
+export function emailConfigured(): boolean {
+  return mailConfigured();
+}
+
+export async function startEmail(
+  owner: string,
+  raw: string,
+  now = Date.now(),
+  send: typeof sendMail = sendMail,
+): Promise<EmailResult> {
+  if (!validEmail(raw))
+    return no(400, "invalid_email", "That does not look like an email address.");
+  const store = await docStore("accounts");
+  if (!store || !WALLET.test(owner))
+    return no(503, "unavailable", "Accounts are unavailable right now.");
+  const address = normaliseEmail(raw);
+  const holder = (await store.get<{ wallet: string | null }>(emailKey(address)))?.wallet;
+  if (holder && holder !== owner.toLowerCase())
+    return no(409, "email_linked", "That email is linked to another wallet.");
+
+  const code = newCode();
+  let refusal: EmailResult | null = null;
+  const row = await store.update<WalletRow>(walletKey(owner), (cur) => {
+    refusal = null; // the change can run again when another write wins the race
+    const p = cur?.pending;
+    if (p && p.address === address && now - p.sentAt < EMAIL_RESEND_MS) {
+      refusal = no(429, "too_soon", "A code went out a moment ago. Wait a minute to ask again.");
+      return cur!;
+    }
+    const issued = p?.day === today(now) ? p.dayIssued : 0;
+    if (issued >= EMAIL_PER_DAY) {
+      refusal = no(429, "too_many", "Too many codes today. Try again tomorrow.");
+      return cur!;
+    }
+    return {
+      github: cur?.github ?? null,
+      email: cur?.email ?? null,
+      pending: {
+        address,
+        codeHash: hashWalletCode(owner, address, code),
+        expiresAt: now + EMAIL_TTL_MS,
+        sentAt: now,
+        attempts: 0,
+        day: today(now),
+        dayIssued: issued + 1,
+      },
+    };
+  });
+  if (refusal) return refusal;
+  const sent = await send({ to: address, ...codeMessage(code, "verify") });
+  if (!sent.ok)
+    return no(
+      503,
+      "mail_failed",
+      sent.reason === "not_configured"
+        ? "Email is not set up on this deployment yet, so codes cannot be sent."
+        : "The code could not be sent just now. Try again in a minute.",
+    );
+  return { ok: true, account: view(owner, row) };
+}
+
+export async function verifyEmail(
+  owner: string,
+  rawCode: string,
+  now = Date.now(),
+): Promise<EmailResult> {
+  const store = await docStore("accounts");
+  if (!store || !WALLET.test(owner))
+    return no(503, "unavailable", "Accounts are unavailable right now.");
+  const code = rawCode.trim();
+  let outcome: EmailResult | null = null;
+  let proved: string | null = null;
+  await store.update<WalletRow>(walletKey(owner), (cur) => {
+    outcome = null;
+    proved = null;
+    const p = cur?.pending;
+    if (!p) {
+      outcome = no(400, "no_code", "Ask for a code first.");
+      return cur ?? { github: null };
+    }
+    if (p.expiresAt <= now) {
+      outcome = no(400, "expired", "That code has expired. Ask for a new one.");
+      return cur!;
+    }
+    if (p.attempts >= EMAIL_ATTEMPTS) {
+      outcome = no(429, "too_many", "Too many wrong codes. Ask for a new one.");
+      return cur!;
+    }
+    if (!/^\d{6}$/.test(code) || !codesMatch(p.codeHash, hashWalletCode(owner, p.address, code))) {
+      outcome = no(400, "wrong", "That code is not right.");
+      return { ...cur!, pending: { ...p, attempts: p.attempts + 1 } };
+    }
+    proved = p.address;
+    return cur!;
+  });
+  if (outcome) return outcome;
+  if (!proved) return no(400, "no_code", "Ask for a code first.");
+  const address: string = proved;
+
+  // Claim the address for this wallet, atomically.
+  const wallet = owner.toLowerCase();
+  let taken = false;
+  await store.update<{ wallet: string | null }>(emailKey(address), (cur) => {
+    taken = !!cur?.wallet && cur.wallet !== wallet;
+    return taken ? cur! : { wallet };
+  });
+  if (taken) return no(409, "email_linked", "That email is linked to another wallet.");
+
+  let previous: string | null = null;
+  const row = await store.update<WalletRow>(walletKey(owner), (cur) => {
+    previous = cur?.email?.address ?? null;
+    return { github: cur?.github ?? null, email: { address, verifiedAt: now }, pending: null };
+  });
+  if (previous && previous !== address) await releaseEmail(previous, wallet);
+  return { ok: true, account: view(owner, row) };
+}
+
+export async function unlinkEmail(owner: string): Promise<AccountView | null> {
+  const store = await docStore("accounts");
+  if (!store || !WALLET.test(owner)) return null;
+  let previous: string | null = null;
+  const row = await store.update<WalletRow>(walletKey(owner), (cur) => {
+    previous = cur?.email?.address ?? null;
+    return { github: cur?.github ?? null, email: null, pending: null };
+  });
+  if (previous) await releaseEmail(previous, owner.toLowerCase());
+  return view(owner, row);
+}
+
+async function releaseEmail(address: string, wallet: string) {
+  const store = await docStore("accounts");
+  await store?.update<{ wallet: string | null }>(emailKey(address), (cur) =>
+    cur?.wallet === wallet ? { wallet: null } : (cur ?? { wallet: null }),
+  );
 }
 
 export interface GithubUser {

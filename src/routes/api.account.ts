@@ -1,11 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
-import { accountOf, grantedOwner, toAccounts, unlinkGithub } from "@/lib/accounts.server";
+import {
+  accountOf,
+  emailConfigured,
+  grantedOwner,
+  startEmail,
+  unlinkEmail,
+  unlinkGithub,
+  verifyEmail,
+} from "@/lib/accounts.server";
 
 // What the connected wallet is linked to: one GitHub account, one verified
-// email. A thin proxy in front of the runner's /account, for the same reason as
-// /api/publish: the runner's token must never reach a browser.
+// email, both kept in the console's own store (accounts.server.ts).
 //
 // The wallet is always the one that signed the grant, never a value from the
 // body, so knowing somebody's address does nothing here.
@@ -41,19 +48,9 @@ export const Route = createFileRoute("/api/account")({
         if (!checkRateLimit(`account:read:${caller}`, READ_LIMIT, WINDOW_MS)) {
           return fail("rate_limited", "Too many requests. Wait a moment.", 429);
         }
-        const result = await toAccounts("/account", { method: "GET" }, owner, caller);
-        const account = await accountOf(owner, caller);
-        if (!result && !account)
-          return fail("unreachable", "Accounts are unavailable right now.", 502);
-        // The GitHub link comes from the console's own record (accountOf).
-        return Response.json(
-          {
-            ...(result?.body ?? { ok: true, mailConfigured: false }),
-            ok: true,
-            account: account ?? (result?.body.account as object),
-          },
-          { status: 200 },
-        );
+        const account = await accountOf(owner);
+        if (!account) return fail("unavailable", "Accounts are unavailable right now.", 503);
+        return Response.json({ ok: true, account, mailConfigured: emailConfigured() });
       },
 
       POST: async ({ request }) => {
@@ -69,28 +66,19 @@ export const Route = createFileRoute("/api/account")({
 
         if (data.action === "unlink_github") {
           await unlinkGithub(owner);
-          void toAccounts("/account/github", { method: "DELETE" }, owner, caller).catch(
-            () => undefined,
-          );
-          return Response.json({ ok: true, account: await accountOf(owner, caller) });
+          return Response.json({ ok: true, account: await accountOf(owner) });
         }
-
-        const call =
-          data.action === "unlink_email"
-            ? (["/account/email", { method: "DELETE" }] as const)
-            : data.action === "email_start"
-              ? ([
-                  "/account/email/start",
-                  { method: "POST", body: JSON.stringify({ email: data.email }) },
-                ] as const)
-              : ([
-                  "/account/email/verify",
-                  { method: "POST", body: JSON.stringify({ code: data.code }) },
-                ] as const);
-
-        const result = await toAccounts(call[0], call[1], owner, caller);
-        if (!result) return fail("unreachable", "Accounts are unavailable right now.", 502);
-        return Response.json(result.body, { status: result.status });
+        if (data.action === "unlink_email") {
+          const account = await unlinkEmail(owner);
+          if (!account) return fail("unavailable", "Accounts are unavailable right now.", 503);
+          return Response.json({ ok: true, account });
+        }
+        const result =
+          data.action === "email_start"
+            ? await startEmail(owner, data.email)
+            : await verifyEmail(owner, data.code);
+        if (!result.ok) return fail(result.reason, result.message, result.status);
+        return Response.json({ ok: true, account: result.account });
       },
     },
   },

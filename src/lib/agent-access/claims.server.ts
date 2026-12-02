@@ -31,24 +31,20 @@ export const CLAIM_COOKIE = `${deployed() ? "__Host-" : ""}devstation_jobs`;
 /**
  * The signing key.
  *
- * SESSION_SECRET is the one to set. The fallback to RUNNER_TOKEN is not
- * laziness: the agent endpoints cannot function without RUNNER_TOKEN anyway,
- * so anywhere these claims matter, that value exists and is already a
- * server-only secret of the right shape. The last resort is a per-process
- * random key, which fails closed rather than open: claims stop verifying
- * across instances, so a user is asked to start again instead of a forged
- * cookie being accepted.
+ * SESSION_SECRET. Without it, a per-process random key, which fails closed
+ * rather than open: claims stop verifying across instances, so a user is
+ * asked to sign again instead of a forged cookie being accepted.
  */
 let ephemeralKey: string | null = null;
 function signingKey(): string {
-  const configured = process.env.SESSION_SECRET || process.env.RUNNER_TOKEN;
+  const configured = process.env.SESSION_SECRET;
   if (configured) return configured;
   if (!ephemeralKey) {
     ephemeralKey = randomBytes(32).toString("hex");
     // Said once, at the point it matters, rather than silently.
     console.warn(
-      "[devstation] No SESSION_SECRET or RUNNER_TOKEN is set, so job claims are signed with a " +
-        "per-process key. Runs will not survive a restart. Set SESSION_SECRET.",
+      "[devstation] No SESSION_SECRET is set, so wallet grants are signed with a " +
+        "per-process key and will not survive a restart. Set SESSION_SECRET.",
     );
   }
   return ephemeralKey;

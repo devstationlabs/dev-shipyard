@@ -216,7 +216,7 @@ export async function readStatus(): Promise<StatusReport> {
     faucet: { configured: !!faucet, balanceWei: faucetBal, dripWei: faucetConfig().dripWei },
     qieFaucetReady,
     sponsor: { configured: isSponsorConfigured(qieMainnet.id), balanceWei: sponsorBal },
-    hostingConfigured: !!(env.NETLIFY_AUTH_TOKEN || (env.RUNNER_URL && env.RUNNER_TOKEN)),
+    hostingConfigured: true,
     usage,
     blocks: { testnet, mainnet },
   });

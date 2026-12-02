@@ -11,8 +11,7 @@ import {
   sealSession,
   stateValid,
 } from "@/lib/github-oauth.server";
-import { githubUser, grantedOwner, linkGithub, toAccounts } from "@/lib/accounts.server";
-import { clientKeyFromRequest } from "@/lib/rateLimit.server";
+import { githubUser, grantedOwner, linkGithub } from "@/lib/accounts.server";
 
 // Where GitHub sends the user back. Exchanges the code for a token, stores it
 // in an httpOnly cookie, and returns to the page they started from.
@@ -79,14 +78,6 @@ export const Route = createFileRoute("/api/github/callback")({
         if (!user) return back("no_account");
         const linked = await linkGithub(owner, { id: user.id, login: user.login });
         if (!linked.ok) return back(linked.error);
-        // Keep the runner's copy in step for the tools that read it there;
-        // the console's own record is the one that counts.
-        void toAccounts(
-          "/account/github",
-          { method: "POST", body: JSON.stringify({ id: user.id, login: user.login }) },
-          owner,
-          clientKeyFromRequest(request),
-        ).catch(() => undefined);
 
         return new Response(null, {
           status: 302,
