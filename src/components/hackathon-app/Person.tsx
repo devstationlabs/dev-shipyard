@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { WalletText } from "@/components/builder/BuilderName";
-import { usePublicProfile } from "@/lib/users/client";
+import { DELETED_USER, usePublicProfile } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
 
 /** Someone in the hackathon app: an account shown by name, linking to their
- *  profile; a bare wallet (older entries) by its .qie name or address. */
+ *  profile; a bare wallet (older entries) by its .qie name or address. An
+ *  account that no longer exists (deleted) shows as "Deleted user", unlinked. */
 export function Person({
   address,
   className,
@@ -18,6 +19,8 @@ export function Person({
   const isAccount = /^u_[a-z0-9]{4,40}$/.test(address);
   const profile = usePublicProfile(isAccount ? address : "");
   if (!isAccount) return <WalletText address={address} className={className} />;
+  if (profile.data === null)
+    return <span className={cn("italic text-meta", className)}>{DELETED_USER}</span>;
   if (plain) return <span className={className}>{profile.data?.name ?? "…"}</span>;
   return (
     <Link

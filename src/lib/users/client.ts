@@ -18,13 +18,19 @@ export function useMe() {
   });
 }
 
+/** How an account that no longer exists is shown. */
+export const DELETED_USER = "Deleted user";
+
+/** Someone's public profile: null when there is no such account (deleted, or
+ *  never confirmed); an error, not null, when it could not be read just now. */
 export function usePublicProfile(id: string) {
   return useQuery({
     queryKey: ["hackathon-profile", id],
     enabled: !!id,
     queryFn: async (): Promise<PublicView | null> => {
       const res = await fetch(`/api/auth?user=${encodeURIComponent(id)}`);
-      if (!res.ok) return null;
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Could not load that profile.");
       return ((await res.json()) as { profile: PublicView }).profile;
     },
   });
