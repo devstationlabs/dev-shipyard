@@ -1,0 +1,131 @@
+// Builds for a featured hackathon (featured.ts): the organiser runs the event
+// on its own site, so DevStation keeps no entries for it. Builders can still
+// add a published DevStation project to the event's Builds section. The
+// builds stay private (each builder sees their own) until a DevStation admin
+// (HACKATHON_ORGANISERS) makes them public. Each build is SUBMITTED when
+// added; the admins shortlist it or mark it a winner.
+//
+// Pure rules and shapes; featured-builds.server.ts stores them.
+
+import { featuredPhase, type FeaturedHackathon } from "./featured";
+import { RuleError, pid, type BuildStatus } from "./model";
+import { maySubmit, type Project } from "./projects";
+
+/** The most builds one featured event keeps. */
+export const FEATURED_BUILDS_MAX = 2000;
+
+export interface FeaturedBuildLink {
+  projectId: string;
+  /** Who added it (owner or teammate). */
+  by: string;
+  at: number;
+  /** Set by the admins; missing means SUBMITTED. */
+  status?: Exclude<BuildStatus, "submitted">;
+}
+
+export interface FeaturedBuildSettings {
+  buildsPublic: boolean;
+  /** Who last changed it, and when. */
+  by?: string;
+  at?: number;
+}
+
+/** A build as a card shows it (the same shape as a hackathon entry card). */
+export interface FeaturedBuild {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  title: string;
+  tagline: string;
+  track: string;
+  team: string;
+  people: string[];
+  appUrl: string;
+  repoUrl: string;
+  videoUrl: string;
+  chainId: number;
+  contract: string;
+  submittedAt: number;
+  winner: string | null;
+  projectId: string;
+  builtWith: string[];
+  status: BuildStatus;
+}
+
+/** The id a featured event's build is recorded under on the project. */
+export const featuredSubmissionId = (eventId: string) => `featured-${eventId}`;
+
+/** Whether builds can be added now: while submissions are open or judged. */
+export function takesBuilds(h: FeaturedHackathon, now: number): boolean {
+  const phase = featuredPhase(h, now);
+  return phase === "open" || phase === "judging";
+}
+
+/** Refuse adding `p` to `h` unless `by` is on its team, it is published and
+ *  the event takes builds. */
+export function checkAttach(h: FeaturedHackathon, p: Project, by: string, now: number): void {
+  maySubmit(p, by);
+  if (!p.published) throw new RuleError(409, "Publish the project before adding it.");
+  if (!takesBuilds(h, now)) throw new RuleError(409, `${h.title} is not taking builds now.`);
+}
+
+/** Refuse removing `p` unless `by` is on its team. Allowed at any time. */
+export function checkDetach(p: Project, by: string): void {
+  if (!onTeam(p, by)) throw new RuleError(403, "You can only remove projects you are on.");
+}
+
+/** Whether `viewer` is on the project's team. */
+export function onTeam(p: Pick<Project, "owner" | "members">, viewer: string | null): boolean {
+  return !!viewer && (p.owner === pid(viewer) || p.members.includes(pid(viewer)));
+}
+
+/** A project as a build card, or null when it must not show (a draft). */
+export function buildOf(
+  h: FeaturedHackathon,
+  p: Project,
+  link: FeaturedBuildLink,
+): FeaturedBuild | null {
+  if (!p.published) return null;
+  return {
+    id: p.id,
+    eventId: h.id,
+    eventTitle: h.title,
+    title: p.title,
+    tagline: p.tagline,
+    track: "",
+    team: "",
+    people: [p.owner, ...p.members],
+    appUrl: p.appUrl,
+    repoUrl: p.repoUrl,
+    videoUrl: p.videoUrl,
+    chainId: p.chainId,
+    contract: p.contract,
+    submittedAt: link.at,
+    winner: null,
+    projectId: p.id,
+    builtWith: p.builtWith,
+    status: link.status ?? "submitted",
+  };
+}
+
+/** What `viewer` sees of a featured event's builds:
+ *   - public: every build
+ *   - private: admins see every build; everyone else sees only the builds of
+ *     projects they are on (`mine`), marked private */
+export function viewBuilds(
+  all: Array<{ build: FeaturedBuild; project: Project }>,
+  settings: FeaturedBuildSettings,
+  viewer: string | null,
+  admin: boolean,
+) {
+  const buildsPublic = settings.buildsPublic === true;
+  const sorted = [...all].sort((a, b) => b.build.submittedAt - a.build.submittedAt);
+  return {
+    buildsPublic,
+    admin,
+    count: sorted.length,
+    builds: buildsPublic || admin ? sorted.map((x) => x.build) : [],
+    mine: sorted.filter((x) => onTeam(x.project, viewer)).map((x) => x.build),
+  };
+}
+export type FeaturedBuildsView = ReturnType<typeof viewBuilds>;

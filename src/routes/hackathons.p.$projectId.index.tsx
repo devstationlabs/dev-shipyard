@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
@@ -15,6 +16,7 @@ import {
   Link2,
   Pencil,
   PlayCircle,
+  Plus,
   Send,
   Trash2,
   Trophy,
@@ -23,13 +25,17 @@ import {
 } from "lucide-react";
 import { Person } from "@/components/hackathon-app/Person";
 import { Comments } from "@/components/hackathon-app/Comments";
+import { StatusPill } from "@/components/hackathon-app/StatusPill";
 import { Markdown } from "@/components/hackathon-app/Markdown";
 import { MediaCarousel } from "@/components/hackathon-app/MediaCarousel";
 import { videoEmbed } from "@/lib/hackathons/projects";
+import { FEATURED_HACKATHONS, type FeaturedHackathon } from "@/lib/hackathons/featured";
+import { takesBuilds } from "@/lib/hackathons/featured-builds";
 import { Eyebrow } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { PhaseChip, inputCls } from "@/components/hackathons/bits";
 import {
+  featuredBuildsAction,
   projectAction,
   useHackathons,
   useProject,
@@ -342,13 +348,16 @@ function ProjectBody({
               <ul className="mt-3 space-y-3">
                 {entries.map((e) => (
                   <li key={e.eventId}>
-                    <Link
-                      to="/hackathons/$id"
-                      params={{ id: e.eventId }}
-                      className="text-sm font-medium text-foreground hover:text-primary"
-                    >
-                      {e.eventTitle}
-                    </Link>
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        to="/hackathons/$id"
+                        params={{ id: e.eventId }}
+                        className="text-sm font-medium text-foreground hover:text-primary"
+                      >
+                        {e.eventTitle}
+                      </Link>
+                      {e.status && <StatusPill status={e.status} />}
+                    </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       {e.phase && <PhaseChip phase={e.phase as Phase} />}
                       {e.prize && (
@@ -393,7 +402,7 @@ function ProjectBody({
         </aside>
       </div>
 
-      {submitOpen && <SubmitDialog projectId={p.id} onClose={() => setSubmitOpen(false)} />}
+      {submitOpen && <SubmitDialog project={p} onClose={() => setSubmitOpen(false)} />}
     </div>
   );
 }
@@ -507,10 +516,13 @@ function TeamCard({
   );
 }
 
-/** Choosing an open hackathon to enter the project in. */
-function SubmitDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+/** Choosing an open hackathon to enter the project in, or adding it to a
+ *  featured hackathon's builds (that event takes entries on its own site). */
+function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () => void }) {
+  const projectId = project.id;
   const list = useHackathons();
   const open = (list.data?.events ?? []).filter((e) => e.phase === "open");
+  const featured = FEATURED_HACKATHONS.filter((h) => takesBuilds(h, Date.now()));
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 backdrop-blur-sm sm:items-center"
@@ -535,16 +547,21 @@ function SubmitDialog({ projectId, onClose }: { projectId: string; onClose: () =
           then submit.
         </p>
         <div className="mt-5 max-h-[50vh] space-y-2 overflow-y-auto">
+          {featured.map((h) => (
+            <FeaturedOption key={h.id} h={h} project={project} />
+          ))}
           {list.isLoading ? (
             <p className="text-sm text-meta">Loading…</p>
           ) : open.length === 0 ? (
-            <p className="rounded-xl bg-surface-2 p-4 text-sm text-muted-foreground">
-              No hackathon on DevStation is taking submissions right now.{" "}
-              <Link to="/hackathons" className="font-medium text-primary hover:underline">
-                See what's coming up
-              </Link>
-              .
-            </p>
+            featured.length === 0 && (
+              <p className="rounded-xl bg-surface-2 p-4 text-sm text-muted-foreground">
+                No hackathon on DevStation is taking submissions right now.{" "}
+                <Link to="/hackathons" className="font-medium text-primary hover:underline">
+                  See what's coming up
+                </Link>
+                .
+              </p>
+            )
           ) : (
             open.map((e) => (
               <Link
@@ -566,6 +583,59 @@ function SubmitDialog({ projectId, onClose }: { projectId: string; onClose: () =
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A featured hackathon in the submit dialog: add the project to its
+ *  builds, or take it out again. Published projects only. */
+function FeaturedOption({ h, project }: { h: FeaturedHackathon; project: ProjectView }) {
+  const refresh = useRefreshProjects();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const added = project.submissions.some((x) => x.eventId === h.id);
+  const change = async (action: "attach" | "detach") => {
+    setBusy(true);
+    try {
+      const saved = await featuredBuildsAction({ action, id: h.id, projectId: project.id });
+      qc.setQueryData(["featured-builds", h.id], saved);
+      refresh(project.id);
+      toast.success(action === "attach" ? `Added to ${h.title} builds` : "Removed");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-foreground">
+          {added ? `In ${h.title} builds` : `Add to ${h.title} builds`}
+        </span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">
+          {!project.published && !added
+            ? "Publish the project first."
+            : `Shown on the event page. Prize entries are made on ${h.organiser.name}'s site.`}
+        </span>
+      </span>
+      {added ? (
+        <button
+          disabled={busy}
+          onClick={() => change("detach")}
+          className={cn(pill.light, "shrink-0 px-4 py-2")}
+        >
+          Remove
+        </button>
+      ) : (
+        <button
+          disabled={busy || !project.published}
+          onClick={() => change("attach")}
+          className={cn(pill.primary, "shrink-0 px-4 py-2 disabled:opacity-50")}
+        >
+          <Plus className="h-4 w-4" /> Add
+        </button>
+      )}
     </div>
   );
 }

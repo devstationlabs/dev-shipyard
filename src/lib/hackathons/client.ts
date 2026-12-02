@@ -4,9 +4,10 @@
 // says there is no session yet.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { EventView, ListItem } from "./model";
+import type { BuildStatus, EventView, ListItem } from "./model";
 import type { EntryProof } from "./proof.server";
 import type { ProjectComment, ProjectSummary, ProjectView } from "./projects";
+import type { FeaturedBuildsView } from "./featured-builds";
 
 export interface ListAnswer {
   events: ListItem[];
@@ -131,6 +132,8 @@ export interface PublicProject {
   submittedAt: number;
   winner: string | null;
   projectId: string;
+  /** Where the build stands, where shown. */
+  status?: BuildStatus;
 }
 
 /** Projects anyone may see (events in judging or ended), optionally by one
@@ -158,6 +161,8 @@ export interface ProjectEntry {
   at: number;
   phase: string | null;
   prize: string | null;
+  /** Where the build stands; for the project's team only. */
+  status: BuildStatus | null;
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -200,7 +205,7 @@ export function useMyProjects(enabled = true) {
     staleTime: 10_000,
     queryFn: () =>
       getJson<{
-        projects: ProjectView[];
+        projects: Array<ProjectView & { statuses: Record<string, BuildStatus> }>;
         invites: Array<ProjectSummary & { published: boolean }>;
       }>("/api/projects?mine=1"),
   });
@@ -213,9 +218,9 @@ export function useMyHackathons(enabled = true) {
     staleTime: 10_000,
     queryFn: async () =>
       (
-        await getJson<{ events: Array<ListItem & { organiser: boolean }> }>(
-          "/api/hackathons?mine=1",
-        )
+        await getJson<{
+          events: Array<ListItem & { organiser: boolean; myStatus: BuildStatus | null }>;
+        }>("/api/hackathons?mine=1")
       ).events,
   });
 }
@@ -287,4 +292,42 @@ export async function uploadProjectImage(file: File, projectId?: string): Promis
   const answer = (await res.json().catch(() => null)) as { url?: string; message?: string } | null;
   if (!res.ok || !answer?.url) throw new Error(answer?.message ?? "Could not upload that image.");
   return answer.url;
+}
+
+// --- builds for a featured hackathon (api/featured-builds) ----------------------------
+
+export type { FeaturedBuild, FeaturedBuildsView } from "./featured-builds";
+
+export function useFeaturedBuilds(eventId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["featured-builds", eventId],
+    enabled,
+    staleTime: 15_000,
+    queryFn: () =>
+      getJson<FeaturedBuildsView>(`/api/featured-builds?id=${encodeURIComponent(eventId)}`),
+  });
+}
+
+/** Add or remove a build, or (admins) show or hide them. Resolves with the
+ *  builds as you now see them. */
+export async function featuredBuildsAction(
+  body: Record<string, unknown>,
+): Promise<FeaturedBuildsView> {
+  const res = await fetch("/api/featured-builds", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const answer = (await res.json().catch(() => null)) as
+    | (FeaturedBuildsView & { message?: string })
+    | null;
+  if (!res.ok || !answer) {
+    throw new Error(
+      res.status === 401
+        ? "Sign in to DevStation Hackathons to continue."
+        : (answer?.message ?? "Could not save that. Try again."),
+    );
+  }
+  return answer;
 }

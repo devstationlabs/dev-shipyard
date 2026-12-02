@@ -358,6 +358,27 @@ export interface ClaimReview {
   version: number;
 }
 
+// --- build status -----------------------------------------------------------------
+//
+// Every build (a submitted entry) has a status: SUBMITTED when it comes in,
+// SHORTLISTED when the organisers shortlist it, and WINNER when it is among
+// the published winners. WINNER comes from `winners` and `winnersPublishedAt`
+// (picked with a prize on the judging page), never from a stored status.
+
+export const BUILD_STATUSES = ["submitted", "shortlisted", "winner"] as const;
+export type BuildStatus = (typeof BUILD_STATUSES)[number];
+
+export interface StatusReview {
+  status: "shortlisted";
+  by: string;
+  at: number;
+}
+
+export const statusInputSchema = z.object({
+  submissionId: z.string().min(1).max(80),
+  status: z.enum(BUILD_STATUSES),
+});
+
 export interface Payout {
   txHash: string;
   chainId: number;
@@ -394,6 +415,12 @@ export interface HackEvent extends EventInput {
   updates?: EventUpdate[];
   /** Bounty claim reviews by submission id. */
   claims: Record<string, ClaimReview>;
+  /** Organisers' shortlist by submission id (see buildStatus). */
+  statuses?: Record<string, StatusReview>;
+  /** The organisers made every entry public (missing means private). */
+  entriesPublic?: boolean;
+  /** When entries were first made public; kept if they go private again. */
+  entriesPublicAt?: number;
 }
 
 export type Phase = "draft" | "upcoming" | "open" | "judging" | "ended";
@@ -645,10 +672,11 @@ export function editEvent(
     if (input.startsAt !== e.startsAt && input.startsAt > now)
       throw new RuleError(409, "This event has entries, so submissions cannot open later.");
   }
-  // Once the deadline has passed, entries are public: reopening would let
-  // late builders copy them.
-  if (now >= e.deadline && input.deadline !== e.deadline && input.deadline > now) {
-    throw new RuleError(409, "Submissions have closed and entries are public; they cannot reopen.");
+  // Once entries have been made public, closed submissions stay closed:
+  // reopening would let late builders copy them.
+  const shown = e.entriesPublic === true || !!e.entriesPublicAt;
+  if (shown && now >= e.deadline && input.deadline !== e.deadline && input.deadline > now) {
+    throw new RuleError(409, "Entries have been made public, so submissions cannot reopen.");
   }
   const prizes = withPrizeIds(input.prizes);
   return {
@@ -746,6 +774,57 @@ export function setSeeking(
   registrationOpen(e, now);
   if (!current) throw new RuleError(404, "Register for this event first.");
   return { ...current, seeking, ...(pitch !== undefined ? { pitch } : {}) };
+}
+
+/** Organisers show every entry to everyone, or keep them private (each
+ *  builder still sees their own). */
+export function setEntriesVisibility(
+  e: HackEvent,
+  by: string,
+  makePublic: boolean,
+  now: number,
+): HackEvent {
+  if (!isOrganiser(e, by))
+    throw new RuleError(403, "Only this event's organisers choose who sees the builds.");
+  notExternal(e);
+  if ((e.entriesPublic === true) === makePublic) return e;
+  return {
+    ...e,
+    entriesPublic: makePublic,
+    ...(makePublic && !e.entriesPublicAt ? { entriesPublicAt: now } : {}),
+    updatedAt: now,
+  };
+}
+
+/** A build's status now: WINNER when it is a published winner, SHORTLISTED
+ *  when the organisers shortlisted it, else SUBMITTED. */
+export function buildStatus(e: HackEvent, s: Pick<Submission, "id">): BuildStatus {
+  if (e.winnersPublishedAt && e.winners.some((w) => w.submissionId === s.id)) return "winner";
+  return e.statuses?.[s.id]?.status ?? "submitted";
+}
+
+/** Organisers shortlist a build, or put it back to SUBMITTED. Winners are
+ *  picked with their prize on the judging page. */
+export function setBuildStatus(
+  e: HackEvent,
+  entries: Entries,
+  by: string,
+  input: z.infer<typeof statusInputSchema>,
+  now: number,
+): HackEvent {
+  if (!isOrganiser(e, by)) throw new RuleError(403, "Only this event's organisers review builds.");
+  notExternal(e);
+  const sub = submissionById(entries, input.submissionId);
+  if (!sub) throw new RuleError(404, "No such build.");
+  if (input.status === "winner")
+    throw new RuleError(400, "Pick winners and their prizes on the judging page.");
+  if (buildStatus(e, sub) === "winner")
+    throw new RuleError(409, "This build is a published winner; its status stays Winner.");
+  const statuses = { ...(e.statuses ?? {}) };
+  if (input.status === "shortlisted")
+    statuses[sub.id] = { status: "shortlisted", by: pid(by), at: now };
+  else delete statuses[sub.id];
+  return { ...e, statuses, updatedAt: now };
 }
 
 // --- updates: organisers' announcements ------------------------------------------
@@ -863,8 +942,11 @@ export function withdraw(e: HackEvent, current: Entry | null, now: number): Entr
 export function forgetSubmission(e: HackEvent, submissionId: string, now: number): HackEvent {
   const claims = { ...e.claims };
   delete claims[submissionId];
+  const statuses = { ...(e.statuses ?? {}) };
+  delete statuses[submissionId];
   return {
     ...e,
+    statuses,
     winners: e.winners.filter((w) => w.submissionId !== submissionId || w.payout),
     claims,
     updatedAt: now,
@@ -1109,6 +1191,8 @@ export interface EventSummary {
   /** Networks it accepts (absent on summaries written before this). */
   chains?: number[];
   createdAt?: number;
+  /** The organisers made the entries public. */
+  entriesPublic?: boolean;
 }
 
 export function summarise(
@@ -1132,6 +1216,7 @@ export function summarise(
     createdBy: e.createdBy,
     chains: [...e.chains],
     createdAt: e.createdAt,
+    ...(e.entriesPublic ? { entriesPublic: true } : {}),
   };
 }
 
@@ -1165,6 +1250,8 @@ export interface SubmissionView extends Submission {
   invited?: string[];
   /** Bounty claim status as of now. */
   claim?: { status: "pending" | "accepted" | "rejected"; note: string };
+  /** Where the build stands (see buildStatus). */
+  status: BuildStatus;
 }
 
 function viewSubmission(e: HackEvent, entry: Entry, full: boolean): SubmissionView {
@@ -1176,6 +1263,7 @@ function viewSubmission(e: HackEvent, entry: Entry, full: boolean): SubmissionVi
     wallet: entry.wallet,
     team: entry.team.name,
     members: entry.team.accepted,
+    status: buildStatus(e, s),
     ...(full
       ? { invited: entry.team.invited.filter((m) => !entry.team.accepted.includes(m)) }
       : {}),
@@ -1192,8 +1280,9 @@ function viewSubmission(e: HackEvent, entry: Entry, full: boolean): SubmissionVi
 /**
  * The event as `viewer` may see it:
  *   - drafts: organisers only (null for anyone else)
- *   - entries: everyone's once submissions close; before that only your own
- *     (organisers and judges see all)
+ *   - entries: everyone's once the organisers make them public; until then
+ *     only your own or your team's (organisers and judges see all). Winning
+ *     entries are shown with the published winners.
  *   - scores: organisers and judges only
  *   - winners: once published (organisers see their working list)
  *   - invitations: the invitee sees who invited them
@@ -1204,12 +1293,15 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
   const judge = isJudge(e, viewer);
   if (phase === "draft" && !organiser) return null;
   const me = viewer ? pid(viewer) : null;
-  const showAll = judge || phase === "judging" || phase === "ended";
+  const showAll = judge || organiser || e.entriesPublic === true;
   const list = Object.values(entries);
   const withSubs = list.filter((x) => x.submission);
   const myEntry = me ? (entries[me] ?? null) : null;
   const memberOf = me ? memberOfAnother(entries, me) : null;
-  const visible = withSubs.filter((x) => showAll || x.id === me || x.id === memberOf);
+  const won = new Set(e.winnersPublishedAt ? e.winners.map((w) => w.submissionId) : []);
+  const visible = withSubs.filter(
+    (x) => showAll || x.id === me || x.id === memberOf || won.has(x.submission!.id),
+  );
   const live = new Set(withSubs.map((x) => x.submission!.id));
   const winners = (e.winnersPublishedAt || organiser ? e.winners : []).filter(
     (w) => live.has(w.submissionId) || w.payout,
@@ -1219,7 +1311,9 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
     // Retry keys and raw review records stay on the server.
     createKey: undefined,
     claims: undefined,
+    statuses: undefined,
     phase,
+    entriesPublic: e.entriesPublic === true,
     role: organiser ? ("organiser" as const) : judge ? ("judge" as const) : ("builder" as const),
     registered: !!myEntry || !!memberOf,
     mine: myEntry?.submission ? viewSubmission(e, myEntry, true) : null,

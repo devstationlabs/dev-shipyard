@@ -20,7 +20,7 @@ function HackathonDocs() {
           "Open Hackathons in the sidebar. Join an event to say you are taking part (it costs no gas: you sign once).",
           "After a deploy (Contract Editor, LaunchKit templates, Remix IDE, the QIE plugin in Remix, the AI agent, or Projects), choose Submit to a hackathon: the contract and network are filled in, and the name, description and live app when that screen knows them. Review them before you send.",
           "An entry carries the contract, a description, and optionally the live app, code and a video. You can edit or withdraw it until the deadline. Editing an entry clears the judges' scores so far, since they scored what they saw.",
-          "Entries are visible to judges straight away and to everyone when submissions close.",
+          "Entries are visible to judges straight away, and to everyone once the organisers make the builds public.",
           "Prizes in QUSDC or QIE are paid to the entrant's wallet, on the network shown with each prize. USDT prizes are paid by QIE directly.",
           "Each event has a limit on entries; registration closes when it is reached.",
         ]}

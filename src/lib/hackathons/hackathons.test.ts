@@ -22,6 +22,9 @@ import {
   register,
   reviewClaim,
   score,
+  buildStatus,
+  setBuildStatus,
+  setEntriesVisibility,
   setWinners,
   submissionInputSchema,
   submit,
@@ -232,15 +235,27 @@ describe("locks once there are entries", () => {
     );
   });
 
-  it("cannot reopen once the deadline has passed and entries are public", () => {
+  it("cannot reopen once entries have been made public", () => {
     const { e, entries } = withEntry();
-    expect(() =>
-      editEvent(e, input({ deadline: closed + DAY }), ORG, closed, entryStats(entries)),
-    ).toThrow("cannot reopen");
+    const stats = entryStats(entries);
+    const shown = setEntriesVisibility(e, ORG, true, closed);
+    expect(() => editEvent(shown, input({ deadline: closed + DAY }), ORG, closed, stats)).toThrow(
+      "cannot reopen",
+    );
+    // Hidden again, they were still seen: it stays closed.
+    const hidden = setEntriesVisibility(shown, ORG, false, closed);
+    expect(hidden.entriesPublicAt).toBe(closed);
+    expect(() => editEvent(hidden, input({ deadline: closed + DAY }), ORG, closed, stats)).toThrow(
+      "cannot reopen",
+    );
+    // Never made public: the organisers may reopen after the deadline.
+    expect(editEvent(e, input({ deadline: closed + DAY }), ORG, closed, stats).deadline).toBe(
+      closed + DAY,
+    );
     // Moving the deadline while still open is fine.
-    expect(
-      editEvent(e, input({ deadline: T0 + 9 * DAY }), ORG, open, entryStats(entries)).deadline,
-    ).toBe(T0 + 9 * DAY);
+    expect(editEvent(shown, input({ deadline: T0 + 9 * DAY }), ORG, open, stats).deadline).toBe(
+      T0 + 9 * DAY,
+    );
   });
 
   it("changing a prize changes its winners' terms and drops a stale payout", () => {
@@ -663,14 +678,190 @@ describe("what each viewer sees", () => {
     expect(viewFor(e, entries, ALICE, open)!.mine?.title).toBe("QIE Lend");
     expect(viewFor(e, entries, JUDGE, open)!.submissions).toHaveLength(1);
     expect(viewFor(e, entries, ORG, open)!.registrations).toHaveLength(2);
-    // After the deadline everyone sees the entries; drafts stay hidden.
-    expect(viewFor(e, entries, null, closed)!.submissions).toHaveLength(1);
+    // Private after the deadline too, until the organisers make them public.
+    expect(viewFor(e, entries, null, closed)!.submissions).toHaveLength(0);
+    expect(viewFor(e, entries, null, closed)!.entriesPublic).toBe(false);
+    const shown = setEntriesVisibility(e, ORG, true, closed);
+    expect(viewFor(shown, entries, null, closed)!.submissions).toHaveLength(1);
+    expect(viewFor(shown, entries, BOB, open)!.submissions).toHaveLength(1);
+    // Drafts stay hidden.
     expect(viewFor({ ...e, published: false }, entries, BOB, open)).toBeNull();
     expect(viewFor({ ...e, published: false }, entries, ORG, open)?.role).toBe("organiser");
     // Server-only fields never leave.
     const v = viewFor({ ...e, createKey: "secret-key-0001" }, entries, ORG, open)!;
     expect(v.createKey).toBeUndefined();
     expect(v.claims).toBeUndefined();
+  });
+});
+
+describe("builds visibility", () => {
+  const two = () => {
+    const e = fresh();
+    let entries = enter(e, {}, ALICE);
+    entries = enter(e, entries, BOB, { contract: BOB, track: "" });
+    return { e, entries };
+  };
+  const titles = (v: ReturnType<typeof viewFor>) => v!.submissions.map((s) => s.entrant);
+
+  it("is private by default, before and after the deadline", () => {
+    const { e, entries } = two();
+    expect(e.entriesPublic).toBeUndefined();
+    for (const at of [open, closed]) {
+      expect(titles(viewFor(e, entries, null, at))).toEqual([]);
+      expect(titles(viewFor(e, entries, CAROL, at))).toEqual([]);
+      // Each builder sees their own.
+      expect(titles(viewFor(e, entries, ALICE, at))).toEqual([ALICE]);
+      expect(titles(viewFor(e, entries, BOB, at))).toEqual([BOB]);
+    }
+  });
+
+  it("a teammate sees their team's entry", () => {
+    const e = fresh();
+    let entries = enter(e, {}, ALICE, { members: [CAROL] });
+    const r = acceptInvite(e, null, entries[ALICE], CAROL, open, entryStats(entries));
+    entries = { ...entries, [ALICE]: r.captain, [CAROL]: r.mine };
+    expect(titles(viewFor(e, entries, CAROL, closed))).toEqual([ALICE]);
+  });
+
+  it("organisers and judges see all", () => {
+    const { e, entries } = two();
+    expect(titles(viewFor(e, entries, ORG, open)).sort()).toEqual([ALICE, BOB].sort());
+    expect(titles(viewFor(e, entries, JUDGE, closed)).sort()).toEqual([ALICE, BOB].sort());
+  });
+
+  it("made public, everyone sees all; made private again, they go", () => {
+    const { e, entries } = two();
+    const shown = setEntriesVisibility(e, ORG, true, closed);
+    expect(shown.entriesPublic).toBe(true);
+    expect(titles(viewFor(shown, entries, null, closed))).toHaveLength(2);
+    expect(titles(viewFor(shown, entries, CAROL, open))).toHaveLength(2);
+    const hidden = setEntriesVisibility(shown, ORG, false, closed + 1);
+    expect(titles(viewFor(hidden, entries, null, closed))).toEqual([]);
+  });
+
+  it("only organisers choose; external events have no builds here", () => {
+    const { e } = two();
+    expect(() => setEntriesVisibility(e, JUDGE, true, closed)).toThrow("organisers");
+    expect(() => setEntriesVisibility(e, ALICE, true, closed)).toThrow(RuleError);
+    const ext = fresh({
+      external: { organiser: "Elsewhere", officialUrl: "https://elsewhere.example" },
+    });
+    expect(() => setEntriesVisibility(ext, ORG, true, closed)).toThrow("Elsewhere");
+  });
+
+  it("published winners are shown, the rest stay private", () => {
+    const { e, entries } = two();
+    const a = subOf(entries, ALICE);
+    const won = setWinners(
+      e,
+      entries,
+      ORG,
+      { winners: [{ submissionId: a.id, prizeId: "first" }] },
+      true,
+      closed,
+    );
+    expect(titles(viewFor(won, entries, null, closed))).toEqual([ALICE]);
+  });
+});
+
+describe("build status", () => {
+  const two = () => {
+    const e = fresh();
+    let entries = enter(e, {}, ALICE);
+    entries = enter(e, entries, BOB, { contract: BOB, track: "" });
+    return { e, entries, a: subOf(entries, ALICE), b: subOf(entries, BOB) };
+  };
+  const statusOf = (v: ReturnType<typeof viewFor>, id: string) =>
+    v!.submissions.find((s) => s.id === id)?.status;
+
+  it("starts as SUBMITTED", () => {
+    const { e, entries, a } = two();
+    expect(buildStatus(e, a)).toBe("submitted");
+    expect(viewFor(e, entries, ALICE, open)!.mine!.status).toBe("submitted");
+  });
+
+  it("organisers shortlist and undo; builders and judges cannot", () => {
+    const { e, entries, a } = two();
+    const input = { submissionId: a.id, status: "shortlisted" as const };
+    expect(() => setBuildStatus(e, entries, ALICE, input, open)).toThrow("organisers");
+    expect(() => setBuildStatus(e, entries, JUDGE, input, open)).toThrow(RuleError);
+    const short = setBuildStatus(e, entries, ORG, input, open);
+    expect(buildStatus(short, a)).toBe("shortlisted");
+    // The team sees its status; raw records stay on the server.
+    const mine = viewFor(short, entries, ALICE, open)!;
+    expect(mine.mine!.status).toBe("shortlisted");
+    expect(mine.statuses).toBeUndefined();
+    const back = setBuildStatus(short, entries, ORG, { ...input, status: "submitted" }, open);
+    expect(buildStatus(back, a)).toBe("submitted");
+    expect(() =>
+      setBuildStatus(e, entries, ORG, { submissionId: "nope", status: "shortlisted" }, open),
+    ).toThrow("No such build");
+  });
+
+  it("WINNER comes from the published winners, not a stored status", () => {
+    const { e, entries, a, b } = two();
+    expect(() =>
+      setBuildStatus(e, entries, ORG, { submissionId: a.id, status: "winner" }, open),
+    ).toThrow("judging page");
+    const short = setBuildStatus(
+      e,
+      entries,
+      ORG,
+      { submissionId: a.id, status: "shortlisted" },
+      open,
+    );
+    // Picked but not published: still shortlisted.
+    const draft = setWinners(
+      short,
+      entries,
+      ORG,
+      { winners: [{ submissionId: a.id, prizeId: "first" }] },
+      false,
+      closed,
+    );
+    expect(buildStatus(draft, a)).toBe("shortlisted");
+    const won = setWinners(
+      short,
+      entries,
+      ORG,
+      { winners: [{ submissionId: a.id, prizeId: "first" }] },
+      true,
+      closed,
+    );
+    expect(buildStatus(won, a)).toBe("winner");
+    expect(buildStatus(won, b)).toBe("submitted");
+    expect(statusOf(viewFor(won, entries, null, closed), a.id)).toBe("winner");
+    expect(() =>
+      setBuildStatus(won, entries, ORG, { submissionId: a.id, status: "submitted" }, closed),
+    ).toThrow("published winner");
+  });
+
+  it("public builds show with their status; private ones only to the team", () => {
+    const { e, entries, a, b } = two();
+    const short = setBuildStatus(
+      e,
+      entries,
+      ORG,
+      { submissionId: a.id, status: "shortlisted" },
+      open,
+    );
+    expect(viewFor(short, entries, CAROL, closed)!.submissions).toEqual([]);
+    const shown = setEntriesVisibility(short, ORG, true, closed);
+    const v = viewFor(shown, entries, CAROL, closed);
+    expect(statusOf(v, a.id)).toBe("shortlisted");
+    expect(statusOf(v, b.id)).toBe("submitted");
+  });
+
+  it("a withdrawn build forgets its status", () => {
+    const { e, entries, a } = two();
+    const short = setBuildStatus(
+      e,
+      entries,
+      ORG,
+      { submissionId: a.id, status: "shortlisted" },
+      open,
+    );
+    expect(forgetSubmission(short, a.id, open).statuses).toEqual({});
   });
 });
 
