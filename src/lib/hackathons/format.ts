@@ -22,6 +22,17 @@ export function when(ms: number) {
   });
 }
 
+/** A calendar date, e.g. "Nov 30, 2026". In UTC, so the server's render and
+ *  the browser's agree. */
+export function day(ms: number) {
+  return new Date(ms).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 /** The same moment in UTC, for people in other zones. */
 export function utc(ms: number) {
   return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;

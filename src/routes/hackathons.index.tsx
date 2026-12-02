@@ -18,7 +18,7 @@ import {
 import { PhaseChip } from "@/components/hackathons/bits";
 import { Cover } from "@/components/hackathon-app/Cover";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
-import { money, participantsLabel, relative } from "@/lib/hackathons/format";
+import { day, money, participantsLabel, relative } from "@/lib/hackathons/format";
 import { useHackathons } from "@/lib/hackathons/client";
 import { SignInHint } from "@/components/hackathons/SignIn";
 import type { EventKind, Phase } from "@/lib/hackathons/model";
@@ -695,8 +695,13 @@ function ResultRow({ r, carrying }: { r: Row; carrying: Carry | null }) {
                 {upcoming ? "Opens" : r.phase === "open" ? "Closes" : "Closed"}
               </dt>
               <dd className="mt-0.5 font-medium text-foreground">
-                {relative(upcoming ? r.startsAt : r.deadline)}
+                {day(upcoming ? r.startsAt : r.deadline)}
               </dd>
+              {r.phase !== "ended" && r.phase !== "judging" && (
+                <dd className="text-xs text-meta">
+                  {relative(upcoming ? r.startsAt : r.deadline)}
+                </dd>
+              )}
             </div>
             {r.participants === null ? (
               <div>

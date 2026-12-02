@@ -6,7 +6,7 @@ import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { SignedIn } from "@/components/hackathon-app/Gate";
 import { PhaseChip } from "@/components/hackathons/bits";
 import { useMyHackathons, useMyProjects } from "@/lib/hackathons/client";
-import { relative } from "@/lib/hackathons/format";
+import { relative, day } from "@/lib/hackathons/format";
 import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
 import { Cover } from "@/components/hackathon-app/Cover";
@@ -227,7 +227,9 @@ function MyHackathons() {
             <PhaseChip phase={e.phase} />
             <span className="w-32 text-right text-xs text-meta">
               {e.phase === "upcoming" ? "Opens " : "Deadline "}
-              {relative(e.phase === "upcoming" ? e.startsAt : e.deadline)}
+              {e.phase === "ended" || e.phase === "judging"
+                ? day(e.deadline)
+                : relative(e.phase === "upcoming" ? e.startsAt : e.deadline)}
             </span>
           </Link>
         </li>
