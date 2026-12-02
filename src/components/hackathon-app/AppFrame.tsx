@@ -36,13 +36,13 @@ function AccountMenu() {
       <div className="flex items-center gap-2">
         <Link
           to="/hackathons/signin"
-          className="rounded px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+          className="whitespace-nowrap rounded px-2 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground sm:px-3"
         >
           Sign in
         </Link>
         <Link
           to="/hackathons/signup"
-          className="rounded bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+          className="whitespace-nowrap rounded bg-primary px-2.5 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:px-3"
         >
           Sign up
         </Link>
@@ -122,7 +122,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
             aria-label="DevStation Hackathons home"
           >
             <LogoMark className="h-7 w-7" />
-            <span className="font-mono text-sm font-bold text-foreground">
+            <span className="font-mono text-sm font-bold leading-tight text-foreground">
               DevStation <span className="text-primary">Hackathons</span>
             </span>
           </Link>
