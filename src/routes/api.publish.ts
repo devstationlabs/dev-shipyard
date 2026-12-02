@@ -11,6 +11,13 @@ import {
   slugStatus,
   unpublishSite,
 } from "@/lib/publish/sites.server";
+import {
+  addAppHost,
+  addressCheck,
+  registersHosts,
+  removeAppHost,
+} from "@/lib/publish/app-host.server";
+import { normaliseSlug } from "@/lib/publish/sites";
 import { APPS_DOMAIN } from "@/lib/site-hosts";
 
 // Publishes a built app to <name>.devstation.online.
@@ -88,7 +95,10 @@ export const Route = createFileRoute("/api/publish")({
 
         const owner = url.searchParams.get("owner");
         if (!owner) {
-          return Response.json({ configured: !!(await siteStore()) });
+          return Response.json({
+            configured: !!(await siteStore()),
+            addresses: await addressCheck(fetch, process.env, APPS_DOMAIN),
+          });
         }
         if (!ADDRESS.test(owner)) return fail("bad_owner", "Unknown wallet.", 400);
         // Listing is for your own sites only, the same rule as POST/DELETE.
@@ -156,6 +166,15 @@ export const Route = createFileRoute("/api/publish")({
           console.error("publish:", err);
           return { ok: false, message: "The publish failed. Try again." } as const;
         });
+        let address: { live: boolean; note?: string } = { live: true };
+        if (result.ok && result.slug && registersHosts()) {
+          // Netlify routes a hostname only once the site lists it.
+          const host = await addAppHost(`${result.slug}.${APPS_DOMAIN}`);
+          if (!host.ok) {
+            console.error("publish: address not registered:", host.message);
+            address = { live: false, note: host.message };
+          }
+        }
         if (result.ok && result.url) {
           // DevStation's own record of it: the leaderboard and the showcase.
           await recordPublished({
@@ -168,7 +187,10 @@ export const Route = createFileRoute("/api/publish")({
         } else {
           await refundQuota("publish", who);
         }
-        return Response.json(result, { status: result.ok ? 200 : 400 });
+        return Response.json(
+          result.ok ? { ...result, live: address.live, note: address.note } : result,
+          { status: result.ok ? 200 : 400 },
+        );
       },
 
       DELETE: async ({ request }) => {
@@ -188,6 +210,9 @@ export const Route = createFileRoute("/api/publish")({
         const store = await siteStore();
         if (!store) return fail("unavailable", "Publishing is unavailable.", 503);
         const gone = await unpublishSite(store, parsed.data.slug, owner);
+        const slug = normaliseSlug(parsed.data.slug);
+        if (gone && slug && registersHosts())
+          await removeAppHost(`${slug}.${APPS_DOMAIN}`).catch(() => undefined);
         return Response.json({ ok: gone }, { status: gone ? 200 : 404 });
       },
     },

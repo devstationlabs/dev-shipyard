@@ -16,6 +16,9 @@ export interface PublishResult {
   message?: string;
   /** The address asked for, when it was taken and a free one was used. */
   renamedFrom?: string;
+  /** Why the address does not open yet, when the app was saved but its
+   *  hostname could not be registered. */
+  note?: string;
 }
 
 export interface PublishOptions {
@@ -75,10 +78,17 @@ export function usePublishApp() {
             url?: string;
             message?: string;
             renamedFrom?: string;
+            live?: boolean;
+            note?: string;
           } | null;
           if (body?.ok && body.url) {
             useProjects.getState().update(project.id, { liveUrl: body.url });
             const address = body.url.replace(/^https?:\/\//, "");
+            if (body.live === false) {
+              const note = `Saved, but ${address} does not open yet. ${body.note ?? ""} Publish again to retry.`;
+              toast.warning(note);
+              return { ok: true, url: body.url, renamedFrom: body.renamedFrom, note };
+            }
             toast.success(
               body.renamedFrom
                 ? `${body.renamedFrom} was taken, so this is live at ${address}`

@@ -54,7 +54,11 @@ export function PublishDialog({
   const [address, setAddress] = useState(() => current || cleanAddress(project.name) || "my-app");
   const [checking, setChecking] = useState(false);
   const [availability, setAvailability] = useState<Availability | null>(null);
-  const [done, setDone] = useState<{ url: string; renamedFrom?: string } | null>(null);
+  const [done, setDone] = useState<{
+    url: string;
+    renamedFrom?: string;
+    note?: string;
+  } | null>(null);
   // The first taken answer swaps in a distinct address, once, so a clash does
   // not leave the person to invent a name themselves.
   const suggested = useRef(false);
@@ -107,7 +111,7 @@ export function PublishDialog({
   const go = async () => {
     const result = await publish(project, { slug: address.trim(), files, fallback: true });
     if (result.ok && result.url) {
-      setDone({ url: result.url, renamedFrom: result.renamedFrom });
+      setDone({ url: result.url, renamedFrom: result.renamedFrom, note: result.note });
       onPublished?.(result.url);
     }
   };
@@ -130,6 +134,7 @@ export function PublishDialog({
           <Check className="h-3.5 w-3.5" /> {done.url.replace(/^https?:\/\//, "")}
           <ExternalLink className="h-3 w-3" />
         </a>
+        {done.note && <p className="mt-2 font-mono text-[10.5px] text-warning">{done.note}</p>}
       </Panel>
     );
   }
