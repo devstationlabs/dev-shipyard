@@ -18,14 +18,13 @@ import {
   ContractFunctionRevertedError,
   createPublicClient,
   ExecutionRevertedError,
-  fallback,
-  http,
   RpcRequestError,
 } from "viem";
 import { bundleHash, bundleProblem, type Bundle } from "./bundle";
 import { devStationMarketplaceAbi } from "../abis/devStationMarketplace";
 import { isContractConfigured, marketplaceAddress } from "../contracts";
-import { SUPPORTED_CHAINS } from "../chains";
+import { rpcTransport, SUPPORTED_CHAINS } from "../chains";
+import { withDeadline } from "../deadline";
 
 export interface ListingFacts {
   creator: string;
@@ -39,7 +38,16 @@ export interface ListingChain {
    *  when the chain could not be asked, which is a different answer. */
   facts(chainId: number, id: number): Promise<ListingFacts | null>;
   hasAccess(chainId: number, id: number, wallet: string): Promise<boolean>;
+  /** Whether `wallet` bought listing `id`. The deployed contract's
+   *  `hasAccess` answers false for everyone but the creator once a listing is
+   *  hidden by moderation, even for buyers who already paid; their purchase
+   *  record survives, so this restores what they paid for. */
+  purchased?(chainId: number, id: number, wallet: string): Promise<boolean>;
 }
+
+/** How long one chain read may take before the download is answered with
+ *  "try again": well inside Netlify's 30 s function limit. */
+export const CHAIN_READ_TIMEOUT_MS = 12_000;
 
 /** Somewhere to keep a listing's files, keyed by a path-safe string. */
 export interface ListingStore {
@@ -144,6 +152,11 @@ export async function readListingFiles(input: {
   let access: boolean;
   try {
     access = await chain.hasAccess(chainId, id, wallet);
+    // A hidden listing still belongs to whoever paid for it: moderation hides
+    // it from the catalogue, it does not take back a purchase.
+    if (!access && facts.hidden && chain.purchased) {
+      access = await chain.purchased(chainId, id, wallet);
+    }
   } catch {
     return fail(
       503,
@@ -193,6 +206,16 @@ export function isContractRevert(err: unknown): boolean {
   );
 }
 
+/** Rejects once `ms` have passed, so a hung RPC answers "unreachable" (503,
+ *  try again) instead of holding the function past its limit. */
+function bounded<T>(work: Promise<T>, ms = CHAIN_READ_TIMEOUT_MS): Promise<T> {
+  return withDeadline(work, ms, TIMED_OUT).then((v) => {
+    if (v === TIMED_OUT) throw new Error("The QIE network did not answer in time.");
+    return v as T;
+  });
+}
+const TIMED_OUT = Symbol("timed-out");
+
 /** Reads DevStationMarketplace over each chain's public RPC. */
 export function rpcListingChain(): ListingChain {
   const clients = new Map<number, ReturnType<typeof createPublicClient>>();
@@ -201,10 +224,9 @@ export function rpcListingChain(): ListingChain {
     if (!chain) return null;
     let client = clients.get(chainId);
     if (!client) {
-      client = createPublicClient({
-        chain,
-        transport: fallback(chain.rpcUrls.default.http.map((url) => http(url))),
-      });
+      // rpcTransport: 10 s per node and no retries, so a dead node is passed
+      // over quickly instead of viem's default 10 s × 3 attempts each.
+      client = createPublicClient({ chain, transport: rpcTransport(chain) });
       clients.set(chainId, client);
     }
     return client;
@@ -220,12 +242,14 @@ export function rpcListingChain(): ListingChain {
       const address = addressFor(chainId);
       if (!client || !address) return null;
       try {
-        const listing = (await client.readContract({
-          address,
-          abi: devStationMarketplaceAbi,
-          functionName: "getListing",
-          args: [BigInt(id)],
-        })) as { creator: string; contentHash: string; hidden: boolean };
+        const listing = (await bounded(
+          client.readContract({
+            address,
+            abi: devStationMarketplaceAbi,
+            functionName: "getListing",
+            args: [BigInt(id)],
+          }),
+        )) as { creator: string; contentHash: string; hidden: boolean };
         return {
           creator: listing.creator,
           contentHash: listing.contentHash,
@@ -240,12 +264,28 @@ export function rpcListingChain(): ListingChain {
       const client = clientFor(chainId);
       const address = addressFor(chainId);
       if (!client || !address) return false;
-      return (await client.readContract({
-        address,
-        abi: devStationMarketplaceAbi,
-        functionName: "hasAccess",
-        args: [BigInt(id), wallet as `0x${string}`],
-      })) as boolean;
+      return (await bounded(
+        client.readContract({
+          address,
+          abi: devStationMarketplaceAbi,
+          functionName: "hasAccess",
+          args: [BigInt(id), wallet as `0x${string}`],
+        }),
+      )) as boolean;
+    },
+    async purchased(chainId, id, wallet) {
+      const client = clientFor(chainId);
+      const address = addressFor(chainId);
+      if (!client || !address) return false;
+      const ids = (await bounded(
+        client.readContract({
+          address,
+          abi: devStationMarketplaceAbi,
+          functionName: "purchasesOf",
+          args: [wallet as `0x${string}`],
+        }),
+      )) as readonly bigint[];
+      return ids.some((p) => p === BigInt(id));
     },
   };
 }

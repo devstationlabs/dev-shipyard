@@ -29,6 +29,12 @@ import {
   type ListingMetadata,
   type PricingModel,
 } from "@/lib/marketplace/listing";
+import {
+  allowanceToApprove,
+  hasMaxPriceVariants,
+  networkMismatchProblem,
+  payCall,
+} from "@/lib/marketplace/pay-call";
 
 // DevStationMarketplace from the browser: reads, the payment flows, and the
 // file upload and download that go with them.
@@ -112,7 +118,7 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
 }
 
 export function useMarketplace() {
-  const { address } = useAccount();
+  const { address, chainId: walletChainId } = useAccount();
   const chainId = useNetworkPref((s) => s.preferredChainId);
   const contract = marketplaceAddress(chainId);
   const configured = isContractConfigured(contract);
@@ -222,12 +228,23 @@ export function useMarketplace() {
   const hasAccess = useCallback(
     async (id: number): Promise<boolean> => {
       if (!configured || !client || !address) return false;
-      return (await client.readContract({
+      const access = (await client.readContract({
         address: contract,
         abi: devStationMarketplaceAbi,
         functionName: "hasAccess",
         args: [BigInt(id), address],
       })) as boolean;
+      if (access) return true;
+      // The deployed contract answers false for a hidden listing even to a
+      // buyer who paid; the purchase record survives, and so does their
+      // access (the download route applies the same rule).
+      const bought = (await client.readContract({
+        address: contract,
+        abi: devStationMarketplaceAbi,
+        functionName: "purchasesOf",
+        args: [address],
+      })) as readonly bigint[];
+      return bought.some((p) => p === BigInt(id));
     },
     [address, client, configured, contract],
   );
@@ -241,23 +258,43 @@ export function useMarketplace() {
     [client],
   );
 
+  // Every write below names `chainId`, the network the page shows. A wallet on
+  // another network is stopped here with a plain message rather than left to
+  // sign for a chain where the marketplace address holds nothing (or a
+  // different contract), which would send the payment to the wrong place.
   const requireReady = useCallback(() => {
     if (!configured || !client) throw new Error("The marketplace is not live on this network yet.");
     if (!address) throw new Error("Connect a wallet first.");
-  }, [address, client, configured]);
+    const mismatch = networkMismatchProblem(walletChainId, chainId);
+    if (mismatch) throw new Error(mismatch);
+  }, [address, chainId, client, configured, walletChainId]);
+
+  /** Whether this network's deployed marketplace has the `…WithMaxPrice`
+   *  calls (see pay-call.ts). Read once per contract from its bytecode. */
+  const maxPriceSupport = useQuery({
+    queryKey: ["marketplace", "max-price", chainId, contract],
+    enabled: configured && !!client,
+    staleTime: Infinity,
+    queryFn: async () => hasMaxPriceVariants(await client!.getCode({ address: contract })),
+  });
+  const supportsMaxPrice = useCallback(async (): Promise<boolean> => {
+    if (maxPriceSupport.data !== undefined) return maxPriceSupport.data;
+    return (await maxPriceSupport.refetch()).data ?? false;
+  }, [maxPriceSupport]);
 
   /** Makes sure the marketplace may pull `amount` QUSDC, asking once if not. */
   const ensureAllowance = useCallback(
-    async (amount: bigint) => {
+    async (amount: bigint, maxPrice: boolean) => {
       if (amount === 0n) return;
       if (!isContractConfigured(qusdc)) throw new Error("QUSDC is not available on this network.");
-      const allowance = (await client!.readContract({
+      const current = (await client!.readContract({
         address: qusdc,
         abi: erc20Abi,
         functionName: "allowance",
         args: [address!, contract],
       })) as bigint;
-      if (allowance >= amount) return;
+      const approve = allowanceToApprove({ current, amount, maxPrice });
+      if (approve === null) return;
       const balance = (await client!.readContract({
         address: qusdc,
         abi: erc20Abi,
@@ -267,18 +304,20 @@ export function useMarketplace() {
       if (balance < amount) throw new Error("Not enough QUSDC in this wallet.");
       await mined(
         await writeContractAsync({
+          chainId,
           address: qusdc,
           abi: erc20Abi,
           functionName: "approve",
-          args: [contract, amount],
+          args: [contract, approve],
           gas: APPROVE_GAS,
         }),
       );
     },
-    [address, client, contract, mined, qusdc, writeContractAsync],
+    [address, chainId, client, contract, mined, qusdc, writeContractAsync],
   );
 
-  /** Sends a payable call in the listing's currency: QIE as value, QUSDC after approval. */
+  /** Sends a payable call in the listing's currency: QIE as value, QUSDC after
+   *  approval, capped at the quoted amount where the contract can cap it. */
   const pay = useCallback(
     async (
       functionName: "buy" | "recordDeploy" | "tip" | "feature",
@@ -287,19 +326,22 @@ export function useMarketplace() {
       amount: bigint,
     ) => {
       requireReady();
-      if (currency === "QUSDC") await ensureAllowance(amount);
+      const maxPrice = await supportsMaxPrice();
+      if (currency === "QUSDC") await ensureAllowance(amount, maxPrice);
+      const call = payCall({ functionName, args, currency, amount, maxPrice });
       return mined(
         await writeContractAsync({
+          chainId,
           address: contract,
           abi: devStationMarketplaceAbi,
-          functionName,
-          args: args as never,
-          value: currency === "QIE" ? amount : 0n,
+          functionName: call.functionName,
+          args: call.args as never,
+          value: call.value,
           gas: PAY_GAS,
         }),
       );
     },
-    [contract, ensureAllowance, mined, requireReady, writeContractAsync],
+    [chainId, contract, ensureAllowance, mined, requireReady, supportsMaxPrice, writeContractAsync],
   );
 
   const uploadFiles = useCallback(
@@ -404,6 +446,7 @@ export function useMarketplace() {
       let hash: `0x${string}`;
       try {
         hash = await writeContractAsync({
+          chainId,
           address: contract,
           abi: devStationMarketplaceAbi,
           functionName: "publish",
@@ -472,6 +515,7 @@ export function useMarketplace() {
       const metadataJson = serializeMetadata(metadata);
       return mined(
         await writeContractAsync({
+          chainId,
           address: contract,
           abi: devStationMarketplaceAbi,
           functionName: "update",
@@ -480,7 +524,7 @@ export function useMarketplace() {
         }),
       );
     },
-    [contract, mined, requireReady, writeContractAsync],
+    [chainId, contract, mined, requireReady, writeContractAsync],
   );
 
   const withdraw = useCallback(
@@ -488,6 +532,7 @@ export function useMarketplace() {
       requireReady();
       return mined(
         await writeContractAsync({
+          chainId,
           address: contract,
           abi: devStationMarketplaceAbi,
           functionName: "withdraw",
@@ -496,7 +541,7 @@ export function useMarketplace() {
         }),
       );
     },
-    [contract, mined, qusdc, requireReady, writeContractAsync],
+    [chainId, contract, mined, qusdc, requireReady, writeContractAsync],
   );
 
   const buy = useCallback(
@@ -538,6 +583,8 @@ export function useMarketplace() {
     configured,
     contract,
     qusdcAvailable: isContractConfigured(qusdc),
+    /** Set while the wallet is on another network: every write refuses. */
+    networkProblem: address ? networkMismatchProblem(walletChainId, chainId) : null,
     summaries: summaries.data ?? [],
     loading: summaries.isLoading,
     refetchSummaries: summaries.refetch,
