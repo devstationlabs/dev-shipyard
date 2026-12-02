@@ -93,6 +93,10 @@
 }
 
 :root {
+  /* Chart series, one per network: validated for colour-blind separation and
+     contrast on this surface (dataviz palette, dark steps). */
+  --series-1990: #338ced;
+  --series-1983: #e76624;
   --radius: 4px;
 
   --background: oklch(0.165 0.013 240); /* #0a0e13 */
@@ -155,6 +159,8 @@
  * toggling `light` on <html> (see src/lib/theme.ts).
  */
 html.light {
+  --series-1990: #257de0;
+  --series-1983: #f47230;
   color-scheme: light;
 
   --background: oklch(0.97 0.004 80); /* soft warm off-white page, not stark white */

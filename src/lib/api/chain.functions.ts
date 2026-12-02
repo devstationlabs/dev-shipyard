@@ -10,6 +10,7 @@ import {
   isContractConfigured,
 } from "@/lib/contracts";
 import { explorerTxList } from "@/lib/api/explorer-txlist.server";
+import { registryIndex, type IndexedDeployment } from "@/lib/api/registry-index.server";
 import { registrations, type ExplorerTx } from "@/lib/api/registry-history";
 import { TtlCache } from "@/lib/api/ttl-cache";
 import { withDeadline } from "@/lib/deadline";
@@ -262,7 +263,7 @@ export const getCombinedEcosystemStats = createServerFn({ method: "GET" })
     // caller can say "partial" instead of presenting an undercount as the total.
     const perChain = new Map<
       number,
-      { chainId: number; contracts: number | null; users: number | null }
+      { chainId: number; contracts: number | null; users: number | null; indexing?: boolean }
     >();
     const entry = (chainId: number) => {
       let e = perChain.get(chainId);
@@ -295,7 +296,23 @@ export const getCombinedEcosystemStats = createServerFn({ method: "GET" })
         // txs into its family's set (see CHAIN_FAMILY above).
         const txs = await registryTxs(chainId, registry).catch(() => null);
         if (!txs) {
-          entry(chainId);
+          // The explorer did not answer (QIE's testnet explorer certificate
+          // expired): count deployers from the registry's own events.
+          const idx = await registryIndex(chainId, registry).catch(() => null);
+          if (!idx) {
+            entry(chainId);
+            return;
+          }
+          const familyKey = CHAIN_FAMILY[chainId] ?? String(chainId);
+          let familySet = deployersByFamily.get(familyKey);
+          if (!familySet) {
+            familySet = new Set<string>();
+            deployersByFamily.set(familyKey, familySet);
+          }
+          const chainUsers = new Set(idx.rows.map((r) => r.deployer));
+          for (const u of chainUsers) familySet.add(u);
+          entry(chainId).users = chainUsers.size;
+          entry(chainId).indexing = !idx.complete;
         } else {
           const familyKey = CHAIN_FAMILY[chainId] ?? String(chainId);
           let familySet = deployersByFamily.get(familyKey);
@@ -385,6 +402,26 @@ function deploymentRows(txs: ExplorerTx[], registry: string, chainId?: number) {
   return rows.reverse();
 }
 
+/** Event-index rows in the same shape, one per contract (first record). */
+function indexedRows(rows: IndexedDeployment[], chainId: number): EcosystemDeployment[] {
+  const seen = new Set<string>();
+  const out: EcosystemDeployment[] = [];
+  for (const r of [...rows].sort((a, b) => a.block - b.block)) {
+    if (seen.has(r.contractAddress)) continue;
+    seen.add(r.contractAddress);
+    out.push({
+      contractAddress: r.contractAddress,
+      templateId: r.templateId,
+      projectName: r.projectName,
+      deployer: r.deployer,
+      txHash: r.txHash,
+      timestamp: r.timestamp,
+      chainId,
+    });
+  }
+  return out.reverse();
+}
+
 export const getAllDeployments = createServerFn({ method: "GET" })
   .inputValidator(templateStatsInput)
   .handler(async ({ data }) => {
@@ -402,7 +439,9 @@ export const getAllDeploymentsCombined = createServerFn({ method: "GET" })
     const perChain = await Promise.all(
       data.chains.map(async ({ chainId, registry }) => {
         const txs = await registryTxs(chainId, registry).catch(() => null);
-        return deploymentRows(txs ?? [], registry, chainId);
+        if (txs) return deploymentRows(txs, registry, chainId);
+        const idx = await registryIndex(chainId, registry).catch(() => null);
+        return indexedRows(idx?.rows ?? [], chainId);
       }),
     );
     const all = perChain.flat();
