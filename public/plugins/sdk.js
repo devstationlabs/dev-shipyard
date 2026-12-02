@@ -21,6 +21,7 @@
  *   DevStation.print(text, status)             "terminal": info | success | warning | error
  *   DevStation.command(name, async (args, io) => { io.print("…") })        "terminal"
  *   DevStation.drip()                          "faucet": 1 test QIE for the connected wallet
+ *                                              -> { ok, message, txHash }
  *   DevStation.open(url)                       opens an https page in a new tab
  */
 (function () {

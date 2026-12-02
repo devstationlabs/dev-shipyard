@@ -187,7 +187,11 @@ function Plugins() {
             "Handles a terminal command",
             "terminal",
           ],
-          ["DevStation.drip()", "{ ok, message }: 1 test QIE for the connected wallet", "faucet"],
+          [
+            "DevStation.drip()",
+            "{ ok, message, txHash }: 1 test QIE for the connected wallet",
+            "faucet",
+          ],
           ["DevStation.open(url)", "Opens an https page in a new tab", ""],
           ["DevStation.format(wei, decimals) / parse(amount, decimals)", "Amount helpers", ""],
         ]}

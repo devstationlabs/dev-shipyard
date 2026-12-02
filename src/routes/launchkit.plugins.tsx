@@ -1,23 +1,36 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import {
+  ArrowRight,
+  BookOpen,
+  Code2,
+  Columns2,
+  Droplets,
   ExternalLink,
   FilePlus,
+  FileCode2,
+  Link2,
   Loader2,
-  PanelRight,
+  Lock,
+  Network,
+  PanelRightOpen,
   Puzzle,
   ShieldAlert,
   ShieldCheck,
+  SquareTerminal,
   Trash2,
+  Wallet,
   X,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ClientOnly } from "@/components/shared/ClientOnly";
 import { PluginFrame } from "@/components/plugins/PluginFrame";
+import { PluginMonogram } from "@/components/plugins/PluginMonogram";
 import { cn } from "@/lib/utils";
 import { PERMISSIONS, type Permission, type PluginManifest } from "@/lib/plugins/manifest";
+import { brandOf } from "@/lib/plugins/official/brand";
 import { fetchManifest, usePluginStore, usePlugins, type PluginEntry } from "@/lib/plugins/store";
 import { useWorkspaceStore } from "@/lib/workspace-store";
 import { LISTED_PLUGINS } from "@/lib/plugins/listed";
@@ -38,6 +51,15 @@ export const Route = createFileRoute("/launchkit/plugins")({
 
 const NETWORK: Record<number, string> = { 1983: "QIE Testnet", 1990: "QIE Mainnet" };
 
+/** What each permission looks like on a card: an icon and a word. */
+const PERMISSION_UI: Record<Permission, { icon: typeof Wallet; label: string }> = {
+  wallet: { icon: Wallet, label: "Wallet" },
+  editor: { icon: FileCode2, label: "Editor" },
+  terminal: { icon: SquareTerminal, label: "Terminal" },
+  faucet: { icon: Droplets, label: "Faucet" },
+};
+const READS = "Reads QIE contracts and balances";
+
 function PluginsPage() {
   const { install } = Route.useSearch();
   const navigate = useNavigate();
@@ -48,55 +70,109 @@ function PluginsPage() {
 
   const official = plugins.filter((p) => p.official);
   const added = plugins.filter((p) => !p.official);
+  const listed = LISTED_PLUGINS.filter((l) => !plugins.some((p) => p.manifest.id === l.id));
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 md:px-8">
+    <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 md:px-8">
       <PageHeader
         breadcrumb={["LaunchKit", "Plugins"]}
         title="Plugins"
-        subtitle="QIE tools inside DevStation"
+        subtitle="QIE tools inside DevStation: swap, lend, names and test QIE, next to your code."
+        className="px-0 sm:px-0 lg:px-0"
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/docs/plugins"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
+            >
+              <BookOpen className="h-4 w-4" /> Build a plugin
+            </Link>
+            <Link
+              to="/launchkit/editor"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover"
+            >
+              <Columns2 className="h-4 w-4" /> Plugins in the editor
+            </Link>
+          </div>
+        }
       />
 
-      <h2 className="mb-2 mt-6 font-mono text-xs uppercase tracking-wider text-meta">Official</h2>
-      <div className="grid gap-3 md:grid-cols-2">
+      {/* Hero row: what a plugin is allowed to do, at a glance. */}
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        <Fact
+          icon={<ShieldCheck className="h-4 w-4" />}
+          tone="success"
+          title={`${official.length} official plugins`}
+          text="Reviewed by DevStation and installed for you."
+        />
+        <Fact
+          icon={<Lock className="h-4 w-4" />}
+          tone="info"
+          title="Sandboxed"
+          text="No access to your files, keys or pages."
+        />
+        <Fact
+          icon={<Wallet className="h-4 w-4" />}
+          tone="primary"
+          title="You approve every transaction"
+          text="Each one shows on DevStation's review screen."
+        />
+      </div>
+
+      <SectionTitle title="Official" sub="Built and reviewed by DevStation for QIE" />
+      <div className="grid gap-4 md:grid-cols-2">
         {official.map((p) => (
           <PluginCard key={p.manifest.id} entry={p} onOpen={() => setOpen(p)} />
         ))}
       </div>
 
-      <h2 className="mb-2 mt-8 font-mono text-xs uppercase tracking-wider text-meta">
-        Added by you
-      </h2>
+      <SectionTitle title="Added by you" sub="Partner plugins you installed by URL" />
       {added.length === 0 ? (
-        <p className="font-mono text-xs text-meta">None yet.</p>
+        <div className="flex flex-col items-center gap-2 rounded-[16px] border border-dashed border-border px-6 py-8 text-center">
+          <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-surface-2">
+            <Puzzle className="h-5 w-5 text-meta" />
+          </span>
+          <p className="text-sm font-medium text-foreground">No plugins added yet</p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            Partners publish a manifest. Paste its URL below: you see what it is and what it asks
+            for before anything is installed.
+          </p>
+        </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           {added.map((p) => (
             <PluginCard key={p.manifest.id} entry={p} onOpen={() => setOpen(p)} />
           ))}
         </div>
       )}
 
-      {LISTED_PLUGINS.some((l) => !plugins.some((p) => p.manifest.id === l.id)) && (
+      {listed.length > 0 && (
         <>
-          <h2 className="mb-2 mt-8 font-mono text-xs uppercase tracking-wider text-meta">
-            Partner plugins
-          </h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            {LISTED_PLUGINS.filter((l) => !plugins.some((p) => p.manifest.id === l.id)).map((l) => (
-              <div key={l.id} className="rounded border border-border bg-surface p-4">
-                <p className="font-mono text-sm text-foreground">{l.name}</p>
-                <p className="font-mono text-[10.5px] text-meta">{l.publisher}</p>
-                <p className="mt-1 truncate text-xs text-muted-foreground" title={l.description}>
-                  {l.description}
-                </p>
-                <Link
-                  to="/launchkit/plugins"
-                  search={{ install: l.manifestUrl }}
-                  className="mt-3 inline-flex rounded border border-primary px-2.5 py-1 font-mono text-[10.5px] text-primary hover:bg-primary/10"
-                >
-                  Add
-                </Link>
+          <SectionTitle title="Partner plugins" sub="Reviewed for listing; still sandboxed" />
+          <div className="grid gap-4 md:grid-cols-2">
+            {listed.map((l) => (
+              <div
+                key={l.id}
+                className="flex items-start gap-3 rounded-[16px] border border-border bg-surface p-5"
+              >
+                <PluginMonogram manifest={{ id: l.id, name: l.name }} size={40} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-semibold text-foreground">{l.name}</p>
+                  <p className="text-xs text-muted-foreground">{l.publisher}</p>
+                  <p
+                    className="mt-1.5 line-clamp-2 text-sm text-muted-foreground"
+                    title={l.description}
+                  >
+                    {l.description}
+                  </p>
+                  <Link
+                    to="/launchkit/plugins"
+                    search={{ install: l.manifestUrl }}
+                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-primary/60 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                  >
+                    Review and add
+                  </Link>
+                </div>
               </div>
             ))}
           </div>
@@ -108,33 +184,159 @@ function PluginsPage() {
         onDone={() => void navigate({ to: "/launchkit/plugins", search: {}, replace: true })}
       />
 
-      <div className="mt-8 rounded border border-border bg-surface p-4 font-mono text-xs">
-        <div className="flex items-center justify-between">
-          <p className="text-foreground">Build a plugin</p>
-          <Link to="/docs/plugins" className="text-primary hover:underline">
-            Guide →
-          </Link>
+      <div className="mt-4 grid gap-4 md:grid-cols-[1.6fr_1fr]">
+        <div className="rounded-[16px] border border-border bg-surface p-5">
+          <div className="flex items-start gap-3">
+            <IconTile>
+              <Code2 className="h-4 w-4" />
+            </IconTile>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[15px] font-semibold text-foreground">Build a plugin</p>
+                <Link
+                  to="/docs/plugins"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                >
+                  Guide <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                A manifest and a sandboxed page using DevStation&apos;s SDK. Submit it to be listed
+                here.
+              </p>
+            </div>
+          </div>
+          <SubmitPlugin />
         </div>
-        <SubmitPlugin />
-      </div>
-
-      <div className="mt-4 flex items-center justify-between rounded border border-border bg-surface p-4 font-mono text-xs">
-        <span className="text-foreground">QIE for Remix</span>
-        <Link to="/launchkit/remix" className="text-primary hover:underline">
-          Open Remix IDE →
+        <Link
+          to="/launchkit/remix"
+          className="group flex flex-col justify-between gap-4 rounded-[16px] border border-border bg-surface p-5 transition-colors hover:border-primary/50"
+        >
+          <div className="flex items-start gap-3">
+            <IconTile>
+              <Puzzle className="h-4 w-4" />
+            </IconTile>
+            <div>
+              <p className="text-[15px] font-semibold text-foreground">QIE for Remix</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                The same QIE tools inside the Remix IDE.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
+            Open Remix IDE{" "}
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+          </span>
         </Link>
       </div>
 
-      {open && <PanelModal entry={open} onClose={() => setOpen(null)} />}
+      {open && <PanelDrawer entry={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function Badge({ manifest }: { manifest: PluginManifest }) {
+function SectionTitle({ title, sub }: { title: string; sub?: string }) {
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-border bg-background font-mono text-xs font-semibold text-primary">
-      {manifest.badge ?? manifest.name.slice(0, 2).toUpperCase()}
+    <div className="mb-3 mt-10 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <h2 className="text-lg font-semibold tracking-tight text-foreground">{title}</h2>
+      {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+    </div>
+  );
+}
+
+function IconTile({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary">
+      {children}
     </span>
+  );
+}
+
+function Fact({
+  icon,
+  title,
+  text,
+  tone,
+}: {
+  icon: ReactNode;
+  title: string;
+  text: string;
+  tone: "success" | "info" | "primary";
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-[14px] border border-border bg-surface p-4">
+      <span
+        className={cn(
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]",
+          tone === "success" && "bg-success/12 text-success",
+          tone === "info" && "bg-info/12 text-info",
+          tone === "primary" && "bg-primary/12 text-primary",
+        )}
+      >
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-foreground">{title}</p>
+        <p className="text-xs text-muted-foreground">{text}</p>
+      </div>
+    </div>
+  );
+}
+
+function NetworkBadge({ chainId }: { chainId: number }) {
+  return (
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-background/60 px-2.5 text-[11.5px] font-medium text-foreground">
+      <span
+        className="h-1.5 w-1.5 rounded-full"
+        style={{ background: `var(--series-${chainId})` }}
+        aria-hidden="true"
+      />
+      {NETWORK[chainId]}
+    </span>
+  );
+}
+
+function TrustBadge({ official }: { official: boolean }) {
+  return official ? (
+    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-success/12 px-2.5 text-[11.5px] font-medium text-success">
+      <ShieldCheck className="h-3.5 w-3.5" /> Official
+    </span>
+  ) : (
+    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-warning/12 px-2.5 text-[11.5px] font-medium text-warning">
+      <ShieldAlert className="h-3.5 w-3.5" /> Unreviewed
+    </span>
+  );
+}
+
+function Switch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      title={checked ? "On: turn it off" : "Off: turn it on"}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        checked ? "border-primary bg-primary" : "border-border bg-surface-2",
+      )}
+    >
+      <span
+        className={cn(
+          "inline-block h-[18px] w-[18px] rounded-full bg-white shadow transition-transform motion-reduce:transition-none",
+          checked ? "translate-x-[18px]" : "translate-x-[2px]",
+        )}
+      />
+    </button>
   );
 }
 
@@ -143,6 +345,8 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
   const setEnabled = usePluginStore((s) => s.setEnabled);
   const remove = usePluginStore((s) => s.remove);
   const navigate = useNavigate();
+  const { from, to } = brandOf(manifest.id);
+  const perms = manifest.permissions.filter((perm) => entry.granted.includes(perm));
 
   const addSnippet = (path: string, code: string) => {
     const ws = useWorkspaceStore.getState();
@@ -162,149 +366,264 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
   };
 
   return (
-    <div
+    <article
+      data-plugin={manifest.id}
       className={cn(
-        "flex min-w-0 flex-col rounded border bg-surface p-4",
-        enabled ? "border-border" : "border-border/50 opacity-70",
+        "group relative flex min-w-0 flex-col overflow-hidden rounded-[16px] border bg-surface shadow-sm transition-all duration-200 motion-reduce:transition-none",
+        enabled
+          ? "border-border hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0"
+          : "border-border/60",
       )}
     >
-      <div className="flex items-start gap-3">
-        <Badge manifest={manifest} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm font-semibold text-foreground">{manifest.name}</span>
-            <span className="font-mono text-[10px] text-meta">v{manifest.version}</span>
-            {official ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-success/40 px-1.5 font-mono text-[10px] text-success">
-                <ShieldCheck className="h-3 w-3" /> Official
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-warning/40 px-1.5 font-mono text-[10px] text-warning">
-                <ShieldAlert className="h-3 w-3" /> Unreviewed
-              </span>
+      {/* Brand accent: a top line and a soft glow. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-[3px]"
+        style={{ background: `linear-gradient(90deg, ${from}, ${to})` }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full opacity-[0.13] blur-3xl transition-opacity duration-300 group-hover:opacity-25"
+        style={{ background: `radial-gradient(closest-side, ${from}, ${to})` }}
+      />
+
+      <div className={cn("relative flex flex-1 flex-col p-5", !enabled && "opacity-60")}>
+        <div className="flex items-start gap-3.5">
+          <PluginMonogram manifest={manifest} size={46} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="text-[17px] font-semibold tracking-tight text-foreground">
+                {manifest.name}
+              </h3>
+              <span className="font-mono text-[11px] text-meta">v{manifest.version}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">{manifest.publisher}</p>
+          </div>
+          <Switch
+            checked={enabled}
+            onChange={(on) => setEnabled(manifest.id, on)}
+            label={`${manifest.name} on`}
+          />
+        </div>
+
+        <p
+          className="mt-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground"
+          title={manifest.description}
+        >
+          {manifest.description}
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <TrustBadge official={official} />
+          {manifest.networks.map((n) => (
+            <NetworkBadge key={n} chainId={n} />
+          ))}
+        </div>
+
+        {/* What it may do, beyond reading the chain. */}
+        <div className="mt-4 flex flex-wrap items-center gap-1.5">
+          <span className="mr-0.5 text-[11px] font-medium uppercase tracking-wider text-meta">
+            Can
+          </span>
+          <PermissionChip icon={Network} label="Read chain" title={READS} />
+          {perms.map((perm) => (
+            <PermissionChip
+              key={perm}
+              icon={PERMISSION_UI[perm].icon}
+              label={PERMISSION_UI[perm].label}
+              title={PERMISSIONS[perm]}
+            />
+          ))}
+        </div>
+
+        {((manifest.commands?.length ?? 0) > 0 || (manifest.snippets?.length ?? 0) > 0) && (
+          <div className="mt-4 space-y-2 rounded-[12px] border border-border bg-background/50 p-3">
+            {(manifest.commands?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <SquareTerminal className="h-3.5 w-3.5 text-meta" aria-label="Terminal commands" />
+                {manifest.commands?.map((c) => (
+                  <code
+                    key={c.name}
+                    title={`${c.usage}: ${c.about}`}
+                    className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                  >
+                    {manifest.id} {c.name}
+                  </code>
+                ))}
+              </div>
+            )}
+            {(manifest.snippets?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <FilePlus className="h-3.5 w-3.5 text-meta" aria-label="Add to the editor" />
+                {manifest.snippets?.map((s) => (
+                  <button
+                    key={s.path}
+                    onClick={() => addSnippet(s.path, s.code)}
+                    title={`Add ${s.name} to the editor`}
+                    className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                  >
+                    <span className="truncate">{s.path}</span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
-          <p
-            className="font-mono text-[10.5px] text-meta"
-            title={[
-              "Reads QIE contracts and balances",
-              ...manifest.permissions
-                .filter((perm) => entry.granted.includes(perm))
-                .map((perm) => PERMISSIONS[perm]),
-            ].join("\n")}
-          >
-            {manifest.publisher} · {manifest.networks.map((n) => NETWORK[n]).join(", ")}
-          </p>
-        </div>
-        <label className="flex cursor-pointer items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(manifest.id, e.target.checked)}
-            className="accent-primary"
-          />
-          On
-        </label>
+        )}
       </div>
-      <p className="mt-2 truncate text-sm text-muted-foreground" title={manifest.description}>
-        {manifest.description}
-      </p>
 
-      {((manifest.commands?.length ?? 0) > 0 || (manifest.snippets?.length ?? 0) > 0) && (
-        <div className="mt-3 flex flex-wrap gap-1.5 font-mono text-[10.5px]">
-          {manifest.commands?.map((c) => (
-            <span
-              key={c.name}
-              title={c.about}
-              className="rounded bg-surface-2 px-1.5 py-0.5 text-muted-foreground"
-            >
-              {manifest.id} {c.name}
-            </span>
-          ))}
-          {manifest.snippets?.map((s) => (
-            <button
-              key={s.path}
-              onClick={() => addSnippet(s.path, s.code)}
-              title={`Add ${s.name} to the editor`}
-              className="inline-flex max-w-full items-center gap-1 rounded border border-border px-1.5 py-0.5 text-muted-foreground hover:border-primary hover:text-primary"
-            >
-              <FilePlus className="h-3 w-3 shrink-0" /> <span className="truncate">{s.path}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
+      <div className="relative flex flex-wrap items-center gap-2 border-t border-border bg-background/40 px-5 py-3">
         {manifest.panel && (
-          <button
-            onClick={onOpen}
-            disabled={!enabled}
-            className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 font-mono text-[10.5px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
-          >
-            <PanelRight className="h-3 w-3" /> Open
-          </button>
+          <>
+            <button
+              data-open
+              onClick={onOpen}
+              disabled={!enabled}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <PanelRightOpen className="h-4 w-4" /> Open
+            </button>
+            {enabled ? (
+              <Link
+                to="/launchkit/editor"
+                search={{ plugin: manifest.id }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/60 hover:text-primary"
+              >
+                <Columns2 className="h-4 w-4" /> Open beside editor
+              </Link>
+            ) : (
+              <span className="text-xs text-muted-foreground">Turn it on to open it</span>
+            )}
+          </>
         )}
-        <Link
-          to="/launchkit/editor"
-          className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[10.5px] text-muted-foreground hover:border-primary hover:text-primary"
-        >
-          <Puzzle className="h-3 w-3" /> Editor
-        </Link>
-        {manifest.homepage && (
-          <a
-            href={manifest.homepage}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-foreground"
-          >
-            <ExternalLink className="h-3 w-3" /> {new URL(manifest.homepage).hostname}
-          </a>
-        )}
-        {!official && (
-          <button
-            onClick={() => {
-              remove(manifest.id);
-              toast.success(`Removed ${manifest.name}`);
-            }}
-            className="ml-auto inline-flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-destructive"
-          >
-            <Trash2 className="h-3 w-3" /> Remove
-          </button>
-        )}
+        <div className="ml-auto flex items-center gap-1">
+          {manifest.homepage && (
+            <a
+              href={manifest.homepage}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={manifest.homepage}
+              className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-xs text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{new URL(manifest.homepage).hostname}</span>
+            </a>
+          )}
+          {!official && (
+            <button
+              onClick={() => {
+                remove(manifest.id);
+                toast.success(`Removed ${manifest.name}`);
+              }}
+              className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-xs text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Remove
+            </button>
+          )}
+        </div>
       </div>
-    </div>
+    </article>
   );
 }
 
-function PanelModal({ entry, onClose }: { entry: PluginEntry; onClose: () => void }) {
+function PermissionChip({
+  icon: Icon,
+  label,
+  title,
+}: {
+  icon: typeof Wallet;
+  label: string;
+  title: string;
+}) {
+  return (
+    <span
+      title={title}
+      className="inline-flex h-6 items-center gap-1 rounded-[7px] bg-surface-2 px-2 text-[11.5px] text-muted-foreground"
+    >
+      <Icon className="h-3 w-3" /> {label}
+    </span>
+  );
+}
+
+function PanelDrawer({ entry, onClose }: { entry: PluginEntry; onClose: () => void }) {
+  const { manifest } = entry;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
   }, [onClose]);
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-black/55 backdrop-blur-[2px] animate-in fade-in duration-200 motion-reduce:animate-none"
+        onClick={onClose}
+      />
       <div
         role="dialog"
-        aria-label={entry.manifest.name}
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-[80vh] w-full max-w-md flex-col overflow-hidden rounded border border-border bg-[#0d1117]"
+        aria-modal="true"
+        aria-label={manifest.name}
+        className="relative flex h-full w-full flex-col bg-background shadow-2xl animate-in slide-in-from-right-8 fade-in duration-300 motion-reduce:animate-none md:w-[min(780px,94vw)] md:border-l md:border-border"
       >
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-          <span className="flex-1 font-mono text-xs text-foreground">{entry.manifest.name}</span>
-          <button onClick={onClose} aria-label="Close" className="text-meta hover:text-foreground">
-            <X className="h-4 w-4" />
+        {/* Window bar: where you are and what you can do with the window. The
+            plugin's own header, inside the frame, carries its identity. */}
+        <div className="flex h-12 items-center gap-2 border-b border-border bg-surface px-3">
+          <button
+            onClick={onClose}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-sm text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+          >
+            <Puzzle className="h-4 w-4" />
+            <span className="hidden sm:inline">Plugins</span>
+          </button>
+          <span className="text-meta" aria-hidden="true">
+            /
+          </span>
+          <h2 className="min-w-0 truncate text-sm font-semibold text-foreground">
+            {manifest.name}
+          </h2>
+          <span className="hidden sm:inline-flex">
+            <TrustBadge official={entry.official} />
+          </span>
+          <span className="flex-1" />
+          <Link
+            to="/launchkit/editor"
+            search={{ plugin: manifest.id }}
+            title="Open beside the editor"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-border px-2.5 text-sm text-muted-foreground transition-colors hover:border-primary/60 hover:text-primary"
+          >
+            <Columns2 className="h-4 w-4" />
+            <span className="hidden md:inline">Beside editor</span>
+          </Link>
+          {manifest.homepage && (
+            <a
+              href={manifest.homepage}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={manifest.homepage}
+              className="hidden h-8 w-8 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground sm:inline-flex"
+            >
+              <ExternalLink className="h-4 w-4" />
+            </a>
+          )}
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+          >
+            <X className="h-4.5 w-4.5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1">
+        <div className="relative min-h-0 flex-1">
           <PluginFrame entry={entry} host={{}} />
         </div>
         {!entry.official && (
-          <p className="border-t border-border px-3 py-1.5 font-mono text-[10px] text-warning">
-            Unreviewed plugin · sandboxed
+          <p className="flex items-center gap-1.5 border-t border-border bg-warning/5 px-4 py-2 text-xs text-warning">
+            <ShieldAlert className="h-3.5 w-3.5" /> Unreviewed plugin · sandboxed: it cannot read
+            your files, keys or pages.
           </p>
         )}
       </div>
@@ -350,103 +669,199 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
   };
 
   return (
-    <div className="mt-8 rounded border border-border bg-surface p-4">
-      <p className="font-mono text-xs text-foreground">Add by URL</p>
+    <div id="add" className="mt-10 rounded-[16px] border border-border bg-surface p-5">
+      <div className="flex items-start gap-3">
+        <IconTile>
+          <Link2 className="h-4 w-4" />
+        </IconTile>
+        <div className="min-w-0">
+          <p className="text-[15px] font-semibold text-foreground">Add a plugin by URL</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Paste a partner&apos;s manifest URL. You see what it is and what it asks for before
+            anything is installed.
+          </p>
+        </div>
+      </div>
       <form
-        className="mt-2 flex gap-2"
+        className="mt-4 flex flex-col gap-2 sm:flex-row"
         onSubmit={(e) => {
           e.preventDefault();
           void check(url);
         }}
       >
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://partner.example/devstation-plugin.json"
-          className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1.5 font-mono text-xs"
-        />
+        <label className="flex h-10 min-w-0 items-center gap-2 rounded-[12px] sm:flex-1 border border-border bg-background px-3 transition-colors focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20">
+          <Link2 className="h-4 w-4 shrink-0 text-meta" />
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://partner.example/devstation-plugin.json"
+            aria-label="Manifest URL"
+            className="h-full min-w-0 flex-1 bg-transparent font-mono text-xs text-foreground outline-none placeholder:text-meta"
+          />
+        </label>
         <button
           type="submit"
           disabled={loading || !url.trim()}
-          className="inline-flex items-center gap-1 rounded border border-primary px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/10 disabled:opacity-40"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[12px] border border-primary/70 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {loading && <Loader2 className="h-3 w-3 animate-spin" />} Check
+          {loading && <Loader2 className="h-4 w-4 animate-spin" />} Check
         </button>
       </form>
-      {error && <p className="mt-2 font-mono text-[10.5px] text-destructive">{error}</p>}
+      {error && (
+        <p className="mt-3 flex items-start gap-2 rounded-[10px] bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+        </p>
+      )}
 
       {pending && (
-        <div className="mt-3 rounded border border-warning/40 bg-warning/5 p-3">
-          <div className="flex items-center gap-2">
-            <Badge manifest={pending.manifest} />
-            <div>
-              <p className="font-mono text-sm text-foreground">
-                {pending.manifest.name}{" "}
-                <span className="text-[10px] text-meta">v{pending.manifest.version}</span>
-              </p>
-              <p className="font-mono text-[10.5px] text-meta">by {pending.manifest.publisher}</p>
-            </div>
-          </div>
-          <p
-            className="mt-2 truncate text-sm text-muted-foreground"
-            title={pending.manifest.description}
-          >
-            {pending.manifest.description}
-          </p>
-          <p
-            className="mt-2 font-mono text-[10.5px] text-warning"
-            title="It runs sandboxed: no access to your files, keys or pages. Every transaction it asks for needs your approval."
-          >
-            Unreviewed · sandboxed
-            {pending.manifest.panel && "url" in pending.manifest.panel
-              ? ` · panel from ${new URL(pending.manifest.panel.url).host}`
-              : ""}
-          </p>
-          {pending.manifest.permissions.length > 0 && (
-            <div className="mt-2 space-y-1">
-              <p className="font-mono text-[10px] uppercase tracking-wider text-meta">
-                Permissions
-              </p>
-              {pending.manifest.permissions.map((perm) => (
-                <label
-                  key={perm}
-                  className="flex items-center gap-2 font-mono text-[10.5px] text-foreground"
-                >
-                  <input
-                    type="checkbox"
-                    className="accent-primary"
-                    checked={granted.includes(perm)}
-                    onChange={(e) =>
-                      setGranted((g) =>
-                        e.target.checked ? [...g, perm] : g.filter((x) => x !== perm),
-                      )
-                    }
-                  />
-                  {PERMISSIONS[perm]}
-                </label>
-              ))}
-            </div>
-          )}
-          <div className="mt-3 flex gap-2">
-            <button
-              onClick={confirm}
-              className="rounded bg-primary px-3 py-1.5 font-mono text-xs font-medium text-primary-foreground hover:bg-primary-hover"
-            >
-              Add plugin
-            </button>
-            <button
-              onClick={() => {
-                setPending(null);
-                onDone();
-              }}
-              className="rounded border border-border px-3 py-1.5 font-mono text-xs text-muted-foreground hover:text-foreground"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        <ReviewInstall
+          manifest={pending.manifest}
+          granted={granted}
+          setGranted={setGranted}
+          onConfirm={confirm}
+          onCancel={() => {
+            setPending(null);
+            onDone();
+          }}
+        />
       )}
     </div>
+  );
+}
+
+/** The review screen for a plugin added by URL: what it is, where its page
+ *  comes from, and each permission, before anything is installed. */
+function ReviewInstall({
+  manifest,
+  granted,
+  setGranted,
+  onConfirm,
+  onCancel,
+}: {
+  manifest: PluginManifest;
+  granted: Permission[];
+  setGranted: (fn: (g: Permission[]) => Permission[]) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const panelHost =
+    manifest.panel && "url" in manifest.panel ? new URL(manifest.panel.url).host : null;
+  return (
+    <div className="mt-4 overflow-hidden rounded-[14px] border border-warning/40 bg-warning/[0.04] animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
+      <div className="flex flex-wrap items-start gap-3 p-4">
+        <PluginMonogram manifest={manifest} size={44} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-base font-semibold text-foreground">{manifest.name}</p>
+            <span className="font-mono text-[11px] text-meta">v{manifest.version}</span>
+            <TrustBadge official={false} />
+          </div>
+          <p className="text-xs text-muted-foreground">by {manifest.publisher}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{manifest.description}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {manifest.networks.map((n) => (
+              <NetworkBadge key={n} chainId={n} />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="mx-4 flex items-start gap-2.5 rounded-[10px] border border-warning/30 bg-background/60 p-3 text-sm">
+        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <div className="space-y-0.5">
+          <p className="font-medium text-foreground">Unreviewed · sandboxed</p>
+          <p className="text-xs text-muted-foreground">
+            It runs sandboxed: no access to your files, keys or pages. Every transaction it asks for
+            needs your approval.
+            {panelHost && (
+              <>
+                {" "}
+                Its panel loads from <span className="font-mono text-foreground">{panelHost}</span>.
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+
+      <div className="p-4">
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-meta">
+          Permissions
+        </p>
+        <div className="divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/60">
+          <PermissionRow icon={Network} text={READS} checked disabled />
+          {manifest.permissions.map((perm) => (
+            <PermissionRow
+              key={perm}
+              icon={PERMISSION_UI[perm].icon}
+              text={PERMISSIONS[perm]}
+              checked={granted.includes(perm)}
+              onChange={(on) =>
+                setGranted((g) => (on ? [...g, perm] : g.filter((x) => x !== perm)))
+              }
+            />
+          ))}
+        </div>
+        {manifest.permissions.length > 0 && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Untick what you don&apos;t want it to have: it gets only what is ticked.
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            onClick={onConfirm}
+            className="inline-flex h-10 items-center gap-1.5 rounded-[12px] bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover"
+          >
+            Add plugin
+          </button>
+          <button
+            onClick={onCancel}
+            className="inline-flex h-10 items-center rounded-[12px] border border-border px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PermissionRow({
+  icon: Icon,
+  text,
+  checked,
+  disabled,
+  onChange,
+}: {
+  icon: typeof Wallet;
+  text: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange?: (on: boolean) => void;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex items-center gap-3 px-3 py-2.5 text-sm",
+        disabled ? "cursor-default" : "cursor-pointer hover:bg-surface-2/60",
+      )}
+    >
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-surface-2 text-muted-foreground">
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      <span className={cn("flex-1", checked ? "text-foreground" : "text-muted-foreground")}>
+        {text}
+      </span>
+      {disabled ? (
+        <span className="text-[11px] text-meta">Always</span>
+      ) : (
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-primary"
+          checked={checked}
+          onChange={(e) => onChange?.(e.target.checked)}
+        />
+      )}
+    </label>
   );
 }
 
@@ -457,11 +872,17 @@ function SubmitPlugin() {
   const [done, setDone] = useState(false);
 
   if (done) {
-    return <p className="mt-3 text-success">Submitted. We'll be in touch.</p>;
+    return (
+      <p className="mt-4 rounded-[10px] bg-success/10 px-3 py-2 text-sm text-success">
+        Submitted. We&apos;ll be in touch.
+      </p>
+    );
   }
+  const field =
+    "h-10 min-w-0 rounded-[12px] border border-border bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-meta focus:border-primary/60 focus:ring-2 focus:ring-primary/20";
   return (
     <form
-      className="mt-3 space-y-2"
+      className="mt-4 space-y-2"
       onSubmit={async (e) => {
         e.preventDefault();
         setSending(true);
@@ -476,24 +897,28 @@ function SubmitPlugin() {
         else toast.error(body?.message ?? "Could not send it. Try again shortly.");
       }}
     >
-      <p className="text-meta">Submit for listing</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-meta">
+        Submit for listing
+      </p>
       <div className="flex flex-col gap-2 md:flex-row">
         <input
           value={manifestUrl}
           onChange={(e) => setManifestUrl(e.target.value)}
           placeholder="Manifest URL (https://…)"
-          className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1.5 text-xs"
+          aria-label="Manifest URL"
+          className={cn(field, "font-mono text-xs md:flex-1")}
         />
         <input
           value={contact}
           onChange={(e) => setContact(e.target.value)}
           placeholder="Email or Telegram"
-          className="min-w-0 rounded border border-border bg-background px-2 py-1.5 text-xs md:w-56"
+          aria-label="Contact"
+          className={cn(field, "md:w-48")}
         />
         <button
           type="submit"
           disabled={sending || !manifestUrl.trim() || !contact.trim()}
-          className="rounded border border-primary px-3 py-1.5 text-xs text-primary hover:bg-primary/10 disabled:opacity-40"
+          className="inline-flex h-10 items-center justify-center rounded-[12px] border border-primary/70 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {sending ? "Sending…" : "Submit"}
         </button>
