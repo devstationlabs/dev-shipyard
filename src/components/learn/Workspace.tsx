@@ -59,7 +59,7 @@ export function WorkspaceTab({
     </>
   );
   const cls = cn(
-    "inline-flex shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-3 py-1.5 font-mono text-[11px]",
+    "inline-flex shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-3 py-1.5 font-mono text-[10.5px]",
     active
       ? "border-border bg-background text-foreground"
       : "border-transparent text-meta hover:text-foreground",
@@ -91,7 +91,7 @@ export function WelcomeTerminal() {
   ];
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 font-mono text-[11px]">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 font-mono text-[10.5px]">
         <span className="text-foreground">Terminal</span>
         <span className="ml-auto inline-flex items-center gap-1.5 text-meta">
           <span
@@ -101,7 +101,7 @@ export function WelcomeTerminal() {
           {mounted && block ? `QIE Testnet · block #${block.toLocaleString()}` : "QIE Testnet"}
         </span>
       </div>
-      <div className="flex-1 overflow-y-auto bg-background/60 p-3 font-mono text-[12px] leading-relaxed">
+      <div className="flex-1 overflow-y-auto bg-background/60 p-3 font-mono text-[11.5px] leading-relaxed">
         {lines.map(([cls, text]) => (
           <p key={text} className={cls}>
             {text}

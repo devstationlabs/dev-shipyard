@@ -108,7 +108,7 @@ export function AgentChat({ className }: { className?: string }) {
       {/* Timeline */}
       <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-3">
         {timeline.length === 0 && (
-          <div className="space-y-2 font-mono text-[11px] text-meta">
+          <div className="space-y-2 font-mono text-[10.5px] text-meta">
             {configured ? (
               <>
                 <p>Describe a contract and I&apos;ll build it end to end:</p>
@@ -148,7 +148,7 @@ export function AgentChat({ className }: { className?: string }) {
         ))}
 
         {running && (
-          <div className="flex items-center gap-2 font-mono text-[11px] text-meta">
+          <div className="flex items-center gap-2 font-mono text-[10.5px] text-meta">
             <Loader2 className="h-3 w-3 animate-spin text-primary" /> working…
           </div>
         )}
@@ -229,7 +229,7 @@ function TimelineRow({
   const isUser = item.type === "user";
   return (
     <div
-      className={cn("font-mono text-[11px]", isUser ? "text-foreground" : "text-muted-foreground")}
+      className={cn("font-mono text-[10.5px]", isUser ? "text-foreground" : "text-muted-foreground")}
     >
       <div className="mb-0.5 text-[9px] uppercase tracking-wider text-meta">
         {isUser ? "You" : "Agent"}
@@ -332,7 +332,7 @@ function DeployForm({
   return (
     <div
       className={cn(
-        "rounded border bg-background p-3 font-mono text-[11px]",
+        "rounded border bg-background p-3 font-mono text-[10.5px]",
         done ? "border-border opacity-70" : "border-primary/40",
       )}
     >
@@ -353,7 +353,7 @@ function DeployForm({
               onChange={(e) => setValues((v) => ({ ...v, [inp.name]: e.target.value }))}
               disabled={done}
               placeholder={inp.type}
-              className="mt-0.5 w-full rounded border border-border bg-surface px-2 py-1 text-[11px] text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+              className="mt-0.5 w-full rounded border border-border bg-surface px-2 py-1 text-[10.5px] text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
             />
           </label>
         ))}
@@ -364,14 +364,14 @@ function DeployForm({
           <button
             onClick={() => onSubmit(item.id, values)}
             disabled={running || !isConnected}
-            className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-[11px] font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-[10.5px] font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
           >
             <Rocket className="h-3.5 w-3.5" /> Deploy &amp; sign
           </button>
           <button
             onClick={() => onCancel(item.id)}
             disabled={running}
-            className="rounded border border-border px-3 py-1.5 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-40"
+            className="rounded border border-border px-3 py-1.5 text-[10.5px] text-muted-foreground hover:text-foreground disabled:opacity-40"
           >
             Cancel
           </button>
@@ -412,7 +412,7 @@ function StepCard({ step, explorerSlug }: { step: ToolStep; explorerSlug: string
   return (
     <div
       className={cn(
-        "rounded border bg-background p-2 font-mono text-[11px]",
+        "rounded border bg-background p-2 font-mono text-[10.5px]",
         step.status === "error" ? "border-danger/40" : "border-border",
       )}
     >

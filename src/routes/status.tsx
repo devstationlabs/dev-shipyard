@@ -60,7 +60,7 @@ function StatusPage() {
         action={
           <button
             onClick={() => void refetch()}
-            className="flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+            className="flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[10.5px] text-muted-foreground hover:text-foreground"
           >
             <RefreshCw className={cn("h-3 w-3", isFetching && "animate-spin")} /> Refresh
           </button>

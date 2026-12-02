@@ -200,7 +200,7 @@ function RemixIde({ origin }: { origin: string | null }) {
       {problem && (
         <div
           role="alert"
-          className="flex items-center gap-2 border-b border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-warning"
+          className="flex items-center gap-2 border-b border-border bg-surface px-3 py-1.5 font-mono text-[10.5px] text-warning"
         >
           <span className="min-w-0 flex-1">{problem}</span>
           <button
@@ -212,7 +212,7 @@ function RemixIde({ origin }: { origin: string | null }) {
         </div>
       )}
       {origin && showHint && !problem && (
-        <div className="flex items-start gap-2 border-b border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+        <div className="flex items-start gap-2 border-b border-border bg-surface px-3 py-1.5 font-mono text-[10.5px] text-muted-foreground">
           <Info className="mt-0.5 h-3 w-3 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
             In Remix, open <b className="text-foreground">Deploy &amp; run</b> → Environment →{" "}
@@ -230,7 +230,7 @@ function RemixIde({ origin }: { origin: string | null }) {
         </div>
       )}
       {!origin && (
-        <div className="border-b border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-warning">
+        <div className="border-b border-border bg-surface px-3 py-1.5 font-mono text-[10.5px] text-warning">
           This deployment has no Remix address, so Remix can&apos;t use the DevStation wallet here.
         </div>
       )}
@@ -300,7 +300,7 @@ function Toolbar({
   const mainnet = !supported.find((c) => c.id === chainId)?.testnet;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-1.5 font-mono text-[11px]">
+    <div className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-1.5 font-mono text-[10.5px]">
       <span className="font-semibold text-foreground">Remix IDE</span>
       {walletReady && (
         <span
@@ -409,7 +409,7 @@ function ActivityPanel({ items, onClose }: { items: RemixTx[]; onClose: () => vo
   return (
     <aside
       aria-label="Transactions from Remix"
-      className="absolute inset-y-0 right-0 z-10 flex w-full max-w-sm flex-col border-l border-border bg-background font-mono text-[11px] shadow-xl"
+      className="absolute inset-y-0 right-0 z-10 flex w-full max-w-sm flex-col border-l border-border bg-background font-mono text-[10.5px] shadow-xl"
     >
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <span className="font-semibold text-foreground">From Remix</span>

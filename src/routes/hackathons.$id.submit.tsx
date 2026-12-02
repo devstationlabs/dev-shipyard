@@ -270,7 +270,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
           </Field>
         </div>
         {e.myTeam && e.myTeam.invited.length > 0 && (
-          <ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
+          <ul className="space-y-0.5 font-mono text-[10.5px] text-muted-foreground">
             {e.myTeam.invited.map((m) => (
               <li key={m}>
                 <Person address={m} />:{" "}

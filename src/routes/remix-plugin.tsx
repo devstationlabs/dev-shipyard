@@ -226,14 +226,14 @@ function Deploy({
 
   if (errors.length > 0) {
     return (
-      <section className="mt-4 rounded border border-danger/40 bg-danger/10 p-3 text-[11px] text-danger">
+      <section className="mt-4 rounded border border-danger/40 bg-danger/10 p-3 text-[10.5px] text-danger">
         Fix the compile errors in Remix first.
       </section>
     );
   }
   if (!contract) {
     return (
-      <section className="mt-4 rounded border border-dashed border-border p-4 text-center text-[11px] text-muted-foreground">
+      <section className="mt-4 rounded border border-dashed border-border p-4 text-center text-[10.5px] text-muted-foreground">
         Compile a contract in Remix
       </section>
     );
@@ -352,7 +352,7 @@ function Deploy({
           ? `Deploy on ${chainId === qieTestnet.id ? "Testnet" : "Mainnet"}`
           : "Connect a wallet"}
       </button>
-      {error && <p className="text-[11px] text-danger">{error}</p>}
+      {error && <p className="text-[10.5px] text-danger">{error}</p>}
 
       {deployed && (
         <Deployed {...deployed} sources={compilation?.source?.sources ?? {}} log={log} />
@@ -417,8 +417,8 @@ function Deployed({
       <p className="flex items-center gap-1.5 text-success">
         <CheckCircle2 className="h-3.5 w-3.5" /> {contract.name} deployed
       </p>
-      <p className="mt-1 break-all text-[11px] text-foreground">{address}</p>
-      <p className="mt-2 flex items-center gap-1.5 text-[11px]">
+      <p className="mt-1 break-all text-[10.5px] text-foreground">{address}</p>
+      <p className="mt-2 flex items-center gap-1.5 text-[10.5px]">
         {state === "verified" ? (
           <>
             <ShieldCheck className="h-3.5 w-3.5 text-success" /> Source verified
@@ -433,7 +433,7 @@ function Deployed({
           </>
         )}
       </p>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]">
         <a
           href={devstation}
           target="_blank"

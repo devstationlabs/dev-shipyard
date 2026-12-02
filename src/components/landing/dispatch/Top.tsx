@@ -43,11 +43,11 @@ export function LandingHeader() {
         >
           <LogoMark tone="ink" className="h-6 w-6" />
         </a>
-        <span className="ml-4 hidden items-center font-mono text-[13px] font-bold tracking-tight lg:flex">
+        <span className="ml-4 hidden items-center font-mono text-[12.5px] font-bold tracking-tight lg:flex">
           Dev<span className="text-primary">Station</span>
         </span>
 
-        <nav className="ml-auto hidden items-center gap-7 text-[13px] text-muted-foreground md:flex">
+        <nav className="ml-auto hidden items-center gap-7 text-[12.5px] text-muted-foreground md:flex">
           <a href="#capabilities" className="hover:text-foreground">
             Capabilities
           </a>
@@ -75,7 +75,7 @@ export function LandingHeader() {
         </div>
         <a
           href={consoleHref()}
-          className="ml-3 flex items-center bg-primary px-5 font-mono text-[11px] font-semibold uppercase tracking-wider text-primary-foreground hover:bg-primary-hover"
+          className="ml-3 flex items-center bg-primary px-5 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-primary-foreground hover:bg-primary-hover"
         >
           Launch console
         </a>
@@ -167,7 +167,7 @@ export function Hero() {
             <br />
             <span className="text-foreground">Ship it.</span>
           </h1>
-          <p className="mt-6 max-w-md text-[14px] leading-relaxed text-muted-foreground">
+          <p className="mt-6 max-w-md text-[13.5px] leading-relaxed text-muted-foreground">
             Describe what you want built. DevStation writes, tests, deploys and verifies the
             contracts on QIE, then generates the app. Nothing to install.
           </p>
@@ -177,7 +177,7 @@ export function Hero() {
             </BevelButton>
             <a
               href={docsHref("/docs/quickstart")}
-              className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground hover:text-primary"
+              className="font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground hover:text-primary"
             >
               Read the quickstart →
             </a>
@@ -197,10 +197,10 @@ export function Hero() {
                     className="flex w-full items-center gap-4 py-3.5 text-left"
                     aria-expanded={open}
                   >
-                    <span className="font-mono text-[11px] text-meta">0{i + 1}</span>
+                    <span className="font-mono text-[10.5px] text-meta">0{i + 1}</span>
                     <span
                       className={cn(
-                        "flex-1 text-[14px]",
+                        "flex-1 text-[13.5px]",
                         open ? "text-foreground" : "text-muted-foreground",
                       )}
                     >
@@ -326,7 +326,7 @@ export function Overview() {
           {/* An agent run, as a stepped card. */}
           <Reveal className="relative self-start p-6 text-meta">
             <Ticks />
-            <div className="flex items-center gap-3 pb-5 font-mono text-[11px]">
+            <div className="flex items-center gap-3 pb-5 font-mono text-[10.5px]">
               <span className="text-foreground">Agent run</span>
               <span className="h-px flex-1 bg-border" />
               <span>Code with AI</span>
@@ -334,13 +334,13 @@ export function Overview() {
             <ol className="space-y-2">
               {RUN_STEPS.map((step, i) => (
                 <li key={step.label}>
-                  <div className="flex items-center gap-4 border border-border/80 px-4 py-3.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <div className="flex items-center gap-4 border border-border/80 px-4 py-3.5 font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground">
                     <span className="text-meta">0{i + 1}</span>
                     <span className="flex-1 text-center text-foreground/90">{step.label}</span>
                     <step.icon className="h-4 w-4 text-meta" />
                   </div>
                   {i < RUN_STEPS.length - 1 && (
-                    <div className="py-1 text-center font-mono text-[11px] text-meta">↓</div>
+                    <div className="py-1 text-center font-mono text-[10.5px] text-meta">↓</div>
                   )}
                 </li>
               ))}
@@ -352,7 +352,7 @@ export function Overview() {
           {PILLARS.map((p, i) => (
             <Reveal key={p.title} delay={i * 80}>
               <p.icon className="h-4 w-4 text-meta" />
-              <div className="mt-5 font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+              <div className="mt-5 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-foreground">
                 {p.title}
               </div>
               <p className="mt-1.5 max-w-[16rem] text-[12.5px] leading-relaxed text-muted-foreground">

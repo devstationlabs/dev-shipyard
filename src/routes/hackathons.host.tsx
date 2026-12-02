@@ -202,7 +202,7 @@ function ApplyForm({ defaultEmail }: { defaultEmail: string }) {
         onChange={(e) => set(k)(e.target.value)}
         {...props}
       />
-      {hint && <p className="mt-1 text-[11px] text-meta">{hint}</p>}
+      {hint && <p className="mt-1 text-[10.5px] text-meta">{hint}</p>}
     </div>
   );
 
@@ -390,7 +390,7 @@ function StatusChip({ status }: { status: HostRequest["status"] }) {
     declined: "bg-surface-2 text-meta",
   }[status];
   return (
-    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium capitalize", s)}>
+    <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-medium capitalize", s)}>
       {status}
     </span>
   );

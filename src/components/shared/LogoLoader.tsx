@@ -67,7 +67,7 @@ export function LogoLoader({
       className={cn("flex flex-col items-center justify-center gap-3", className)}
     >
       <LogoAnimation size={size} />
-      {label && <span className="font-mono text-[11px] text-meta">{label}</span>}
+      {label && <span className="font-mono text-[10.5px] text-meta">{label}</span>}
     </div>
   );
 }

@@ -116,7 +116,7 @@ export function PublishDialog({
     return (
       <Panel title="Live" onClose={onClose}>
         {done.renamedFrom && (
-          <p className="mb-2 font-mono text-[11px] text-warning">
+          <p className="mb-2 font-mono text-[10.5px] text-warning">
             {done.renamedFrom}
             {SUFFIX} was claimed while you were publishing, so this went live at the address below.
           </p>
@@ -125,7 +125,7 @@ export function PublishDialog({
           href={done.url}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 font-mono text-[11px] text-success hover:underline"
+          className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-success hover:underline"
         >
           <Check className="h-3.5 w-3.5" /> {done.url.replace(/^https?:\/\//, "")}
           <ExternalLink className="h-3 w-3" />
@@ -146,9 +146,9 @@ export function PublishDialog({
           }}
           spellCheck={false}
           aria-label="Address"
-          className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground focus:border-primary focus:outline-none"
+          className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[10.5px] text-foreground focus:border-primary focus:outline-none"
         />
-        <span className="font-mono text-[11px] text-meta">{SUFFIX}</span>
+        <span className="font-mono text-[10.5px] text-meta">{SUFFIX}</span>
         <button
           onClick={() => void go()}
           disabled={!ready}

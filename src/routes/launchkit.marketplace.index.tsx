@@ -176,7 +176,7 @@ function Browse() {
                     {k.label}
                     <span className="font-normal text-meta">{countOf(k.kind)}</span>
                   </span>
-                  <span className="mt-0.5 line-clamp-1 block text-[11px] text-muted-foreground">
+                  <span className="mt-0.5 line-clamp-1 block text-[10.5px] text-muted-foreground">
                     {k.blurb}
                   </span>
                 </span>
@@ -228,7 +228,7 @@ function Browse() {
 
         {/* Grid */}
         <section>
-          <div className="mb-3 flex items-center justify-between font-mono text-[11px] text-meta">
+          <div className="mb-3 flex items-center justify-between font-mono text-[10.5px] text-meta">
             <span>
               {filtered.length} {filtered.length === 1 ? "listing" : "listings"}
               {kind ? ` in ${KINDS.find((k) => k.kind === kind)?.label}` : ""}
@@ -284,7 +284,7 @@ function Segmented<T extends string>({
           key={key}
           onClick={() => onChange(key)}
           className={cn(
-            "rounded px-2.5 py-1.5 font-mono text-[11px] transition",
+            "rounded px-2.5 py-1.5 font-mono text-[10.5px] transition",
             value === key
               ? "bg-primary/15 text-primary"
               : "text-muted-foreground hover:text-foreground",

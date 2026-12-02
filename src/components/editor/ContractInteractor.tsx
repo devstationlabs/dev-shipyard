@@ -134,7 +134,7 @@ export function ContractInteractor({ contractAddress, abi, chainId, only = "all"
                 key={`${ev.name}-${i}`}
                 className="rounded border border-border bg-background p-2"
               >
-                <div className="font-mono text-[11px] font-semibold text-foreground">{ev.name}</div>
+                <div className="font-mono text-[10.5px] font-semibold text-foreground">{ev.name}</div>
                 <div className="mt-0.5 font-mono text-[10px] text-meta">
                   (
                   {ev.inputs
@@ -191,7 +191,7 @@ function Section({
           <ChevronRight className="h-3 w-3 text-meta" />
         )}
         {icon}
-        <span className="font-mono text-[11px] font-semibold text-foreground">{title}</span>
+        <span className="font-mono text-[10.5px] font-semibold text-foreground">{title}</span>
         <span className="ml-auto font-mono text-[9px] text-meta">{count}</span>
       </button>
       {open && <div className="space-y-2 px-2.5 pb-2.5">{children}</div>}
@@ -247,7 +247,7 @@ function ReadFunctionRow({
   return (
     <div className="rounded border border-border bg-background p-2">
       <div className="mb-1 flex items-center gap-2">
-        <span className="font-mono text-[11px] font-bold text-code">{fn.name}</span>
+        <span className="font-mono text-[10.5px] font-bold text-code">{fn.name}</span>
         <span className="rounded bg-info/15 px-1.5 py-0.5 font-mono text-[8px] uppercase text-info">
           view
         </span>
@@ -359,7 +359,7 @@ function WriteFunctionRow({
   return (
     <div className="rounded border border-border bg-background p-2">
       <div className="mb-1 flex items-center gap-2">
-        <span className="font-mono text-[11px] font-bold text-warning">{fn.name}</span>
+        <span className="font-mono text-[10.5px] font-bold text-warning">{fn.name}</span>
         <span className="rounded bg-warning/15 px-1.5 py-0.5 font-mono text-[8px] uppercase text-warning">
           write
         </span>
@@ -386,7 +386,7 @@ function WriteFunctionRow({
             onChange={(e) => setEthValue(e.target.value)}
             inputMode="decimal"
             placeholder="0.0"
-            className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground placeholder:text-meta focus:border-warning focus:outline-none"
+            className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-[10.5px] text-foreground placeholder:text-meta focus:border-warning focus:outline-none"
           />
         </div>
       )}
@@ -506,7 +506,7 @@ function FormattedValue({
 }) {
   if (typeof value === "boolean") {
     return (
-      <span className={cn("font-mono text-[11px]", value ? "text-success" : "text-danger")}>
+      <span className={cn("font-mono text-[10.5px]", value ? "text-success" : "text-danger")}>
         {value ? "true" : "false"}
       </span>
     );
@@ -514,7 +514,7 @@ function FormattedValue({
 
   if (type === "address" && typeof value === "string") {
     return (
-      <span className="flex items-center gap-1.5 break-all font-mono text-[11px] text-code">
+      <span className="flex items-center gap-1.5 break-all font-mono text-[10.5px] text-code">
         {value}
         <CopyBtn text={value} />
         <Link
@@ -532,7 +532,7 @@ function FormattedValue({
     const bi = typeof value === "bigint" ? value : BigInt(Math.trunc(value));
     const big = bi > 10n ** 15n;
     return (
-      <div className="font-mono text-[11px] text-foreground">
+      <div className="font-mono text-[10.5px] text-foreground">
         {bi.toString()}
         {big && <div className="text-[9px] text-meta">≈ {formatUnitsApprox(bi)} (18 decimals)</div>}
       </div>
@@ -543,12 +543,12 @@ function FormattedValue({
     const isHex = value.startsWith("0x");
     if (isHex && (type.startsWith("bytes") || type === "")) {
       return (
-        <span className="flex items-center gap-1.5 break-all font-mono text-[11px] text-code">
+        <span className="flex items-center gap-1.5 break-all font-mono text-[10.5px] text-code">
           {value} <CopyBtn text={value} />
         </span>
       );
     }
-    return <span className="font-mono text-[11px] text-foreground">&quot;{value}&quot;</span>;
+    return <span className="font-mono text-[10.5px] text-foreground">&quot;{value}&quot;</span>;
   }
 
   // tuple / array / object

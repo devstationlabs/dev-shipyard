@@ -151,7 +151,7 @@ export function PreviewFrame({ files, dir = "app", assets, chainName, onError, c
 
   return (
     <div className={className}>
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-3 py-1.5 font-mono text-[11px]">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-3 py-1.5 font-mono text-[10.5px]">
         <span className="text-meta">Live preview</span>
         <span className="flex items-center gap-2">
           {/* Transactions from here are real. Say which chain, plainly. */}

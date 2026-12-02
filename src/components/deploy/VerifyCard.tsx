@@ -71,7 +71,7 @@ export function VerifyCard({
     <div className="rounded border border-border bg-surface p-3">
       <div className="mb-2 flex items-center gap-2">
         <ShieldCheck className="h-4 w-4 text-primary" />
-        <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
           Source Verification
         </h3>
       </div>

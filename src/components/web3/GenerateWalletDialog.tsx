@@ -167,7 +167,7 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
             <div className="flex items-center justify-between">
               <button
                 onClick={() => setMode("menu")}
-                className="font-mono text-[11px] text-meta hover:text-primary"
+                className="font-mono text-[10.5px] text-meta hover:text-primary"
               >
                 Use a different wallet
               </button>
@@ -225,7 +225,7 @@ function BackupView({ mnemonic, onDone }: { mnemonic: string; onDone: () => void
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-2 rounded border border-warning/40 bg-warning/10 p-2.5 font-mono text-[11px] text-warning">
+      <div className="flex items-start gap-2 rounded border border-warning/40 bg-warning/10 p-2.5 font-mono text-[10.5px] text-warning">
         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           Write this seed phrase down and store it offline. Anyone with it controls this wallet. It
@@ -258,7 +258,7 @@ function BackupView({ mnemonic, onDone }: { mnemonic: string; onDone: () => void
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         }}
-        className="flex items-center gap-1 font-mono text-[11px] text-meta hover:text-primary"
+        className="flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-primary"
       >
         {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
         {copied ? "Copied" : "Copy to clipboard"}
@@ -266,7 +266,7 @@ function BackupView({ mnemonic, onDone }: { mnemonic: string; onDone: () => void
       <p className="font-mono text-[10px] text-meta">
         Cleared from your clipboard automatically after 30s where supported.
       </p>
-      <label className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+      <label className="flex items-center gap-2 font-mono text-[10.5px] text-muted-foreground">
         <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />I have
         safely backed up my seed phrase
       </label>
@@ -291,7 +291,7 @@ function ReplaceWarning({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <div className="space-y-2 rounded border border-danger/40 bg-danger/10 p-2.5 font-mono text-[11px] text-danger">
+    <div className="space-y-2 rounded border border-danger/40 bg-danger/10 p-2.5 font-mono text-[10.5px] text-danger">
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>

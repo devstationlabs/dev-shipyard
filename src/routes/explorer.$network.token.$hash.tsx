@@ -70,7 +70,7 @@ function TokenPage() {
         </span>
       </div>
       {projectLabel && projectLabel !== token.name && (
-        <p className="-mt-2 font-mono text-[11px] text-meta">Project: {projectLabel}</p>
+        <p className="-mt-2 font-mono text-[10.5px] text-meta">Project: {projectLabel}</p>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

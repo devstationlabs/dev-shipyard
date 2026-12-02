@@ -63,7 +63,7 @@ const STEPS = ["What", "Files", "Details", "Price"] as const;
 
 const field =
   "w-full rounded border border-border bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none";
-const labelCls = "mb-1 block font-mono text-[11px] uppercase tracking-wider text-meta";
+const labelCls = "mb-1 block font-mono text-[10.5px] uppercase tracking-wider text-meta";
 
 function SellPage() {
   const navigate = useNavigate();
@@ -254,7 +254,7 @@ function SellPage() {
               <button
                 onClick={() => index < step && setStep(index)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded border px-2 py-2 font-mono text-[11px] transition",
+                  "flex w-full items-center gap-2 rounded border px-2 py-2 font-mono text-[10.5px] transition",
                   index === step
                     ? "border-primary bg-primary/10 text-primary"
                     : index < step
@@ -356,7 +356,7 @@ function SellPage() {
                   {compiling && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Compile
                 </button>
                 {paths.length > 0 && (
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-success">
+                  <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-success">
                     <Check className="h-3 w-3" /> {paths.join(", ")}
                   </span>
                 )}
@@ -413,7 +413,7 @@ function SellPage() {
                           <span className="block truncate font-mono text-sm font-bold text-foreground">
                             {project.name}
                           </span>
-                          <span className="mt-1 block font-mono text-[11px] text-meta">
+                          <span className="mt-1 block font-mono text-[10.5px] text-meta">
                             {count} files{project.liveUrl ? " · published" : ""}
                           </span>
                         </button>
@@ -572,7 +572,7 @@ function SellPage() {
                         <span className="block font-mono text-sm font-bold text-foreground">
                           {title}
                         </span>
-                        <span className="mt-1 block text-[11px] text-muted-foreground">{body}</span>
+                        <span className="mt-1 block text-[10.5px] text-muted-foreground">{body}</span>
                       </button>
                     ))}
                   </div>
@@ -590,7 +590,7 @@ function SellPage() {
                   />
                   <span className="px-3 font-mono text-xs text-meta">{currency}</span>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]">
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10.5px]">
                   {price === null ? (
                     <span className="text-danger">Enter a price, or 0 for free.</span>
                   ) : price === 0n ? (
@@ -612,7 +612,7 @@ function SellPage() {
               </div>
 
               <div
-                className="rounded border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground"
+                className="rounded border border-border bg-background p-3 font-mono text-[10.5px] text-muted-foreground"
                 title="One transaction records the listing; files unlock for buyers. You may sign once to prove the upload is yours."
               >
                 QIE Mainnet · {Object.keys(kind === "skill" ? { "SKILL.md": skill } : files).length}{" "}
@@ -680,7 +680,7 @@ function FileSummary({
         {paths.map((path) => (
           <li
             key={path}
-            className="flex items-center justify-between gap-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+            className="flex items-center justify-between gap-2 py-0.5 font-mono text-[10.5px] text-muted-foreground"
           >
             <span className="truncate">{path}</span>
             {onRemove && (

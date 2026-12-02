@@ -397,7 +397,7 @@ export function DeployPanel({
                       value={args[a.name] ?? ""}
                       onChange={(e) => setArgs((p) => ({ ...p, [a.name]: e.target.value }))}
                       placeholder={a.type === "address" ? "0x..." : ""}
-                      className={`mt-0.5 w-full rounded border bg-background px-2 py-1 font-mono text-[11px] text-foreground placeholder:text-meta ${
+                      className={`mt-0.5 w-full rounded border bg-background px-2 py-1 font-mono text-[10.5px] text-foreground placeholder:text-meta ${
                         a.type === "address" &&
                         (args[a.name] ?? "").length > 0 &&
                         !/^0x[a-fA-F0-9]{40}$/.test((args[a.name] ?? "").trim())
@@ -410,7 +410,7 @@ export function DeployPanel({
               ))}
             </div>
           ) : (
-            <p className="font-mono text-[11px] text-meta">No constructor arguments</p>
+            <p className="font-mono text-[10.5px] text-meta">No constructor arguments</p>
           )}
 
           {/* Gas sponsorship (sponsor-eligible mainnets only): inert once
@@ -419,7 +419,7 @@ export function DeployPanel({
               confusing at worst. */}
           {sponsorEligible ? (
             needsTopup === false ? (
-              <label className="flex cursor-not-allowed items-center gap-1.5 font-mono text-[11px] text-meta opacity-60">
+              <label className="flex cursor-not-allowed items-center gap-1.5 font-mono text-[10.5px] text-meta opacity-60">
                 <input
                   type="checkbox"
                   checked={false}
@@ -429,7 +429,7 @@ export function DeployPanel({
                 Gas-free deploy, not needed, your wallet already has enough {nativeSymbol(chainId)}
               </label>
             ) : (
-              <label className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+              <label className="flex items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={useSponsor}
@@ -470,7 +470,7 @@ export function DeployPanel({
               <div className="font-mono text-[10px] uppercase tracking-wider text-success">
                 Deployed
               </div>
-              <div className="break-all font-mono text-[11px] text-foreground">{deployed.addr}</div>
+              <div className="break-all font-mono text-[10.5px] text-foreground">{deployed.addr}</div>
               <div className="flex gap-2">
                 <button
                   onClick={() => {

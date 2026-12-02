@@ -211,14 +211,14 @@ export function Pager({
       <button
         onClick={onPrev}
         disabled={!hasPrev}
-        className="rounded border border-border px-2 py-1 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-40"
+        className="rounded border border-border px-2 py-1 font-mono text-[10.5px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-40"
       >
         Prev
       </button>
       <button
         onClick={onNext}
         disabled={!hasNext}
-        className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-40"
+        className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 font-mono text-[10.5px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-40"
       >
         Next <ArrowRight className="h-3 w-3" />
       </button>
@@ -253,7 +253,7 @@ export function ViewAll({
     <Link
       to={to}
       params={{ network }}
-      className="font-mono text-[11px] text-primary hover:underline"
+      className="font-mono text-[10.5px] text-primary hover:underline"
     >
       {label}
     </Link>

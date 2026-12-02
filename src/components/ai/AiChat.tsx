@@ -234,7 +234,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
       {/* Messages */}
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {messages.length === 0 && (
-          <div className="space-y-2 font-mono text-[11px] text-meta">
+          <div className="space-y-2 font-mono text-[10.5px] text-meta">
             {configured ? (
               <>
                 <p>Ask me to write, debug, or explain a contract.</p>
@@ -259,7 +259,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
           return <Message key={i} msg={m} onUseCode={onUseCode} />;
         })}
         {awaitingFirstToken && (
-          <div className="flex items-center gap-2 font-mono text-[11px] text-meta">
+          <div className="flex items-center gap-2 font-mono text-[10.5px] text-meta">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> thinking…
           </div>
         )}
@@ -350,7 +350,7 @@ function SessionsPanel({
               onClick={() => onPick(s.id)}
               className="flex min-w-0 flex-1 items-baseline gap-1.5 text-left"
             >
-              <span className="truncate font-mono text-[11px] text-foreground">{s.title}</span>
+              <span className="truncate font-mono text-[10.5px] text-foreground">{s.title}</span>
               <span className="shrink-0 font-mono text-[9px] text-meta">
                 {relTime(s.updatedAt)}
               </span>
@@ -392,7 +392,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
     <div className="space-y-2.5 border-b border-border bg-background/40 p-3">
       <div>
         <label className={labelCls}>Model</label>
-        <div className="rounded border border-border bg-surface px-2 py-1 font-mono text-[11px] text-foreground">
+        <div className="rounded border border-border bg-surface px-2 py-1 font-mono text-[10.5px] text-foreground">
           {model.label}
         </div>
       </div>
@@ -422,7 +422,7 @@ function Message({ msg, onUseCode }: { msg: ChatMessage; onUseCode?: (code: stri
   const isUser = msg.role === "user";
   return (
     <div
-      className={cn("font-mono text-[11px]", isUser ? "text-foreground" : "text-muted-foreground")}
+      className={cn("font-mono text-[10.5px]", isUser ? "text-foreground" : "text-muted-foreground")}
     >
       <div className="mb-0.5 text-[9px] uppercase tracking-wider text-meta">
         {isUser ? "You" : "AI"}

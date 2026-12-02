@@ -181,7 +181,7 @@ function DocNavList({ path }: { path: string }) {
     <nav className="space-y-7">
       {DOC_NAV.map((group) => (
         <div key={group.group}>
-          <div className="mb-2 px-3 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-foreground">
+          <div className="mb-2 px-3 font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-foreground">
             {group.group}
           </div>
           <div className="space-y-px">
@@ -249,7 +249,7 @@ function OnThisPage({ path }: { path: string }) {
   if (headings.length === 0) return null;
   return (
     <div>
-      <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-foreground">
+      <p className="mb-3 font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-foreground">
         On this page
       </p>
       <ul className="space-y-2 border-l border-border">
@@ -258,7 +258,7 @@ function OnThisPage({ path }: { path: string }) {
             <a
               href={`#${h.id}`}
               className={
-                "-ml-px block border-l py-0.5 text-[13px] leading-5 transition " +
+                "-ml-px block border-l py-0.5 text-[12.5px] leading-5 transition " +
                 (h.level === 3 ? "pl-6 " : "pl-3 ") +
                 (active === h.id
                   ? "border-primary text-primary"
@@ -408,11 +408,11 @@ function DocsFooter() {
 function DocsNotFound() {
   return (
     <div className="py-16">
-      <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-primary">404</p>
+      <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-primary">404</p>
       <h1 className="mt-3 text-3xl font-bold tracking-tight text-foreground">
         This page is not in the docs
       </h1>
-      <p className="mt-3 max-w-xl text-[15px] leading-7 text-muted-foreground">
+      <p className="mt-3 max-w-xl text-[14.5px] leading-7 text-muted-foreground">
         It may have moved. Search the docs, start from the introduction, or open the console if you
         were looking for a tool rather than its documentation.
       </p>

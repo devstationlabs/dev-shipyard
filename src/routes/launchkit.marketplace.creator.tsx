@@ -262,7 +262,7 @@ function ListingRow({
           >
             {listing.name}
           </Link>
-          <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[11px] text-meta">
+          <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-meta">
             <PriceTag item={listing} />
             <span>{listing.sales} sales</span>
             {listing.model === "per-deploy" && <span>{listing.deploys} deploys</span>}
@@ -301,7 +301,7 @@ function ListingRow({
       {listing.active && !listing.hidden && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
           <Star className="h-3.5 w-3.5 text-primary" />
-          <span className="font-mono text-[11px] text-muted-foreground">Feature for</span>
+          <span className="font-mono text-[10.5px] text-muted-foreground">Feature for</span>
           <select
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
@@ -313,7 +313,7 @@ function ListingRow({
               </option>
             ))}
           </select>
-          <span className="font-mono text-[11px] text-meta">
+          <span className="font-mono text-[10.5px] text-meta">
             {perDay > 0n
               ? `= ${formatPrice(perDay * BigInt(days), listing.currency)}`
               : "(not open yet)"}

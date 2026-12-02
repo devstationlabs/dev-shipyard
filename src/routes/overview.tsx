@@ -382,7 +382,7 @@ function Overview() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] text-sm">
                 <thead>
-                  <tr className="border-y border-border bg-surface-2/40 text-left text-[11px] uppercase tracking-wide text-meta">
+                  <tr className="border-y border-border bg-surface-2/40 text-left text-[10.5px] uppercase tracking-wide text-meta">
                     <th className="px-5 py-2 font-medium">Project</th>
                     <th className="px-3 py-2 font-medium">Template</th>
                     <th className="px-3 py-2 font-medium">Network</th>
@@ -468,7 +468,7 @@ function Overview() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
-                <tr className="border-y border-border bg-surface-2/40 text-left text-[11px] uppercase tracking-wide text-meta">
+                <tr className="border-y border-border bg-surface-2/40 text-left text-[10.5px] uppercase tracking-wide text-meta">
                   <th className="px-5 py-2 font-medium">Network</th>
                   <th className="px-3 py-2 font-medium">Status</th>
                   <th className="px-3 py-2 text-right font-medium">Latest block</th>
@@ -935,7 +935,7 @@ function StatusBadge({ state }: { state: "up" | "down" | "loading" }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10.5px] font-medium",
         cls,
       )}
     >

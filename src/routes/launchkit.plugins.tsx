@@ -86,14 +86,14 @@ function PluginsPage() {
             {LISTED_PLUGINS.filter((l) => !plugins.some((p) => p.manifest.id === l.id)).map((l) => (
               <div key={l.id} className="rounded border border-border bg-surface p-4">
                 <p className="font-mono text-sm text-foreground">{l.name}</p>
-                <p className="font-mono text-[11px] text-meta">{l.publisher}</p>
+                <p className="font-mono text-[10.5px] text-meta">{l.publisher}</p>
                 <p className="mt-1 truncate text-xs text-muted-foreground" title={l.description}>
                   {l.description}
                 </p>
                 <Link
                   to="/launchkit/plugins"
                   search={{ install: l.manifestUrl }}
-                  className="mt-3 inline-flex rounded border border-primary px-2.5 py-1 font-mono text-[11px] text-primary hover:bg-primary/10"
+                  className="mt-3 inline-flex rounded border border-primary px-2.5 py-1 font-mono text-[10.5px] text-primary hover:bg-primary/10"
                 >
                   Add
                 </Link>
@@ -185,7 +185,7 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
             )}
           </div>
           <p
-            className="font-mono text-[11px] text-meta"
+            className="font-mono text-[10.5px] text-meta"
             title={[
               "Reads QIE contracts and balances",
               ...manifest.permissions
@@ -196,7 +196,7 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
             {manifest.publisher} · {manifest.networks.map((n) => NETWORK[n]).join(", ")}
           </p>
         </div>
-        <label className="flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+        <label className="flex cursor-pointer items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
           <input
             type="checkbox"
             checked={enabled}
@@ -211,7 +211,7 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
       </p>
 
       {((manifest.commands?.length ?? 0) > 0 || (manifest.snippets?.length ?? 0) > 0) && (
-        <div className="mt-3 flex flex-wrap gap-1.5 font-mono text-[11px]">
+        <div className="mt-3 flex flex-wrap gap-1.5 font-mono text-[10.5px]">
           {manifest.commands?.map((c) => (
             <span
               key={c.name}
@@ -239,14 +239,14 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
           <button
             onClick={onOpen}
             disabled={!enabled}
-            className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 font-mono text-[11px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 font-mono text-[10.5px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
           >
             <PanelRight className="h-3 w-3" /> Open
           </button>
         )}
         <Link
           to="/launchkit/editor"
-          className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
+          className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[10.5px] text-muted-foreground hover:border-primary hover:text-primary"
         >
           <Puzzle className="h-3 w-3" /> Editor
         </Link>
@@ -255,7 +255,7 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
             href={manifest.homepage}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-mono text-[11px] text-meta hover:text-foreground"
+            className="inline-flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-foreground"
           >
             <ExternalLink className="h-3 w-3" /> {new URL(manifest.homepage).hostname}
           </a>
@@ -266,7 +266,7 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
               remove(manifest.id);
               toast.success(`Removed ${manifest.name}`);
             }}
-            className="ml-auto inline-flex items-center gap-1 font-mono text-[11px] text-meta hover:text-destructive"
+            className="ml-auto inline-flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-destructive"
           >
             <Trash2 className="h-3 w-3" /> Remove
           </button>
@@ -373,7 +373,7 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
           {loading && <Loader2 className="h-3 w-3 animate-spin" />} Check
         </button>
       </form>
-      {error && <p className="mt-2 font-mono text-[11px] text-destructive">{error}</p>}
+      {error && <p className="mt-2 font-mono text-[10.5px] text-destructive">{error}</p>}
 
       {pending && (
         <div className="mt-3 rounded border border-warning/40 bg-warning/5 p-3">
@@ -384,7 +384,7 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
                 {pending.manifest.name}{" "}
                 <span className="text-[10px] text-meta">v{pending.manifest.version}</span>
               </p>
-              <p className="font-mono text-[11px] text-meta">by {pending.manifest.publisher}</p>
+              <p className="font-mono text-[10.5px] text-meta">by {pending.manifest.publisher}</p>
             </div>
           </div>
           <p
@@ -394,7 +394,7 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
             {pending.manifest.description}
           </p>
           <p
-            className="mt-2 font-mono text-[11px] text-warning"
+            className="mt-2 font-mono text-[10.5px] text-warning"
             title="It runs sandboxed: no access to your files, keys or pages. Every transaction it asks for needs your approval."
           >
             Unreviewed · sandboxed
@@ -410,7 +410,7 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
               {pending.manifest.permissions.map((perm) => (
                 <label
                   key={perm}
-                  className="flex items-center gap-2 font-mono text-[11px] text-foreground"
+                  className="flex items-center gap-2 font-mono text-[10.5px] text-foreground"
                 >
                   <input
                     type="checkbox"

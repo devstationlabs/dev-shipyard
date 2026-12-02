@@ -94,7 +94,7 @@ function SettingsPage() {
                 <button
                   key={v}
                   onClick={() => setAddressFormat(v)}
-                  className={`rounded border px-2 py-1 font-mono text-[11px] ${
+                  className={`rounded border px-2 py-1 font-mono text-[10.5px] ${
                     addressFormat === v
                       ? "border-primary text-primary"
                       : "border-border text-muted-foreground"
@@ -188,7 +188,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <div className="rounded border border-border bg-surface">
       <div className="border-b border-border px-4 py-2.5">
-        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
           {title}
         </h2>
       </div>

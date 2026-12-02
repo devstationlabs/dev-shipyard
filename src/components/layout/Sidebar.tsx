@@ -323,7 +323,7 @@ function ModeSwitch({
     <button
       onClick={onClick}
       title={hint}
-      className="mt-4 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left font-mono text-[11px] text-meta transition hover:border-primary hover:text-primary"
+      className="mt-4 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left font-mono text-[10.5px] text-meta transition hover:border-primary hover:text-primary"
     >
       <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 truncate">{label}</span>

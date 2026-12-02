@@ -174,7 +174,7 @@ function EntryRow({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="font-mono text-sm font-semibold text-foreground">{s.title}</div>
-          <div className="font-mono text-[11px] text-meta">
+          <div className="font-mono text-[10.5px] text-meta">
             {s.team ? `${s.team} · ` : ""}
             <Person address={s.wallet ?? s.entrant} />
             {s.members.length > 0 && (
@@ -197,7 +197,7 @@ function EntryRow({
         </div>
       </div>
       <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{s.description}</p>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
         <Link
           to="/explorer/$network/address/$hash"
           params={{ network: net, hash: s.contract }}
@@ -244,7 +244,7 @@ function EntryRow({
         )}
       </div>
       {others.length > 0 && (
-        <ul className="mt-2 space-y-0.5 font-mono text-[11px] text-muted-foreground">
+        <ul className="mt-2 space-y-0.5 font-mono text-[10.5px] text-muted-foreground">
           {others.map((o) => (
             <li key={o.judge}>
               <Person address={o.judge} />: {o.score}/10 · {o.note}
@@ -254,7 +254,7 @@ function EntryRow({
       )}
       {e.kind === "bounty" && s.claim && (
         <div className="mt-3 space-y-2 rounded border border-border px-3 py-2">
-          <div className="font-mono text-[11px]">
+          <div className="font-mono text-[10.5px]">
             Claim:{" "}
             <span
               className={
@@ -521,7 +521,7 @@ function Winners({ event: e }: { event: EventView; viewer: string | null }) {
     <Section title={published ? "Winners (published)" : "Winners"}>
       {!published && (
         <>
-          <p className="font-mono text-[11px] text-meta">
+          <p className="font-mono text-[10.5px] text-meta">
             Pick the winning entries. Save keeps them private to organisers; publish shows them to
             everyone
             {e.kind === "bounty"
@@ -606,7 +606,7 @@ function Winners({ event: e }: { event: EventView; viewer: string | null }) {
       )}
 
       {published && mismatch && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-warning/40 px-3 py-2 font-mono text-[11px] text-warning">
+        <div className="flex flex-wrap items-center gap-2 rounded border border-warning/40 px-3 py-2 font-mono text-[10.5px] text-warning">
           <span className="flex-1">
             {linked ? (
               <>

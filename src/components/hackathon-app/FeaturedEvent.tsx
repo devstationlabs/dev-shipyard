@@ -253,7 +253,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                     {t.examples.map((x) => (
                       <span
                         key={x}
-                        className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-foreground"
+                        className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-foreground"
                       >
                         {x}
                       </span>
@@ -339,7 +339,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                       <span className="font-semibold text-foreground">{m.label}</span>
                       <span className="text-sm text-primary">{m.date}</span>
                       {current && (
-                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10.5px] font-semibold text-primary">
                           Now
                         </span>
                       )}
@@ -543,7 +543,7 @@ function RegisterButton({
       >
         Registration closed
       </button>
-      <span className="mt-1 text-center text-[11px] text-meta">
+      <span className="mt-1 text-center text-[10.5px] text-meta">
         Closed {closedOn} · registered teams sign in on {h.organiser.name}'s site
       </span>
     </span>

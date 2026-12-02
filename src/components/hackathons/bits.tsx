@@ -45,7 +45,7 @@ export function Field({
   children: ReactNode;
 }) {
   const heading = (
-    <span className="block font-mono text-[11px] uppercase tracking-wider text-meta">{label}</span>
+    <span className="block font-mono text-[10.5px] uppercase tracking-wider text-meta">{label}</span>
   );
   const note = hint && <span className="block font-mono text-[10px] text-meta">{hint}</span>;
   return group ? (

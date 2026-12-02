@@ -307,7 +307,7 @@ function FeaturedCard({ h }: { h: FeaturedHackathon }) {
             {h.tracks.map((t) => (
               <span
                 key={t.name}
-                className="rounded-full bg-background/70 px-2.5 py-0.5 text-[11px] text-foreground"
+                className="rounded-full bg-background/70 px-2.5 py-0.5 text-[10.5px] text-foreground"
               >
                 {t.emoji} {t.name}
               </span>

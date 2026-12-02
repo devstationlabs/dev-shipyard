@@ -406,7 +406,7 @@ function TeamPanel({
           </Field>
         </div>
         {team.invited.length > 0 && (
-          <ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
+          <ul className="space-y-0.5 font-mono text-[10.5px] text-muted-foreground">
             {team.invited.map((m) => (
               <li key={m}>
                 <Person address={m} />:{" "}
@@ -463,7 +463,7 @@ export function EntryCard({
           </span>
         ))}
       </div>
-      <div className="mt-0.5 font-mono text-[11px] text-meta">
+      <div className="mt-0.5 font-mono text-[10.5px] text-meta">
         {s.team || <Person address={s.wallet ?? s.entrant} />}
         {s.members.length > 0 && ` · team of ${s.members.length + 1}`}
         {track ? ` · ${track.name}` : ""}
@@ -486,7 +486,7 @@ export function EntryCard({
       <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-foreground">
         {s.description}
       </p>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
         <Link
           to="/explorer/$network/address/$hash"
           params={{ network: net, hash: s.contract }}

@@ -81,7 +81,7 @@ function ShowcasePage() {
               <p className="mt-2 font-mono text-xs text-muted-foreground">No apps shown yet</p>
               <Link
                 to="/launchkit/apps"
-                className="mt-3 inline-block font-mono text-[11px] text-primary hover:underline"
+                className="mt-3 inline-block font-mono text-[10.5px] text-primary hover:underline"
               >
                 Show yours →
               </Link>
@@ -107,7 +107,7 @@ function ShowcasePage() {
                       {a.tagline}
                     </span>
                   )}
-                  <span className="mt-3 flex items-center justify-between gap-2 font-mono text-[11px] text-meta">
+                  <span className="mt-3 flex items-center justify-between gap-2 font-mono text-[10.5px] text-meta">
                     <BuilderName address={a.owner} link={false} />
                     <span className="truncate">{new URL(a.url).host}</span>
                   </span>
@@ -120,7 +120,7 @@ function ShowcasePage() {
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-mono text-xs uppercase tracking-wider text-meta">Builders</h2>
-            <Link to="/leaderboard" className="font-mono text-[11px] text-primary hover:underline">
+            <Link to="/leaderboard" className="font-mono text-[10.5px] text-primary hover:underline">
               Leaderboard →
             </Link>
           </div>
@@ -150,11 +150,11 @@ function ShowcasePage() {
                       <BuilderName address={b.address} link={false} avatar />
                       <span className="text-meta">#{b.rank}</span>
                     </span>
-                    <span className="mt-2 block font-mono text-[11px] text-muted-foreground">
+                    <span className="mt-2 block font-mono text-[10.5px] text-muted-foreground">
                       {TIER_LABEL[b.tier]} · {b.points} pts
                     </span>
                     {made.length > 0 && (
-                      <span className="mt-1 block truncate font-mono text-[11px] text-meta">
+                      <span className="mt-1 block truncate font-mono text-[10.5px] text-meta">
                         {made.join(" · ")}
                       </span>
                     )}

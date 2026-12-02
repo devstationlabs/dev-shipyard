@@ -52,7 +52,7 @@ function SectionIndex() {
           )}
         >
           <span
-            className={cn("font-mono text-[11px]", current === id ? "text-primary" : "text-meta")}
+            className={cn("font-mono text-[10.5px]", current === id ? "text-primary" : "text-meta")}
           >
             0{i + 1}
           </span>
@@ -168,7 +168,7 @@ function Capabilities() {
                 active === i ? "bg-[var(--paper-ink)]" : "bg-transparent",
               )}
             />
-            <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider">
+            <span className="block font-mono text-[10.5px] font-semibold uppercase tracking-wider">
               {title}
             </span>
             <span className="mt-1.5 block text-[12.5px] leading-relaxed text-[var(--paper-muted)]">
@@ -238,12 +238,12 @@ function Numbers() {
             )}
           >
             <div>
-              <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
+              <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider">
                 {c.label}
               </div>
               <div
                 className={cn(
-                  "mt-1 text-[12px]",
+                  "mt-1 text-[11.5px]",
                   c.accent ? "text-primary-foreground/80" : "text-[var(--paper-muted)]",
                 )}
               >
@@ -389,7 +389,7 @@ function Templates() {
               key={c}
               onClick={() => setCat(c)}
               className={cn(
-                "flex items-center justify-between py-2.5 text-left font-mono text-[11px] font-semibold uppercase tracking-wider transition",
+                "flex items-center justify-between py-2.5 text-left font-mono text-[10.5px] font-semibold uppercase tracking-wider transition",
                 cat === c
                   ? "text-[var(--paper-ink)]"
                   : "text-[var(--paper-muted)] hover:text-[var(--paper-ink)]",
@@ -406,7 +406,7 @@ function Templates() {
           ))}
           <a
             href={consoleHref("/launchkit/marketplace")}
-            className="mt-auto pt-8 font-mono text-[11px] uppercase tracking-wider text-[var(--paper-muted)] hover:text-primary"
+            className="mt-auto pt-8 font-mono text-[10.5px] uppercase tracking-wider text-[var(--paper-muted)] hover:text-primary"
           >
             Browse the marketplace →
           </a>
@@ -419,16 +419,16 @@ function Templates() {
               className="group flex min-h-[180px] flex-col justify-between bg-[var(--paper)] p-6 transition hover:bg-[var(--paper-2)]"
             >
               <div className="flex items-start justify-between">
-                <span className="flex h-9 w-9 items-center justify-center bg-[var(--paper-3)] font-mono text-[13px] font-bold">
+                <span className="flex h-9 w-9 items-center justify-center bg-[var(--paper-3)] font-mono text-[12.5px] font-bold">
                   {monogram(t.name)}
                 </span>
                 <ArrowUpRight className="h-4 w-4 text-[var(--paper-muted)] transition group-hover:text-primary" />
               </div>
               <div>
-                <div className="font-mono text-[12px] font-semibold uppercase tracking-wider">
+                <div className="font-mono text-[11.5px] font-semibold uppercase tracking-wider">
                   {t.name}
                 </div>
-                <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-[var(--paper-muted)]">
+                <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--paper-muted)]">
                   {t.description}
                 </p>
               </div>
@@ -468,15 +468,15 @@ function Networks() {
         note="Pick a network in the console and everything follows it: templates, deploys and the explorer."
       />
       <div className="overflow-x-auto border-t border-[var(--paper-line)]">
-        <table className="w-full min-w-[560px] text-[13px]">
+        <table className="w-full min-w-[560px] text-[12.5px]">
           <thead>
             <tr className="border-b border-[var(--paper-line)] text-left align-bottom">
-              <th className="w-[34%] p-6 text-[12px] font-normal text-[var(--paper-muted)]">
+              <th className="w-[34%] p-6 text-[11.5px] font-normal text-[var(--paper-muted)]">
                 Every network runs Blockscout, so verification and the explorer work the same on
                 each.
               </th>
               <th className="bg-[var(--paper-2)] p-6 font-normal">
-                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
+                <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider">
                   QIE Mainnet
                 </div>
                 <div className="mt-1 text-[26px] tracking-[-0.04em]">Default</div>
@@ -485,7 +485,7 @@ function Networks() {
                 </BevelButton>
               </th>
               <th className="p-6 font-normal">
-                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
+                <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider">
                   QIE Testnet
                 </div>
                 <div className="mt-1 text-[26px] tracking-[-0.04em]">Free to try</div>
@@ -626,7 +626,7 @@ function Faq() {
             questions
           </h2>
           <div className="mt-auto border-t border-[var(--paper-line)] pt-5">
-            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
+            <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider">
               Still have questions?
             </div>
             <div className="mt-3 flex items-end justify-between gap-4">
@@ -644,7 +644,7 @@ function Faq() {
             <div key={q} className="bg-[var(--paper-2)]">
               <button
                 onClick={() => setOpen(open === i ? -1 : i)}
-                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[14px]"
+                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[13.5px]"
                 aria-expanded={open === i}
               >
                 {q}

@@ -114,11 +114,11 @@ export function ManualVerify({ chainId, address, defaultCompilerVersion }: Props
         onChange={(e) => setSource(e.target.value)}
         placeholder="// Paste the exact source you deployed"
         spellCheck={false}
-        className="h-40 w-full resize-y rounded border border-border bg-surface p-2 font-mono text-[11px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
+        className="h-40 w-full resize-y rounded border border-border bg-surface p-2 font-mono text-[10.5px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
       />
 
       {(message || error) && (
-        <div className="flex items-center gap-2 font-mono text-[11px]">
+        <div className="flex items-center gap-2 font-mono text-[10.5px]">
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-info" />}
           {verified && <CheckCircle2 className="h-3.5 w-3.5 text-success" />}
           {(error || state === "failed") && <AlertTriangle className="h-3.5 w-3.5 text-warning" />}

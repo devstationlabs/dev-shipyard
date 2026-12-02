@@ -151,7 +151,7 @@ export function ListingCard({ item }: { item: CatalogItem }) {
         {item.name}
       </h3>
       <p
-        className="relative mt-1 line-clamp-1 text-[11px] text-muted-foreground"
+        className="relative mt-1 line-clamp-1 text-[10.5px] text-muted-foreground"
         title={description}
       >
         {description}

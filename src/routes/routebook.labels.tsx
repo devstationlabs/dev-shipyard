@@ -82,7 +82,7 @@ function LabelRegistry() {
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`rounded border px-2.5 py-1 font-mono text-[11px] transition ${
+              className={`rounded border px-2.5 py-1 font-mono text-[10.5px] transition ${
                 filter === f
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"

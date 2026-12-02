@@ -346,7 +346,7 @@ function OfficialListingView({ item }: { item: OfficialListing }) {
               <span className="font-mono text-xs font-bold uppercase tracking-wider text-foreground">
                 What you get
               </span>
-              <span className="font-mono text-[11px] text-meta">
+              <span className="font-mono text-[10.5px] text-meta">
                 {files ? `${paths.length} files` : ""}
               </span>
             </div>
@@ -359,7 +359,7 @@ function OfficialListingView({ item }: { item: OfficialListing }) {
                     <li key={path}>
                       <button
                         onClick={() => setOpenFile(path)}
-                        className={`w-full truncate rounded px-2 py-1 text-left font-mono text-[11px] ${shown === path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`w-full truncate rounded px-2 py-1 text-left font-mono text-[10.5px] ${shown === path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
                       >
                         {path}
                       </button>
@@ -370,7 +370,7 @@ function OfficialListingView({ item }: { item: OfficialListing }) {
                   {shown && (
                     <>
                       <div className="mb-2 flex items-center justify-between gap-2">
-                        <span className="truncate font-mono text-[11px] text-foreground">
+                        <span className="truncate font-mono text-[10.5px] text-foreground">
                           {shown}
                         </span>
                         <button
@@ -378,7 +378,7 @@ function OfficialListingView({ item }: { item: OfficialListing }) {
                             downloadText(shown, files[shown]);
                             record(statId, "download");
                           }}
-                          className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-primary"
+                          className="inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-muted-foreground hover:text-primary"
                         >
                           <Download className="h-3 w-3" /> Download
                         </button>
@@ -756,7 +756,7 @@ function MarketListingView({
                       `${skillNameFromPaths(Object.keys(files)) ?? (listing.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "listing")}.zip`,
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 font-mono text-[11px] text-primary hover:underline"
+                  className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-primary hover:underline"
                 >
                   <Download className="h-3 w-3" /> Download all
                 </button>
@@ -765,7 +765,7 @@ function MarketListingView({
                 <button
                   onClick={() => void run("files", loadFiles)}
                   disabled={busy === "files"}
-                  className="inline-flex items-center gap-1.5 font-mono text-[11px] text-primary hover:underline disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-primary hover:underline disabled:opacity-50"
                 >
                   {busy === "files" ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -783,7 +783,7 @@ function MarketListingView({
                     <li key={path}>
                       <button
                         onClick={() => setOpenFile(path)}
-                        className={`w-full truncate rounded px-2 py-1 text-left font-mono text-[11px] ${openFile === path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`w-full truncate rounded px-2 py-1 text-left font-mono text-[10.5px] ${openFile === path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
                       >
                         {path}
                       </button>
@@ -794,7 +794,7 @@ function MarketListingView({
                   {openFile && (
                     <>
                       <div className="mb-2 flex items-center justify-between gap-2">
-                        <span className="truncate font-mono text-[11px] text-foreground">
+                        <span className="truncate font-mono text-[10.5px] text-foreground">
                           {openFile}
                         </span>
                         <button
@@ -802,7 +802,7 @@ function MarketListingView({
                             downloadText(openFile, files[openFile]);
                             record(statId, "download");
                           }}
-                          className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-primary"
+                          className="inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-muted-foreground hover:text-primary"
                         >
                           <Download className="h-3 w-3" /> Download
                         </button>
@@ -823,7 +823,7 @@ function MarketListingView({
                     {previewPaths.map((path) => (
                       <li
                         key={path}
-                        className="flex items-center gap-1.5 truncate font-mono text-[11px] text-muted-foreground"
+                        className="flex items-center gap-1.5 truncate font-mono text-[10.5px] text-muted-foreground"
                       >
                         {unlocked ? (
                           <FileText className="h-3 w-3 shrink-0" />
@@ -835,7 +835,7 @@ function MarketListingView({
                     ))}
                   </ul>
                 ) : (
-                  <p className="font-mono text-[11px] text-meta">
+                  <p className="font-mono text-[10.5px] text-meta">
                     {unlocked ? "Open to see the files" : "Unlocks on purchase"}
                   </p>
                 )}
@@ -857,7 +857,7 @@ function MarketListingView({
             <div className="mt-4 grid gap-2">
               {isCreator && pending && (
                 <div className="rounded border border-warning/50 bg-warning/10 p-2.5">
-                  <p className="font-mono text-[11px] leading-relaxed text-foreground">
+                  <p className="font-mono text-[10.5px] leading-relaxed text-foreground">
                     Files not uploaded yet: buyers can't download them.
                   </p>
                   <div className="mt-2">
@@ -888,7 +888,7 @@ function MarketListingView({
               )}
 
               {!market.address ? (
-                <p className="rounded border border-border bg-surface-2 p-2 text-center font-mono text-[11px] text-muted-foreground">
+                <p className="rounded border border-border bg-surface-2 p-2 text-center font-mono text-[10.5px] text-muted-foreground">
                   Connect a wallet to {listing.price === 0n ? "open" : "buy"}
                 </p>
               ) : perDeploy && !isCreator ? (
@@ -920,7 +920,7 @@ function MarketListingView({
 
               {unlocked && !listing.price && null}
               {bought && !isCreator && (
-                <p className="flex items-center justify-center gap-1 font-mono text-[11px] text-success">
+                <p className="flex items-center justify-center gap-1 font-mono text-[10.5px] text-success">
                   <Check className="h-3 w-3" /> In your library
                 </p>
               )}

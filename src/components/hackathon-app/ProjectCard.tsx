@@ -10,13 +10,13 @@ export function ProjectCard({ p }: { p: PublicProject }) {
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-semibold text-foreground">{p.title}</h3>
         {p.winner && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[10.5px] font-semibold text-warning">
             <Trophy className="h-3 w-3" /> {p.winner}
           </span>
         )}
       </div>
       {p.tagline && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.tagline}</p>}
-      <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+      <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px]">
         <Link
           to="/hackathons/$id"
           params={{ id: p.eventId }}

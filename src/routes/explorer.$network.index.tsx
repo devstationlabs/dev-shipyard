@@ -67,7 +67,7 @@ function ExplorerHome() {
       />
 
       {/* Quick links */}
-      <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+      <div className="flex flex-wrap gap-2 font-mono text-[10.5px]">
         <QuickLink
           to="/explorer/$network/txns"
           network={slug}

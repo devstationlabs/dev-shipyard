@@ -77,7 +77,7 @@ function AppsPage() {
           <p className="mt-3 font-mono text-xs text-muted-foreground">No apps yet</p>
           <button
             onClick={startNew}
-            className="mt-4 inline-flex items-center gap-1.5 rounded border border-primary px-3 py-1.5 font-mono text-[11px] text-primary hover:bg-primary/10"
+            className="mt-4 inline-flex items-center gap-1.5 rounded border border-primary px-3 py-1.5 font-mono text-[10.5px] text-primary hover:bg-primary/10"
           >
             <Plus className="h-3 w-3" /> Start one
           </button>

@@ -69,7 +69,7 @@ function RoutebookHome() {
         <div className="mx-auto max-w-3xl">
           <div className="rounded border border-border bg-surface p-6">
             <label className="block">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              <span className="font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground">
                 Transaction Hash
               </span>
               <div className="relative mt-2">

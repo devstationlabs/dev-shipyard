@@ -140,7 +140,7 @@ export function HeroStage({ className }: { className?: string }) {
             <p
               key={line.text}
               className={cn(
-                "font-mono text-[11px] leading-relaxed sm:text-xs",
+                "font-mono text-[10.5px] leading-relaxed sm:text-xs",
                 TONE[line.tone ?? "meta"],
                 !reduced.current && "animate-fade-up",
               )}

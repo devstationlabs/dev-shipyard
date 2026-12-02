@@ -115,7 +115,7 @@ export function AccountPanel({ returnTo = "/activity" }: { returnTo?: string }) 
       </h2>
 
       {loading ? (
-        <p className="flex items-center gap-1.5 font-mono text-[11px] text-meta">
+        <p className="flex items-center gap-1.5 font-mono text-[10.5px] text-meta">
           <Loader2 className="h-3 w-3 animate-spin" /> Reading your links…
         </p>
       ) : (
@@ -144,7 +144,7 @@ export function AccountPanel({ returnTo = "/activity" }: { returnTo?: string }) 
                 </button>
               </>
             ) : github?.configured === false ? (
-              <span className="font-mono text-[11px] text-meta">GitHub sign-in unavailable</span>
+              <span className="font-mono text-[10.5px] text-meta">GitHub sign-in unavailable</span>
             ) : (
               <a
                 href={`/api/github?start=1&return=${encodeURIComponent(returnTo)}`}
@@ -182,12 +182,12 @@ export function AccountPanel({ returnTo = "/activity" }: { returnTo?: string }) 
                 </button>
               </>
             ) : !mailReady ? (
-              <span className="font-mono text-[11px] text-meta">
+              <span className="font-mono text-[10.5px] text-meta">
                 Email verification unavailable
               </span>
             ) : account?.pendingEmail ? (
               <>
-                <span className="font-mono text-[11px] text-muted-foreground">
+                <span className="font-mono text-[10.5px] text-muted-foreground">
                   Code sent to {account.pendingEmail}
                 </span>
                 <input

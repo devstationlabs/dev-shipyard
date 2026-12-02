@@ -213,7 +213,7 @@ function VerifyPage() {
               rows={14}
               placeholder="// SPDX-License-Identifier: MIT&#10;pragma solidity ^0.8.20;&#10;&#10;contract MyContract { ... }"
               disabled={busy}
-              className="w-full resize-y rounded border border-border bg-background px-2 py-2 font-mono text-[11px] leading-relaxed text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+              className="w-full resize-y rounded border border-border bg-background px-2 py-2 font-mono text-[10.5px] leading-relaxed text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
             />
             <span className="text-[10px] text-meta">Imports inlined</span>
           </Field>
@@ -292,7 +292,7 @@ function Field({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="font-mono text-[11px] text-muted-foreground">
+      <span className="font-mono text-[10.5px] text-muted-foreground">
         {label} {required && <span className="text-danger">*</span>}
       </span>
       {children}

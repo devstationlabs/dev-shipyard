@@ -116,7 +116,7 @@ export function PluginDock({
               onClick={() => setActive(p.manifest.id)}
               title={p.manifest.description}
               className={cn(
-                "shrink-0 rounded px-2 py-0.5 font-mono text-[11px]",
+                "shrink-0 rounded px-2 py-0.5 font-mono text-[10.5px]",
                 active === p.manifest.id
                   ? "bg-primary/15 text-primary"
                   : "text-muted-foreground hover:text-foreground",

@@ -569,7 +569,7 @@ function DeployWizard() {
                 </p>
                 <button
                   onClick={() => select(qieMainnet.id)}
-                  className="shrink-0 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover"
+                  className="shrink-0 rounded bg-primary px-3 py-1.5 font-mono text-[10.5px] font-semibold text-primary-foreground hover:bg-primary-hover"
                 >
                   Switch to QIE Mainnet
                 </button>
@@ -592,7 +592,7 @@ function DeployWizard() {
             </div>
 
             <div className="rounded border border-border bg-surface p-4">
-              <h3 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-3 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Constructor Arguments
               </h3>
               <div className="space-y-4">
@@ -609,7 +609,7 @@ function DeployWizard() {
             </div>
 
             <div className="rounded border border-border bg-surface p-4">
-              <h3 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-3 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Project Label
               </h3>
               <label className="block">
@@ -657,7 +657,7 @@ function DeployWizard() {
           {/* Preview */}
           <div className="space-y-4 lg:col-span-2">
             <div className="rounded border border-border bg-surface p-4">
-              <h3 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-3 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Deployment Preview
               </h3>
               <dl className="space-y-2 font-mono text-xs">
@@ -712,7 +712,7 @@ function DeployWizard() {
           <div className="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto sm:flex-nowrap">
             {sponsorEligible ? (
               needsTopup === false ? (
-                <span className="flex items-center gap-1.5 font-mono text-[11px] text-meta opacity-60">
+                <span className="flex items-center gap-1.5 font-mono text-[10.5px] text-meta opacity-60">
                   <input
                     type="checkbox"
                     checked={false}
@@ -722,7 +722,7 @@ function DeployWizard() {
                   Gas-free deploy (not needed)
                 </span>
               ) : (
-                <label className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                <label className="flex items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={useSponsor}
@@ -896,7 +896,7 @@ function DeployWizard() {
           {/* Try it straight away: every function as a form. */}
           {verifyMeta?.abi && verifyMeta.abi.length > 0 && (
             <div className="rounded border border-border bg-surface p-3">
-              <h3 className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-2 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Try your contract
               </h3>
               <ContractInteractor
@@ -1077,7 +1077,7 @@ function ArgField({
           <button
             type="button"
             onClick={() => onChange([...items, ""].join(","))}
-            className="font-mono text-[11px] text-primary hover:underline"
+            className="font-mono text-[10.5px] text-primary hover:underline"
           >
             + Add item
           </button>
@@ -1157,7 +1157,7 @@ function ResultCard({
   return (
     <div className="flex flex-col rounded border border-border bg-surface">
       <div className="border-b border-border px-4 py-2.5">
-        <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
           {title}
         </h3>
       </div>

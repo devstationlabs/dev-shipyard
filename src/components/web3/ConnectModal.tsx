@@ -45,7 +45,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {external.length === 0 && (
-            <p className="rounded border border-border bg-background p-3 font-mono text-[11px] text-meta">
+            <p className="rounded border border-border bg-background p-3 font-mono text-[10.5px] text-meta">
               No browser wallet detected. Install the{" "}
               <a
                 href="https://chromewebstore.google.com/detail/qie-wallet-and-web3-domai/oljchdcgmibnjbbopolafbjncfhdacjb"

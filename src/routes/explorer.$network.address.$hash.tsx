@@ -415,7 +415,7 @@ function AddrLogs({ hash }: { hash: string }) {
     >
       <div className="divide-y divide-border">
         {data.items.map((log, i) => (
-          <div key={i} className="space-y-1 px-4 py-3 font-mono text-[11px]">
+          <div key={i} className="space-y-1 px-4 py-3 font-mono text-[10.5px]">
             {log.transaction_hash && (
               <div className="flex items-center gap-2">
                 <span className="text-meta">Txn</span>
@@ -483,7 +483,7 @@ function ContractTab({ addr }: { addr: ExAddress }) {
               to="/explorer/$network/verify"
               params={{ network }}
               search={{ address: addr.hash }}
-              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-[11px] font-bold text-primary-foreground hover:bg-primary-hover"
+              className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-[10.5px] font-bold text-primary-foreground hover:bg-primary-hover"
             >
               <CheckCircle2 className="h-3.5 w-3.5" /> Verify &amp; Publish source
             </Link>
@@ -510,7 +510,7 @@ function ContractTab({ addr }: { addr: ExAddress }) {
           <button
             key={t.id}
             onClick={() => setSub(t.id)}
-            className={`-mb-px border-b-2 px-3 py-2 font-mono text-[11px] transition ${
+            className={`-mb-px border-b-2 px-3 py-2 font-mono text-[10.5px] transition ${
               sub === t.id
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -563,7 +563,7 @@ function CodeSubTab({ data }: { data: SmartContract }) {
       </Card>
       {data.source_code && (
         <Card title="Source Code" action={<CopyBtn value={data.source_code} />}>
-          <pre className="max-h-[600px] overflow-auto p-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+          <pre className="max-h-[600px] overflow-auto p-4 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
             {data.source_code}
           </pre>
         </Card>
@@ -579,7 +579,7 @@ function AbiCard({ abi }: { abi: unknown[] }) {
       {abi.length === 0 ? (
         <Empty>No ABI available.</Empty>
       ) : (
-        <pre className="max-h-[600px] overflow-auto p-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+        <pre className="max-h-[600px] overflow-auto p-4 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
           {json}
         </pre>
       )}

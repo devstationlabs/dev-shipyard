@@ -69,7 +69,7 @@ function LeaderboardPage() {
         subtitle={period === "all" ? chain.name : "QIE Testnet + Mainnet"}
       />
       <div className="space-y-6 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
-        <div className="flex flex-wrap items-center gap-1 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-1 font-mono text-[10.5px]">
           {periods.map(([p, label]) => (
             <button
               key={p}
@@ -180,7 +180,7 @@ function LeaderboardPage() {
 
         {data?.available && missing.length > 0 && (
           <p
-            className="font-mono text-[11px] text-meta"
+            className="font-mono text-[10.5px] text-meta"
             title="These sources did not answer; ranks use everything else"
           >
             Missing:{" "}
@@ -190,7 +190,7 @@ function LeaderboardPage() {
 
         <a
           href={docsHref("/docs/leaderboard")}
-          className="inline-block font-mono text-[11px] text-primary hover:underline"
+          className="inline-block font-mono text-[10.5px] text-primary hover:underline"
         >
           How points work
         </a>

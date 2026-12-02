@@ -190,7 +190,7 @@ function ProjectsPage() {
               <span className="rounded border border-primary/50 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-medium text-primary">
                 {TIER_LABEL[reputation.tier]}
               </span>
-              <span className="font-mono text-[11px] text-muted-foreground">
+              <span className="font-mono text-[10.5px] text-muted-foreground">
                 {reputationSummary(reputation)}
               </span>
             </div>

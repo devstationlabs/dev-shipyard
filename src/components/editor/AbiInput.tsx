@@ -14,7 +14,7 @@ interface Props {
 }
 
 const inputCls =
-  "w-full rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none";
+  "w-full rounded border border-border bg-background px-2 py-1 font-mono text-[10.5px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none";
 
 // Renders the appropriate input control for a single Solidity ABI parameter.
 export function AbiInput({ param, value, onChange }: Props) {
