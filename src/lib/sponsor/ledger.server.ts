@@ -29,6 +29,8 @@ export interface LedgerEntry {
   to: string;
   /** Wei, as a decimal string (JSON has no bigint). */
   wei: string;
+  /** reserved: held before the send, and while a sent transaction has no
+   *  receipt yet (with its hash); sent: confirmed on chain. Both count. */
   state: "reserved" | "sent";
   hash?: string;
 }
@@ -89,17 +91,20 @@ export function decideReserve(
   };
 }
 
-/** Pure: mark a reservation sent (with its hash), or drop it (send failed). */
+/** Pure: mark a reservation sent (with its hash), note the hash of a send
+ *  still waiting for its receipt (`pending`: it stays reserved), or drop it
+ *  (the send is known not to have gone out). */
 export function settle(
   doc: LedgerDoc | null,
   id: string,
-  outcome: { hash: string } | "released",
+  outcome: { hash: string; pending?: boolean } | "released",
   now = Date.now(),
 ): LedgerDoc {
   const entries = liveEntries(doc, now);
   if (outcome === "released") return { entries: entries.filter((e) => e.id !== id) };
+  const state = outcome.pending ? "reserved" : "sent";
   return {
-    entries: entries.map((e) => (e.id === id ? { ...e, state: "sent", hash: outcome.hash } : e)),
+    entries: entries.map((e) => (e.id === id ? { ...e, state, hash: outcome.hash } : e)),
   };
 }
 
@@ -112,6 +117,8 @@ const ledgerKey = (chainId: number, payer: string) => `ledger/${chainId}/${payer
 export interface Ledger {
   reserve(req: Omit<ReserveRequest, "id" | "now">): Promise<ReserveResult>;
   confirm(id: string, hash: string): Promise<void>;
+  /** A send that may have gone out: keep it reserved, with its hash. */
+  pending(id: string, hash: string): Promise<void>;
   release(id: string): Promise<void>;
   /** What the window holds now (null when the store is unavailable). */
   read(): Promise<{ spentWei: bigint; recipients: Set<string> } | null>;
@@ -147,6 +154,12 @@ export function ledgerFor(chainId: number, payer: `0x${string}`): Ledger {
       await s
         ?.update<LedgerDoc>(key, (doc) => settle(doc, id, { hash }))
         .catch((err) => console.error("[devstation] ledger confirm failed:", err));
+    },
+    async pending(id, hash) {
+      const s = await store();
+      await s
+        ?.update<LedgerDoc>(key, (doc) => settle(doc, id, { hash, pending: true }))
+        .catch((err) => console.error("[devstation] ledger pending failed:", err));
     },
     async release(id) {
       const s = await store();

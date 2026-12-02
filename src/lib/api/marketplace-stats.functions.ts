@@ -84,3 +84,23 @@ export const recordMarketplaceActivity = createServerFn({ method: "POST" })
     });
     return { counted: result.counted };
   });
+
+/** Testnet listings that copy a template sold on QIE Mainnet (the same files
+ *  as an active, paid Mainnet listing). The marketplace marks them "Mainnet
+ *  only"; the file server does not hand their files out for test QIE. See
+ *  lib/marketplace/mainnet-only.ts. Catalog id (m-<chain>-<n>) -> the
+ *  Mainnet listing's catalog id (m-<n>). */
+export const getMainnetOnlyListings = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ chainId: z.union([z.literal(1990), z.literal(1983)]) }))
+  .handler(async ({ data }): Promise<{ copies: Record<string, string>; available: boolean }> => {
+    const { mainnetOnlyListings } = await import("@/lib/marketplace/listing-files");
+    try {
+      const copies: Record<string, string> = {};
+      for (const c of await mainnetOnlyListings(data.chainId)) {
+        copies[listingId("market", c.id, data.chainId)] = listingId("market", c.mainnetId, 1990);
+      }
+      return { copies, available: true };
+    } catch {
+      return { copies: {}, available: false };
+    }
+  });

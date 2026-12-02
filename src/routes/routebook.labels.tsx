@@ -26,7 +26,7 @@ function LabelRegistry() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("All");
   const [modal, setModal] = useState(false);
-  const { labels, onChain } = useAllLabels();
+  const { labels, onChain, partial, error, refetch } = useAllLabels();
 
   const filtered = useMemo(() => {
     return labels.filter((l) => {
@@ -75,6 +75,26 @@ function LabelRegistry() {
           {stats.community > 0 && <Stat value={stats.community} label="Community" />}
           {stats.auto > 0 && <Stat value={stats.auto} label="Auto-labeled (DevStation)" />}
         </div>
+
+        {(error || partial) && (
+          <div className="flex flex-wrap items-center gap-3 rounded border border-warning/40 bg-warning/10 px-3 py-2 font-mono text-[11px] text-foreground">
+            <span className="min-w-0 flex-1">
+              {error
+                ? `${error} The list below may be empty or out of date.`
+                : "Partial data: the registry has more labels than could be read here."}
+            </span>
+            <button
+              onClick={refetch}
+              className="rounded border border-border px-2 py-1 text-[10.5px] hover:border-primary hover:text-primary"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        <p className="font-mono text-[10.5px] text-meta">
+          Anyone can submit a label. Community labels are unverified until the registry approves
+          them: never trust a contract because of its community label.
+        </p>
 
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-2">
@@ -155,7 +175,10 @@ function Row({ label }: { label: OnChainLabel }) {
       <td className="px-3 py-2">
         <AddressChip address={label.address} showLabel={false} />
       </td>
-      <td className="px-3 py-2 text-info">{label.name}</td>
+      <td className={label.approved ? "px-3 py-2 text-info" : "px-3 py-2 text-foreground"}>
+        {label.name}
+        {!label.approved && <span className="ml-1.5 text-[10px] text-warning">(unverified)</span>}
+      </td>
       <td className="px-3 py-2 text-muted-foreground">{label.category}</td>
       <td className="px-3 py-2">
         <StatusBadge kind={label.source} />
@@ -197,19 +220,20 @@ function SubmitLabelModal({ onClose }: { onClose: () => void }) {
       return;
     }
     if (!onChain) {
-      toast.success("Label submitted · awaiting review");
-      onClose();
+      toast.error("There is no label registry on this network: nothing was submitted.");
       return;
     }
     setBusy(true);
     try {
+      // Resolves only once the label is mined; a label the registry would
+      // refuse is explained before any wallet prompt.
       await submitLabel({
         contractAddress: addr as `0x${string}`,
         name,
         category: cat,
         description: desc,
       });
-      toast.success("Label submitted on-chain · awaiting approval");
+      toast.success("Label confirmed on-chain as a community label · awaiting approval");
       onClose();
     } catch (e) {
       toast.error(txErrorMessage(e, "Submission failed"));

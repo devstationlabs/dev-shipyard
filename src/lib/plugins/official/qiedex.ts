@@ -1,5 +1,6 @@
 import type { PluginManifest } from "../manifest";
 import { panelHtml } from "./shell";
+import { SLIPPAGE_JS } from "./qiedex-slippage";
 
 // QIEDEX, QIE's exchange: a Uniswap V2 router and factory on QIE Mainnet.
 // Addresses from QIEDEX's documentation (qiedex.qie.digital, QIEDEX
@@ -92,6 +93,7 @@ const CSS = String.raw`
 .swap-title { font-weight:650; font-size:16px; letter-spacing:-.01em; }
 .settings { margin:0 2px 10px; padding:12px; border-radius:16px; background:var(--surface-2); animation:rise .2s var(--ease); }
 .settings .input-group { height:34px; width:110px; }
+.unlisted { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; margin-left:6px; border-radius:50%; font-size:11px; font-weight:700; color:var(--warn); background:var(--warn-soft); vertical-align:1px; cursor:help; }
 .tp { background:var(--surface-2); border:1px solid transparent; border-radius:18px; padding:14px 14px 12px; transition:border-color .15s var(--ease), background .15s; }
 .tp:focus-within { border-color:var(--border-strong); }
 .tp.out { background:transparent; border-color:var(--border); }
@@ -172,8 +174,9 @@ const PANEL = panelHtml({
       <div class="between"><div><div class="small" style="font-weight:600">Max slippage</div><div class="xs muted">The swap reverts if the price moves more.</div></div></div>
       <div class="row" style="margin-top:10px">
         <div id="slipSeg" class="seg sm"><button data-v="0.5">0.5%</button><button data-v="1" aria-selected="true">1%</button><button data-v="2">2%</button><button data-v="5">5%</button></div>
-        <div class="input-group"><input id="slip" value="1" inputmode="decimal" class="num" aria-label="Custom slippage"><span class="affix">%</span></div>
+        <div class="input-group"><input id="slip" value="1" inputmode="decimal" class="num" aria-label="Custom slippage" aria-describedby="slipNote"><span class="affix">%</span></div>
       </div>
+      <div id="slipNote" class="xs hidden" role="status" style="margin-top:8px"></div>
     </div>
     <div class="tp">
       <div class="between"><span class="tp-label">You pay</span><span class="row small muted num" style="gap:6px"><span id="bal"></span><button id="max" class="link small hidden" style="font-weight:650">Max</button></span></div>
@@ -238,6 +241,7 @@ const PANEL = panelHtml({
 `,
   script: String.raw`
 var MAINNET = 1990;
+${SLIPPAGE_JS}
 var ROUTER = "${QIEDEX.router}", FACTORY = "${QIEDEX.factory}", WQIE = "${QIEDEX.wqie}", QUSDC = "${QIEDEX.qusdc}";
 var ERC20 = [
   { type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] },
@@ -305,10 +309,23 @@ function symbolOf(side) {
   var c = tokenCache[$("custom").value.trim().toLowerCase()];
   return c ? c.symbol : "Select";
 }
+// The token's address for its logo: null for native QIE, undefined if not known.
+function addressOf(side) {
+  var k = side === "from" ? fromKey : toKey;
+  if (k !== "Custom…") return KNOWN[k] ? KNOWN[k].address : undefined;
+  var a = $("custom").value.trim();
+  return /^0x[0-9a-fA-F]{40}$/.test(a) ? a : undefined;
+}
+// A mark for a token QIE's token list does not include: anyone can deploy a
+// token with any name, so its symbol proves nothing.
+function unlistedMark(t) {
+  if (!t || !t.address || isListedToken(t.address)) return null;
+  return h("span", { className: "unlisted", title: t.symbol + " (" + t.address + ") is not on QIE's token list. Anyone can deploy a token with any name: check the address before you trade it.", "aria-label": "Not on QIE's token list", text: "!" });
+}
 function renderTokens() {
   ["from", "to"].forEach(function (side) {
     var b = $(side + "Btn"), s = symbolOf(side); clear(b);
-    b.appendChild(tokenBadge(s === "Select" ? "?" : s, 28));
+    b.appendChild(tokenBadge(s === "Select" ? "?" : s, 28, addressOf(side)));
     b.appendChild(h("span", { className: "sym", text: s }));
     b.appendChild(icon("chevron", 16));
   });
@@ -322,7 +339,8 @@ function usdOf(sym, n) {
 }
 function setUsd(id, sym, n) { var v = usdOf(sym, n); $(id).textContent = v == null || !n ? " " : "≈ " + usd(v); }
 
-function slippage() { return Math.max(0, Math.min(50, Number($("slip").value) || 1)); }
+// The slippage typed in settings, or null when it is not 0.1% to 50%.
+function slippage() { return slippageOf($("slip").value).value; }
 function amountEntered() { var v = $("amount").value.trim(); return /^\d*\.?\d*$/.test(v) && /[1-9]/.test(v); }
 
 // lastQuote is what a swap uses (null while a new quote is on its way, so a
@@ -335,7 +353,7 @@ function rateText(q, inv) {
   if (BigInt(q.outWei) === 0n) return "–";
   return "1 " + q.b.symbol + " = " + DevStation.format((BigInt(q.inWei) * 10n ** bDec / BigInt(q.outWei)).toString(), q.a.decimals, 6) + " " + q.a.symbol;
 }
-function minOutOf(q) { return (BigInt(q.outWei) * BigInt(Math.round((100 - slippage()) * 100)) / 10000n).toString(); }
+function minOutOf(q) { var s = slippage(); return s == null ? null : minOutWith(q.outWei, s); }
 
 // Price impact: this trade's rate against a trade a thousand times smaller.
 async function impactOf(q) {
@@ -360,7 +378,7 @@ function paintRoute(q) {
     var sym = addr.toLowerCase() === WQIE.toLowerCase() ? (i === 0 && !q.a.address ? "QIE" : i === q.path.length - 1 && !q.b.address ? "QIE" : "WQIE")
       : addr.toLowerCase() === String(q.a.address || "").toLowerCase() ? q.a.symbol : addr.toLowerCase() === String(q.b.address || "").toLowerCase() ? q.b.symbol : short(addr);
     if (i) r.appendChild(icon("right", 12));
-    var b = tokenBadge(sym, 18); b.title = sym + " " + addr; r.appendChild(b);
+    var b = tokenBadge(sym, 18, sym === "QIE" ? null : addr); b.title = sym + " " + addr; r.appendChild(b);
   });
 }
 function paintQuote() {
@@ -368,8 +386,9 @@ function paintQuote() {
   if (!q) return;
   $("quote").textContent = rateText(q, false);
   $("rateKv").textContent = rateText(q, true);
-  $("minOut").textContent = DevStation.format(minOutOf(q), q.b.decimals, 6) + " " + q.b.symbol;
-  $("slipKv").textContent = slippage() + "%";
+  var min = minOutOf(q);
+  $("minOut").textContent = min == null ? "–" : DevStation.format(min, q.b.decimals, 6) + " " + q.b.symbol;
+  $("slipKv").textContent = slippage() == null ? "–" : slippage() + "%";
 }
 
 function paintAction() {
@@ -381,6 +400,7 @@ function paintAction() {
   else if ((fromKey === "Custom…" || toKey === "Custom…") && !/^0x[0-9a-fA-F]{40}$/.test($("custom").value.trim())) { label = "Paste a token address"; disabled = true; }
   else if (quoting && !shown) { label = "Fetching the price…"; disabled = true; }
   else if (quoteError) { label = "No route for this swap"; disabled = true; }
+  else if (slippage() == null) { label = "Set a slippage of 0.1% to 50%"; disabled = true; }
   else if (onWrongNetwork()) label = "Switch to Mainnet";
   else if (payBal && shown && BigInt(payBal.wei) < BigInt(shown.inWei)) { label = "Not enough " + shown.a.symbol; disabled = true; }
   clear(b); b.appendChild(document.createTextNode(label));
@@ -476,13 +496,20 @@ $("rateBtn").addEventListener("click", function (e) {
   $("rateBtn").setAttribute("aria-expanded", String(open));
 });
 
-function setSlip(v) {
-  $("slip").value = v;
-  Array.prototype.forEach.call($("slipSeg").children, function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-v") === String(v))); });
-  $("slipLabel").textContent = slippage() + "%"; paintQuote();
+function setSlip(v, typed) {
+  if (!typed) $("slip").value = v;
+  var c = slippageOf(v);
+  Array.prototype.forEach.call($("slipSeg").children, function (b) { b.setAttribute("aria-selected", String(c.value != null && Number(b.getAttribute("data-v")) === c.value)); });
+  $("slipLabel").textContent = c.value == null ? "–" : c.value + "%";
+  $("slipLabel").className = "num" + (c.error ? " bad" : c.warning ? " warn" : "");
+  var note = $("slipNote"), text = c.error || c.warning;
+  note.textContent = text || "";
+  note.className = "xs" + (c.error ? " bad" : c.warning ? " warn" : "") + (text ? "" : " hidden");
+  if (c.error) { $("settings").classList.remove("hidden"); $("settingsBtn").setAttribute("aria-expanded", "true"); }
+  paintQuote(); paintAction();
 }
 Array.prototype.forEach.call($("slipSeg").children, function (b) { b.addEventListener("click", function () { setSlip(b.getAttribute("data-v")); }); });
-$("slip").addEventListener("input", function () { setSlip($("slip").value); });
+$("slip").addEventListener("input", function () { setSlip($("slip").value, true); });
 $("settingsBtn").addEventListener("click", function () {
   var open = $("settings").classList.toggle("hidden") === false;
   $("settingsBtn").setAttribute("aria-expanded", String(open));
@@ -500,26 +527,26 @@ function choose(side, k, address) {
   closePicker(); lastQuote = null; shown = null; refresh();
   if (k === "Custom…" && !address) setTimeout(function () { $("custom").focus(); }, 50);
 }
-function pickRow(sym, about, onPick, current) {
+function pickRow(sym, about, onPick, current, address, unlisted) {
   return h("button", { className: "pick-item", "aria-current": current ? "true" : "false", onclick: onPick }, [
-    tokenBadge(sym, 34), h("span", { className: "grow" }, [h("div", { className: "nm", text: sym }), h("div", { className: "ab truncate", text: about })])
+    tokenBadge(sym, 34, address), h("span", { className: "grow" }, [h("div", { className: "nm" }, [sym, unlisted ? unlistedMark(unlisted) : null]), h("div", { className: "ab truncate", text: about })])
   ]);
 }
 function renderPicker() {
   var q = $("pickSearch").value.trim(), ql = q.toLowerCase(), list = clear($("pickList")), common = clear($("pickCommon"));
   var cur = pickSide === "from" ? fromKey : toKey;
   ["QIE", "QUSDC", "WQIE"].forEach(function (k) {
-    common.appendChild(h("button", { onclick: function () { choose(pickSide, k); } }, [tokenBadge(k, 26), k]));
+    common.appendChild(h("button", { onclick: function () { choose(pickSide, k); } }, [tokenBadge(k, 26, KNOWN[k].address), k]));
   });
   if (/^0x[0-9a-fA-F]{40}$/.test(q)) {
-    list.appendChild(pickRow(short(q), "Use this token address", function () { choose(pickSide, "Custom…", q); }, false));
+    list.appendChild(pickRow(short(q), isListedToken(q) ? "Use this token address" : "Use this token address · not on QIE's token list", function () { choose(pickSide, "Custom…", q); }, false, q));
     return;
   }
   var rows = ["QIE", "QUSDC", "WQIE"].filter(function (k) { return !ql || k.toLowerCase().indexOf(ql) >= 0; }).map(function (k) {
-    return pickRow(k, ABOUT[k], function () { choose(pickSide, k); }, cur === k);
+    return pickRow(k, ABOUT[k], function () { choose(pickSide, k); }, cur === k, KNOWN[k].address);
   });
   discovered.filter(function (t) { return !ql || String(t.symbol).toLowerCase().indexOf(ql) >= 0; }).forEach(function (t) {
-    rows.push(pickRow(t.symbol, short(t.address) + " · traded on QIEDEX", function () { choose(pickSide, "Custom…", t.address); }, false));
+    rows.push(pickRow(t.symbol, short(t.address) + " · traded on QIEDEX" + (isListedToken(t.address) ? "" : " · not on QIE's token list"), function () { choose(pickSide, "Custom…", t.address); }, false, t.address, t));
   });
   rows.push(pickRow("Other", "Any token by its 0x address", function () { choose(pickSide, "Custom…"); }, cur === "Custom…"));
   rows.forEach(function (r) { list.appendChild(r); });
@@ -537,9 +564,10 @@ $("swap").addEventListener("click", async function () {
   if (!ctx.account) { setStatus("status", "Connect a wallet first.", "warn"); toast("Connect a wallet in DevStation to swap.", "info"); return; }
   var btn = $("swap"); swapping = true; busy(btn, true, "Preparing…");
   try {
-    var q = lastQuote || await quote($("amount").value, key("from"), key("to"));
     var slip = slippage();
-    var minOut = (BigInt(q.outWei) * BigInt(Math.round((100 - slip) * 100)) / 10000n).toString();
+    if (slip == null) throw new Error(slippageOf($("slip").value).error);
+    var q = lastQuote || await quote($("amount").value, key("from"), key("to"));
+    var minOut = minOutWith(q.outWei, slip);
     var deadline = String(Math.floor(Date.now() / 1000) + 1200);
     var hash;
     if (onWrongNetwork()) setStatus("status", "Your wallet switches to QIE Mainnet, then shows the swap for review…");
@@ -637,9 +665,9 @@ async function loadPools() {
         if (ok === QUSDC.toLowerCase()) toKey = "QUSDC"; else if (ok === WQIE.toLowerCase()) toKey = "QIE"; else { toKey = "Custom…"; $("custom").value = other.address; }
         lastQuote = null; shown = null; refresh(); window.scrollTo({ top: 0, behavior: "smooth" });
       } : null }, [
-        h("span", { className: "tok-pair" }, [tokenBadge(t0.symbol, 30), tokenBadge(t1.symbol, 30)]),
+        h("span", { className: "tok-pair" }, [tokenBadge(t0.symbol, 30, t0.address), tokenBadge(t1.symbol, 30, t1.address)]),
         h("span", { className: "grow", style: "min-width:0" }, [
-          h("div", { className: "pool-name truncate", text: t0.symbol + " / " + t1.symbol }),
+          h("div", { className: "pool-name truncate" }, [t0.symbol + " / " + t1.symbol, unlistedMark(t0), unlistedMark(t1)]),
           h("div", { className: "pool-sub num truncate", text: compact(toNum(DevStation.format(p.r[0], t0.decimals, 4))) + " " + t0.symbol + " · " + compact(toNum(DevStation.format(p.r[1], t1.decimals, 4))) + " " + t1.symbol })
         ]),
         h("span", { className: "pool-tvl" }, [h("div", { className: "v num", text: p.usd != null ? usd(p.usd) : "–" }), h("div", { className: "xs muted", text: "liquidity" })])

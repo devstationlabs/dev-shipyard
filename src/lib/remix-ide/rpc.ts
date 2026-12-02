@@ -14,6 +14,7 @@
 
 import { formatEther, numberToHex, type Hex } from "viem";
 import { devStationSignatureProblem } from "@/lib/appgen/bridge-policy";
+import { padGasEstimate } from "@/lib/contracts";
 
 /** Asks that move funds or sign. Never answered without the wallet. */
 export const SIGNING = new Set([
@@ -169,7 +170,7 @@ async function requireFunds(wallet: ConnectedWallet, params: unknown) {
       -32000,
       `insufficient funds for gas * price + value: this wallet has ${qie(balance)} QIE and needs about ${qie(need)} QIE.` +
         (wallet.chainId === 1983
-          ? ' Get free test QIE with "Get 1 test QIE" in DevStation\'s wallet panel.'
+          ? ' Get free test QIE with "Get test QIE" in DevStation\'s wallet panel.'
           : ""),
     );
   } catch (error) {
@@ -186,8 +187,7 @@ async function requireFunds(wallet: ConnectedWallet, params: unknown) {
 export function padGas(estimate: unknown): unknown {
   const est = hexToBig(estimate);
   if (est === null) return estimate;
-  const padded = est * 4n > est + 300_000n ? est * 4n : est + 300_000n;
-  return numberToHex(padded < 30_000_000n ? padded : 30_000_000n);
+  return numberToHex(padGasEstimate(est));
 }
 
 export async function handleRemixRpc(

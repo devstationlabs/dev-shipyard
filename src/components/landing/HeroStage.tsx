@@ -3,7 +3,8 @@ import { ChainLogo } from "@/lib/chain-logos";
 import { cn } from "@/lib/utils";
 
 // The hero's moving picture: the four things DevStation does, each dissolving
-// into the next.
+// into the next. A scripted demo, not a live run: the lines are examples
+// (DevStation compiles with solc 0.8.20 by default, which targets shanghai).
 //
 // The network alternates every full cycle: QIE Mainnet, then QIE Testnet, so a
 // visitor who watches for ten seconds sees the same pipeline land on each.
@@ -34,7 +35,7 @@ function scenes(chain: (typeof CHAINS)[number]): Array<{ label: string; lines: L
         { text: "contract StakingVault is Ownable {", tone: "code" },
         { text: "  mapping(address => uint256) public lockedUntil;", tone: "code" },
         { text: "  function stake() external payable { … }", tone: "code" },
-        { text: "solc 0.8.24 · evmVersion shanghai · 0 errors", tone: "ok" },
+        { text: "solc 0.8.20 · evmVersion shanghai · 0 errors", tone: "ok" },
       ],
     },
     {

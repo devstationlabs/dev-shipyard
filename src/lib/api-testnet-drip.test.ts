@@ -15,6 +15,7 @@ let history: { spentWei: bigint; recipients: Set<string> } = {
 };
 let explorerDown = false;
 let rpcDown = false;
+let slowBlock = false;
 const sent: Array<{ to: string; value: bigint }> = [];
 
 const reader = {
@@ -22,7 +23,10 @@ const reader = {
     if (rpcDown) throw new Error("rpc down");
     return balances.get(address.toLowerCase()) ?? 0n;
   },
-  waitForTransactionReceipt: async () => ({ status: "success" }),
+  waitForTransactionReceipt: async () => {
+    if (slowBlock) throw new Error("Timed out while waiting for transaction");
+    return { status: "success" };
+  },
 };
 mock.module("@/lib/sponsor/faucet.server", () => ({
   testnetReader: () => reader,
@@ -116,6 +120,7 @@ afterEach(() => {
   history = { spentWei: 0n, recipients: new Set() };
   explorerDown = false;
   rpcDown = false;
+  slowBlock = false;
   sent.length = 0;
 });
 
@@ -138,8 +143,25 @@ describe("testnet drip", () => {
   it("sends test QIE to a new wallet that signed for it", async () => {
     const { res, body, account } = await ask();
     expect(res.status).toBe(200);
-    expect(body).toMatchObject({ ok: true, funded: true, txHash: "0xhash" });
+    expect(body).toMatchObject({ ok: true, funded: true, confirmed: true, txHash: "0xhash" });
     expect(sent).toEqual([{ to: account.address, value: parseEther("1") }]);
+  });
+
+  it("a drip whose block is slow is reported as sent, not as arrived", async () => {
+    slowBlock = true;
+    const { body } = await ask();
+    expect(body).toMatchObject({ ok: true, funded: true, confirmed: false, txHash: "0xhash" });
+  });
+
+  it("reports the amount QIE's faucet says it sent", async () => {
+    configured = false;
+    qieClaim = { ok: true, hash: `0x${"9".repeat(64)}`, amountWei: parseEther("3") };
+    const { body } = await ask();
+    expect(body).toMatchObject({
+      funded: true,
+      source: "qie",
+      amountWei: parseEther("3").toString(),
+    });
   });
 
   it("refuses a signature that does not match the request", async () => {

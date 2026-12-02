@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { qieChainId } from "@/lib/api/chain-id";
 import { chainConfig } from "@/lib/chains";
 import { fetchExplorer, explorerApiUrl } from "@/lib/api/explorer-fetch";
 
@@ -14,7 +15,7 @@ import { fetchExplorer, explorerApiUrl } from "@/lib/api/explorer-fetch";
 type JsonValue = string | number | boolean | null | JsonValue[] | { [k: string]: JsonValue };
 
 const input = z.object({
-  chainId: z.number(),
+  chainId: qieChainId,
   path: z.string().min(1).max(512),
 });
 

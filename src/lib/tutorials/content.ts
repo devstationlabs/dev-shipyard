@@ -341,7 +341,7 @@ contract OrderPayments {
 
 const DEPLOY_BODY = [
   "Your contract compiles; now put it on QIE Testnet, where test QIE has no real value.",
-  "Press **Deploy**. If the wallet panel shows `Get 1 test QIE`, press it first: a deploy costs a tiny amount of gas. Approve the deploy on the review screen.",
+  "Press **Deploy**. If the wallet panel shows `Get test QIE`, press it first: a deploy costs a tiny amount of gas. Approve the deploy on the review screen.",
   "When it is confirmed, the panel shows your contract's functions as forms. Try one: that is your contract running on a real blockchain.",
 ];
 

@@ -7,7 +7,7 @@ import { requestTestnetFunds, type DripSigner } from "@/lib/burner/drip-client";
 import { dripMessage } from "@/lib/sponsor/drip";
 import { qieTestnet, QIE_FAUCET_URL } from "@/lib/chains";
 
-// Asking for 1 test QIE on QIE Testnet, for whichever wallet is connected.
+// Asking for test QIE on QIE Testnet, for whichever wallet is connected.
 // Offered only while the wallet holds less than the server would top up
 // (half a test QIE), so it never offers what the server will refuse. The
 // DevStation wallet signs the request itself; an external wallet shows its
@@ -30,7 +30,7 @@ export function useTestnetDrip() {
   const request = async () => {
     if (!address || busy) return;
     setBusy(true);
-    const id = toast.loading("Sending 1 test QIE to your wallet…");
+    const id = toast.loading("Asking for test QIE for your wallet…");
     // The DevStation wallet signs inside the browser; anything else is asked.
     const sign: DripSigner | undefined =
       connector?.id === "devstation-burner"
@@ -45,11 +45,18 @@ export function useTestnetDrip() {
     // "not enough QIE" check) read again.
     void queryClient.invalidateQueries({ queryKey: ["balance"] });
     void queryClient.invalidateQueries({ queryKey: ["approval-estimate"] });
-    if (result.status === "funded") {
+    if (result.status === "sent" && result.confirmed) {
       toast.success(`${formatEther(BigInt(result.amountWei))} test QIE is in your wallet.`, {
         id,
         description: "On QIE Testnet. Enough for many deploys.",
       });
+    } else if (result.status === "sent") {
+      // Sent, but its block had not arrived when the server answered.
+      toast.success(`${formatEther(BigInt(result.amountWei))} test QIE sent.`, {
+        id,
+        description: "On QIE Testnet. It shows in your wallet once the transfer is confirmed.",
+      });
+      setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["balance"] }), 10_000);
     } else if (result.status === "already-funded") {
       toast.success("Your wallet already has enough test QIE.", { id });
     } else {

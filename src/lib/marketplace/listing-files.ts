@@ -23,8 +23,15 @@ import {
 import { bundleHash, bundleProblem, type Bundle } from "./bundle";
 import { devStationMarketplaceAbi } from "../abis/devStationMarketplace";
 import { isContractConfigured, marketplaceAddress } from "../contracts";
-import { rpcTransport, SUPPORTED_CHAINS } from "../chains";
+import { qieMainnet, rpcTransport, SUPPORTED_CHAINS } from "../chains";
 import { withDeadline } from "../deadline";
+import { TtlCache } from "../api/ttl-cache";
+import {
+  mainnetCopies,
+  paidMainnetIndex,
+  SOLD_ON_MAINNET,
+  type ListingHashInfo,
+} from "./mainnet-only";
 
 export interface ListingFacts {
   creator: string;
@@ -43,6 +50,10 @@ export interface ListingChain {
    *  hidden by moderation, even for buyers who already paid; their purchase
    *  record survives, so this restores what they paid for. */
   purchased?(chainId: number, id: number, wallet: string): Promise<boolean>;
+  /** The active, visible, paid Mainnet listings whose files hash to
+   *  `contentHash` (see mainnet-only.ts). Throws when Mainnet could not be
+   *  asked. Absent: no such check. */
+  soldOnMainnet?(contentHash: string): Promise<number[]>;
 }
 
 /** How long one chain read may take before the download is answered with
@@ -100,6 +111,28 @@ function isResult(x: ListingFacts | ListingResult): x is ListingResult {
   return "status" in x && "body" in x;
 }
 
+const MAINNET_UNREACHABLE = () =>
+  fail(
+    503,
+    "chain_unreachable",
+    "QIE Mainnet could not be reached to check this listing. Try again in a minute.",
+  );
+
+/** The paid Mainnet listings a non-Mainnet listing's files duplicate, or a
+ *  503 when Mainnet could not be asked. */
+async function copiesOnMainnet(
+  chain: ListingChain,
+  chainId: number,
+  contentHash: string,
+): Promise<number[] | ListingResult> {
+  if (!chain.soldOnMainnet || chainId === qieMainnet.id || !HASH.test(contentHash)) return [];
+  try {
+    return await chain.soldOnMainnet(contentHash);
+  } catch {
+    return MAINNET_UNREACHABLE();
+  }
+}
+
 export async function storeListingFiles(input: {
   chain: ListingChain;
   store: ListingStore;
@@ -128,6 +161,11 @@ export async function storeListingFiles(input: {
       "These files do not match the content hash recorded for the listing.",
     );
   }
+  // A testnet copy of a template sold on Mainnet would give it away for test
+  // QIE: such files are not kept for a testnet listing.
+  const copies = await copiesOnMainnet(chain, chainId, hash);
+  if (!Array.isArray(copies)) return copies;
+  if (copies.length > 0) return fail(409, "sold_on_mainnet", SOLD_ON_MAINNET);
   try {
     await store.write(listingKey(chainId, id, hash), JSON.stringify(files));
   } catch {
@@ -166,6 +204,26 @@ export async function readListingFiles(input: {
   }
   if (!access) return fail(403, "no_access", "Buy this listing to download its files.");
   if (!HASH.test(facts.contentHash)) return fail(404, "no_files", "This listing has no files.");
+
+  // Paying test QIE for a testnet copy does not unlock a template sold on
+  // Mainnet; having access to the Mainnet listing (its buyers, its creator)
+  // does.
+  const copies = await copiesOnMainnet(chain, chainId, facts.contentHash);
+  if (!Array.isArray(copies)) return copies;
+  if (copies.length > 0) {
+    let paidOnMainnet = false;
+    try {
+      for (const mainnetId of copies) {
+        if (await chain.hasAccess(qieMainnet.id, mainnetId, wallet)) {
+          paidOnMainnet = true;
+          break;
+        }
+      }
+    } catch {
+      return MAINNET_UNREACHABLE();
+    }
+    if (!paidOnMainnet) return fail(403, "sold_on_mainnet", SOLD_ON_MAINNET);
+  }
 
   let raw: string | null;
   try {
@@ -273,6 +331,10 @@ export function rpcListingChain(): ListingChain {
         }),
       )) as boolean;
     },
+    async soldOnMainnet(contentHash) {
+      const index = await paidMainnetIndexCached();
+      return index.get(contentHash.toLowerCase()) ?? [];
+    },
     async purchased(chainId, id, wallet) {
       const client = clientFor(chainId);
       const address = addressFor(chainId);
@@ -288,6 +350,103 @@ export function rpcListingChain(): ListingChain {
       return ids.some((p) => p === BigInt(id));
     },
   };
+}
+
+/** Most listings read from one network to build an index. */
+const MAX_INDEXED_LISTINGS = 1000;
+const SUMMARY_PAGE = 100;
+
+interface SummaryRow {
+  id: bigint;
+  price: bigint;
+  active: boolean;
+  hidden: boolean;
+}
+
+/** A network's listings with their content hashes, for the listings `want`
+ *  keeps (judged from the summary, which has no hash). Throws when the
+ *  network could not be read. */
+export async function readListingHashes(
+  chainId: number,
+  want: (s: { price: bigint; active: boolean; hidden: boolean }) => boolean,
+): Promise<ListingHashInfo[]> {
+  const chain = SUPPORTED_CHAINS.find((c) => c.id === chainId);
+  const address = marketplaceAddress(chainId);
+  if (!chain || !isContractConfigured(address)) return [];
+  const client = createPublicClient({ chain, transport: rpcTransport(chain) });
+  const total = Number(
+    await bounded(
+      client.readContract({
+        address,
+        abi: devStationMarketplaceAbi,
+        functionName: "totalListings",
+      }),
+    ),
+  );
+  const rows: SummaryRow[] = [];
+  for (let offset = 0; offset < Math.min(total, MAX_INDEXED_LISTINGS); offset += SUMMARY_PAGE) {
+    const page = (await bounded(
+      client.readContract({
+        address,
+        abi: devStationMarketplaceAbi,
+        functionName: "listSummaries",
+        args: [BigInt(offset), BigInt(SUMMARY_PAGE)],
+      }),
+    )) as readonly SummaryRow[];
+    rows.push(...page);
+    if (page.length < SUMMARY_PAGE) break;
+  }
+  const kept = rows.filter(want);
+  const out: ListingHashInfo[] = [];
+  for (let i = 0; i < kept.length; i += 8) {
+    const batch = await Promise.all(
+      kept.slice(i, i + 8).map(async (s) => {
+        const l = (await bounded(
+          client.readContract({
+            address,
+            abi: devStationMarketplaceAbi,
+            functionName: "getListing",
+            args: [s.id],
+          }),
+        )) as { contentHash: string; price: bigint; active: boolean; hidden: boolean };
+        return {
+          id: Number(s.id),
+          contentHash: l.contentHash,
+          price: l.price,
+          active: l.active,
+          hidden: l.hidden,
+        };
+      }),
+    );
+    out.push(...batch);
+  }
+  return out;
+}
+
+const mainnetIndexCache = new TtlCache<Map<string, number[]>>(5 * 60_000, 2);
+
+/** paidMainnetIndex over Mainnet's listings, kept five minutes. */
+export function paidMainnetIndexCached(): Promise<Map<string, number[]>> {
+  return mainnetIndexCache.getOrLoad("index", async () =>
+    paidMainnetIndex(
+      await readListingHashes(qieMainnet.id, (s) => s.active && !s.hidden && s.price > 0n),
+    ),
+  );
+}
+
+type Copy = { id: number; mainnetId: number };
+const copiesCache = new TtlCache<Copy[]>(5 * 60_000, 4);
+
+/** A network's active, visible listings that copy a paid Mainnet listing's
+ *  files, each with that Mainnet listing: none on Mainnet itself. Kept five
+ *  minutes. Throws when a network could not be read. */
+export async function mainnetOnlyListings(chainId: number): Promise<Copy[]> {
+  if (chainId === qieMainnet.id) return [];
+  const index = await paidMainnetIndexCached();
+  if (index.size === 0) return [];
+  return copiesCache.getOrLoad(String(chainId), async () =>
+    mainnetCopies(chainId, await readListingHashes(chainId, (s) => s.active && !s.hidden), index),
+  );
 }
 
 let shared: ListingChain | null = null;

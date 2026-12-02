@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Coins } from "lucide-react";
 import { useExplorer, usePagedExplorer } from "@/hooks/useExplorer";
-import { useLabelName } from "@/hooks/useContractLabels";
+import { useLabel } from "@/hooks/useContractLabels";
 import {
   Card,
   StatCard,
@@ -38,7 +38,8 @@ function TokenPage() {
   // DevStation's own project name for this contract (from the deploy
   // wizard), when it differs from the token's own on-chain name(): e.g. a
   // project called "Q1 Airdrop" whose ERC-20 name() is "AirdropToken".
-  const projectLabel = useLabelName(hash);
+  const registryLabel = useLabel(hash);
+  const projectLabel = registryLabel?.name ?? null;
 
   if (isLoading) return <Spinner label="Loading token" />;
   if (!token)
@@ -70,7 +71,10 @@ function TokenPage() {
         </span>
       </div>
       {projectLabel && projectLabel !== token.name && (
-        <p className="-mt-2 font-mono text-[10.5px] text-meta">Project: {projectLabel}</p>
+        <p className="-mt-2 font-mono text-[10.5px] text-meta">
+          Project: {projectLabel}
+          {registryLabel && !registryLabel.approved && " (community label, unverified)"}
+        </p>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

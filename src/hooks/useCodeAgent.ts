@@ -14,7 +14,9 @@ import { useAccount, useDeployContract, usePublicClient } from "wagmi";
 import { compile, DEFAULT_SOLC_VERSION, type CompileOutput } from "@/lib/compiler";
 import { chatStream } from "@/lib/ai";
 import { useActiveChain } from "@/hooks/useActiveChain";
-import type { Abi } from "viem";
+import { encodeDeployData, type Abi } from "viem";
+import { padGasEstimate } from "@/lib/contracts";
+import { deployReceiptProblem } from "@/lib/web3/deploy-receipt";
 import { useProjectRegistry } from "@/hooks/useProjectRegistry";
 import { waitUnlessAborted } from "@/lib/wait";
 import { useContractLabels } from "@/hooks/useContractLabels";
@@ -383,16 +385,37 @@ export function useCodeAgent() {
         }
       }
 
+      // An explicit gas limit, padded from the estimate like every other
+      // deploy path (padGasEstimate in lib/contracts.ts): QIE's estimator
+      // lowballs constructors that write storage. If estimating fails the
+      // wallet estimates, as before.
+      let gas: bigint | undefined;
+      try {
+        const estimate = await publicClient.estimateGas({
+          account: address,
+          data: encodeDeployData({
+            abi: artifact.abi as Abi,
+            bytecode: artifact.bytecode,
+            args: args as unknown[],
+          }),
+        });
+        gas = padGasEstimate(estimate);
+      } catch {
+        /* the wallet estimates */
+      }
       const hash = await deployContractAsync({
         abi: artifact.abi as [],
         bytecode: artifact.bytecode,
         args: args.length > 0 ? args : undefined,
         chainId,
+        gas,
       });
       updateStep(sIdx, { title: `Deploying ${artifact.name}… confirming`, txHash: hash });
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      const addr = receipt.contractAddress as `0x${string}` | null;
-      if (!addr) throw new Error("Deploy mined but no contract address in the receipt.");
+      const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
+      // A reverted constructor still has a receipt: never report it as deployed.
+      const failure = deployReceiptProblem(receipt);
+      if (failure) throw new Error(failure);
+      const addr = receipt.contractAddress as `0x${string}`;
       deployedAddressRef.current = addr; // target for a follow-up @@LABEL
       updateStep(sIdx, {
         status: "ok",
@@ -838,13 +861,15 @@ export function useCodeAgent() {
             step: { kind: "label", status: "running", title: "Registering name onchain…" },
           });
           try {
-            await submitLabel({
+            // A community label from the person's wallet (only DevStation's
+            // auto-labeler may pre-approve one). Resolves once it is mined.
+            const named = await submitLabel({
               contractAddress: addr,
               name: labelName,
               category: normalizeLabelCategory(action.category),
               description: `Deployed with the DevStation AI agent.`,
-              autoLabeled: true,
             });
+            if (!named) throw new Error("There is no label registry on this network.");
             updateStep(sIdx, {
               status: "ok",
               title: `Registered "${labelName}"`,

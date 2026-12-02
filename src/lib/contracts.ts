@@ -12,9 +12,11 @@ import { qieTestnet, qieMainnet } from "@/lib/chains";
 
 const env = import.meta.env;
 
-// Canonical DevStation registries. The deployer's matching nonces produced
-// identical addresses on Testnet (1983) and Mainnet (1990), and both are
-// source-verified on the QIE explorer. These are the live defaults so the
+// Canonical DevStation registries, deployed separately on each network (the
+// addresses differ). Source verification on the QIE explorer, as of 2 Dec
+// 2026: on Mainnet the ProjectRegistry, ContractLabelRegistry and
+// DevStationMarketplace are verified and the TemplateRegistry is not; on
+// Testnet only the DevStationMarketplace is. These are the live defaults so the
 // onchain features (Projects, Activity, ecosystem stats) work with zero env
 // config; a VITE_*_REGISTRY_ADDRESS_* override still wins for custom deployments.
 // Per-NETWORK defaults. These were previously a single pair reused for both
@@ -100,12 +102,18 @@ const MARKETPLACE_DEPLOY_BLOCK: Record<number, bigint> = {
   [qieTestnet.id]: 8_562_912n,
 };
 
-export function marketplaceDeployBlock(chainId: number): bigint | null {
+/** Whether this chain's marketplace is the default deployment (not one set
+ *  by env), whose deployed functions src/lib/onchain/capabilities.ts knows. */
+export function isDefaultMarketplace(chainId: number): boolean {
   const address = marketplaceAddress(chainId).toLowerCase();
-  const isDefault =
+  return (
     (chainId === qieMainnet.id && address === QIE_MAINNET_MARKETPLACE) ||
-    (chainId === qieTestnet.id && address === QIE_TESTNET_MARKETPLACE);
-  return isDefault ? (MARKETPLACE_DEPLOY_BLOCK[chainId] ?? null) : null;
+    (chainId === qieTestnet.id && address === QIE_TESTNET_MARKETPLACE)
+  );
+}
+
+export function marketplaceDeployBlock(chainId: number): bigint | null {
+  return isDefaultMarketplace(chainId) ? (MARKETPLACE_DEPLOY_BLOCK[chainId] ?? null) : null;
 }
 
 /** ProjectRegistry address for a given chain ("" when not deployed there). */
@@ -149,10 +157,11 @@ export function qusdcAddress(chainId: number): `0x${string}` {
 // QIE ID: the ".qie" name registry. Despite the "ID" branding this is a
 // plain ERC-721 of domain names, NOT an identity resolver: verified on
 // mainnet, supportsInterface(0x80ac58cd) returns true, 12,175 minted, and
-// balanceOf(holder) works. What does NOT work, and must not be built on:
-// ownerOf(1) reverts (token ids are not sequential), tokenURI is empty, and
-// the ENS-style addr()/name() resolver calls revert. So the only sound check
-// is "does this address hold at least one .qie name" via balanceOf.
+// balanceOf(holder) works. ownerOf works for a token that exists, but token
+// ids are large hashes, not 1, 2, 3…, so ownerOf(1) and any guessed id revert
+// as "nonexistent token". tokenURI is empty, and the ENS-style addr()/name()
+// resolver calls revert. So for "does this address hold a .qie name" the
+// sound check is balanceOf; for which names, see src/lib/qie/identity.ts.
 // Mainnet-only, like QUSDC: there is no published testnet deployment.
 const QIE_MAINNET_QIE_ID = "0x9aab56e7727af53A3131985BFB16d845319b7bdc";
 
@@ -200,6 +209,23 @@ export function isContractConfigured(address: `0x${string}`): boolean {
 // Explicit gas limit for registry/label writes. QIE's eth_estimateGas is
 // unreliable for storage-writing calls (it returns ~24k for a call that
 // actually needs ~275k), which silently runs writes out of gas. These writes
-// touch a handful of storage slots; 600k is a safe ceiling and, at QIE's
-// few-wei gas price, costs a negligible fraction of a QIE.
+// touch a handful of storage slots; 600k is a safe ceiling. Only gas used is
+// paid: at Mainnet's 1.125 gwei, 600k gas is at most 0.000675 QIE (Testnet's
+// gas price is a few wei).
 export const ONCHAIN_WRITE_GAS = 600_000n;
+
+/** The most gas a padded limit may ask for: QIE's block gas limit. */
+export const MAX_TX_GAS = 30_000_000n;
+
+/**
+ * The gas limit for a transaction, from eth_estimateGas: four times the
+ * estimate, and at least 300k above it, capped at the block limit. QIE's
+ * estimator comes back far too low for anything that writes storage (about
+ * 24k for a write that needs about 275k), so the raw estimate runs writes out
+ * of gas. One policy for every path that sends: deploys (LaunchKit, editor,
+ * AI agent), plugin writes and Remix. Only the gas actually used is paid.
+ */
+export function padGasEstimate(estimate: bigint): bigint {
+  const padded = estimate * 4n > estimate + 300_000n ? estimate * 4n : estimate + 300_000n;
+  return padded < MAX_TX_GAS ? padded : MAX_TX_GAS;
+}

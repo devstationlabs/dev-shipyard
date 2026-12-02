@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { encodeFunctionData, erc20Abi, maxUint256, parseEther } from "viem";
 import { approvalDetails } from "./approval-details";
-import { askApproval, registerApprovalDialog, useApprovalQueue } from "./approval";
+import {
+  askApproval,
+  askNetworkSwitch,
+  registerApprovalDialog,
+  useApprovalQueue,
+} from "./approval";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
 import { qieMainnet, qieTestnet } from "../chains";
 
@@ -129,5 +134,18 @@ describe("the approval queue", () => {
     unregister();
     unregister = null;
     expect(await a).toBe(false);
+  });
+
+  it("asks before switching networks, naming both", async () => {
+    expect(await askNetworkSwitch(qieTestnet.id, qieMainnet.id, ME, "QIELend")).toBe(false);
+    unregister = registerApprovalDialog();
+    const asked = askNetworkSwitch(qieTestnet.id, qieMainnet.id, ME, "QIELend");
+    const shown = useApprovalQueue.getState().current!;
+    expect(shown.details.kind).toBe("switch-network");
+    expect(shown.details.network.name).toBe("QIE Mainnet");
+    expect(shown.details.switchFrom?.name).toBe("QIE Testnet");
+    expect(shown.origin).toBe("QIELend");
+    useApprovalQueue.getState().answer(true);
+    expect(await asked).toBe(true);
   });
 });

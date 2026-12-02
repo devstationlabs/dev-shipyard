@@ -4,7 +4,13 @@ import { decodeEventLog, erc20Abi, type PublicClient } from "viem";
 import { useAccount, useConfig, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { getAccount, getPublicClient } from "wagmi/actions";
 import { devStationMarketplaceAbi } from "@/lib/abis/devStationMarketplace";
-import { isContractConfigured, marketplaceAddress, qusdcAddress } from "@/lib/contracts";
+import {
+  isContractConfigured,
+  isDefaultMarketplace,
+  marketplaceAddress,
+  qusdcAddress,
+} from "@/lib/contracts";
+import { chainCapabilities } from "@/lib/onchain/capabilities";
 import { useNetworkPref } from "@/lib/active-chain";
 import { ensureGrant, fetchWithGrant } from "@/lib/agent-access/grant";
 import { bundleHash, bundleProblem, publishProblem, type Bundle } from "@/lib/marketplace/bundle";
@@ -37,6 +43,7 @@ import {
   networkMismatchProblem,
   payCall,
 } from "@/lib/marketplace/pay-call";
+import { readPurchased } from "@/lib/marketplace/library";
 import {
   MARKET_CHAIN_IDS,
   marketIdSet,
@@ -161,6 +168,27 @@ async function readSummaries(
   return page.map((row) => toSummary(chainId, Number(row.id), row));
 }
 
+/** One listing in full. Throws when it cannot be read, whatever the reason. */
+async function readListingOrThrow(
+  client: PublicClient,
+  contract: `0x${string}`,
+  chainId: number,
+  id: number,
+): Promise<MarketListing> {
+  const raw = (await client.readContract({
+    address: contract,
+    abi: devStationMarketplaceAbi,
+    functionName: "getListing",
+    args: [BigInt(id)],
+  })) as RawListing;
+  return {
+    ...toSummary(chainId, id, raw),
+    description: raw.description,
+    metadata: parseMetadata(raw.metadataJson),
+    contentHash: raw.contentHash,
+  };
+}
+
 /** One listing in full, or null when it does not exist on that network. */
 async function readListing(
   client: PublicClient,
@@ -169,18 +197,7 @@ async function readListing(
   id: number,
 ): Promise<MarketListing | null> {
   try {
-    const raw = (await client.readContract({
-      address: contract,
-      abi: devStationMarketplaceAbi,
-      functionName: "getListing",
-      args: [BigInt(id)],
-    })) as RawListing;
-    return {
-      ...toSummary(chainId, id, raw),
-      description: raw.description,
-      metadata: parseMetadata(raw.metadataJson),
-      contentHash: raw.contentHash,
-    };
+    return await readListingOrThrow(client, contract, chainId, id);
   } catch {
     return null;
   }
@@ -258,6 +275,43 @@ export function useAllMarketPurchases() {
     address,
     ids: marketIdSet(MARKET_CHAIN_IDS.map((chainId, i) => ({ chainId, ids: results[i]?.data }))),
     loading: results.some((r) => r.isLoading),
+    /** The first network that could not be read: its purchases are missing. */
+    error: results.find((r) => r.error)?.error ?? null,
+    refetch: () => Promise.all(results.map((r) => r.refetch())),
+  };
+}
+
+/** Everything the connected wallet bought, on every network, read from its
+ *  purchase record (purchasesOf, then getListing for each) so a listing that
+ *  was since deactivated or hidden still shows: its files stay the buyer's.
+ *  See lib/marketplace/library.ts. */
+export function useLibrary() {
+  const config = useConfig();
+  const { address } = useAccount();
+  const results = useQueries({
+    queries: MARKET_CHAIN_IDS.map((chainId) => {
+      const market = marketClient(config, chainId);
+      return {
+        queryKey: [...purchasesKey(chainId, address), "listings"] as const,
+        enabled: !!market && !!address,
+        staleTime: 10_000,
+        retry: 1,
+        queryFn: async () =>
+          readPurchased(
+            await readIdList(market!.client, market!.contract, "purchasesOf", address!),
+            (id) => readListingOrThrow(market!.client, market!.contract, chainId, id),
+          ),
+      };
+    }),
+  });
+  const failed = MARKET_CHAIN_IDS.filter((_, i) => !!results[i]?.error);
+  return {
+    address,
+    listings: results.flatMap((r) => r.data ?? []),
+    loading: results.some((r) => r.isLoading),
+    /** Networks whose purchases could not be read (the list is incomplete). */
+    failed,
+    refetch: () => Promise.all(results.map((r) => r.refetch())),
   };
 }
 
@@ -410,7 +464,12 @@ export function useMarketplace(chainOverride?: number) {
     queryKey: ["marketplace", "max-price", chainId, contract],
     enabled: configured && !!client,
     staleTime: Infinity,
-    queryFn: async () => hasMaxPriceVariants(await client!.getCode({ address: contract })),
+    // The default deployments are known (lib/onchain/capabilities.ts, pinned
+    // against their bytecode); one set by env is read from its code.
+    queryFn: async () =>
+      isDefaultMarketplace(chainId)
+        ? chainCapabilities(chainId).marketplace.hasMaxPrice
+        : hasMaxPriceVariants(await client!.getCode({ address: contract })),
   });
   const supportsMaxPrice = useCallback(async (): Promise<boolean> => {
     if (maxPriceSupport.data !== undefined) return maxPriceSupport.data;

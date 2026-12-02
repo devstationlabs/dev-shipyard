@@ -24,7 +24,7 @@ export const PERMISSIONS = {
   wallet: "Ask your wallet to send transactions (each one shows on DevStation's review screen)",
   editor: "Add files to the editor, in a folder of its own",
   terminal: "Add commands to the editor terminal and print there",
-  faucet: "Ask DevStation's faucet for 1 test QIE for your wallet",
+  faucet: "Ask DevStation's faucet for test QIE for your wallet",
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 

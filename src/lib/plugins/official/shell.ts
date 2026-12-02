@@ -330,21 +330,39 @@ var TOKEN_COLORS = { QIE: ["#f59e0b", "#ea580c"], WQIE: ["#f59e0b", "#c2410c"], 
   USDC: ["#3b82f6", "#1d4ed8"], USDT: ["#10b981", "#047857"], WBNB: ["#facc15", "#ca8a04"], WETH: ["#818cf8", "#4f46e5"] };
 var TOKEN_LABELS = { QIE: "Q", WQIE: "Q", QUSDC: "$", USDC: "$", USDT: "₮", WBNB: "B", WETH: "Ξ" };
 // Real logos for the tokens QIE publishes them for (QIE's own artwork, from
-// github.com/qieadmin/qie-logo, as listed by the QIE explorer), served by
-// DevStation from /tokens/. Anything else, or a logo that fails to load,
-// gets a lettered badge.
-var TOKEN_LOGOS = { QIE: "wqie", WQIE: "wqie", QUSDC: "qusdc", USDC: "wusdc", USDT: "wusdt",
-  WBNB: "wbnb", WETH: "weth", QIEDEX: "qiedex", BROQ: "broq" };
-function tokenLogoUrl(key) {
-  var name = TOKEN_LOGOS[key];
+// github.com/qieadmin/qie-logo), served by DevStation from /tokens/. Keyed
+// by the token's QIE Mainnet address as the QIE explorer lists it
+// (mainnet.qie.digital/api/v2/tokens?type=ERC-20), never by symbol: anyone
+// can deploy a token called WQIE or WETH, and several have. Native QIE has
+// no address and shows WQIE's artwork. Anything else, or a logo that fails
+// to load, gets a lettered badge.
+var TOKEN_LOGOS = {
+  "0x0087904d95bee9e5f24dc8852804b547981a9139": "wqie",
+  "0x3f43da82ec9a4f5285f10faf1f26eca7319e5da5": "qusdc",
+  "0x9e02ba5de6d26d5ca5688ed3999c6bcf4f3e966e": "wbnb",
+  "0xac8d365ecc9074a679f75b3e6b2bbf303e466728": "weth",
+  "0x0e93facc0a2cfd418403f3ad3eefb5c8b2dfaec7": "wusdc",
+  "0xcb7bbc584475dce754a918ccd92ff6e0211f3cee": "wusdt",
+  "0xa795c4d885522d5e37956265837636b023445871": "qiedex",
+  "0xf0f1de70bed05adc4aa2eaed6a25c34aaeca58d5": "broq"
+};
+/** The token is on QIE's published token list (by address). */
+function isListedToken(address) {
+  return !!address && Object.prototype.hasOwnProperty.call(TOKEN_LOGOS, String(address).toLowerCase());
+}
+// address: the token's QIE Mainnet address; null for native QIE; leave it
+// out when it is not known (a lettered badge, then).
+function tokenLogoUrl(symbol, address) {
+  var name = address ? TOKEN_LOGOS[String(address).toLowerCase()]
+    : address === null && String(symbol).toUpperCase() === "QIE" ? "wqie" : null;
   if (!name) return null;
   try { return new URL("/tokens/" + name + ".png", document.baseURI).href; } catch (e) { return null; }
 }
-function tokenBadge(symbol, size) {
+function tokenBadge(symbol, size, address) {
   size = size || 28;
   var s = String(symbol || "?");
   var key = s.toUpperCase().replace(/\.ETH$/, "").replace(/^W(USD[CT])$/, "$1");
-  var logo = tokenLogoUrl(key);
+  var logo = tokenLogoUrl(s, address);
   if (logo) {
     var img = h("img", { className: "tok tok-img", alt: s, title: s, src: logo, width: size, height: size,
       style: "width:" + size + "px;height:" + size + "px" });

@@ -2,8 +2,9 @@ import type { PluginManifest } from "../manifest";
 import { QIE_FAUCET_URL } from "@/lib/chains";
 import { panelHtml } from "./shell";
 
-// Test QIE for QIE Testnet: DevStation's drip (1 test QIE, for a wallet that
-// has less than half of one) and QIE's own faucet page.
+// Test QIE for QIE Testnet: DevStation's drip (for a wallet that has less
+// than half a test QIE; the amount is whatever the drip reports sending,
+// which is 2 when QIE's own faucet answers it) and QIE's faucet page.
 
 const CSS = String.raw`
 .faucet { position:relative; overflow:hidden; padding:24px 20px 20px; text-align:center; }
@@ -76,7 +77,7 @@ const PANEL = panelHtml({
       <span class="ripple"></span><span class="ripple r2"></span>
       <button id="drip" class="drip-btn" disabled>
         <span class="dicon"><i data-icon="drop" data-size="28"></i></span>
-        <span id="dripLabel" class="drip-label">Get 1 test QIE</span>
+        <span id="dripLabel" class="drip-label">Get test QIE</span>
         <span id="dripSub" class="drip-sub">Connect a wallet</span>
       </button>
     </div>
@@ -93,7 +94,7 @@ const PANEL = panelHtml({
     </div>
   </section>
   <div class="facts">
-    <div class="fact"><i data-icon="drop"></i><b>1 test QIE</b><span>per drip</span></div>
+    <div class="fact"><i data-icon="drop"></i><b>Free</b><span>test QIE for gas</span></div>
     <div class="fact"><i data-icon="clock"></i><b>Once a day</b><span>per wallet</span></div>
     <div class="fact"><i data-icon="wallet"></i><b>Under 0.5 QIE</b><span>for wallets running low</span></div>
   </div>
@@ -123,7 +124,7 @@ function hms(ms) {
 function paint() {
   var wrap = $("dripWrap"), btn = $("drip"), left = cooldownUntil - Date.now();
   if (dripping) { wrap.className = "drip-wrap busy"; setRing(.28); btn.disabled = true; $("dripLabel").textContent = "Requesting…"; $("dripSub").textContent = "Sign in your wallet"; return; }
-  if (!ctx.account) { wrap.className = "drip-wrap off"; setRing(0); btn.disabled = true; $("dripLabel").textContent = "Get 1 test QIE"; $("dripSub").textContent = "Connect a wallet"; return; }
+  if (!ctx.account) { wrap.className = "drip-wrap off"; setRing(0); btn.disabled = true; $("dripLabel").textContent = "Get test QIE"; $("dripSub").textContent = "Connect a wallet"; return; }
   if (left > 0) {
     wrap.className = "drip-wrap cool"; setRing(left / DAY); btn.disabled = true;
     $("dripLabel").textContent = "Next drip in"; $("dripSub").textContent = hms(left);
@@ -133,7 +134,7 @@ function paint() {
   if (ticker) { clearInterval(ticker); ticker = null; }
   var enough = lastBalance != null && lastBalance >= ENOUGH;
   wrap.className = "drip-wrap " + (enough ? "ok-state" : "ready"); setRing(1); btn.disabled = false;
-  $("dripLabel").textContent = "Get 1 test QIE";
+  $("dripLabel").textContent = "Get test QIE";
   $("dripSub").textContent = enough ? "You have enough for now" : "Ready";
 }
 
@@ -163,7 +164,7 @@ async function drip() {
 }
 $("drip").addEventListener("click", async function () {
   dripping = true; paint(); $("done").classList.add("hidden");
-  setStatus("status", "Asking for 1 test QIE…");
+  setStatus("status", "Asking for test QIE…");
   try {
     var r = await drip();
     dripping = false;
@@ -194,7 +195,7 @@ DevStation.command("balance", async function (args, io) {
 });
 DevStation.command("drip", async function (args, io) {
   if (!ctx.account) { await io.print("Connect a wallet first.", "warning"); return; }
-  await io.print("Asking for 1 test QIE…");
+  await io.print("Asking for test QIE…");
   var r = await drip();
   await io.print(r.message, r.ok ? "success" : "warning");
 });
@@ -208,14 +209,14 @@ export const faucetPlugin: PluginManifest = {
   version: "1.0.0",
   publisher: "DevStation for QIE",
   description:
-    "Test QIE for QIE Testnet: your balance, 1 test QIE from DevStation when you run low, and QIE's own faucet.",
+    "Test QIE for QIE Testnet: your balance, test QIE from DevStation when you run low, and QIE's own faucet.",
   homepage: QIE_FAUCET_URL,
   badge: "FT",
   networks: [1983],
   permissions: ["faucet", "terminal"],
   commands: [
     { name: "balance", usage: "faucet balance [address]", about: "Test QIE on QIE Testnet." },
-    { name: "drip", usage: "faucet drip", about: "1 test QIE for the connected wallet." },
+    { name: "drip", usage: "faucet drip", about: "Test QIE for the connected wallet." },
   ],
   panel: { html: PANEL },
 };

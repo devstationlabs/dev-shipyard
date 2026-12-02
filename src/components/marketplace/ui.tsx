@@ -299,11 +299,14 @@ function CreatorText({ item, className }: { item: CatalogItem; className?: strin
 export function ListingRow({
   item,
   action,
+  badge,
 }: {
   item: CatalogItem;
   /** The action's label; "Buy" for a paid listing and "View" otherwise. The
    *  library passes "Open": what is there is already paid for. */
   action?: string;
+  /** A note beside the name, e.g. "No longer listed" in the library. */
+  badge?: string;
 }) {
   const style = KIND_STYLE[item.kind];
   const Icon = style.icon;
@@ -337,6 +340,11 @@ export function ListingRow({
             <h3 className="truncate font-mono text-sm font-bold text-foreground group-hover:text-primary">
               {item.name}
             </h3>
+            {badge && (
+              <span className="shrink-0 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-muted-foreground">
+                {badge}
+              </span>
+            )}
             {item.featured && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase text-primary-foreground">
                 <Star className="h-2.5 w-2.5" /> Featured

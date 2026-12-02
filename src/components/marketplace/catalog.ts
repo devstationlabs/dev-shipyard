@@ -4,8 +4,8 @@ import { OFFICIAL_LISTINGS } from "@/lib/data/marketplace/official";
 import { applyTerminology } from "@/lib/terminology";
 import { useTemplateDeploys } from "@/hooks/useTemplateDeploys";
 import { useTemplateRegistry } from "@/hooks/useTemplateRegistry";
-import { useAllMarketSummaries } from "@/hooks/useMarketplace";
-import { useMarketplaceStats } from "@/hooks/useMarketplaceStats";
+import { useAllMarketSummaries, type MarketSummary } from "@/hooks/useMarketplace";
+import { useMainnetOnlyListings, useMarketplaceStats } from "@/hooks/useMarketplaceStats";
 import { useNetworkPref } from "@/lib/active-chain";
 import { qieMainnet, qieTestnet } from "@/lib/chains";
 import {
@@ -62,6 +62,37 @@ export interface CatalogItem {
 
 type BaseItem = Omit<CatalogItem, "tips" | "clones" | "downloads">;
 
+/** A DevStationMarketplace listing as a catalog item. The library uses it for
+ *  purchases the catalog itself leaves out (inactive or hidden listings). */
+export function marketItem(
+  s: MarketSummary & { description?: string; metadata?: { category?: string; tags?: string[] } },
+  now = Date.now(),
+): CatalogItem {
+  return {
+    id: listingId("market", s.id, s.chainId),
+    source: "market",
+    chainId: s.chainId,
+    key: s.id,
+    kind: s.kind,
+    name: s.name,
+    description: s.description ?? "",
+    creator: s.creator,
+    official: false,
+    price: s.price,
+    currency: s.currency,
+    model: s.model,
+    sales: s.sales,
+    deploys: s.deploys,
+    createdAt: s.createdAt,
+    featured: s.featuredUntil > now,
+    category: s.metadata?.category ?? null,
+    tags: s.metadata?.tags ?? [],
+    tips: 0,
+    clones: 0,
+    downloads: 0,
+  };
+}
+
 export function useCatalog() {
   const chainId = useNetworkPref((s) => s.preferredChainId);
   const { counts } = useTemplateDeploys();
@@ -70,6 +101,8 @@ export function useCatalog() {
   // Tips are per network; clones and downloads are the same in both answers.
   const { data: mainnetStats } = useMarketplaceStats(qieMainnet.id);
   const { data: testnetStats } = useMarketplaceStats(qieTestnet.id);
+  // Testnet copies of templates sold on Mainnet: not offered for test QIE.
+  const mainnetOnly = useMainnetOnlyListings();
 
   const items = useMemo<CatalogItem[]>(() => {
     const now = Date.now();
@@ -120,26 +153,8 @@ export function useCatalog() {
 
     const listed: BaseItem[] = market.summaries
       .filter((s) => s.active && !s.hidden)
-      .map((s) => ({
-        id: listingId("market", s.id, s.chainId),
-        source: "market",
-        chainId: s.chainId,
-        key: s.id,
-        kind: s.kind,
-        name: s.name,
-        description: "",
-        creator: s.creator,
-        official: false,
-        price: s.price,
-        currency: s.currency,
-        model: s.model,
-        sales: s.sales,
-        deploys: s.deploys,
-        createdAt: s.createdAt,
-        featured: s.featuredUntil > now,
-        category: null,
-        tags: [],
-      }));
+      .filter((s) => !mainnetOnly.has(listingId("market", s.id, s.chainId)))
+      .map((s) => marketItem(s, now));
 
     // Official apps, skills and UI kits: free, and shipped with DevStation.
     const officials: BaseItem[] = OFFICIAL_LISTINGS.map((l) => ({
@@ -168,7 +183,15 @@ export function useCatalog() {
       const s = stats?.listings[item.id];
       return { ...item, tips: s?.tips ?? 0, clones: s?.clones ?? 0, downloads: s?.downloads ?? 0 };
     });
-  }, [chainId, counts, legacy.summaries, mainnetStats, market.summaries, testnetStats]);
+  }, [
+    chainId,
+    counts,
+    legacy.summaries,
+    mainnetOnly,
+    mainnetStats,
+    market.summaries,
+    testnetStats,
+  ]);
 
   const stats = useMemo(() => {
     const creators = new Set(

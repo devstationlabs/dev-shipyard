@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { qieChainId } from "@/lib/api/chain-id";
 import { chainConfig } from "@/lib/chains";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
 import { evmVersionFor } from "@/lib/compiler";
@@ -73,7 +74,7 @@ function explorerBase(chainId: number): string {
 }
 
 const submitInput = z.object({
-  chainId: z.number(),
+  chainId: qieChainId,
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
   contractName: z.string().min(1),
   sourceCode: z.string().min(1),
@@ -141,7 +142,7 @@ export const submitVerification = createServerFn({ method: "POST" })
 // source files (e.g. OpenZeppelin imports) the contract pulls in. Flattened-code
 // verification can't do this: it only carries the top source file.
 const stdInput = z.object({
-  chainId: z.number(),
+  chainId: qieChainId,
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
   contractName: z.string().min(1), // fully-qualified "File.sol:Name"
   standardJsonInput: z.string().min(1), // exact solc standard-JSON
@@ -237,7 +238,7 @@ export const submitStandardJsonVerification = createServerFn({ method: "POST" })
   });
 
 const statusInput = z.object({
-  chainId: z.number(),
+  chainId: qieChainId,
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
 });
 

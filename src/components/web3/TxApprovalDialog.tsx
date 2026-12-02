@@ -4,6 +4,7 @@ import { usePublicClient } from "wagmi";
 import { formatEther, type Hex } from "viem";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   BadgeCheck,
   FileCode2,
   Fuel,
@@ -92,6 +93,7 @@ function ApprovalCard({
   }, []);
   const unreadable = details.kind === "typed-data" && !!details.typed?.unreadable;
   const isTx = details.kind === "deploy" || details.kind === "call" || details.kind === "transfer";
+  const isSwitch = details.kind === "switch-network";
   const title =
     details.kind === "deploy"
       ? "Deploy a contract"
@@ -99,7 +101,9 @@ function ApprovalCard({
         ? `Send ${network.symbol}`
         : details.kind === "call"
           ? "Approve transaction"
-          : "Sign a message";
+          : isSwitch
+            ? "Switch network"
+            : "Sign a message";
   const Icon =
     details.kind === "deploy"
       ? Rocket
@@ -107,7 +111,9 @@ function ApprovalCard({
         ? Send
         : details.kind === "call"
           ? FileCode2
-          : PenLine;
+          : isSwitch
+            ? ArrowLeftRight
+            : PenLine;
 
   return (
     <div
@@ -183,7 +189,16 @@ function ApprovalCard({
             </div>
           </div>
 
-          {isTx ? (
+          {isSwitch ? (
+            <div className="space-y-3">
+              <Warning>
+                <strong>This will switch your wallet to {network.name}.</strong>{" "}
+                {details.switchFrom ? `It is on ${details.switchFrom.name} now. ` : ""}
+                {origin ? `${origin} asks for this before sending a transaction there. ` : ""}
+                You will review that transaction next.
+              </Warning>
+            </div>
+          ) : isTx ? (
             <TransactionFacts request={request} tx={tx} />
           ) : details.kind === "message" ? (
             <MessageFacts
@@ -207,19 +222,23 @@ function ApprovalCard({
             disabled={!armed || unreadable}
             className="rounded bg-primary px-4 py-2.5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {external
-              ? `Continue in ${external}`
-              : isTx
-                ? details.kind === "deploy"
-                  ? "Deploy"
-                  : "Approve"
-                : "Sign"}
+            {isSwitch
+              ? `Switch to ${network.name}`
+              : external
+                ? `Continue in ${external}`
+                : isTx
+                  ? details.kind === "deploy"
+                    ? "Deploy"
+                    : "Approve"
+                  : "Sign"}
           </button>
         </div>
         <p className="px-4 pb-3 text-center font-mono text-[10px] text-meta">
-          {external
-            ? `${external} asks you to confirm next. DevStation never sees your key.`
-            : "Signed in this browser. DevStation never sees your key."}
+          {isSwitch
+            ? "Nothing is signed or sent by switching."
+            : external
+              ? `${external} asks you to confirm next. DevStation never sees your key.`
+              : "Signed in this browser. DevStation never sees your key."}
         </p>
       </div>
     </div>
@@ -261,19 +280,26 @@ function Warning({
   );
 }
 
-/** A contract or wallet, the way people know it: registry label, .qie name,
- *  or short address, plus whether its source is verified on the explorer. */
+/** A contract or wallet, the way people can trust it.
+ *
+ *  Only a hard-coded allowlist names a contract here: DevStation's own
+ *  contracts and the QIE contracts its official plugins ship (QIEDEX router,
+ *  QIELend, QIE ID, WQIE, QUSDC). Everything else is shown by its address.
+ *  A label from the label registry is anyone's claim (any wallet can submit
+ *  one for any address, and a phishing contract would call itself "QIEDEX
+ *  Router"), and so is a verified contract's own Solidity name: those appear
+ *  at most as a neutral note under the address, never as its identity. */
 function Counterparty({ address, chainId }: { address: string; chainId: number }) {
   const own = devStationContract(address, chainId);
   // QIE's own contracts (QIEDEX, QIELend, WQIE, QUSDC), as DevStation's
   // official plugins name them.
   const known = own ? null : officialPluginContract(address, chainId);
-  const { name: label } = useLabelLookup(own ? undefined : address);
-  const qie = useQieName(label || own ? undefined : address);
+  const allowlisted = !!own || !!known;
+  const { name: label, approved } = useLabelLookup(allowlisted ? undefined : address);
   const { data: info } = useQuery({
     queryKey: ["approval-address", chainId, address.toLowerCase()],
     staleTime: 60_000,
-    enabled: !own,
+    enabled: !allowlisted,
     queryFn: async () => {
       const res = await getExplorerData({ data: { chainId, path: `/addresses/${address}` } });
       if (!res.ok) return null;
@@ -281,7 +307,8 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
       return { contract: !!d.is_contract, verified: !!d.is_verified, name: d.name ?? null };
     },
   });
-  const display = label ?? qie?.full ?? info?.name ?? null;
+  // A wallet's .qie name says who holds it; a contract is never named by one.
+  const qie = useQieName(allowlisted || info?.contract !== false ? undefined : address);
   if (own) {
     return (
       <span className="inline-flex flex-col items-end gap-0.5">
@@ -310,12 +337,27 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
   }
   return (
     <span className="inline-flex flex-col items-end gap-0.5">
-      <span className="inline-flex items-center gap-1">
-        {display && <span className={label ? "text-info" : "text-foreground"}>{display}</span>}
-        <span className={display ? "text-meta" : "text-foreground"} title={address}>
-          {shortHex(address)}
-        </span>
+      {/* The identity is the address itself. */}
+      <span className="text-foreground" title={address}>
+        {shortHex(address)}
       </span>
+      {label && (
+        <span
+          className="max-w-[15rem] truncate text-[10px] text-warning"
+          title="Anyone can submit a label for any address. It does not prove what this contract is."
+        >
+          {approved ? "registry label" : "community label"}: {label} (unverified)
+        </span>
+      )}
+      {!label && info?.contract && info.name && (
+        <span
+          className="max-w-[15rem] truncate text-[10px] text-meta"
+          title="The name the contract's own source gives itself. Anyone can choose any name."
+        >
+          calls itself {info.name} (unverified)
+        </span>
+      )}
+      {qie && <span className="text-[10px] text-meta">wallet holds {qie.full}</span>}
       {info?.contract &&
         (info.verified ? (
           <span className="inline-flex items-center gap-1 text-[10px] text-success">

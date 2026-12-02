@@ -110,7 +110,7 @@ function Plugins() {
           ],
           [
             "Testnet faucet",
-            "Your test QIE, 1 test QIE from DevStation when you run low, QIE's faucet page.",
+            "Your test QIE, test QIE from DevStation when you run low, QIE's faucet page.",
             "Testnet",
           ],
         ]}
@@ -179,7 +179,16 @@ function Plugins() {
             "The transaction hash, after the review screen",
             "wallet",
           ],
-          ["DevStation.wait({ chainId, hash })", "{ status, blockNumber, contractAddress }", ""],
+          [
+            "DevStation.simulate({ chainId, address, abi, functionName, args, value })",
+            "What the write would return from the connected wallet, without sending it (or its revert)",
+            "wallet",
+          ],
+          [
+            "DevStation.wait({ chainId, hash })",
+            "{ status, blockNumber, contractAddress, logs }",
+            "",
+          ],
           ["DevStation.writeFile(path, content)", "Where it landed: plugins/<id>/<path>", "editor"],
           ["DevStation.print(text, status)", "Prints in the editor terminal", "terminal"],
           [
@@ -189,7 +198,7 @@ function Plugins() {
           ],
           [
             "DevStation.drip()",
-            "{ ok, message, txHash }: 1 test QIE for the connected wallet",
+            "{ ok, message, txHash }: test QIE for the connected wallet",
             "faucet",
           ],
           ["DevStation.open(url)", "Opens an https page in a new tab", ""],

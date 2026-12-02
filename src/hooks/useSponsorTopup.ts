@@ -32,7 +32,8 @@ export interface SponsorError extends Error {
     | "unauthorized"
     | "rate_limited"
     | "budget_exhausted"
-    | "topup_failed";
+    | "topup_failed"
+    | "topup_pending";
 }
 
 // Gas top-up on whichever sponsor-eligible mainnet is active: POSTs the
@@ -102,6 +103,16 @@ export function useSponsorTopup(chainId: number) {
         if (!json.ok) {
           const err = new Error(json.message || "Gas top-up failed") as SponsorError;
           err.reason = json.reason || "topup_failed";
+          throw err;
+        }
+        // Sent, but not confirmed while the server waited: the gas may not be
+        // in the wallet yet, so the deploy should not go ahead on it.
+        if (json.pending) {
+          const err = new Error(
+            json.message ||
+              "The gas top-up is sent but not confirmed yet. Wait a moment, then deploy again.",
+          ) as SponsorError;
+          err.reason = "topup_pending";
           throw err;
         }
         return {

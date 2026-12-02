@@ -10,7 +10,7 @@ import { qieTestnet } from "@/lib/chains";
 import { cn } from "@/lib/utils";
 
 // The wallet, first: one click for a test wallet, or what is connected and
-// its test QIE (with "Get 1 test QIE" when it needs some). Used on the start
+// its test QIE (with "Get test QIE" when it needs some). Used on the start
 // screen and the tutorials workspace.
 
 /** The wallet, first: one click for a funded test wallet, or what is connected. */

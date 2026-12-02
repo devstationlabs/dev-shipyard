@@ -241,7 +241,8 @@ export function Hero() {
   );
 }
 
-/* ─────────────── Live run (the template's video slot) ─────────────── */
+/* ─────────────── Demo (the template's video slot) ───────────────
+   An illustration of a run, not a recording or live data: it says so. */
 
 export function LiveRun() {
   return (
@@ -251,7 +252,7 @@ export function LiveRun() {
           <Ticks />
           <div className="flex items-center justify-between pb-3 font-mono text-[10px] uppercase tracking-wider text-meta">
             <span className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> Live run
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Demo
             </span>
             <span>describe → compile → deploy → verify</span>
           </div>

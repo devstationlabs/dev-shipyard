@@ -2,7 +2,7 @@ import { Droplets, Loader2 } from "lucide-react";
 import { useTestnetDrip } from "@/hooks/useTestnetDrip";
 import { cn } from "@/lib/utils";
 
-// "Get 1 test QIE": free gas on QIE Testnet, when someone asks for it
+// "Get test QIE": free gas on QIE Testnet, when someone asks for it
 // (see hooks/useTestnetDrip.ts). Renders nothing when the wallet has enough.
 
 export function TestnetDripButton({
@@ -27,7 +27,7 @@ export function TestnetDripButton({
       )}
     >
       {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Droplets className="h-3 w-3" />}
-      Get 1 test QIE
+      Get test QIE
     </button>
   );
 }

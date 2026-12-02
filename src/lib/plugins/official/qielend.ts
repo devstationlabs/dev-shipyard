@@ -1,11 +1,14 @@
 import type { PluginManifest } from "../manifest";
 import { panelHtml } from "./shell";
+import { LEND_ERRORS_JS } from "./qielend-errors";
 
 // QIELend, QIE's lending market: a Compound V2 fork on QIE Mainnet.
 // Addresses from QIELend's own app (qielend.qie.digital), checked on chain:
 // the comptroller proxy (unitroller) lists exactly these four markets, its
 // implementation is the comptroller below, and each market's underlying()
-// is the token named.
+// is the token named (read on chain 2 Dec 2026). Its WETH is
+// 0x95322ccB…a4A2, not the WETH QIE's token list publishes (0xAC8d…6728),
+// so it gets a lettered badge rather than that token's logo.
 
 export const QIELEND = {
   /** The comptroller proxy: the address to call. */
@@ -18,10 +21,26 @@ export const QIELEND = {
       symbol: "qQUSDC",
       underlying: "QUSDC",
       address: "0x3EcD3b3fa22Cc251301BA78F4Ba014f78B6FE542",
+      token: "0x3F43DA82eC9A4f5285F10FaF1F26EcA7319E5DA5",
     },
-    { symbol: "qWQIE", underlying: "WQIE", address: "0x25A9bD97C90161A622a75A4Fd87ea0e7507324CA" },
-    { symbol: "qWBNB", underlying: "WBNB", address: "0xD072cDDc4e8A15EE532F7fB7AC583a3715b5261f" },
-    { symbol: "qWETH", underlying: "WETH", address: "0x0b8F865dd5E822323F3B45554bdbC8De3715dA60" },
+    {
+      symbol: "qWQIE",
+      underlying: "WQIE",
+      address: "0x25A9bD97C90161A622a75A4Fd87ea0e7507324CA",
+      token: "0x0087904D95BEe9E5F24dc8852804b547981A9139",
+    },
+    {
+      symbol: "qWBNB",
+      underlying: "WBNB",
+      address: "0xD072cDDc4e8A15EE532F7fB7AC583a3715b5261f",
+      token: "0x9e02ba5dE6d26D5Ca5688Ed3999C6bcF4F3e966E",
+    },
+    {
+      symbol: "qWETH",
+      underlying: "WETH",
+      address: "0x0b8F865dd5E822323F3B45554bdbC8De3715dA60",
+      token: "0x95322ccB3fb8dDefD210805EE18662762a0bc4A2",
+    },
   ],
   wqie: "0x0087904D95BEe9E5F24dc8852804b547981A9139",
 } as const;
@@ -50,6 +69,12 @@ interface IQToken {
     function supplyRatePerBlock() external view returns (uint256);
     function borrowRatePerBlock() external view returns (uint256);
     function getCash() external view returns (uint256);
+    function interestRateModel() external view returns (address);
+}
+
+interface IInterestRateModel {
+    /// The blocks a year this market's rates assume (8,520,000 on QIELend).
+    function blocksPerYear() external view returns (uint256);
 }
 
 interface IQieLendComptroller {
@@ -63,14 +88,14 @@ interface IQieLendComptroller {
 /// @title QieLendRates
 /// @notice Read-only helper: a market's yearly supply and borrow rates and
 ///         how much of the underlying an account has supplied.
-/// @dev QIE Mainnet makes a block about every 3.6 s; rates are per block.
+/// @dev Rates are per block. Each market's interest rate model says how many
+///      blocks a year it assumes (8,520,000 on QIELend); use that, not a guess.
 contract QieLendRates {
-    uint256 public constant BLOCKS_PER_YEAR = 8_760_000;
-
     /// Yearly rates, 1e18 = 100%.
     function ratesPerYear(IQToken market) external view returns (uint256 supply, uint256 borrow) {
-        supply = market.supplyRatePerBlock() * BLOCKS_PER_YEAR;
-        borrow = market.borrowRatePerBlock() * BLOCKS_PER_YEAR;
+        uint256 blocks = IInterestRateModel(market.interestRateModel()).blocksPerYear();
+        supply = market.supplyRatePerBlock() * blocks;
+        borrow = market.borrowRatePerBlock() * blocks;
     }
 
     /// Underlying an account has supplied (at the last accrued rate).
@@ -209,7 +234,11 @@ const PANEL = panelHtml({
 </div>
 `,
   script: String.raw`
-var MAINNET = 1990, BLOCKS_PER_YEAR = 8760000n;
+var MAINNET = 1990;
+// What QIELend's interest rate models return for blocksPerYear(); used only
+// if that read fails.
+var DEFAULT_BLOCKS_PER_YEAR = "8520000";
+${LEND_ERRORS_JS}
 var COMPTROLLER = "${QIELEND.comptroller}", WQIE = "${QIELEND.wqie}", ORACLE = "${QIELEND.oracle}";
 var MARKETS = ${JSON.stringify(QIELEND.markets)};
 var Q = [
@@ -223,6 +252,7 @@ var Q = [
   { type: "function", name: "totalReserves", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "borrowBalanceStored", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "interestRateModel", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
   { type: "function", name: "mint", stateMutability: "nonpayable", inputs: [{ name: "mintAmount", type: "uint256" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "redeemUnderlying", stateMutability: "nonpayable", inputs: [{ name: "redeemAmount", type: "uint256" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "borrow", stateMutability: "nonpayable", inputs: [{ name: "borrowAmount", type: "uint256" }], outputs: [{ type: "uint256" }] },
@@ -241,11 +271,10 @@ var COMP = [
   { type: "function", name: "markets", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "bool" }, { type: "uint256" }, { type: "bool" }] },
   { type: "function", name: "enterMarkets", stateMutability: "nonpayable", inputs: [{ name: "qTokens", type: "address[]" }], outputs: [{ type: "uint256[]" }] }
 ];
+var IRM = [{ type: "function", name: "blocksPerYear", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }];
 var ORACLE_ABI = [{ type: "function", name: "getUnderlyingPrice", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] }];
 function read(address, abi, fn, args) { return DevStation.read({ chainId: MAINNET, address: address, abi: abi, functionName: fn, args: args || [] }); }
-function apr(perBlock) { var bps = BigInt(perBlock) * BLOCKS_PER_YEAR / 10n ** 14n; return (Number(bps) / 100).toFixed(2) + "%"; }
-// What the panel shows: the yearly rate compounded daily, as a fraction.
-function apy(perBlock) { var r = Number(BigInt(perBlock) * BLOCKS_PER_YEAR / 10n ** 12n) / 1e6; return Math.pow(1 + r / 365, 365) - 1; }
+function apy(r, perBlock) { return apyOf(perBlock, r.blocksPerYear); }
 function pct(f, d) { return (f * 100).toFixed(d == null ? 2 : d) + "%"; }
 function quiet(p, fallback) { return p.catch(function () { return fallback; }); }
 
@@ -253,7 +282,9 @@ var meta = {};
 async function info(m) {
   if (!meta[m.address]) {
     var u = await read(m.address, Q, "underlying");
-    meta[m.address] = { underlying: u, decimals: Number(await read(u, ERC20, "decimals")) };
+    var bpy = await quiet(read(m.address, Q, "interestRateModel").then(function (irm) { return read(irm, IRM, "blocksPerYear"); }), null);
+    if (bpy == null || String(bpy) === "0") bpy = DEFAULT_BLOCKS_PER_YEAR;
+    meta[m.address] = { underlying: u, decimals: Number(await read(u, ERC20, "decimals")), blocksPerYear: String(bpy) };
   }
   return meta[m.address];
 }
@@ -265,7 +296,8 @@ async function loadMarket(m, who) {
     who ? read(m.address, Q, "balanceOf", [who]) : "0", who ? read(m.address, Q, "borrowBalanceStored", [who]) : "0",
     who ? read(COMPTROLLER, COMP, "checkMembership", [who, m.address]) : false]);
   var rate = BigInt(r[2]);
-  return { m: m, decimals: i.decimals, underlying: i.underlying, supplyApr: apr(r[0]), borrowApr: apr(r[1]),
+  return { m: m, decimals: i.decimals, underlying: i.underlying, blocksPerYear: i.blocksPerYear,
+    supplyApr: aprOf(r[0], i.blocksPerYear), borrowApr: aprOf(r[1], i.blocksPerYear),
     total: (BigInt(r[3]) * rate / 10n ** 18n).toString(), mine: (BigInt(r[4]) * rate / 10n ** 18n).toString(),
     owed: String(r[5]), collateral: r[6], supplyRate: String(r[0]), borrowRate: String(r[1]) };
 }
@@ -292,7 +324,7 @@ async function account(who) {
 }
 
 // ── panel ──
-var rows = [], current = MARKETS[0].address, tab = "supply", wallet = {};
+var rows = [], current = MARKETS[0].address, tab = "supply", wallet = {}, repayAll = false;
 function selected() { var a = current; return MARKETS.filter(function (m) { return m.address === a; })[0]; }
 function rowOf(m) { return rows.filter(function (r) { return r.m.address === m.address; })[0]; }
 
@@ -300,7 +332,7 @@ function skeletonRows() {
   var box = clear($("markets"));
   MARKETS.forEach(function (m) {
     box.appendChild(h("div", { className: "mk-row" }, [
-      h("div", { className: "asset" }, [tokenBadge(m.underlying, 34), h("div", {}, [h("div", { className: "nm", text: m.underlying }), h("div", { className: "sub", text: m.symbol })])]),
+      h("div", { className: "asset" }, [tokenBadge(m.underlying, 34, m.token), h("div", {}, [h("div", { className: "nm", text: m.underlying }), h("div", { className: "sub", text: m.symbol })])]),
       h("span", { className: "sk", style: "width:52px" }), h("span", { className: "sk", style: "width:52px" }),
       h("span", { className: "sk", style: "width:100%;max-width:160px" }), h("span", { className: "sk", style: "width:60px;justify-self:end" }), h("span")
     ]));
@@ -312,7 +344,7 @@ function renderRows() {
     var mine = BigInt(r.mine) > 0n, owes = BigInt(r.owed) > 0n;
     var utilPct = r.util == null ? null : Math.max(0, Math.min(1, r.util));
     var totalUsd = usdOf(r, r.total);
-    var asset = h("div", { className: "asset" }, [tokenBadge(r.m.underlying, 34), h("div", { style: "min-width:0" }, [
+    var asset = h("div", { className: "asset" }, [tokenBadge(r.m.underlying, 34, r.m.token), h("div", { style: "min-width:0" }, [
       h("div", { className: "row", style: "gap:6px" }, [h("span", { className: "nm", text: r.m.underlying }), r.collateral ? h("span", { className: "pill ok sm", title: "Counts as collateral", text: "Collateral" }) : null]),
       h("div", { className: "sub", text: r.m.symbol + (r.cf != null ? " · " + pct(r.cf, 0) + " LTV" : "") })])]);
     var pos = h("div", { className: "pos num" }, [h("div", { className: "lbl", text: "You" })]);
@@ -325,8 +357,8 @@ function renderRows() {
     box.appendChild(h("div", { className: "mk-row", role: "button", tabindex: "0", "aria-label": "Open " + r.m.underlying + " market", onclick: function () { openSheet(r.m.address, "supply"); },
       onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(r.m.address, "supply"); } } }, [
       asset,
-      h("div", {}, [h("div", { className: "lbl", text: "Supply APY" }), h("span", { className: "apy s num", title: r.supplyApr + " a year, before compounding", text: pct(apy(r.supplyRate)) })]),
-      h("div", {}, [h("div", { className: "lbl", text: "Borrow APY" }), h("span", { className: "apy b num", title: r.borrowApr + " a year, before compounding", text: pct(apy(r.borrowRate)) })]),
+      h("div", {}, [h("div", { className: "lbl", text: "Supply APY" }), h("span", { className: "apy s num", title: r.supplyApr + " a year, before compounding", text: pct(apy(r, r.supplyRate)) })]),
+      h("div", {}, [h("div", { className: "lbl", text: "Borrow APY" }), h("span", { className: "apy b num", title: r.borrowApr + " a year, before compounding", text: pct(apy(r, r.borrowRate)) })]),
       h("div", { className: "util" }, [
         h("div", { className: "top num" }, [h("span", { text: (totalUsd != null ? usd(totalUsd) : compact(toNum(DevStation.format(r.total, r.decimals, 2))) + " " + r.m.underlying) }),
           h("span", { text: utilPct == null ? "" : pct(utilPct, 0) + " used" })]),
@@ -353,7 +385,7 @@ function paintSummary(liq) {
     var s = usdOf(r, r.mine), b = usdOf(r, r.owed);
     if (s == null || b == null) { priced = false; return; }
     if (BigInt(r.mine) > 0n) n++;
-    sup += s; bor += b; earn += s * apy(r.supplyRate); cost += b * apy(r.borrowRate);
+    sup += s; bor += b; earn += s * apy(r, r.supplyRate); cost += b * apy(r, r.borrowRate);
   });
   if (!priced) { $("sSupplied").textContent = "–"; $("sBorrowed").textContent = "–"; $("sNet").textContent = "–"; paintGauge(null); return; }
   $("sSupplied").textContent = usd(sup); $("sSuppliedSub").textContent = n ? "in " + n + (n === 1 ? " market" : " markets") : "Nothing supplied yet";
@@ -402,24 +434,67 @@ async function refresh() {
   loading = false;
 }
 
-async function send(label, address, abi, fn, args, value) {
+// QIELend refuses an action by returning an error code, not by reverting,
+// so a mined transaction proves nothing. For QIELend calls (check set):
+// simulate from the user's account and send only if every code is 0, then
+// look for a Failure log in the receipt.
+async function send(label, address, abi, fn, args, value, check) {
+  if (check) {
+    setStatus("status", label + ": checking with QIELend…");
+    var sim;
+    try { sim = await DevStation.simulate({ chainId: MAINNET, address: address, abi: abi, functionName: fn, args: args, value: value }); }
+    catch (e) { throw new Error(label + " not sent: it would fail. " + errText(e)); }
+    var problem = lendResultProblem(sim, check);
+    if (problem) throw new Error(label + " not sent. " + problem);
+  }
   setStatus("status", label + ": approve it on the review screen…");
   var hash = await DevStation.write({ chainId: MAINNET, address: address, abi: abi, functionName: fn, args: args, value: value });
   setStatus("status", label + "… " + short(hash));
   var r = await DevStation.wait({ chainId: MAINNET, hash: hash });
   if (r.status !== "success") throw new Error(label + " reverted.");
+  if (check) {
+    var failed = lendFailureInLogs(r.logs, [address], check === "collateral");
+    if (failed) throw new Error(label + " failed: QIELend refused it on chain: " + failed + ". Only the network fee was spent.");
+  }
   return hash;
+}
+async function ensureBalance(i, m, amount) {
+  var have = BigInt(await read(i.underlying, ERC20, "balanceOf", [ctx.account]));
+  if (have < BigInt(amount)) throw new Error("Your wallet holds " + DevStation.format(have.toString(), i.decimals, 6) + " " + m.underlying + ": not enough.");
 }
 async function ensureAllowance(token, spender, amount, symbol) {
   var a = await read(token, ERC20, "allowance", [ctx.account, spender]);
   if (BigInt(a) < BigInt(amount)) await send("Let QIELend move your " + symbol, token, ERC20, "approve", [spender, amount]);
 }
+// Repaying everything: repayBorrow(type(uint256).max) repays the debt with
+// the interest accrued up to that block. The approval covers what is owed now
+// plus 0.1%, for the interest that accrues before it is mined.
+function repayAllowance(owed) { var o = BigInt(owed); return (o + o / 1000n + 1n).toString(); }
 var RUN = {
-  supply: async function (m, i, amount) { await ensureAllowance(i.underlying, m.address, amount, m.underlying); return send("Supply", m.address, Q, "mint", [amount]); },
-  withdraw: function (m, i, amount) { return send("Withdraw", m.address, Q, "redeemUnderlying", [amount]); },
-  borrow: function (m, i, amount) { return send("Borrow", m.address, Q, "borrow", [amount]); },
-  repay: async function (m, i, amount) { await ensureAllowance(i.underlying, m.address, amount, m.underlying); return send("Repay", m.address, Q, "repayBorrow", [amount]); },
-  collateral: function (m) { return send("Use " + m.underlying + " as collateral", COMPTROLLER, COMP, "enterMarkets", [[m.address]]); },
+  supply: async function (m, i, amount) { await ensureBalance(i, m, amount); await ensureAllowance(i.underlying, m.address, amount, m.underlying); return send("Supply", m.address, Q, "mint", [amount], undefined, "supply"); },
+  withdraw: function (m, i, amount) { return send("Withdraw", m.address, Q, "redeemUnderlying", [amount], undefined, "withdraw"); },
+  borrow: function (m, i, amount) { return send("Borrow", m.address, Q, "borrow", [amount], undefined, "borrow"); },
+  repay: async function (m, i, amount) {
+    if (repayAll) {
+      var owed = String(await read(m.address, Q, "borrowBalanceStored", [ctx.account]));
+      if (owed === "0") throw new Error("You owe nothing on this market.");
+      var cover = repayAllowance(owed);
+      await ensureBalance(i, m, cover);
+      await ensureAllowance(i.underlying, m.address, cover, m.underlying);
+      return send("Repay all", m.address, Q, "repayBorrow", [MAX_UINT], undefined, "repay");
+    }
+    var debt = BigInt(await read(m.address, Q, "borrowBalanceStored", [ctx.account]));
+    if (BigInt(amount) > debt) throw new Error("You owe " + DevStation.format(debt.toString(), i.decimals, 6) + " " + m.underlying + ": enter that or less, or use Max to repay all.");
+    await ensureBalance(i, m, amount);
+    await ensureAllowance(i.underlying, m.address, amount, m.underlying);
+    return send("Repay", m.address, Q, "repayBorrow", [amount], undefined, "repay");
+  },
+  collateral: async function (m) {
+    var hash = await send("Use " + m.underlying + " as collateral", COMPTROLLER, COMP, "enterMarkets", [[m.address]], undefined, "collateral");
+    // enterMarkets logs nothing when it refuses a market: read the result back.
+    if (!(await read(COMPTROLLER, COMP, "checkMembership", [ctx.account, m.address]))) throw new Error("The transaction was mined but QIELend did not enable " + m.underlying + " as collateral.");
+    return hash;
+  },
   wrap: function (m, i, amount) { return send("Wrap QIE", WQIE, ERC20, "deposit", [], amount); }
 };
 var acting = false;
@@ -430,10 +505,12 @@ function action(btn, kind) {
     var m = selected(); acting = true; busy(btn, true, "Confirm in your wallet");
     try {
       var i = await info(m);
-      var amount = k === "collateral" ? null : DevStation.parse($("amount").value, i.decimals);
+      var all = k === "repay" && repayAll;
+      var amount = k === "collateral" || all ? null : DevStation.parse($("amount").value, i.decimals);
       var hash = await RUN[k](m, i, amount);
-      setStatus("status", "Done. Transaction " + short(hash), "ok");
-      toast(TITLES[k] + " " + (k === "collateral" ? m.underlying : $("amount").value + " " + (k === "wrap" ? "QIE" : m.underlying)) + ": done", "ok", txAction(MAINNET, hash));
+      setStatus("status", "Done: confirmed on QIE Mainnet. Transaction " + short(hash), "ok");
+      toast(TITLES[k] + " " + (k === "collateral" ? m.underlying : all ? "all " + m.underlying + " owed" : $("amount").value + " " + (k === "wrap" ? "QIE" : m.underlying)) + ": done", "ok", txAction(MAINNET, hash));
+      repayAll = false;
       refresh(); loadWallet(m);
     } catch (e) { setStatus("status", errText(e), "bad"); }
     acting = false; busy(btn, false); paintSheet();
@@ -454,6 +531,8 @@ function maxFor(r) {
   if (tab === "repay") return w == null ? r.owed : (BigInt(w) < BigInt(r.owed) ? w : r.owed);
   return null;
 }
+// Repay all is offered when the wallet covers the debt plus the margin above.
+function canRepayAll(r) { var w = wallet[r.m.address]; return w != null && BigInt(r.owed) > 0n && BigInt(w) >= BigInt(repayAllowance(r.owed)); }
 function amountOk() { var v = $("amount").value.trim(); return /^\d*\.?\d*$/.test(v) && /[1-9]/.test(v); }
 function paintSheet() {
   var m = selected(), r = rowOf(m);
@@ -463,7 +542,7 @@ function paintSheet() {
   $("borrowWarn").classList.toggle("hidden", tab !== "borrow");
   $("wrapRow").classList.toggle("hidden", !(m.underlying === "WQIE" && tab === "supply"));
   if (!r) return;
-  $("rateVal").textContent = pct(apy(tab === "borrow" || tab === "repay" ? r.borrowRate : r.supplyRate));
+  $("rateVal").textContent = pct(apy(r, tab === "borrow" || tab === "repay" ? r.borrowRate : r.supplyRate));
   $("rateVal").className = "num " + (tab === "borrow" || tab === "repay" ? "warn" : "ok");
   $("mineVal").textContent = ctx.account ? DevStation.format(r.mine, r.decimals, 6) + " " + m.underlying : "–";
   $("owedVal").textContent = ctx.account ? DevStation.format(r.owed, r.decimals, 6) + " " + m.underlying : "–";
@@ -479,17 +558,20 @@ function paintSheet() {
   var v = usdOf(r, amountOk() ? safeParse($("amount").value, r.decimals) : "0");
   $("amtUsd").textContent = v ? "≈ " + usd(v) : " ";
   if (acting) return;
+  if (tab !== "repay" || !canRepayAll(r)) repayAll = false;
+  $("avail").title = tab === "repay" && canRepayAll(r) ? "Max repays everything you owe, interest included" : "";
   var b = $("act"), label = TITLES[tab] + " " + m.underlying, disabled = false;
+  if (repayAll) label = "Repay all " + m.underlying + " owed";
   if (!ctx.account) label = "Connect wallet";
-  else if (!amountOk()) { label = "Enter an amount"; disabled = true; }
+  else if (!repayAll && !amountOk()) { label = "Enter an amount"; disabled = true; }
   else if (onWrongNetwork()) label = "Switch to Mainnet";
   clear(b).appendChild(document.createTextNode(label)); b.disabled = disabled; b.classList.toggle("muted-state", disabled);
 }
 function safeParse(v, d) { try { return DevStation.parse(v, d); } catch (e) { return "0"; } }
 function openSheet(address, t) {
-  current = address; tab = t || "supply"; setStatus("status", "");
+  current = address; tab = t || "supply"; repayAll = false; setStatus("status", "");
   var m = selected();
-  clear($("shBadge")).appendChild(tokenBadge(m.underlying, 38));
+  clear($("shBadge")).appendChild(tokenBadge(m.underlying, 38, m.token));
   $("shTitle").textContent = m.underlying;
   $("shSub").textContent = m.symbol + " market · " + short(m.address);
   $("sheet").classList.remove("hidden");
@@ -497,12 +579,19 @@ function openSheet(address, t) {
   setTimeout(function () { $("amount").focus(); $("amount").select(); }, 60);
 }
 function closeSheet() { $("sheet").classList.add("hidden"); }
-Array.prototype.forEach.call($("tabs").children, function (b) { b.addEventListener("click", function () { tab = b.getAttribute("data-tab"); setStatus("status", ""); paintSheet(); }); });
+Array.prototype.forEach.call($("tabs").children, function (b) { b.addEventListener("click", function () { tab = b.getAttribute("data-tab"); repayAll = false; setStatus("status", ""); paintSheet(); }); });
 $("shClose").addEventListener("click", closeSheet);
 $("sheet").addEventListener("click", function (e) { if (e.target === $("sheet")) closeSheet(); });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
-$("amount").addEventListener("input", paintSheet);
-$("max").addEventListener("click", function () { var r = rowOf(selected()), mx = r && maxFor(r); if (mx != null) { $("amount").value = DevStation.format(mx, r.decimals, r.decimals).replace(/,/g, ""); paintSheet(); } });
+$("amount").addEventListener("input", function () { repayAll = false; paintSheet(); });
+$("max").addEventListener("click", function () {
+  var r = rowOf(selected()), mx = r && maxFor(r);
+  if (mx == null) return;
+  $("amount").value = DevStation.format(mx, r.decimals, r.decimals).replace(/,/g, "");
+  repayAll = tab === "repay" && canRepayAll(r);
+  if (repayAll) setStatus("status", "Repays everything you owe, with the interest accrued until it is mined.");
+  paintSheet();
+});
 $("act").addEventListener("click", function () { if (!ctx.account) toast("Connect a wallet in DevStation to use QIELend.", "info"); });
 action($("act"), "tab");
 action($("collateral"), "collateral");
@@ -550,7 +639,8 @@ const marketCalls = {
   redeem: "Withdraws your supply from QIELend.",
   borrow:
     "Borrows the amount shown from QIELend against your collateral. Interest accrues until you repay.",
-  repayBorrow: "Repays the amount shown of what you borrowed from QIELend.",
+  repayBorrow:
+    "Repays the amount shown of what you borrowed from QIELend. The largest possible amount (2^256 − 1) means repay everything you owe, interest included.",
 };
 
 export const qielendPlugin: PluginManifest = {
@@ -590,8 +680,8 @@ export const qielendPlugin: PluginManifest = {
     context: [
       "QIELend is QIE's lending market on QIE Mainnet (chain 1990), a Compound V2 fork. Markets are qTokens (8 decimals) with Compound's CErc20 interface; there is no native-QIE market: wrap QIE into WQIE first.",
       `Comptroller (proxy) ${QIELEND.comptroller}. Markets: ${QIELEND.markets.map((m) => `${m.symbol} ${m.address} (${m.underlying})`).join("; ")}. WQIE ${QIELEND.wqie}.`,
-      "Supply: approve the qToken for the underlying, then qToken.mint(amount). Withdraw: redeemUnderlying(amount). Borrow: comptroller.enterMarkets([collateralQToken]) then qToken.borrow(amount). Repay: approve, then repayBorrow(amount). These return 0 on success (Compound error codes): check it.",
-      "Rates are per block; QIE Mainnet makes a block about every 3.6 s (≈ 8,760,000 a year). Declare interfaces in the same file.",
+      "Supply: approve the qToken for the underlying, then qToken.mint(amount). Withdraw: redeemUnderlying(amount). Borrow: comptroller.enterMarkets([collateralQToken]) then qToken.borrow(amount). Repay: approve, then repayBorrow(amount); repayBorrow(type(uint256).max) repays the whole debt. These return 0 on success and do not revert when QIELend refuses: check the return value (a Compound error code; enterMarkets returns one per market).",
+      "Rates are per block. For yearly rates multiply by the market's interestRateModel().blocksPerYear() (8,520,000 on QIELend), not a block-time estimate. Declare interfaces in the same file.",
     ].join("\n"),
   },
   snippets: [

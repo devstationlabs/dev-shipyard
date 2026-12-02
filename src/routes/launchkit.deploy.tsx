@@ -15,8 +15,8 @@ import {
   Info,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useAccount, useDeployContract, usePublicClient } from "wagmi";
-import { encodeDeployData, type Abi } from "viem";
+import { useAccount, useDeployContract, useGasPrice, usePublicClient } from "wagmi";
+import { encodeDeployData, formatEther, type Abi } from "viem";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { CodeBlock } from "@/components/shared/CodeBlock";
 import { TerminalOutput, type TerminalLine } from "@/components/shared/TerminalOutput";
@@ -32,7 +32,7 @@ import {
   type ConstructorArg,
   type ArgDefaultSource,
 } from "@/lib/data/templates";
-import { DEFAULT_GAS_GWEI, nativeSymbol, qieMainnet } from "@/lib/chains";
+import { nativeSymbol, qieMainnet } from "@/lib/chains";
 import { chainById } from "@/lib/active-chain";
 import { labelCategoryForTemplate } from "@/lib/labels/categories";
 import { qusdcAddress, qieIdAddress, qieMainnetContract } from "@/lib/contracts";
@@ -41,7 +41,7 @@ import { useActiveChain } from "@/hooks/useActiveChain";
 import { useProjectRegistry } from "@/hooks/useProjectRegistry";
 import { useContractLabels } from "@/hooks/useContractLabels";
 import { useSponsorTopup } from "@/hooks/useSponsorTopup";
-import { ONCHAIN_WRITE_GAS } from "@/lib/contracts";
+import { ONCHAIN_WRITE_GAS, padGasEstimate } from "@/lib/contracts";
 import { paddedTopupCost, isSponsorEligibleChain } from "@/lib/sponsor/pricing";
 import { useUserTemplates } from "@/lib/user-templates";
 import { NetworkMismatchModal } from "@/components/web3/NetworkMismatchModal";
@@ -51,6 +51,7 @@ import { compile } from "@/lib/compiler";
 import { paidListingFor } from "@/lib/marketplace/paid";
 import { encodeConstructorArgs } from "@/lib/verify/constructorArgs";
 import { txErrorMessage } from "@/lib/web3/tx-error";
+import { deployReceiptProblem } from "@/lib/web3/deploy-receipt";
 import { starterArgs } from "@/lib/starters";
 import { parseTemplateArgs } from "@/lib/template-args";
 import { LogoLoader } from "@/components/shared/LogoLoader";
@@ -101,6 +102,9 @@ function DeployWizard() {
   }, [hydrateTemplates]);
   const { deployContractAsync } = useDeployContract();
   const publicClient = usePublicClient();
+  // The live gas price for the cost preview (Mainnet 1.125 gwei, Testnet a
+  // few wei): a fixed guess overstated testnet costs by eight orders.
+  const { data: liveGasPrice } = useGasPrice({ chainId: chain.id as 1983 | 1990 });
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [mismatchOpen, setMismatchOpen] = useState(false);
@@ -375,7 +379,7 @@ function DeployWizard() {
           args: encodedArgs as unknown[],
         });
         const estimate = await publicClient.estimateGas({ account: address, data: deployData });
-        gasLimit = estimate * 4n;
+        gasLimit = padGasEstimate(estimate);
       } catch {
         /* fall back to wallet-side estimation */
       }
@@ -389,9 +393,14 @@ function DeployWizard() {
       log(`[${ts()}] [Deploy] Transaction submitted: ${hash}`, "success");
       log(`[${ts()}] [Deploy] Waiting for confirmation...`);
 
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      if (!receipt.contractAddress) {
-        log(`[${ts()}] [Error] No contract address in receipt`, "error");
+      const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
+      // A mined transaction is not a deployed contract: a constructor that
+      // reverts still has a receipt (status "reverted", and on some nodes a
+      // contractAddress with no code behind it). Same check as DeployPanel.
+      const failure = deployReceiptProblem(receipt);
+      if (failure) {
+        log(`[${ts()}] [Error] ${failure}`, "error");
+        toast.error("Deploy reverted: no contract was created");
         return;
       }
       const deployedAddr = receipt.contractAddress as `0x${string}`;
@@ -430,16 +439,28 @@ function DeployWizard() {
           `[${ts()}] [Verify] Name it "${projectName || template.name}" in the explorer? (optional)`,
         );
         try {
-          await submitLabel({
+          // A community label from the person's own wallet: only DevStation's
+          // auto-labeler may pre-approve one, and the registry reverts for
+          // anyone else. submitLabel resolves only once the label is mined.
+          const named = await submitLabel({
             contractAddress: deployedAddr,
             name: projectName || template.name,
             category: labelCategoryForTemplate(template.category),
             description: template.description,
-            autoLabeled: true,
           });
-          log(`[${ts()}] [Verify] ✓ Name registered in ContractLabelRegistry`, "success");
-        } catch {
-          log(`[${ts()}] [Verify] Name registration skipped (rejected or unavailable)`, "warning");
+          if (named) {
+            log(
+              `[${ts()}] [Verify] ✓ Name registered in ContractLabelRegistry (community label)`,
+              "success",
+            );
+          } else {
+            log(`[${ts()}] [Verify] No label registry on this network: name not registered`);
+          }
+        } catch (err) {
+          log(
+            `[${ts()}] [Verify] Name not registered: ${txErrorMessage(err, "rejected or unavailable")}`,
+            "warning",
+          );
         }
       }
 
@@ -549,7 +570,10 @@ function DeployWizard() {
 
   /* ─────── STAGE: CONFIGURE ─────── */
   if (stage === "configure" && template) {
-    const gasCostNative = (template.estimatedGas * DEFAULT_GAS_GWEI) / 1e9;
+    const gasCostNative =
+      liveGasPrice !== undefined
+        ? Number(formatEther(BigInt(template.estimatedGas) * liveGasPrice))
+        : null;
     const argCheck = parseTemplateArgs(template.args, args);
     const argErrors = showArgErrors && !argCheck.ok ? argCheck.errors : {};
     return (
@@ -673,7 +697,11 @@ function DeployWizard() {
                   label="Est. Cost"
                   value={
                     <span>
-                      ~{gasCostNative.toFixed(6)} {nativeSymbol(chain.id)}
+                      {gasCostNative === null
+                        ? "reading gas price…"
+                        : gasCostNative > 0 && gasCostNative < 0.000001
+                          ? `<0.000001 ${nativeSymbol(chain.id)}`
+                          : `~${gasCostNative.toFixed(6)} ${nativeSymbol(chain.id)}`}
                     </span>
                   }
                 />

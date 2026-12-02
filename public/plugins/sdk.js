@@ -16,7 +16,10 @@
  *   DevStation.balance({ chainId, address? })  -> wei as a decimal string
  *   DevStation.write({ chainId, address, abi, functionName, args, value })   "wallet"
  *                                              -> transaction hash, after the review screen
- *   DevStation.wait({ chainId, hash })         -> { status, blockNumber, contractAddress }
+ *   DevStation.simulate({ chainId, address, abi, functionName, args, value })   "wallet"
+ *                                              -> what the write would return, from the
+ *                                                 connected wallet, without sending it
+ *   DevStation.wait({ chainId, hash })         -> { status, blockNumber, contractAddress, logs }
  *   DevStation.writeFile(path, content)        "editor": lands in plugins/<your id>/<path>
  *   DevStation.print(text, status)             "terminal": info | success | warning | error
  *   DevStation.command(name, async (args, io) => { io.print("…") })        "terminal"
@@ -113,6 +116,9 @@
     },
     write: function (o) {
       return call("wallet_write", o);
+    },
+    simulate: function (o) {
+      return call("chain_simulate", o);
     },
     wait: function (o) {
       return call("chain_receipt", o);

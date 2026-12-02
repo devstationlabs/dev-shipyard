@@ -1,9 +1,15 @@
 import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useAccount, usePublicClient, useWriteContract } from "wagmi";
+import { useAccount, useConfig, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { getAccount } from "wagmi/actions";
 import { templateRegistryAbi } from "@/lib/abis/templateRegistry";
 import { templateRegistryAddress, isContractConfigured } from "@/lib/contracts";
 import { useNetworkPref } from "@/lib/active-chain";
+import { networkFullName } from "@/lib/marketplace/networks";
+import { sendRegistryWrite } from "@/lib/onchain/registry-write";
+
+/** How long a registry write's receipt is waited for. */
+const RECEIPT_TIMEOUT_MS = 120_000;
 
 // The on-chain template marketplace.
 //
@@ -54,7 +60,33 @@ export function useTemplateRegistry() {
   const registry = templateRegistryAddress(chainId);
   const configured = isContractConfigured(registry);
   const client = usePublicClient({ chainId });
+  const config = useConfig();
+  const { switchChainAsync } = useSwitchChain();
   const { writeContractAsync } = useWriteContract();
+
+  // Every write: the registry must have code on this network (it is deployed
+  // on QIE Mainnet only), the wallet is switched to it first, the transaction
+  // names its chainId, and it counts only once its receipt says success. As
+  // useMarketplace does for marketplace payments.
+  const write = useCallback(
+    (send: (chainId: number) => Promise<`0x${string}`>) => {
+      if (!client) throw new Error("This network cannot be reached right now.");
+      return sendRegistryWrite({
+        chainId,
+        address: configured ? registry : "",
+        what: "The template registry",
+        networkName: networkFullName(chainId),
+        account: address,
+        getCode: (a) => client.getCode({ address: a }),
+        walletChainId: () => getAccount(config).chainId,
+        switchChain: (id) => switchChainAsync({ chainId: id }),
+        send,
+        waitForReceipt: (hash) =>
+          client.waitForTransactionReceipt({ hash, timeout: RECEIPT_TIMEOUT_MS }),
+      });
+    },
+    [address, chainId, client, config, configured, registry, switchChainAsync],
+  );
 
   /** Listing metadata only: deliberately without the source bodies, which
    *  would be tens of kilobytes of ABI-encoded strings in a single call. */
@@ -128,44 +160,53 @@ export function useTemplateRegistry() {
       abiJson: string;
       priceWei: bigint;
     }) => {
-      if (!configured) throw new Error("No template registry on this network.");
       if (!address) throw new Error("Connect a wallet to publish.");
-      return writeContractAsync({
-        address: registry,
-        abi: templateRegistryAbi,
-        functionName: "publish",
-        args: [t.name, t.description, t.source, t.abiJson, t.priceWei],
-        gas: publishGasFor(t.source.length),
-      });
+      return write((id) =>
+        writeContractAsync({
+          chainId: id,
+          address: registry,
+          abi: templateRegistryAbi,
+          functionName: "publish",
+          args: [t.name, t.description, t.source, t.abiJson, t.priceWei],
+          gas: publishGasFor(t.source.length),
+        }),
+      );
     },
-    [address, configured, registry, writeContractAsync],
+    [address, registry, write, writeContractAsync],
   );
 
-  /** Pay for and record a deploy against template `id`. */
+  /** Pay for template `id` and record a deploy against it. It deploys
+   *  nothing: the contract is deployed in a separate transaction. Resolves
+   *  once the payment is confirmed on chain. */
   const payForDeploy = useCallback(
-    async (id: number, priceWei: bigint) => {
-      if (!configured) throw new Error("No template registry on this network.");
-      return writeContractAsync({
-        address: registry,
-        abi: templateRegistryAbi,
-        functionName: "deployWithTemplate",
-        args: [BigInt(id)],
-        value: priceWei,
-        gas: 600_000n,
-      });
-    },
-    [configured, registry, writeContractAsync],
+    async (id: number, priceWei: bigint) =>
+      write((chain) =>
+        writeContractAsync({
+          chainId: chain,
+          address: registry,
+          abi: templateRegistryAbi,
+          functionName: "deployWithTemplate",
+          args: [BigInt(id)],
+          value: priceWei,
+          gas: 600_000n,
+        }),
+      ),
+    [registry, write, writeContractAsync],
   );
 
-  const withdraw = useCallback(async () => {
-    if (!configured) throw new Error("No template registry on this network.");
-    return writeContractAsync({
-      address: registry,
-      abi: templateRegistryAbi,
-      functionName: "withdraw",
-      gas: 200_000n,
-    });
-  }, [configured, registry, writeContractAsync]);
+  const withdraw = useCallback(
+    async () =>
+      write((chain) =>
+        writeContractAsync({
+          chainId: chain,
+          address: registry,
+          abi: templateRegistryAbi,
+          functionName: "withdraw",
+          gas: 200_000n,
+        }),
+      ),
+    [registry, write, writeContractAsync],
+  );
 
   /** What this wallet is owed from template sales. */
   const earnings = useQuery({

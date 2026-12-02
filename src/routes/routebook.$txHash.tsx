@@ -17,7 +17,7 @@ import { AddressChip } from "@/components/shared/AddressChip";
 import { TxHashChip } from "@/components/shared/TxHashChip";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { type RouteCall, type DecodedArg } from "@/lib/data/transactions";
-import { useLabelName } from "@/hooks/useContractLabels";
+import { useLabel } from "@/hooks/useContractLabels";
 import { SUPPORTED_CHAINS, nativeSymbol } from "@/lib/chains";
 import { decodeTransaction, type TraceInfo } from "@/lib/api/decode.functions";
 import { storage } from "@/lib/storage";
@@ -374,7 +374,13 @@ function RouteNode({ call, depth }: { call: RouteCall; depth: number }) {
   // Names come from the decoder (onchain ContractLabelRegistry + built-in
   // DevStation registries + token symbols); fall back to the live label
   // registry for contracts the decoder could not name itself.
-  const registryName = useLabelName(call.contractAddress);
+  const registryLabel = useLabel(call.contractAddress);
+  // A community label (not approved by the registry) is tagged as one.
+  const registryName = registryLabel
+    ? registryLabel.approved
+      ? registryLabel.name
+      : `${registryLabel.name} (community, unverified)`
+    : null;
   const resolvedName = call.contractName || registryName || undefined;
 
   const borderColor =

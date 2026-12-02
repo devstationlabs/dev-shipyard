@@ -120,6 +120,8 @@ export function formatAmount(amount: bigint, currency: Currency): string {
   const [whole, fraction = ""] = text.split(".");
   // At most 4 decimals on screen; exact amounts live in the transaction.
   const trimmed = fraction.slice(0, 4).replace(/0+$/, "");
+  // A price too small to show is not free: never print it as 0.
+  if (amount > 0n && !trimmed && /^0+$/.test(whole)) return "<0.0001";
   return trimmed
     ? `${Number(whole).toLocaleString("en-US")}.${trimmed}`
     : Number(whole).toLocaleString("en-US");

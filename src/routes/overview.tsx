@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useAccount } from "wagmi";
 import { formatDistanceToNow } from "date-fns";
 import {
+  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   Boxes,
@@ -17,7 +19,6 @@ import {
   Users,
 } from "lucide-react";
 import { BuilderName } from "@/components/builder/BuilderName";
-import { TEMPLATES, templateLabel } from "@/lib/data/templates";
 import {
   DEFAULT_GAS_GWEI,
   SUPPORTED_CHAINS,
@@ -27,8 +28,17 @@ import {
 } from "@/lib/chains";
 import { formatGas } from "@/lib/format-gas";
 import { useCombinedDeployStats } from "@/hooks/useProjectRegistry";
-import { getAllDeploymentsCombined, getNetworkStatus } from "@/lib/api/chain.functions";
-import { isContractConfigured, projectRegistryAddress } from "@/lib/contracts";
+import { getNetworkStatus } from "@/lib/api/chain.functions";
+import { getOverview, getOverviewTable, type OverviewGap } from "@/lib/api/overview.functions";
+import {
+  DAY,
+  TABLE_PAGE as PAGE,
+  periodStart,
+  templateName,
+  type FeedRow,
+  type OverviewRange,
+  type TableView,
+} from "@/lib/overview/aggregate";
 import { slugForChainId } from "@/lib/explorer/network";
 import { shortAddr } from "@/lib/explorer/format";
 import { cn } from "@/lib/utils";
@@ -56,11 +66,8 @@ export const Route = createFileRoute("/overview")({
   component: Overview,
 });
 
-type Range = 7 | 30 | 90;
+type Range = OverviewRange;
 type NetFilter = "all" | number;
-
-const DAY = 86_400;
-const PAGE = 7;
 
 const NET_LABEL: Record<number, string> = {
   [qieMainnet.id]: "Mainnet",
@@ -71,20 +78,14 @@ const netLabel = (id: number) => NET_LABEL[id] ?? chainConfig(id).name;
 /** Categorical slots in fixed order; anything past the fifth folds into Other. */
 const CAT = ["var(--cat-1)", "var(--cat-2)", "var(--cat-3)", "var(--cat-4)", "var(--cat-5)"];
 
-function templateName(id: string, chainId: number): string {
-  if (!id || id === "custom") return "Custom contract";
-  const t = TEMPLATES.find((x) => x.id === id);
-  return t ? templateLabel(t, chainId) : id;
-}
-
-interface Deployment {
-  chainId: number;
-  contractAddress: string;
-  templateId: string;
-  projectName: string;
-  deployer: string;
-  txHash: string;
-  timestamp: number;
+/** What a network's missing rows mean, for the "partial data" note. */
+function gapText({ chainId, gap }: OverviewGap): string {
+  const name = `QIE ${netLabel(chainId)}`;
+  if (gap === "capped")
+    return `${name}: the explorer returns only the newest 5,000 registry transactions, so older deployments are not counted.`;
+  if (gap === "indexing")
+    return `${name}: still reading the registry's history from the chain, so older deployments are not counted yet.`;
+  return `${name}: deployments could not be read just now and are not counted.`;
 }
 
 function Overview() {
@@ -98,18 +99,12 @@ function Overview() {
   const [compare, setCompare] = useState(true);
 
   const stats = useCombinedDeployStats();
-  const registries = useMemo(
-    () =>
-      SUPPORTED_CHAINS.map((c) => ({
-        chainId: c.id,
-        registry: projectRegistryAddress(c.id),
-      })).filter((c) => isContractConfigured(c.registry)),
-    [],
-  );
-  const feed = useQuery({
-    queryKey: ["ecosystem-feed", registries.map((r) => `${r.chainId}:${r.registry}`).join(",")],
-    queryFn: () => getAllDeploymentsCombined({ data: { chains: registries } }),
-    enabled: registries.length > 0,
+  // The figures come worked out from the server (cached a minute per range
+  // and network), not as every deployment for this page to count.
+  const overview = useQuery({
+    queryKey: ["overview", range, net],
+    queryFn: () => getOverview({ data: { range, net } }),
+    placeholderData: keepPreviousData,
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
@@ -123,126 +118,45 @@ function Overview() {
   });
 
   // --- derived ---------------------------------------------------------------
-  // Day boundaries move once a minute, not on every render.
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 60_000);
-    return () => clearInterval(t);
-  }, []);
-  const all: Deployment[] = useMemo(
-    () =>
-      (feed.data?.deployments ?? []).flatMap((d) =>
-        typeof d.chainId === "number" ? [{ ...d, chainId: d.chainId }] : [],
-      ),
-    [feed.data],
-  );
-  const scoped = useMemo(
-    () => (net === "all" ? all : all.filter((d) => d.chainId === net)),
-    [all, net],
-  );
-  const firstDay = Math.floor((now - (range - 1) * DAY) / DAY) * DAY;
-  const prevFirstDay = firstDay - range * DAY;
-  const current = useMemo(() => scoped.filter((d) => d.timestamp >= firstDay), [scoped, firstDay]);
-  const previous = useMemo(
-    () => scoped.filter((d) => d.timestamp >= prevFirstDay && d.timestamp < firstDay),
-    [scoped, firstDay, prevFirstDay],
-  );
+  // While a new range or network loads, the last answer stays on screen, so
+  // every label below reads the answer's own range, never the control's.
+  const agg = overview.data;
+  const shownRange = agg?.range ?? range;
+  const firstDay = agg?.firstDay ?? periodStart(Math.floor(Date.now() / 1000), range);
+  const days = useMemo(() => agg?.days ?? [], [agg?.days]);
+  const prevDays = agg?.prevDays ?? [];
+  const current = agg?.current ?? 0;
+  const previous = agg?.previous ?? 0;
+  const buildersNow = agg?.buildersNow ?? 0;
+  const buildersPrev = agg?.buildersPrev ?? 0;
+  const newNow = agg?.newNow ?? 0;
+  const newPrev = agg?.newPrev ?? 0;
 
-  // Per-day series for this period and the one before it.
-  const series = useMemo(() => {
-    const bucket = () =>
-      Array.from({ length: range }, () => ({ n: 0, builders: new Set<string>(), fresh: 0 }));
-    const cur = bucket();
-    const prev = bucket();
-    const firstSeen = new Map<string, number>();
-    for (const d of scoped) {
-      const k = d.deployer.toLowerCase();
-      if (!firstSeen.has(k) || d.timestamp < firstSeen.get(k)!) firstSeen.set(k, d.timestamp);
-    }
-    for (const d of scoped) {
-      const i = Math.floor((d.timestamp - firstDay) / DAY);
-      const j = Math.floor((d.timestamp - prevFirstDay) / DAY);
-      const target = i >= 0 && i < range ? cur[i] : j >= 0 && j < range ? prev[j] : null;
-      if (!target) continue;
-      target.n++;
-      target.builders.add(d.deployer.toLowerCase());
-    }
-    let newNow = 0;
-    let newPrev = 0;
-    for (const t of firstSeen.values()) {
-      const i = Math.floor((t - firstDay) / DAY);
-      const j = Math.floor((t - prevFirstDay) / DAY);
-      if (i >= 0 && i < range) {
-        cur[i].fresh++;
-        newNow++;
-      } else if (j >= 0 && j < range) {
-        prev[j].fresh++;
-        newPrev++;
-      }
-    }
-    return { cur, prev, newNow, newPrev };
-  }, [scoped, range, firstDay, prevFirstDay]);
-
-  const buildersNow = new Set(current.map((d) => d.deployer.toLowerCase())).size;
-  const buildersPrev = new Set(previous.map((d) => d.deployer.toLowerCase())).size;
-
-  const totalAllTime =
-    net === "all" && stats.onChain && !stats.error && stats.totalDeployments !== null
-      ? Math.max(stats.totalDeployments, all.length)
-      : feed.isSuccess
-        ? scoped.length
-        : null;
+  const totalAllTime = !agg
+    ? null
+    : agg.net === "all" && stats.onChain && !stats.error && stats.totalDeployments !== null
+      ? Math.max(stats.totalDeployments, agg.totalAllNetworks)
+      : agg.total;
   const cumulative = useMemo(() => {
     if (totalAllTime === null) return [];
-    let running = totalAllTime - current.length;
-    return series.cur.map((d) => (running += d.n));
-  }, [series.cur, totalAllTime, current.length]);
+    let running = totalAllTime - current;
+    return days.map((d) => (running += d.n));
+  }, [days, totalAllTime, current]);
 
-  const templates = useMemo(() => {
-    const count = (list: Deployment[]) => {
-      const m = new Map<string, { id: string; chainId: number; n: number }>();
-      for (const d of list) {
-        const key = d.templateId || "custom";
-        const e = m.get(key) ?? { id: key, chainId: d.chainId, n: 0 };
-        e.n++;
-        m.set(key, e);
-      }
-      return m;
-    };
-    const cur = [...count(current).values()].sort((a, b) => b.n - a.n);
-    const prev = count(previous);
-    const top = cur.slice(0, CAT.length).map((t, i) => ({
-      key: t.id,
-      label: templateName(t.id, t.chainId),
-      n: t.n,
-      before: prev.get(t.id)?.n ?? 0,
-      color: CAT[i],
-    }));
-    const rest = cur.slice(CAT.length);
-    if (rest.length) {
-      top.push({
-        key: "other",
-        label: `Other (${rest.length})`,
-        n: rest.reduce((s, t) => s + t.n, 0),
-        before: rest.reduce((s, t) => s + (prev.get(t.id)?.n ?? 0), 0),
-        color: "var(--cat-other)",
-      });
-    }
-    return top;
-  }, [current, previous]);
+  const templates = useMemo(
+    () =>
+      (agg?.templates ?? []).map((t, i) => ({
+        ...t,
+        color: t.key === "other" ? "var(--cat-other)" : CAT[i],
+      })),
+    [agg?.templates],
+  );
+  const topBuilders = agg?.topBuilders ?? [];
+  const gaps = agg?.gaps ?? [];
 
-  const topBuilders = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const d of current) {
-      const k = d.deployer.toLowerCase();
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
-  }, [current]);
-
-  const loading = feed.isLoading && registries.length > 0;
-  const failed = feed.isError;
-  const tag = `${range}D`;
+  const loading = overview.isPending;
+  const failed = overview.isError && !agg;
+  const tag = `${shownRange}D`;
 
   return (
     <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8">
@@ -273,6 +187,7 @@ function Overview() {
             ["7", "7D"],
             ["30", "30D"],
             ["90", "90D"],
+            ["180", "180D"],
           ]}
         />
         <Segmented
@@ -312,6 +227,19 @@ function Overview() {
         )}
       </div>
 
+      {gaps.length > 0 && (
+        <div
+          role="status"
+          className="mt-3 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
+        >
+          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+          <div>
+            <span className="font-medium">Partial data.</span>{" "}
+            {gaps.map((g) => gapText(g)).join(" ")}
+          </div>
+        </div>
+      )}
+
       {/* KPI row */}
       <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         <Kpi
@@ -319,9 +247,9 @@ function Overview() {
           label="Deployments"
           tag={tag}
           loading={loading}
-          value={failed ? "—" : current.length.toLocaleString()}
-          delta={failed ? undefined : change(current.length, previous.length)}
-          spark={failed ? undefined : { kind: "area", values: series.cur.map((d) => d.n) }}
+          value={failed ? "—" : current.toLocaleString()}
+          delta={failed ? undefined : change(current, previous)}
+          spark={failed ? undefined : { kind: "area", values: days.map((d) => d.n) }}
         />
         <Kpi
           icon={Users}
@@ -330,18 +258,16 @@ function Overview() {
           loading={loading}
           value={failed ? "—" : buildersNow.toLocaleString()}
           delta={failed ? undefined : change(buildersNow, buildersPrev)}
-          spark={
-            failed ? undefined : { kind: "area", values: series.cur.map((d) => d.builders.size) }
-          }
+          spark={failed ? undefined : { kind: "area", values: days.map((d) => d.builders) }}
         />
         <Kpi
           icon={UserPlus}
           label="New builders"
           tag={tag}
           loading={loading}
-          value={failed ? "—" : series.newNow.toLocaleString()}
-          delta={failed ? undefined : change(series.newNow, series.newPrev)}
-          spark={failed ? undefined : { kind: "bars", values: series.cur.map((d) => d.fresh) }}
+          value={failed ? "—" : newNow.toLocaleString()}
+          delta={failed ? undefined : change(newNow, newPrev)}
+          spark={failed ? undefined : { kind: "bars", values: days.map((d) => d.fresh) }}
         />
         <Kpi
           icon={Boxes}
@@ -349,9 +275,7 @@ function Overview() {
           tag="All time"
           loading={loading || (net === "all" && stats.loading)}
           value={totalAllTime === null ? "—" : totalAllTime.toLocaleString()}
-          note={
-            totalAllTime === null ? undefined : `+${current.length.toLocaleString()} this period`
-          }
+          note={totalAllTime === null ? undefined : `+${current.toLocaleString()} this period`}
           spark={cumulative.length ? { kind: "area", values: cumulative } : undefined}
         />
       </div>
@@ -367,10 +291,10 @@ function Overview() {
               ) : (
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">
-                    {failed ? "—" : current.length.toLocaleString()}
+                    {failed ? "—" : current.toLocaleString()}
                   </span>
-                  {!failed && <DeltaPill value={change(current.length, previous.length)} />}
-                  <span className="text-xs text-meta">last {range} days</span>
+                  {!failed && <DeltaPill value={change(current, previous)} />}
+                  <span className="text-xs text-meta">last {shownRange} days</span>
                 </div>
               )}
             </div>
@@ -393,8 +317,8 @@ function Overview() {
             ) : (
               <TrendChart
                 firstDay={firstDay}
-                values={series.cur.map((d) => d.n)}
-                previous={compare ? series.prev.map((d) => d.n) : undefined}
+                values={days.map((d) => d.n)}
+                previous={compare ? prevDays.map((d) => d.n) : undefined}
               />
             )}
           </div>
@@ -403,7 +327,7 @@ function Overview() {
         <Panel>
           <div className="flex items-start justify-between gap-3 px-4 pt-4">
             <h2 className="text-sm text-muted-foreground">Deployments by template</h2>
-            <span className="text-xs text-meta">Last {range} days</span>
+            <span className="text-xs text-meta">Last {shownRange} days</span>
           </div>
           <div className="flex flex-1 flex-col px-4 pb-4 pt-3">
             {loading ? (
@@ -414,7 +338,7 @@ function Overview() {
               <Quiet>No deployments in this period.</Quiet>
             ) : (
               <>
-                <Donut parts={templates} total={current.length} />
+                <Donut parts={templates} total={current} />
                 <table className="mt-4 w-full text-xs">
                   <caption className="sr-only">Deployments by template</caption>
                   <tbody>
@@ -430,7 +354,7 @@ function Overview() {
                           </span>
                         </td>
                         <td className="w-12 text-right tabular-nums text-meta">
-                          {((t.n / Math.max(1, current.length)) * 100).toFixed(1)}%
+                          {((t.n / Math.max(1, current)) * 100).toFixed(1)}%
                         </td>
                         <td className="w-10 text-right font-medium tabular-nums text-foreground">
                           {t.n}
@@ -452,9 +376,8 @@ function Overview() {
       <div className="mt-3 grid gap-3 xl:grid-cols-3">
         <DeploymentsTable
           className="xl:col-span-2"
-          rows={scoped}
-          periodStart={firstDay}
           range={range}
+          net={net}
           me={address}
           loading={loading}
           failed={failed}
@@ -1059,78 +982,89 @@ function Donut({
 }
 
 function DeploymentsTable({
-  rows,
-  periodStart,
   range,
+  net,
   me,
   loading,
   failed,
   explorerNet,
   className,
 }: {
-  rows: Deployment[];
-  periodStart: number;
-  range: number;
+  range: Range;
+  net: NetFilter;
   me?: string;
   loading: boolean;
   failed: boolean;
   explorerNet: number;
   className?: string;
 }) {
-  type View = "all" | "period" | "mine";
+  type View = TableView;
   const [view, setView] = useState<View>("all");
   const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
   const [desc, setDesc] = useState(true);
   const [page, setPage] = useState(0);
-  const mine = (d: Deployment) => !!me && d.deployer.toLowerCase() === me.toLowerCase();
-  const counts = {
-    all: rows.length,
-    period: rows.filter((d) => d.timestamp >= periodStart).length,
-    mine: me ? rows.filter(mine).length : 0,
+  const [exporting, setExporting] = useState(false);
+  // Search on the server once typing pauses, not on every key.
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(query.trim()), 250);
+    return () => clearTimeout(t);
+  }, [query]);
+  useEffect(() => setPage(0), [view, search, range, net]);
+  const params = {
+    range,
+    net,
+    view: view === "mine" && !me ? ("all" as const) : view,
+    query: search,
+    desc,
+    page,
+    ...(me ? { me } : {}),
   };
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rows
-      .filter((d) =>
-        view === "period" ? d.timestamp >= periodStart : view === "mine" ? mine(d) : true,
-      )
-      .filter(
-        (d) =>
-          !q ||
-          d.projectName.toLowerCase().includes(q) ||
-          templateName(d.templateId, d.chainId).toLowerCase().includes(q) ||
-          d.contractAddress.toLowerCase().includes(q) ||
-          d.deployer.toLowerCase().includes(q),
-      )
-      .sort((a, b) => (desc ? b.timestamp - a.timestamp : a.timestamp - b.timestamp));
-    // `mine` reads `me`, which is listed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, view, query, desc, periodStart, me]);
-  useEffect(() => setPage(0), [view, query, rows.length]);
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
-  const shown = filtered.slice(page * PAGE, page * PAGE + PAGE);
+  const table = useQuery({
+    queryKey: ["overview-table", params],
+    queryFn: () => getOverviewTable({ data: params }),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  const shown: FeedRow[] = table.data?.rows ?? [];
+  const total = table.data?.total ?? 0;
+  const pages = table.data?.pages ?? 1;
+  const shownPage = table.data?.page ?? 0;
+  const counts = table.data?.counts ?? { all: 0, period: 0, mine: 0 };
+  const busy = loading || table.isPending;
+  const broken = failed || (table.isError && !table.data);
 
-  const exportCsv = () => {
-    // A leading = + - @ would make a spreadsheet run the cell as a formula.
-    const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
-    const lines = [
-      ["Project", "Template", "Network", "Builder", "Contract", "Transaction", "Time (UTC)"],
-      ...filtered.map((d) => [
-        d.projectName || "Untitled",
-        templateName(d.templateId, d.chainId),
-        netLabel(d.chainId),
-        d.deployer,
-        d.contractAddress,
-        d.txHash,
-        d.timestamp ? new Date(d.timestamp * 1000).toISOString() : "",
-      ]),
-    ].map((r) => r.map(cell).join(","));
-    const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "devstation-deployments.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+  // The export asks the server for every matching row, not just this page.
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const all = await getOverviewTable({ data: { ...params, page: 0, all: true } });
+      // A leading = + - @ would make a spreadsheet run the cell as a formula.
+      const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+      const lines = [
+        ["Project", "Template", "Network", "Builder", "Contract", "Transaction", "Time (UTC)"],
+        ...all.rows.map((d) => [
+          d.projectName || "Untitled",
+          templateName(d.templateId, d.chainId),
+          netLabel(d.chainId),
+          d.deployer,
+          d.contractAddress,
+          d.txHash,
+          d.timestamp ? new Date(d.timestamp * 1000).toISOString() : "",
+        ]),
+      ].map((r) => r.map(cell).join(","));
+      const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "devstation-deployments.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Couldn't export the deployments just now. Try again in a moment.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   const chips: Array<[View, string]> = [
@@ -1144,8 +1078,8 @@ function DeploymentsTable({
       <div className="flex flex-wrap items-center gap-2 px-4 pt-4">
         <h2 className="text-sm text-muted-foreground">
           Deployments{" "}
-          {!loading && !failed && (
-            <span className="text-xs text-meta">{filtered.length.toLocaleString()} results</span>
+          {!busy && !broken && (
+            <span className="text-xs text-meta">{total.toLocaleString()} results</span>
           )}
         </h2>
         <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
@@ -1160,11 +1094,11 @@ function DeploymentsTable({
             />
           </label>
           <button
-            onClick={exportCsv}
-            disabled={filtered.length === 0}
+            onClick={() => void exportCsv()}
+            disabled={total === 0 || exporting}
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-surface-2 disabled:opacity-50"
           >
-            <Download className="h-3.5 w-3.5" /> Export
+            <Download className="h-3.5 w-3.5" /> {exporting ? "Exporting" : "Export"}
           </button>
         </div>
       </div>
@@ -1187,14 +1121,14 @@ function DeploymentsTable({
         ))}
       </div>
 
-      {loading ? (
+      {busy ? (
         <div className="px-4 pb-4">
           <ListSkeleton />
         </div>
-      ) : failed ? (
+      ) : broken ? (
         <Unavailable />
       ) : shown.length === 0 ? (
-        <Quiet>{query ? "Nothing matches that search." : "No deployments to show."}</Quiet>
+        <Quiet>{search ? "Nothing matches that search." : "No deployments to show."}</Quiet>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-sm">
@@ -1276,9 +1210,9 @@ function DeploymentsTable({
 
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-xs text-meta">
         <span className="tabular-nums">
-          {filtered.length === 0
+          {total === 0
             ? "0 results"
-            : `${page * PAGE + 1}–${Math.min(filtered.length, (page + 1) * PAGE)} of ${filtered.length.toLocaleString()}`}
+            : `${shownPage * PAGE + 1}–${Math.min(total, (shownPage + 1) * PAGE)} of ${total.toLocaleString()}`}
         </span>
         <div className="flex items-center gap-1.5">
           <Link
@@ -1289,23 +1223,23 @@ function DeploymentsTable({
             Explorer
           </Link>
           <button
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0}
+            onClick={() => setPage(Math.max(0, shownPage - 1))}
+            disabled={shownPage === 0}
             aria-label="Previous page"
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-foreground disabled:opacity-40"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
           <button
-            onClick={() => setPage((p) => Math.min(pages - 1, p + 1))}
-            disabled={page >= pages - 1}
+            onClick={() => setPage(Math.min(pages - 1, shownPage + 1))}
+            disabled={shownPage >= pages - 1}
             aria-label="Next page"
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-foreground disabled:opacity-40"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
           <span className="ml-1 tabular-nums">
-            Page {page + 1} of {pages}
+            Page {shownPage + 1} of {pages}
           </span>
         </div>
       </div>

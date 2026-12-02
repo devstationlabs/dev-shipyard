@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Library, Wallet } from "lucide-react";
+import { AlertTriangle, Library, RefreshCw, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { useAllMarketPurchases } from "@/hooks/useMarketplace";
-import { useCatalog } from "@/components/marketplace/catalog";
+import { useLibrary } from "@/hooks/useMarketplace";
+import { marketItem } from "@/components/marketplace/catalog";
+import { isListed } from "@/lib/marketplace/library";
+import { networkFullName } from "@/lib/marketplace/networks";
 import {
   EmptyState,
   ListingListHeader,
@@ -17,17 +19,17 @@ export const Route = createFileRoute("/launchkit/marketplace/library")({
   component: LibraryPage,
 });
 
-// What the wallet bought on every network, in one list. Each purchase is
-// matched by its catalog id, which names the network (m-<n> on Mainnet,
-// m-<chain>-<n> elsewhere), so buying listing 3 on Testnet never shows the
-// Mainnet listing 3 as owned.
+// What the wallet bought on every network, in one list, read from its
+// purchase record (purchasesOf, then each listing) rather than from the
+// catalog: a listing its creator deactivated or that was hidden still
+// belongs to whoever paid for it, and its files still download. Each
+// purchase carries its network (m-<n> on Mainnet, m-<chain>-<n> elsewhere),
+// so buying listing 3 on Testnet never shows the Mainnet listing 3 as owned.
 function LibraryPage() {
-  const purchases = useAllMarketPurchases();
-  const { items, loading } = useCatalog();
-
+  const library = useLibrary();
   const owned = useMemo(
-    () => items.filter((item) => purchases.ids.has(item.id)),
-    [items, purchases.ids],
+    () => library.listings.map((l) => ({ item: marketItem(l), listed: isListed(l) })),
+    [library.listings],
   );
 
   return (
@@ -38,16 +40,35 @@ function LibraryPage() {
         subtitle="What this wallet has bought"
       />
       <MarketNav active="library" />
-      <div className="px-5 py-6 sm:px-8 lg:px-12">
-        {!purchases.address ? (
+      <div className="space-y-4 px-5 py-6 sm:px-8 lg:px-12">
+        {library.address && library.failed.length > 0 && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Could not read your purchases on{" "}
+              {library.failed.map((id) => networkFullName(id)).join(" and ")}: the list below may be
+              missing some.
+            </span>
+            <button
+              onClick={() => void library.refetch()}
+              className="inline-flex items-center gap-1 font-mono text-[10.5px] font-bold hover:underline"
+            >
+              <RefreshCw className="h-3 w-3" /> Retry
+            </button>
+          </div>
+        )}
+        {!library.address ? (
           <EmptyState icon={Wallet} title="Connect a wallet" />
-        ) : (loading || purchases.loading) && owned.length === 0 ? (
+        ) : library.loading && owned.length === 0 ? (
           <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {Array.from({ length: 3 }, (_, i) => (
               <RowSkeleton key={i} />
             ))}
           </div>
-        ) : owned.length === 0 ? (
+        ) : owned.length === 0 && library.failed.length === 0 ? (
           <EmptyState
             icon={Library}
             title="Nothing here yet"
@@ -61,16 +82,21 @@ function LibraryPage() {
               </Link>
             }
           />
-        ) : (
+        ) : owned.length > 0 ? (
           <div className="overflow-hidden rounded-lg border border-border bg-surface">
             <ListingListHeader />
             <div className="divide-y divide-border">
-              {owned.map((item) => (
-                <ListingRow key={item.id} item={item} action="Open" />
+              {owned.map(({ item, listed }) => (
+                <ListingRow
+                  key={item.id}
+                  item={item}
+                  action="Open"
+                  badge={listed ? undefined : "No longer listed"}
+                />
               ))}
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
