@@ -11,6 +11,7 @@ import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { refundQuota, takeQuota } from "@/lib/records/usage.server";
 import { grantedOwner } from "@/lib/accounts.server";
 import { ledgerFor, takeHistorySlot } from "@/lib/sponsor/ledger.server";
+import { broadcast } from "@/lib/sponsor/broadcast";
 import { boundedDeployGas, MAX_INITCODE_BYTES } from "@/lib/sponsor/pricing";
 import { verifyMessage } from "viem";
 
@@ -43,6 +44,8 @@ import { verifyMessage } from "viem";
 //
 // POST { chainId, requesterAddress, abi, bytecode, args }
 //   → { ok: true, toppedUp: boolean, amountWei: string, txHash: string|null }
+//   → { ok: true, toppedUp: false, pending: true, amountWei, txHash, message }
+//       when the top-up went out (or may have) but has no receipt yet
 //   → { ok: false, reason: "not_configured"|"wrong_chain"|"invalid_body"
 //                          |"unauthorized"|"rate_limited"
 //                          |"budget_exhausted"|"topup_failed"|"too_large"
@@ -78,6 +81,9 @@ const TOPUP_PER_WALLET_LIMIT = 3;
 const TOPUP_PER_IP_LIMIT = 5;
 const TOPUP_GLOBAL_LIMIT = 40;
 const TOPUP_WINDOW_MS = 60 * 60 * 1000;
+// How long a request waits for its top-up's receipt (QIE makes a block every
+// few seconds) before answering "pending": well inside the hosting's 30 s.
+const RECEIPT_TIMEOUT_MS = 15_000;
 /** A deploy larger than this is not sponsored. Real contracts from the
  *  templates and the agent are well under it; a constructor written to burn
  *  a block's gas, which is how the payout used to be inflated, is not. */
@@ -406,16 +412,24 @@ export const Route = createFileRoute("/api/sponsor-topup")({
             return fail(down ? "unavailable" : "rate_limited", quota.message, down ? 503 : 429);
           }
 
-          let hash: `0x${string}`;
-          try {
-            hash = await walletClient.sendTransaction({
-              account: walletClient.account!,
-              chain,
-              to: requester,
-              value: shortfall,
-            });
-          } catch (err) {
-            // Nothing was broadcast: give everything back.
+          // Signed first, so the hash is known before anything is sent: a
+          // send that errors is only given back when the node refused it
+          // (sponsor/broadcast.ts), never when the connection merely dropped.
+          const sent = await broadcast({
+            sign: async () => {
+              const request = await walletClient.prepareTransactionRequest({
+                account: walletClient.account!,
+                chain,
+                to: requester,
+                value: shortfall,
+              });
+              return walletClient.signTransaction(request);
+            },
+            sendRaw: (serializedTransaction) =>
+              walletClient.sendRawTransaction({ serializedTransaction }),
+            seen: async (h) => !!(await publicClient.getTransaction({ hash: h }).catch(() => null)),
+          });
+          if (sent.status === "not_sent") {
             await Promise.all([
               ledger.release(reserved.id),
               slot.release(),
@@ -423,20 +437,52 @@ export const Route = createFileRoute("/api/sponsor-topup")({
             ]);
             return upstreamFailure(
               "send",
-              err,
+              sent.error,
               "The gas top-up could not be sent. Try again shortly.",
             );
           }
-          // Broadcast: it counts against the budget whatever happens next.
-          await ledger.confirm(reserved.id, hash);
-          await publicClient.waitForTransactionReceipt({ hash }).catch((err) => {
-            console.warn("[devstation] sponsor top-up receipt wait failed:", err);
-          });
+          if (sent.status === "unknown") {
+            console.warn("[devstation] sponsor top-up send unclear, waiting:", sent.error);
+          }
+          const hash = sent.hash;
+          // Sent, or possibly sent: it stays reserved against the budget, with
+          // its hash, until the receipt says how it went.
+          await ledger.pending(reserved.id, hash);
+          const receipt = await publicClient
+            .waitForTransactionReceipt({ hash, timeout: RECEIPT_TIMEOUT_MS })
+            .catch((err) => {
+              console.warn("[devstation] sponsor top-up receipt wait failed:", err);
+              return null;
+            });
+          if (receipt?.status === "success") {
+            await ledger.confirm(reserved.id, hash);
+            return Response.json({
+              ok: true,
+              toppedUp: true,
+              amountWei: shortfall.toString(),
+              txHash: hash,
+            });
+          }
+          if (receipt) {
+            // Mined but failed: the gas was spent, so it still counts.
+            await ledger.confirm(reserved.id, hash);
+            return Response.json(
+              {
+                ok: false,
+                reason: "topup_failed",
+                message: `The gas top-up transaction failed on chain (${hash}). Deploy with your own gas.`,
+                txHash: hash,
+              },
+              { status: 502 },
+            );
+          }
           return Response.json({
             ok: true,
-            toppedUp: true,
+            toppedUp: false,
+            pending: true,
             amountWei: shortfall.toString(),
             txHash: hash,
+            message: `The gas top-up (${hash}) is sent but not confirmed yet. Wait a moment, then deploy again.`,
           });
         });
       },

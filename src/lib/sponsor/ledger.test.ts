@@ -73,6 +73,16 @@ describe("send ledger", () => {
     });
   });
 
+  it("a send waiting for its receipt stays reserved, with its hash, and keeps counting", () => {
+    const a = decideReserve(null, { ...base, to: "0x1", wei: QIE("4"), id: "a" }).doc;
+    const pending = settle(a, "a", { hash: "0xh", pending: true }, base.now);
+    expect(pending.entries[0]).toMatchObject({ state: "reserved", hash: "0xh" });
+    expect(spentWei(liveEntries(pending, base.now))).toBe(QIE("4"));
+    expect(decideReserve(pending, { ...base, to: "0x1", wei: QIE("1"), id: "c" }).refused).toBe(
+      "recipient",
+    );
+  });
+
   it("refuses a zero or negative send", () => {
     expect(decideReserve(null, { ...base, to: "0x1", wei: 0n, id: "a" }).refused).toBe("budget");
   });

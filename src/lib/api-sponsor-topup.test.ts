@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { parseEther } from "viem";
+import { TimeoutError, parseEther } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { CLAIM_COOKIE, sealClaims, withOwner } from "@/lib/agent-access/claims.server";
 import { qieMainnet } from "@/lib/chains";
@@ -14,8 +14,11 @@ const SPONSOR = "0x00000000000000000000000000000000005b0a50";
 let GAS_PRICE = 1_000_000_000n;
 let estimate = 200_000n;
 let budgetQie = 5;
-let sendFails = false;
+let sendFails: false | "refused" | "dropped" = false;
+let receipt: "success" | "reverted" | "timeout" = "success";
 const sent: Array<{ to: string; value: bigint }> = [];
+// Signed transactions by their serialized form, so a send can be traced back.
+const signed = new Map<string, { to: string; value: bigint }>();
 
 mock.module("@/lib/sponsor/wallet.server", () => ({
   sponsorConfig: () => ({ privateKey: `0x${"2".repeat(64)}`, dailyBudgetNative: budgetQie }),
@@ -27,13 +30,36 @@ mock.module("@/lib/sponsor/wallet.server", () => ({
       estimateGas: async () => estimate,
       getGasPrice: async () => GAS_PRICE,
       getBalance: async () => 0n,
-      waitForTransactionReceipt: async () => ({ status: "success" }),
+      waitForTransactionReceipt: async () => {
+        if (receipt === "timeout") throw new Error("Timed out while waiting for transaction");
+        return { status: receipt };
+      },
+      getTransaction: async () => {
+        throw new Error("not found");
+      },
     },
     walletClient: {
       account: { address: SPONSOR },
-      sendTransaction: async ({ to, value }: { to: string; value: bigint }) => {
-        if (sendFails) throw new Error("internal rpc https://secret-node.example/ refused");
-        sent.push({ to, value });
+      prepareTransactionRequest: async (r: { to: string; value: bigint }) => r,
+      signTransaction: async ({ to, value }: { to: string; value: bigint }) => {
+        const serialized = `0x${(signed.size + 1).toString(16).padStart(8, "0")}`;
+        signed.set(serialized, { to, value });
+        return serialized;
+      },
+      sendRawTransaction: async ({ serializedTransaction }: { serializedTransaction: string }) => {
+        if (sendFails === "refused") {
+          const err = new Error("internal rpc https://secret-node.example/ refused") as Error & {
+            code: number;
+          };
+          err.code = -32000;
+          throw err;
+        }
+        // The node took it, then the connection dropped before it answered.
+        if (sendFails === "dropped") {
+          sent.push(signed.get(serializedTransaction)!);
+          throw new TimeoutError({ body: {}, url: "https://secret-node.example/" });
+        }
+        sent.push(signed.get(serializedTransaction)!);
         return `0x${"a".repeat(64)}`;
       },
     },
@@ -67,6 +93,7 @@ beforeEach(() => {
   budgetQie = 5;
   GAS_PRICE = 1_000_000_000n;
   sendFails = false;
+  receipt = "success";
   sent.length = 0;
 });
 
@@ -165,12 +192,46 @@ describe("gas sponsor", () => {
 
   it("a failed send is given back and its error stays on the server", async () => {
     const account = privateKeyToAccount(generatePrivateKey());
-    sendFails = true;
+    sendFails = "refused";
     const failed = await ask({ account });
     expect(failed.res.status).toBe(502);
     expect(String(failed.body.message)).not.toContain("secret-node");
     sendFails = false;
     const retry = await ask({ account });
     expect(retry.body.toppedUp).toBe(true);
+  });
+
+  it("a send that may have gone out keeps its reservation and answers pending", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    sendFails = "dropped";
+    receipt = "timeout";
+    const first = await ask({ account });
+    expect(first.res.status).toBe(200);
+    expect(first.body.toppedUp).toBe(false);
+    expect(first.body.pending).toBe(true);
+    expect(String(first.body.txHash)).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(sent).toHaveLength(1);
+    // Not given back: asking again cannot pay this wallet twice.
+    sendFails = false;
+    receipt = "success";
+    const again = await ask({ account });
+    expect(again.res.status).toBe(429);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("a top-up without a receipt is pending, not done", async () => {
+    receipt = "timeout";
+    const { res, body } = await ask();
+    expect(res.status).toBe(200);
+    expect(body.toppedUp).toBe(false);
+    expect(body.pending).toBe(true);
+  });
+
+  it("a top-up that failed on chain is not reported as done", async () => {
+    receipt = "reverted";
+    const { res, body } = await ask();
+    expect(res.status).toBe(502);
+    expect(body.ok).toBe(false);
+    expect(body.reason).toBe("topup_failed");
   });
 });
