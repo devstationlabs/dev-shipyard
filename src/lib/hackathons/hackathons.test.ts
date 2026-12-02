@@ -47,6 +47,7 @@ import {
 } from "./model";
 import {
   SHARDS,
+  hackathonStore,
   holdContract,
   insertEvent,
   readEntries,
@@ -481,6 +482,63 @@ describe("teams do not nest", () => {
     expect(() => acceptInvite(e, null, bobAsCaptain, CAROL, open, entryStats(entries))).toThrow(
       "joined another team",
     );
+  });
+
+  it("a teammate the captain took off is on no team: free to join another or lead their own", () => {
+    const e = fresh();
+    let entries = enter(e, {}, ALICE, { members: [BOB] });
+    const j = acceptInvite(e, null, entries[ALICE], BOB, open, entryStats(entries));
+    entries = { ...entries, [BOB]: j.mine, [ALICE]: j.captain };
+    // Alice takes Bob off; Bob's own entry still points at her (stale).
+    entries = enter(e, entries, ALICE, { members: [] });
+    expect(entries[BOB].memberOf).toBe(ALICE);
+    expect(memberOfAnother(entries, BOB)).toBeNull();
+    const view = viewFor(e, entries, CAROL, open)!;
+    expect(view.participants.map((x) => x.id)).toContain(BOB);
+
+    // Bob leads his own team.
+    const lead = memberOfAnother(entries, BOB);
+    const own = register(
+      e,
+      entries[BOB],
+      BOB,
+      { team: "B", invite: [CAROL] },
+      open,
+      entryStats(entries),
+      lead,
+    );
+    expect(own.memberOf).toBeNull();
+    expect(own.team.invited).toEqual([CAROL]);
+
+    // Or joins Carol's, even though Carol's own entry also has a stale pointer.
+    entries = enter(e, entries, CAROL, { contract: CAROL, members: [BOB] });
+    entries = { ...entries, [CAROL]: { ...entries[CAROL], memberOf: ALICE } };
+    const leads = { mine: lead, captain: memberOfAnother(entries, CAROL) };
+    const joined = acceptInvite(
+      e,
+      entries[BOB],
+      entries[CAROL],
+      BOB,
+      open,
+      entryStats(entries),
+      leads,
+    );
+    expect(joined.mine.memberOf).toBe(CAROL);
+    expect(joined.captain.memberOf).toBeNull();
+    expect(joined.captain.team.accepted).toEqual([BOB]);
+    // A live place on a team still counts.
+    entries = { ...entries, [BOB]: joined.mine, [CAROL]: joined.captain };
+    expect(() =>
+      register(
+        e,
+        entries[BOB],
+        BOB,
+        { team: "", invite: [ALICE] },
+        open,
+        entryStats(entries),
+        memberOfAnother(entries, BOB),
+      ),
+    ).toThrow("another entrant's team");
   });
 });
 
@@ -1598,5 +1656,80 @@ describe("the forms take people by email", () => {
     const r = await post(ALICE, { action: "submit", id, submission: checked.data });
     expect(r.status).toBe(200);
     expect(r.body.event.myTeam.invited).toEqual([await idOf(BOB)]);
+  });
+});
+
+describe("teammates taken off a team are not stuck", () => {
+  const now = Date.now();
+  const DAN = "0x7777777777777777777777777777777777777777";
+  const EVE = "0x8888888888888888888888888888888888888888";
+  const event = async (title: string) =>
+    (
+      await post(ORG, {
+        action: "create",
+        event: {
+          kind: "hackathon",
+          title,
+          host: "QIE",
+          startsAt: now - DAY,
+          deadline: now + DAY,
+          published: true,
+        },
+      })
+    ).body.event.id as string;
+  const register = (who: string, id: string, invite?: string[]) =>
+    post(who, { action: "register", id, registration: invite ? { team: "T", invite } : {} });
+
+  it("a removed teammate can join another captain's team, and lead their own", async () => {
+    const id = await event("Removed Mates");
+    expect((await register(DAN, id, [await idOf(EVE)])).status).toBe(200);
+    expect((await post(EVE, { action: "join-team", id, captain: await idOf(DAN) })).status).toBe(
+      200,
+    );
+    // Dan takes Eve off; her entry no longer points at his team.
+    const off = await register(DAN, id, []);
+    expect(off.body.event.myTeam.accepted).toEqual([]);
+    const entries = await readEntries((await hackathonStore())!, id);
+    expect(entries[await idOf(EVE)].memberOf).toBeNull();
+    const eveView = (await get(EVE, `?id=${id}`)).body.event;
+    expect(eveView.memberOf).toBeNull();
+    expect(eveView.participants.map((x: Answer) => x.id)).toContain(await idOf(EVE));
+
+    // Another captain invites her: she can accept.
+    expect((await register(ALICE, id, [await idOf(EVE)])).status).toBe(200);
+    const joined = await post(EVE, { action: "join-team", id, captain: await idOf(ALICE) });
+    expect(joined.status).toBe(200);
+    expect(joined.body.event.memberOf).toBe(await idOf(ALICE));
+    expect((await post(EVE, { action: "leave-team", id })).status).toBe(200);
+
+    // Or she leads her own team.
+    const own = await register(EVE, id, [await idOf(CAROL)]);
+    expect(own.status).toBe(200);
+    expect(own.body.event.myTeam.invited).toEqual([await idOf(CAROL)]);
+  });
+
+  it("an entry left pointing at a team that dropped them is ignored", async () => {
+    const id = await event("Stale Mates");
+    expect((await register(EVE, id)).status).toBe(200);
+    // A pointer the captain does not back (a half-written join, or older data).
+    const store = (await hackathonStore())!;
+    const dan = await idOf(DAN);
+    await updateEntry(store, id, await idOf(EVE), 500, (cur) => ({ ...cur!, memberOf: dan }));
+    expect((await register(EVE, id, [await idOf(CAROL)])).status).toBe(200);
+    const entries = await readEntries(store, id);
+    expect(entries[await idOf(EVE)].memberOf).toBeNull();
+  });
+
+  it("declining one invitation keeps your place on the team you are on", async () => {
+    const id = await event("Two Invites");
+    expect((await register(DAN, id, [await idOf(EVE)])).status).toBe(200);
+    expect((await register(ALICE, id, [await idOf(EVE)])).status).toBe(200);
+    expect((await post(EVE, { action: "join-team", id, captain: await idOf(DAN) })).status).toBe(
+      200,
+    );
+    const declined = await post(EVE, { action: "leave-team", id, captain: await idOf(ALICE) });
+    expect(declined.status).toBe(200);
+    expect(declined.body.event.memberOf).toBe(await idOf(DAN));
+    expect(declined.body.event.invites).toEqual([]);
   });
 });

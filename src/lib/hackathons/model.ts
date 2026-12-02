@@ -691,12 +691,23 @@ export function linkWallet(entry: Entry, wallet: string | null): Entry {
   return isWallet(w) && entry.wallet !== w ? { ...entry, wallet: w } : entry;
 }
 
-/** Whether `who` is an accepted member of another entrant's team. */
+/** Whether `who` is an accepted member of another entrant's team. An entry's
+ *  own `memberOf` counts only when that captain's team still lists them as
+ *  accepted: one left behind (the captain took them off, or a join was only
+ *  half written) is stale, and reads as being on no team. */
 export function memberOfAnother(entries: Entries, who: string): string | null {
   const w = pid(who);
   const captain = entries[w]?.memberOf;
   if (captain && entries[captain]?.team.accepted.includes(w)) return captain;
   return null;
+}
+
+/** The entry with a stale `memberOf` (see memberOfAnother) cleared, given
+ *  whose team the entrant is really on (`lead`, from memberOfAnother). */
+export function withLiveTeam<E extends Entry | null>(entry: E, lead: string | null): E {
+  return entry && entry.memberOf && entry.memberOf !== lead
+    ? ({ ...entry, memberOf: null } as E)
+    : entry;
 }
 
 /** The current review of a bounty claim, or null when it is pending (never
@@ -868,15 +879,19 @@ function roomFor(e: HackEvent, current: Entry | null, stats: EntryStats) {
   }
 }
 
+/** `lead` is whose team the entrant is on (memberOfAnother): a `memberOf`
+ *  their captain no longer backs is cleared, not held against them. */
 export function register(
   e: HackEvent,
-  current: Entry | null,
+  entry: Entry | null,
   by: string,
   input: RegistrationInput,
   now: number,
   stats: EntryStats,
+  lead: string | null = entry?.memberOf ?? null,
 ): Entry {
   registrationOpen(e, now);
+  const current = withLiveTeam(entry, lead);
   roomFor(e, current, stats);
   const w = pid(by);
   if (current?.memberOf && input.invite?.length)
@@ -1103,16 +1118,25 @@ export function forgetSubmission(e: HackEvent, submissionId: string, now: number
   };
 }
 
-/** Accepting an invitation: returns the invitee's and the inviter's entries. */
+/** Accepting an invitation: returns the invitee's and the inviter's entries.
+ *  `leads` says whose team each of them is really on (memberOfAnother), so a
+ *  `memberOf` left behind when a captain took someone off their team does not
+ *  keep them out of every other team. */
 export function acceptInvite(
   e: HackEvent,
-  mine: Entry | null,
-  captainEntry: Entry | null,
+  myEntry: Entry | null,
+  theirs: Entry | null,
   by: string,
   now: number,
   stats: EntryStats,
+  leads: { mine: string | null; captain: string | null } = {
+    mine: myEntry?.memberOf ?? null,
+    captain: theirs?.memberOf ?? null,
+  },
 ): { mine: Entry; captain: Entry } {
   registrationOpen(e, now);
+  const mine = withLiveTeam(myEntry, leads.mine);
+  const captainEntry = withLiveTeam(theirs, leads.captain);
   const w = pid(by);
   if (!captainEntry || !captainEntry.team.invited.includes(w))
     throw new RuleError(404, "There is no invitation for you.");
@@ -1508,7 +1532,7 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
     participantCount: list.length,
     /** Who is taking part, for finding teammates: no wallets or emails. */
     participants: list
-      .filter((x) => !x.memberOf)
+      .filter((x) => !memberOfAnother(entries, x.id))
       .map((x) => ({
         id: x.id,
         team: x.team.name,
