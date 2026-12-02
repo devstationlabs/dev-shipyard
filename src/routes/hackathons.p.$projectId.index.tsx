@@ -534,7 +534,11 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
   const allOpen = (list.data?.events ?? []).filter((e) => e.phase === "open");
   const open = allOpen.filter((e) => registered.has(e.id) || e.registrationOpen);
   const closedToMe = allOpen.length - open.length;
-  const featured = FEATURED_HACKATHONS.filter((h) => takesBuilds(h, Date.now()));
+  // Featured events take builds until their deadline; one this project is
+  // already in stays listed so it can be removed at any time.
+  const featured = FEATURED_HACKATHONS.filter(
+    (h) => takesBuilds(h, Date.now()) || project.submissions.some((x) => x.eventId === h.id),
+  );
   const loading = list.isLoading || mine.isLoading;
   return (
     <div
@@ -663,6 +667,12 @@ function FeaturedOption({ h, project }: { h: FeaturedHackathon; project: Project
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const added = project.submissions.some((x) => x.eventId === h.id);
+  const closed = !takesBuilds(h, Date.now());
+  const deadline = new Date(h.dates.submissionDeadline).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   const change = async (action: "attach" | "detach") => {
     setBusy(true);
     try {
@@ -683,9 +693,11 @@ function FeaturedOption({ h, project }: { h: FeaturedHackathon; project: Project
           {added ? `In ${h.title} builds` : `Add to ${h.title} builds`}
         </span>
         <span className="mt-0.5 block text-xs text-muted-foreground">
-          {!project.published && !added
-            ? "Publish the project first."
-            : `Shown on the event page. Prize entries are made on ${h.organiser.name}'s site.`}
+          {closed
+            ? `Submissions closed on ${deadline}, so builds can no longer be added. You can still remove it.`
+            : !project.published && !added
+              ? "Publish the project first."
+              : `Builds can be added until ${deadline} and removed at any time. Prize entries are made on ${h.organiser.name}'s site.`}
         </span>
       </span>
       {added ? (

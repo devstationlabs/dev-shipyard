@@ -225,9 +225,12 @@ describe("featured event: builds", () => {
   let draftP = "";
   let benP = "";
 
-  it("takes builds while open or judging only", () => {
+  it("takes builds only while submissions are open (up to the organiser's deadline)", () => {
     expect(takesBuilds(QIE_HACKATHON_3, DURING)).toBe(true);
-    expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-12-03T12:00:00Z"))).toBe(true);
+    expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-11-30T22:00:00Z"))).toBe(true);
+    // Judging: after the deadline, before winners are announced.
+    expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-12-01T00:00:00Z"))).toBe(false);
+    expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-12-03T12:00:00Z"))).toBe(false);
     expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-07-01T12:00:00Z"))).toBe(false);
     expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-12-20T12:00:00Z"))).toBe(false);
     const p = {
@@ -237,7 +240,13 @@ describe("featured event: builds", () => {
     } as unknown as Project;
     expect(() =>
       checkAttach(QIE_HACKATHON_3, p, "u_a", Date.parse("2026-12-20T12:00:00Z")),
-    ).toThrow("not taking builds");
+    ).toThrow("closed for submissions");
+    expect(() =>
+      checkAttach(QIE_HACKATHON_3, p, "u_a", Date.parse("2026-12-02T12:00:00Z")),
+    ).toThrow("closed for submissions");
+    expect(() =>
+      checkAttach(QIE_HACKATHON_3, p, "u_a", Date.parse("2026-07-01T12:00:00Z")),
+    ).toThrow("not taking builds yet");
     expect(() => checkAttach(QIE_HACKATHON_3, p, "u_b", DURING)).toThrow(RuleError);
   });
 
@@ -363,6 +372,33 @@ describe("featured event: builds", () => {
     await B("admin", { action: "visibility", id: EVENT, public: false });
     expect((await B(null)).body.builds).toEqual([]);
     expect(titles((await B("ana")).body.mine)).toEqual([`Ana Pay ${T}`]);
+  });
+
+  it("refuses to attach after the organiser's deadline, while judging; detaching still works", async () => {
+    // After the submission deadline (30 Nov), before winners are announced.
+    setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    try {
+      await B("ana", { action: "detach", id: EVENT, projectId: anaP });
+      const r = await B("ana", { action: "attach", id: EVENT, projectId: anaP });
+      expect(r.status).toBe(409);
+      expect(r.body.message).toContain("closed for submissions");
+      // Admins cannot add one either.
+      expect((await B("admin", { action: "attach", id: EVENT, projectId: anaP })).status).not.toBe(
+        200,
+      );
+      expect((await B("ana")).body.mine).toEqual([]);
+    } finally {
+      setSystemTime(new Date(DURING));
+    }
+    // Back in the window: it can be added again, and removed at any time.
+    expect((await B("ana", { action: "attach", id: EVENT, projectId: anaP })).status).toBe(200);
+    setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    try {
+      expect((await B("ana", { action: "detach", id: EVENT, projectId: anaP })).status).toBe(200);
+    } finally {
+      setSystemTime(new Date(DURING));
+    }
+    expect((await B("ana", { action: "attach", id: EVENT, projectId: anaP })).status).toBe(200);
   });
 
   it("refuses to attach once the event has ended", async () => {
