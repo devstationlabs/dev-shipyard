@@ -42,6 +42,7 @@ import { Route as ApiShareRouteImport } from './routes/api.share'
 import { Route as ApiShowcaseRouteImport } from './routes/api.showcase'
 import { Route as ApiSponsorTopupRouteImport } from './routes/api.sponsor-topup'
 import { Route as ApiStatusRouteImport } from './routes/api.status'
+import { Route as ApiSubmissionDraftsRouteImport } from './routes/api.submission-drafts'
 import { Route as ApiTeamsRouteImport } from './routes/api.teams'
 import { Route as ApiTestnetDripRouteImport } from './routes/api.testnet-drip'
 import { Route as DevAddressRouteImport } from './routes/dev.$address'
@@ -300,6 +301,11 @@ const ApiSponsorTopupRoute = ApiSponsorTopupRouteImport.update({
 const ApiStatusRoute = ApiStatusRouteImport.update({
   id: '/api/status',
   path: '/api/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSubmissionDraftsRoute = ApiSubmissionDraftsRouteImport.update({
+  id: '/api/submission-drafts',
+  path: '/api/submission-drafts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTeamsRoute = ApiTeamsRouteImport.update({
@@ -818,6 +824,7 @@ export interface FileRoutesByFullPath {
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
+  '/api/submission-drafts': typeof ApiSubmissionDraftsRoute
   '/api/teams': typeof ApiTeamsRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/dev/$address': typeof DevAddressRoute
@@ -944,6 +951,7 @@ export interface FileRoutesByTo {
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
+  '/api/submission-drafts': typeof ApiSubmissionDraftsRoute
   '/api/teams': typeof ApiTeamsRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/dev/$address': typeof DevAddressRoute
@@ -1072,6 +1080,7 @@ export interface FileRoutesById {
   '/api/showcase': typeof ApiShowcaseRoute
   '/api/sponsor-topup': typeof ApiSponsorTopupRoute
   '/api/status': typeof ApiStatusRoute
+  '/api/submission-drafts': typeof ApiSubmissionDraftsRoute
   '/api/teams': typeof ApiTeamsRoute
   '/api/testnet-drip': typeof ApiTestnetDripRoute
   '/dev/$address': typeof DevAddressRoute
@@ -1203,6 +1212,7 @@ export interface FileRouteTypes {
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
+    | '/api/submission-drafts'
     | '/api/teams'
     | '/api/testnet-drip'
     | '/dev/$address'
@@ -1329,6 +1339,7 @@ export interface FileRouteTypes {
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
+    | '/api/submission-drafts'
     | '/api/teams'
     | '/api/testnet-drip'
     | '/dev/$address'
@@ -1456,6 +1467,7 @@ export interface FileRouteTypes {
     | '/api/showcase'
     | '/api/sponsor-topup'
     | '/api/status'
+    | '/api/submission-drafts'
     | '/api/teams'
     | '/api/testnet-drip'
     | '/dev/$address'
@@ -1586,6 +1598,7 @@ export interface RootRouteChildren {
   ApiShowcaseRoute: typeof ApiShowcaseRoute
   ApiSponsorTopupRoute: typeof ApiSponsorTopupRoute
   ApiStatusRoute: typeof ApiStatusRoute
+  ApiSubmissionDraftsRoute: typeof ApiSubmissionDraftsRoute
   ApiTeamsRoute: typeof ApiTeamsRoute
   ApiTestnetDripRoute: typeof ApiTestnetDripRoute
   DevAddressRoute: typeof DevAddressRoute
@@ -1841,6 +1854,13 @@ declare module '@tanstack/react-router' {
       path: '/api/status'
       fullPath: '/api/status'
       preLoaderRoute: typeof ApiStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/submission-drafts': {
+      id: '/api/submission-drafts'
+      path: '/api/submission-drafts'
+      fullPath: '/api/submission-drafts'
+      preLoaderRoute: typeof ApiSubmissionDraftsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/teams': {
@@ -2739,6 +2759,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiShowcaseRoute: ApiShowcaseRoute,
   ApiSponsorTopupRoute: ApiSponsorTopupRoute,
   ApiStatusRoute: ApiStatusRoute,
+  ApiSubmissionDraftsRoute: ApiSubmissionDraftsRoute,
   ApiTeamsRoute: ApiTeamsRoute,
   ApiTestnetDripRoute: ApiTestnetDripRoute,
   DevAddressRoute: DevAddressRoute,
