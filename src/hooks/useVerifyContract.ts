@@ -7,6 +7,7 @@ import {
 } from "@/lib/api/verify.functions";
 import { DEFAULT_EVM_VERSION } from "@/lib/compiler";
 import { CHAIN_CONFIG } from "@/lib/chains";
+import { rejectionMessage } from "@/lib/verify-outcome";
 
 export type VerifyState = "idle" | "submitting" | "pending" | "verified" | "failed";
 
@@ -72,13 +73,20 @@ export function useVerifyContract() {
       // Wait for the explorer to index the freshly-deployed address. Submitting
       // too early returns 404 "Address is not a smart-contract": the explorer's
       // indexer lags the chain by a few seconds after the creation tx mines.
-      for (let i = 0; i < 15; i++) {
-        const { indexed } = await getIsContractIndexed({
-          data: { chainId: p.chainId, address: p.address },
-        });
+      // Submitting anyway after the wait used to get a 404 back, shown as a
+      // failure of the source; it is only the explorer being behind.
+      let indexed = false;
+      for (let i = 0; i < 15 && !indexed; i++) {
+        indexed = (await getIsContractIndexed({ data: { chainId: p.chainId, address: p.address } }))
+          .indexed;
         if (indexed) break;
         setMessage("Waiting for the explorer to index the contract…");
         await new Promise((r) => setTimeout(r, 4000));
+      }
+      if (!indexed) {
+        setState("failed");
+        setMessage(rejectionMessage("not_indexed", explorer, ""));
+        return false;
       }
 
       setState("submitting");
@@ -110,8 +118,10 @@ export function useVerifyContract() {
             },
           });
       if (!res.ok) {
+        // An outright rejection is final for this source: say why now rather
+        // than polling for two minutes and then calling it "still pending".
         setState("failed");
-        setMessage(res.message);
+        setMessage(rejectionMessage(res.reason, explorer, res.message));
         return false;
       }
 
@@ -128,9 +138,21 @@ export function useVerifyContract() {
           setMessage(`Contract verified on ${explorer}.`);
           return true;
         }
+        if ("partial" in s && s.partial) {
+          // Bytecode matched, metadata (comments, paths) differed: the
+          // explorer has its answer, so there is nothing more to wait for.
+          setState("verified");
+          setMessage(`Partially verified on ${explorer}: the bytecode matches.`);
+          return true;
+        }
       }
+      // Blockscout verifies accepted submissions in the background and does
+      // not report a background failure over its REST API, so after the
+      // polling window the honest answer is "not confirmed", with the way on.
       setState("failed");
-      setMessage("Still pending: the explorer may finish shortly. Check the explorer page.");
+      setMessage(
+        `${explorer} has not confirmed it after 2 minutes. It may still finish; otherwise check the compiler version, optimizer and EVM version, and retry.`,
+      );
       return false;
     } catch (e) {
       setState("failed");

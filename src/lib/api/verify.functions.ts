@@ -3,6 +3,45 @@ import { z } from "zod";
 import { chainConfig } from "@/lib/chains";
 import { fetchExplorer } from "@/lib/api/explorer-fetch";
 import { evmVersionFor } from "@/lib/compiler";
+import { classifyRejection, type VerifyRejection } from "@/lib/verify-outcome";
+
+// Every outbound request here has a timeout: the server function is cut off
+// at 30 s, and the standard-input path may make two submissions plus an
+// indexing check inside that.
+const LIST_TIMEOUT_MS = 8_000;
+const SUBMIT_TIMEOUT_MS = 10_000;
+const READ_TIMEOUT_MS = 8_000;
+
+type SubmitResult =
+  | { ok: true; message: string }
+  | { ok: false; message: string; reason: VerifyRejection };
+
+function refused(status: number, message: string): SubmitResult {
+  return { ok: false, message, reason: classifyRejection(status, message) };
+}
+
+/** Whether the explorer has indexed `address` as a contract. Submitting
+ *  before it has returns 404 "Address is not a smart-contract", so this is
+ *  checked first and the caller is told to retry instead. */
+async function isIndexed(chainId: number, address: string): Promise<boolean | null> {
+  try {
+    const resp = await fetchExplorer(`${explorerBase(chainId)}/api/v2/addresses/${address}`, {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
+    if (resp.status === 404) return false;
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { is_contract?: boolean };
+    return json.is_contract === true;
+  } catch {
+    return null;
+  }
+}
+
+const NOT_INDEXED: SubmitResult = {
+  ok: false,
+  reason: "not_indexed",
+  message: "The explorer hasn't indexed this contract yet. Retry in a minute.",
+};
 
 // Contract source verification against the QIE explorer (Blockscout). DevStation
 // templates are self-contained single files, so we use Blockscout's v2
@@ -17,7 +56,9 @@ import { evmVersionFor } from "@/lib/compiler";
 let releasesCache: Record<string, string> | null = null;
 export async function longCompilerVersion(short: string): Promise<string> {
   if (!releasesCache) {
-    const resp = await fetch("https://binaries.soliditylang.org/bin/list.json");
+    const resp = await fetch("https://binaries.soliditylang.org/bin/list.json", {
+      signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+    });
     if (!resp.ok) throw new Error(`Could not load solc version list (${resp.status})`);
     releasesCache = ((await resp.json()) as { releases?: Record<string, string> }).releases ?? {};
   }
@@ -49,19 +90,21 @@ const submitInput = z.object({
 
 export const submitVerification = createServerFn({ method: "POST" })
   .inputValidator(submitInput)
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<SubmitResult> => {
     let compiler: string;
     try {
       compiler = await longCompilerVersion(data.compilerVersion);
     } catch (e) {
-      return { ok: false as const, message: e instanceof Error ? e.message : "version error" };
+      return refused(400, e instanceof Error ? e.message : "version error");
     }
+    if ((await isIndexed(data.chainId, data.address)) === false) return NOT_INDEXED;
 
     const url = `${explorerBase(data.chainId)}/api/v2/smart-contracts/${data.address}/verification/via/flattened-code`;
     try {
       const resp = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
         body: JSON.stringify({
           compiler_version: compiler,
           source_code: data.sourceCode,
@@ -84,11 +127,11 @@ export const submitVerification = createServerFn({ method: "POST" })
       }
       // 200/201 → accepted; 409 → already verified (treat as success).
       if (resp.ok || resp.status === 409) {
-        return { ok: true as const, message: message || "Verification submitted" };
+        return { ok: true, message: message || "Verification submitted" };
       }
-      return { ok: false as const, message: message || `Explorer returned ${resp.status}` };
+      return refused(resp.status, message || `Explorer returned ${resp.status}`);
     } catch (e) {
-      return { ok: false as const, message: e instanceof Error ? e.message : "Request failed" };
+      return refused(0, e instanceof Error ? e.message : "Request failed");
     }
   });
 
@@ -109,13 +152,14 @@ const stdInput = z.object({
 
 export const submitStandardJsonVerification = createServerFn({ method: "POST" })
   .inputValidator(stdInput)
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<SubmitResult> => {
     let compiler: string;
     try {
       compiler = await longCompilerVersion(data.compilerVersion);
     } catch (e) {
-      return { ok: false as const, message: e instanceof Error ? e.message : "version error" };
+      return refused(400, e instanceof Error ? e.message : "version error");
     }
+    if ((await isIndexed(data.chainId, data.address)) === false) return NOT_INDEXED;
 
     const url = `${explorerBase(data.chainId)}/api/v2/smart-contracts/${data.address}/verification/via/standard-input`;
     const explicitArgs = data.constructorArgs && data.constructorArgs !== "0x";
@@ -149,18 +193,22 @@ export const submitStandardJsonVerification = createServerFn({ method: "POST" })
         "input.json",
       );
 
-      const resp = await fetch(url, { method: "POST", body: fd });
+      const resp = await fetch(url, {
+        method: "POST",
+        body: fd,
+        signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
+      });
       const text = await resp.text();
       if (ok(resp.status)) {
-        return { ok: true as const, message: parse(text) || "Verification submitted" };
+        return { ok: true, message: parse(text) || "Verification submitted" };
       }
       // Some Blockscout builds want a JSON body instead: fall back on a
       // request-shape rejection (400/422) before giving up.
       if (resp.status !== 400 && resp.status !== 422) {
-        return { ok: false as const, message: parse(text) || `Explorer returned ${resp.status}` };
+        return refused(resp.status, parse(text) || `Explorer returned ${resp.status}`);
       }
     } catch (e) {
-      return { ok: false as const, message: e instanceof Error ? e.message : "Request failed" };
+      return refused(0, e instanceof Error ? e.message : "Request failed");
     }
 
     // Fallback: JSON body carrying the standard-JSON as `source_code`.
@@ -168,6 +216,7 @@ export const submitStandardJsonVerification = createServerFn({ method: "POST" })
       const resp = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
         body: JSON.stringify({
           compiler_version: compiler,
           contract_name: data.contractName,
@@ -179,11 +228,11 @@ export const submitStandardJsonVerification = createServerFn({ method: "POST" })
       });
       const text = await resp.text();
       if (ok(resp.status)) {
-        return { ok: true as const, message: parse(text) || "Verification submitted" };
+        return { ok: true, message: parse(text) || "Verification submitted" };
       }
-      return { ok: false as const, message: parse(text) || `Explorer returned ${resp.status}` };
+      return refused(resp.status, parse(text) || `Explorer returned ${resp.status}`);
     } catch (e) {
-      return { ok: false as const, message: e instanceof Error ? e.message : "Request failed" };
+      return refused(0, e instanceof Error ? e.message : "Request failed");
     }
   });
 
@@ -197,12 +246,19 @@ export const getVerificationStatus = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const url = `${explorerBase(data.chainId)}/api/v2/smart-contracts/${data.address}`;
     try {
-      const resp = await fetchExplorer(url);
+      const resp = await fetchExplorer(url, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
       if (resp.status === 404) return { verified: false as const, found: false as const };
       if (!resp.ok) return { verified: false as const, found: false as const };
-      const json = (await resp.json()) as { is_verified?: boolean; name?: string };
+      const json = (await resp.json()) as {
+        is_verified?: boolean;
+        is_partially_verified?: boolean;
+        name?: string;
+      };
       return {
         verified: json.is_verified === true,
+        /** Verified with matching bytecode but different metadata: still a
+         *  definitive answer, so polling can stop. */
+        partial: json.is_partially_verified === true,
         found: true as const,
         name: json.name ?? null,
       };
@@ -272,7 +328,7 @@ export const getIsContractIndexed = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const url = `${explorerBase(data.chainId)}/api/v2/addresses/${data.address}`;
     try {
-      const resp = await fetchExplorer(url);
+      const resp = await fetchExplorer(url, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
       if (!resp.ok) return { indexed: false as const };
       const json = (await resp.json()) as { is_contract?: boolean };
       return { indexed: json.is_contract === true };
