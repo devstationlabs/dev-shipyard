@@ -109,6 +109,10 @@ export function qieChainEntries() {
 export function bridgeScript(parents: string[]): string {
   const config = JSON.stringify({
     parents,
+    // Opened on its own (not inside the console), the Remix host sends people
+    // to the console's Remix page: Remix runs there with the DevStation
+    // wallet, which this origin never holds.
+    home: parents[0] ? `${parents[0]}/launchkit/remix` : "",
     request: BRIDGE_REQUEST,
     result: BRIDGE_RESULT,
     event: BRIDGE_EVENT,
@@ -145,7 +149,7 @@ var desc=Object.getOwnPropertyDescriptor(XP,"responseText"),rdesc=Object.getOwnP
 function patched(x,raw){if(!x.__dsChains||x.readyState!==4)return raw;try{var v=typeof raw==="string"?JSON.parse(raw):raw;var out=withQie(v);return typeof raw==="string"?JSON.stringify(out):out;}catch(e){return raw;}}
 if(desc&&desc.get)Object.defineProperty(XP,"responseText",{configurable:true,get:function(){return patched(this,desc.get.call(this));}});
 if(rdesc&&rdesc.get)Object.defineProperty(XP,"response",{configurable:true,get:function(){var r=rdesc.get.call(this);return (this.responseType===""||this.responseType==="text"||this.responseType==="json")?patched(this,r):r;}});}
-if(window.parent===window)return;
+if(window.parent===window){try{var L=window.location;if(C.home&&L&&typeof L.replace==="function"&&C.parents.indexOf(L.origin)<0)L.replace(C.home);}catch(e){}return;}
 var parent=null;
 try{var a=window.location.ancestorOrigins;if(a&&a.length){parent=C.parents.indexOf(a[0])>=0?a[0]:null;if(!parent)return;}}catch(e){}
 if(!parent){try{var r=document.referrer?new URL(document.referrer).origin:"";if(C.parents.indexOf(r)>=0)parent=r;}catch(e){}}

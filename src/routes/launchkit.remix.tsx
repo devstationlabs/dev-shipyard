@@ -4,6 +4,8 @@ import { useAccount, useBalance, useDisconnect } from "wagmi";
 import { formatEther } from "viem";
 import {
   Activity,
+  Maximize2,
+  Minimize2,
   ExternalLink,
   Info,
   Loader2,
@@ -23,6 +25,7 @@ import { getRemixIdeOrigin } from "@/lib/remix-ide/config.functions";
 import { resumePendingRemixTxs, useRemixActivity, type RemixTx } from "@/lib/remix-ide/activity";
 import { slugForChainId } from "@/lib/explorer/network";
 import { chainConfig } from "@/lib/chains";
+import { cn } from "@/lib/utils";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
 
 // Remix IDE, inside DevStation.
@@ -71,6 +74,27 @@ function RemixIde({ origin }: { origin: string | null }) {
   const [frameState, setFrameState] = useState<FrameState>("loading");
   const [bridgeLate, setBridgeLate] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
+  // Full screen: Remix over the whole window (the console's sidebar hidden),
+  // and the browser's full-screen mode where it allows it. The approval
+  // screen still opens above it: it is the console's, not Remix's.
+  const [focus, setFocus] = useState(false);
+  const toggleFocus = () => {
+    const next = !focus;
+    setFocus(next);
+    try {
+      if (next && !document.fullscreenElement) void document.documentElement.requestFullscreen?.();
+      if (!next && document.fullscreenElement) void document.exitFullscreen?.();
+    } catch {
+      /* the browser may refuse; the page still fills the window */
+    }
+  };
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setFocus(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
   const [showHint, setShowHint] = useState(false);
   const items = useRemixActivity((s) => s.items);
   const hydrate = useRemixActivity((s) => s.hydrate);
@@ -157,8 +181,15 @@ function RemixIde({ origin }: { origin: string | null }) {
   return (
     // The console's content area, edge to edge: Remix brings its own chrome.
     // Full height under the mobile top bar (49px); the whole screen on desktop.
-    <div className="flex h-[calc(100dvh-49px)] flex-col md:h-dvh">
+    <div
+      className={cn(
+        "flex flex-col bg-background",
+        focus ? "fixed inset-0 z-50 h-dvh" : "h-[calc(100dvh-49px)] md:h-dvh",
+      )}
+    >
       <Toolbar
+        focus={focus}
+        onFocus={toggleFocus}
         walletReady={!!origin}
         bridge={bridge}
         onConnect={openConnect}
@@ -242,7 +273,11 @@ function Toolbar({
   activityCount,
   pending,
   onActivity,
+  focus,
+  onFocus,
 }: {
+  focus: boolean;
+  onFocus: () => void;
   walletReady: boolean;
   bridge: BridgeState;
   onConnect: () => void;
@@ -349,6 +384,15 @@ function Toolbar({
           <Activity className="h-3 w-3" />
           {activityCount}
           {pending > 0 && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-warning" />}
+        </button>
+        <button
+          onClick={onFocus}
+          className="inline-flex items-center rounded border border-border p-1 text-muted-foreground transition-colors hover:text-foreground"
+          title={focus ? "Exit full screen" : "Full screen"}
+          aria-label={focus ? "Exit full screen" : "Full screen"}
+          aria-pressed={focus}
+        >
+          {focus ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
         </button>
       </div>
     </div>

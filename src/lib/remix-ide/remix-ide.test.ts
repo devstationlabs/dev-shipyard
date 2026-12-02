@@ -10,7 +10,12 @@ import {
   bridgeScript,
   qieVerifierSettings,
 } from "./bridge-script";
-import { patchRemixPage, resetRemixPageCache, serveRemixHost } from "./host.server";
+import {
+  patchRemixBundle,
+  patchRemixPage,
+  resetRemixPageCache,
+  serveRemixHost,
+} from "./host.server";
 import { handleRemixRpc, toRpcError, type RemixRpcDeps } from "./rpc";
 import {
   FOLLOW_FOR_MS,
@@ -345,7 +350,10 @@ describe("Remix host", () => {
 
   it("adds the wallet script first in <head>", () => {
     const out = patchRemixPage(PAGE, [CONSOLE]);
-    expect(out.indexOf("<script>")).toBe(out.indexOf("<head>") + "<head>".length);
+    // Style (Remix's upsell pop-ups hidden) then the wallet script, first in <head>.
+    expect(out.indexOf("<style>")).toBe(out.indexOf("<head>") + "<head>".length);
+    expect(out.indexOf("<script>")).toBeLessThan(out.indexOf("<base"));
+    expect(out).toContain(".nudge-modal-backdrop");
     expect(out).toContain("eip6963:announceProvider");
     expect(out).toContain('<base href="/">');
   });
@@ -837,5 +845,52 @@ describe("console's check that the Remix host is up", () => {
     expect(await remixHostUp("https://a.example", ok)).toBe(true);
     expect(await remixHostUp("https://b.example", other)).toBe(false);
     expect(await remixHostUp("https://c.example", down)).toBe(false);
+  });
+});
+
+describe("Remix as DevStation serves it", () => {
+  it("treats DevStation's Remix host as Remix's own, so no 'has moved' banner", () => {
+    const code =
+      'x;if(window.location.protocol.indexOf("http")===0&&window.location.hostname!=="remix.ethereum.org"&&window.location.hostname!=="app.remix.live"&&window.location.hostname!=="localhost"){warn()}';
+    const out = patchRemixBundle(code, "ide.devstation.online");
+    expect(out).toContain('window.location.hostname!=="ide.devstation.online"');
+    // Evaluate the condition as Remix would on DevStation's host.
+    const cond = out.slice(out.indexOf("if(") + 3, out.indexOf("){warn"));
+    const check = new Function("window", `return ${cond};`);
+    expect(check({ location: { protocol: "https:", hostname: "ide.devstation.online" } })).toBe(
+      false,
+    );
+    expect(check({ location: { protocol: "https:", hostname: "evil.example" } })).toBe(true);
+    expect(patchRemixBundle("no check here", "ide.devstation.online")).toBe("no check here");
+  });
+
+  it("patches only Remix's main bundle when serving it", async () => {
+    const bundle = 'a(window.location.hostname!=="app.remix.live")';
+    const f = fakeFetch({
+      "https://app.remix.live/main.0123456789abcdef.js": new Response(bundle, {
+        headers: { "content-type": "application/javascript" },
+      }),
+      "https://app.remix.live/other.js": new Response(bundle),
+    });
+    const main = await serveRemixHost(
+      new Request(`${config.origin}/main.0123456789abcdef.js`),
+      config,
+      f.fn,
+    );
+    expect(await main.text()).toContain(config.host);
+    const other = await serveRemixHost(new Request(`${config.origin}/other.js`), config, f.fn);
+    expect(await other.text()).toBe(bundle);
+  });
+
+  it("sends a direct visit to the Remix host to the console's Remix page", () => {
+    const top = fakeRemixWindow({ framed: false });
+    let went = "";
+    (top.win as { location: unknown }).location = {
+      origin: "https://ide.devstation.online",
+      replace: (u: string) => (went = u),
+    };
+    vm.runInContext(bridgeScript([CONSOLE]), top.context);
+    expect(went).toBe(`${CONSOLE}/launchkit/remix`);
+    expect(top.announced).toHaveLength(0);
   });
 });

@@ -30,8 +30,15 @@ let pageCache: { at: number; html: string } | null = null;
 let pageInFlight: Promise<string> | null = null;
 
 /** Remix's page with DevStation's wallet script added. Exported for tests. */
+/**
+ * Remix's own upsell pop-ups ("nudges": a paid plan's features, offered over
+ * a backdrop that dims the whole IDE) are not shown inside DevStation. They
+ * interrupt the work and sell a product DevStation does not offer.
+ */
+export const REMIX_PAGE_STYLE = ".nudge-modal-backdrop,.nudge-widget{display:none!important}";
+
 export function patchRemixPage(html: string, parents: string[]): string {
-  const script = `<script>${bridgeScript(parents)}</script>`;
+  const script = `<style>${REMIX_PAGE_STYLE}</style><script>${bridgeScript(parents)}</script>`;
   const head = /<head[^>]*>/i.exec(html);
   if (!head) throw new Error("Remix's page has no <head>");
   const at = head.index + head[0].length;
@@ -172,8 +179,29 @@ export async function serveRemixHost(
     // Remix frames its own plugin pages; nothing else may.
     headers.set("content-security-policy", frameAncestors(config));
   }
+  // Remix's main bundle warns "Remix has moved ... WILL NOT BE UPDATED" on any
+  // host but its own. This host serves the current Remix, fetched from
+  // app.remix.live, so it is added to the hosts that warning leaves alone.
+  if (upstream.ok && MAIN_BUNDLE.test(url.pathname) && request.method !== "HEAD") {
+    const code = await upstream.text();
+    headers.delete("content-length");
+    return new Response(patchRemixBundle(code, config.host), {
+      status: upstream.status,
+      headers,
+    });
+  }
   return new Response(request.method === "HEAD" ? null : upstream.body, {
     status: upstream.status,
     headers,
   });
+}
+
+const MAIN_BUNDLE = /^\/main\.[0-9a-f]{8,}\.js$/;
+const HOST_CHECK = 'window.location.hostname!=="app.remix.live"';
+
+/** Remix's bundle with this host treated as one of Remix's own. Unchanged
+ *  when the check is not there (a Remix release that dropped it). */
+export function patchRemixBundle(code: string, host: string): string {
+  const name = host.split(":")[0].replace(/[^a-z0-9.-]/gi, "");
+  return code.split(HOST_CHECK).join(`${HOST_CHECK}&&window.location.hostname!=="${name}"`);
 }
