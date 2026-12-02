@@ -218,7 +218,7 @@ export function Sidebar() {
     <>
       {/* Desktop fixed rail: hidden when collapsed */}
       {!sidebarCollapsed && (
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-border bg-surface md:flex">
+        <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-border bg-surface duration-200 animate-in slide-in-from-left-4 fade-in md:flex">
           <SidebarContent />
         </aside>
       )}
@@ -226,11 +226,11 @@ export function Sidebar() {
       {/* Mobile drawer */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="flex w-72 max-w-[85%] flex-col border-r border-border bg-surface">
+          <div className="flex w-72 max-w-[85%] flex-col border-r border-border bg-surface shadow-2xl duration-300 ease-out animate-in slide-in-from-left">
             <SidebarContent onNavigate={closeMobileNav} />
           </div>
           <button
-            className="flex-1 bg-background/60 backdrop-blur-sm"
+            className="flex-1 bg-background/60 backdrop-blur-sm duration-300 animate-in fade-in"
             onClick={closeMobileNav}
             aria-label="Close menu overlay"
           />

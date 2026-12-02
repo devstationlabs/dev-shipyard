@@ -11,6 +11,13 @@ export const getRouter = () => {
     context: { queryClient },
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,
+    // Pages start loading when a link is hovered or touched, so a click lands
+    // on a page that is usually already there.
+    defaultPreload: "intent",
+    defaultPreloadDelay: 40,
+    // Pages cross-fade instead of cutting (browsers with view transitions;
+    // others navigate as before). See the view-transition styles.
+    defaultViewTransition: true,
     // docs.devstation.online/cli is the /docs/cli route, and
     // console.devstation.online/ is the tutorials workspace. See lib/site-hosts.ts.
     rewrite: {

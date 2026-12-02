@@ -164,7 +164,7 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
   return (
     <div
       className={cn(
-        "flex flex-col rounded border bg-surface p-4",
+        "flex min-w-0 flex-col rounded border bg-surface p-4",
         enabled ? "border-border" : "border-border/50 opacity-70",
       )}
     >
@@ -226,9 +226,9 @@ function PluginCard({ entry, onOpen }: { entry: PluginEntry; onOpen: () => void 
               key={s.path}
               onClick={() => addSnippet(s.path, s.code)}
               title={`Add ${s.name} to the editor`}
-              className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-muted-foreground hover:border-primary hover:text-primary"
+              className="inline-flex max-w-full items-center gap-1 rounded border border-border px-1.5 py-0.5 text-muted-foreground hover:border-primary hover:text-primary"
             >
-              <FilePlus className="h-3 w-3" /> {s.path}
+              <FilePlus className="h-3 w-3 shrink-0" /> <span className="truncate">{s.path}</span>
             </button>
           ))}
         </div>

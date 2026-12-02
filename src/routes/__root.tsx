@@ -9,7 +9,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -175,6 +175,17 @@ function RootComponent() {
   // its own header, accounts and navigation.
   const isHackathonApp = pathname === "/hackathons" || pathname.startsWith("/hackathons/");
 
+  // A page transition cut short by the next navigation rejects with an
+  // AbortError ("Transition was skipped"). That is expected, not a failure.
+  useEffect(() => {
+    const onRejection = (e: PromiseRejectionEvent) => {
+      const r = e.reason as { name?: string; message?: string } | undefined;
+      if (r?.name === "AbortError" && /transition/i.test(r.message ?? "")) e.preventDefault();
+    };
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => window.removeEventListener("unhandledrejection", onRejection);
+  }, []);
+
   // Re-apply the persisted theme on mount (covers client navigation / hydration).
   useEffect(() => {
     hydrateTheme();
@@ -198,6 +209,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <NavProgress />
       <Web3Provider>
         {isLanding || isDocs || isRemixPlugin || isHackathonApp ? (
           <Outlet />
@@ -210,5 +222,34 @@ function RootComponent() {
         {!isRemixPlugin && <SplashScreen />}
       </Web3Provider>
     </QueryClientProvider>
+  );
+}
+
+/** A thin bar across the top while a page is loading, so a click always
+ *  shows it was heard. Appears only after a short delay: instant navigations
+ *  show nothing. */
+function NavProgress() {
+  const loading = useRouterState({ select: (s) => s.status === "pending" });
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!loading) {
+      setShow(false);
+      return;
+    }
+    const t = setTimeout(() => setShow(true), 120);
+    return () => clearTimeout(t);
+  }, [loading]);
+  if (!show) return null;
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 top-0 z-[200] h-0.5 overflow-hidden"
+      role="progressbar"
+      aria-label="Loading page"
+    >
+      <div
+        className="h-full w-full bg-primary shadow-[0_0_8px_var(--color-primary)]"
+        style={{ animation: "nav-progress 2.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards" }}
+      />
+    </div>
   );
 }
