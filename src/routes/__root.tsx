@@ -20,8 +20,6 @@ import { SplashScreen } from "@/components/pwa/SplashScreen";
 import { useTheme } from "@/lib/theme";
 import { crossHostTarget } from "@/lib/site-hosts";
 import { currentHost } from "@/lib/current-host";
-// Evaluated at boot: records where this tab entered the app (lib/entry.ts).
-import "@/lib/entry";
 import { PUBLIC_SITE_URL } from "@/lib/site-hosts";
 
 function NotFoundComponent() {

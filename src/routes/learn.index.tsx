@@ -1,5 +1,5 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type ComponentType } from "react";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { useEffect, type ComponentType } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -28,13 +28,21 @@ import { qieTestnet } from "@/lib/chains";
 import { STARTERS } from "@/lib/starters";
 import { CODING_AGENT_URL, docsHref } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
-import { WELCOMED_KEY, enteredAt } from "@/lib/entry";
+import { markWelcomed, welcomedBefore } from "@/lib/entry";
 
 // The console's front door (console.devstation.online/): a workspace laid out
 // like an IDE. Tutorials in the side panel, a Home tab with every other way
 // in, and a terminal underneath.
 
 export const Route = createFileRoute("/learn/")({
+  // A browser that has been here before and opens the console's address goes
+  // to the Overview. Only the page load itself is checked (on the server):
+  // clicking Learn inside the app always opens the tutorials.
+  beforeLoad: () => {
+    if (typeof window === "undefined" && welcomedBefore()) {
+      throw redirect({ to: "/overview", replace: true });
+    }
+  },
   head: () => ({
     meta: [
       { title: "DevStation: learn, build and deploy on QIE" },
@@ -55,23 +63,9 @@ const STARTER_ICON: Record<string, ComponentType<{ className?: string }>> = {
 };
 
 function Learn() {
-  const navigate = useNavigate();
-  // The tutorials greet a browser once. Opening the console again later goes
-  // to the overview; the Learn link still opens this page whenever asked.
-  const [leaving, setLeaving] = useState(false);
-  useEffect(() => {
-    let seen = false;
-    try {
-      seen = localStorage.getItem(WELCOMED_KEY) === "1";
-      localStorage.setItem(WELCOMED_KEY, "1");
-    } catch {
-      /* private mode: show the tutorials */
-    }
-    if (enteredAt(["/", "/learn"]) && seen) {
-      setLeaving(true);
-      void navigate({ to: "/overview", replace: true });
-    }
-  }, [navigate]);
+  // Seen once: later visits to the console's address go to the Overview
+  // (see beforeLoad). The Learn link still opens this page.
+  useEffect(() => markWelcomed(), []);
   const { hydrated, hydrate, all } = useTutorialProgress();
   const setPreferred = useNetworkPref((s) => s.setPreferred);
   useEffect(() => hydrate(), [hydrate]);
@@ -85,7 +79,6 @@ function Learn() {
   }, [setPreferred]);
 
   const doneOf = (id: string) => (hydrated ? (all[id]?.done.length ?? 0) : 0);
-  if (leaving) return null;
   const next = TUTORIALS.find((t) => doneOf(t.id) < t.steps.length) ?? TUTORIALS[0];
 
   return (
