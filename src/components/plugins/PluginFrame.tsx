@@ -1,3 +1,4 @@
+import { useQieName } from "@/hooks/useQieIdentity";
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useConfig, useSignMessage } from "wagmi";
 import { sendTransaction, switchChain } from "wagmi/actions";
@@ -94,6 +95,8 @@ export function PluginFrame({
 }) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const { address, chainId, connector } = useAccount();
+  // The wallet's .qie name, for the panel's header (null when it has none).
+  const accountName = useQieName(address)?.full ?? null;
   const config = useConfig();
   const theme = useTheme((s) => s.theme);
   const { signMessageAsync } = useSignMessage();
@@ -101,8 +104,8 @@ export function PluginFrame({
   const { manifest, granted } = entry;
 
   // Mutable state the message handler reads without re-subscribing.
-  const live = useRef({ address, chainId, connector, theme, host, onRunner });
-  live.current = { address, chainId, connector, theme, host, onRunner };
+  const live = useRef({ address, accountName, chainId, connector, theme, host, onRunner });
+  live.current = { address, accountName, chainId, connector, theme, host, onRunner };
   const grantKey = granted.join(",");
   const busy = useRef<{ write: boolean; drip: boolean }>({ write: false, drip: false });
   const ready = useRef(false);
@@ -130,6 +133,7 @@ export function PluginFrame({
 
   const context = () => ({
     account: live.current.address ?? null,
+    accountName: live.current.address ? live.current.accountName : null,
     chainId: live.current.chainId ?? null,
     theme: live.current.theme,
     plugin: manifest.id,
@@ -144,7 +148,7 @@ export function PluginFrame({
   useEffect(() => {
     if (ready.current) post({ kind: "context", context: context() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [address, chainId, theme]);
+  }, [address, accountName, chainId, theme]);
 
   useEffect(() => {
     const prefix = `[${manifest.id}]`;

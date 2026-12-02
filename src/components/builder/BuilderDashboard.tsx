@@ -32,7 +32,7 @@ import { useQieIdentity } from "@/hooks/useQieIdentity";
 import { useProjects as useApps, fileCount } from "@/lib/appgen/projects";
 import { devstationExplorerBase, slugForChainId } from "@/lib/explorer/network";
 import { shortAddr, timeAgo, withCommas } from "@/lib/explorer/format";
-import { QIE_ID_REGISTER_URL, formatWalletAge } from "@/lib/qie/identity";
+import { formatWalletAge } from "@/lib/qie/identity";
 import { canPresent } from "@/lib/qie/client";
 import { achievementsFor, type Achievement } from "@/lib/builder/achievements";
 import { dayStart, mergeTimeline, type ActivityEvent } from "@/lib/builder/activity";
@@ -299,15 +299,14 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
               Sell on the marketplace
             </QuickAction>
             {noChosenName && !identity.isLoading && (
-              <a
-                href={QIE_ID_REGISTER_URL}
-                target="_blank"
-                rel="noreferrer"
+              <Link
+                to="/launchkit/plugins"
+                search={{ p: "qieid" }}
                 className="inline-flex items-center gap-1.5 rounded-md border border-info/40 bg-info/10 px-2.5 py-1 font-mono text-[10px] text-info hover:bg-info/20"
               >
                 <BadgeCheck className="h-3 w-3" />
                 {primary?.free ? "Choose your own .qie name" : "Get a .qie name"}
-              </a>
+              </Link>
             )}
           </div>
         )}

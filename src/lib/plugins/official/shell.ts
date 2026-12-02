@@ -459,7 +459,12 @@ function renderHeader() {
   }
   if (acct) {
     clear(acct);
-    if (ctx.account) { acct.className = "chip mono"; acct.title = ctx.account; acct.appendChild(avatar(ctx.account, 22)); acct.appendChild(document.createTextNode(short(ctx.account))); }
+    if (ctx.account) {
+      // The wallet's .qie name when it has one, else the short address.
+      var named = typeof ctx.accountName === "string" && /^[a-z0-9-]{1,63}\.qie$/i.test(ctx.accountName);
+      acct.className = named ? "chip" : "chip mono"; acct.title = named ? ctx.accountName + " · " + ctx.account : ctx.account;
+      acct.appendChild(avatar(ctx.account, 22)); acct.appendChild(document.createTextNode(named ? ctx.accountName : short(ctx.account)));
+    }
     else { acct.className = "chip off"; acct.title = "Connect a wallet in DevStation"; acct.appendChild(icon("wallet", 14)); acct.appendChild(document.createTextNode("Not connected")); }
   }
 }

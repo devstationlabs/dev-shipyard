@@ -144,7 +144,7 @@ function PluginsPage() {
         aria-label="Plugins"
         className={cn(
           "hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 motion-reduce:transition-none md:flex",
-          collapsed ? "w-[60px]" : "w-64",
+          collapsed ? "w-[84px]" : "w-64",
         )}
       >
         {list(collapsed)}
@@ -273,15 +273,15 @@ function PluginList({
           aria-current={selected === MANAGE ? "page" : undefined}
           title="Manage: add, turn on or off, build"
           className={cn(
-            "flex w-full items-center gap-2.5 rounded-[10px] text-sm transition-colors",
-            rail ? "h-10 justify-center" : "h-10 px-2.5",
+            "flex w-full items-center rounded-[10px] text-sm transition-colors",
+            rail ? "flex-col justify-center gap-1 py-2" : "h-10 gap-2.5 px-2.5",
             selected === MANAGE
               ? "bg-primary/10 font-medium text-primary"
               : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
           )}
         >
           <Settings2 className="h-4 w-4 shrink-0" />
-          {!rail && <span>Manage</span>}
+          <span className={rail ? "text-[10.5px] leading-tight" : undefined}>Manage</span>
         </button>
       </div>
     </nav>
@@ -309,8 +309,8 @@ function ListItem({
         rail ? `${manifest.name}${enabled ? "" : " (off)"} · ${networks}` : manifest.description
       }
       className={cn(
-        "relative flex w-full items-center gap-2.5 rounded-[10px] text-left transition-colors",
-        rail ? "h-11 justify-center" : "h-12 px-2",
+        "relative flex w-full items-center rounded-[10px] text-left transition-colors",
+        rail ? "flex-col justify-center gap-1 px-1 py-2" : "h-12 gap-2.5 px-2",
         active ? "bg-surface-2 ring-1 ring-border" : "hover:bg-surface-2/60",
       )}
     >
@@ -325,6 +325,16 @@ function ListItem({
         size={30}
         className={cn(!enabled && "opacity-40 grayscale")}
       />
+      {rail && (
+        <span
+          className={cn(
+            "line-clamp-2 block w-full text-center text-[10.5px] font-medium leading-tight",
+            active ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {manifest.name}
+        </span>
+      )}
       {!rail && (
         <>
           <span className="min-w-0 flex-1">
