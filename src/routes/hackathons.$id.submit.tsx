@@ -1,28 +1,22 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { z } from "zod";
 import { useAccount } from "wagmi";
 import { toast } from "sonner";
 import { Send, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ConnectModal } from "@/components/web3/ConnectModal";
-import { Field, buttonCls, ghostCls, inputCls, when } from "@/components/hackathons/bits";
+import { WalletText } from "@/components/builder/BuilderName";
+import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
+import { when } from "@/lib/hackathons/format";
 import { hackathonAction, useHackathon, useRefreshHackathon } from "@/lib/hackathons/client";
 import { submissionInputSchema, type EventView } from "@/lib/hackathons/model";
+import { carrySearch } from "@/lib/hackathons/carry";
 import { storage } from "@/lib/storage";
-
-const search = z.object({
-  chainId: z.coerce.number().optional(),
-  contract: z
-    .string()
-    .regex(/^0x[a-fA-F0-9]{40}$/)
-    .optional(),
-  app: z.string().max(300).optional(),
-});
 
 export const Route = createFileRoute("/hackathons/$id/submit")({
   head: () => ({ meta: [{ title: "Submit: DevStation" }] }),
-  validateSearch: search,
+  // A deploy screen's "Submit to a hackathon" fills the form in (carry.ts).
+  validateSearch: carrySearch,
   component: SubmitPage,
 });
 
@@ -50,19 +44,23 @@ function SubmitForm({ event: e }: { event: EventView }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mine = e.mine;
+  const carriedChain = s.chainId === 1990 || s.chainId === 1983 ? s.chainId : null;
+  // What the deploy screen carried replaces the saved entry's contract and
+  // links (that is why the builder came here); the rest stays as saved.
   const [form, setForm] = useState({
-    title: mine?.title ?? "",
+    title: mine?.title ?? s.title ?? "",
     tagline: mine?.tagline ?? "",
-    description: mine?.description ?? "",
+    description: mine?.description ?? s.description ?? "",
     track: mine?.track ?? "",
-    chainId: (mine?.chainId ??
-      (s.chainId === 1990 ? 1990 : s.chainId === 1983 ? 1983 : e.chains[0])) as 1983 | 1990,
-    contract: mine?.contract ?? s.contract ?? "",
-    appUrl: mine?.appUrl ?? s.app ?? "",
-    repoUrl: mine?.repoUrl ?? "",
+    chainId: (s.contract && carriedChain
+      ? carriedChain
+      : (mine?.chainId ?? carriedChain ?? e.chains[0])) as 1983 | 1990,
+    contract: s.contract ?? mine?.contract ?? "",
+    appUrl: s.app ?? mine?.appUrl ?? "",
+    repoUrl: s.repo ?? mine?.repoUrl ?? "",
     videoUrl: mine?.videoUrl ?? "",
-    team: mine?.team ?? "",
-    members: (mine?.members ?? []).join("\n"),
+    team: e.myTeam?.name ?? "",
+    members: (e.myTeam?.invited ?? []).join("\n"),
   });
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -81,6 +79,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
   }, [address, e.chains]);
 
   const open = e.phase === "open";
+  const onTeam = e.memberOf;
 
   const save = async () => {
     setError(null);
@@ -132,6 +131,13 @@ function SubmitForm({ event: e }: { event: EventView }) {
         subtitle={`${e.title} · deadline ${when(e.deadline)}`}
       />
       <div className="max-w-2xl space-y-4 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
+        {onTeam && (
+          <p className="rounded border border-info/40 px-3 py-2 font-mono text-xs text-info">
+            You are on <WalletText address={onTeam} />
+            &apos;s team; they submit for the team. To enter on your own, leave that team on the
+            event page first.
+          </p>
+        )}
         {!open && (
           <p className="rounded border border-warning/40 px-3 py-2 font-mono text-xs text-warning">
             Submissions are {e.phase === "upcoming" ? "not open yet" : "closed"} for this event.
@@ -249,8 +255,8 @@ function SubmitForm({ event: e }: { event: EventView }) {
             />
           </Field>
           <Field
-            label="Teammates' wallets (optional)"
-            hint="One per line. Prize payouts go to your wallet."
+            label="Invite teammates (optional)"
+            hint="Wallets, one per line. Each joins by accepting on the event page while signed in; only those count as your team. Prizes are paid to your wallet."
           >
             <textarea
               className={`${inputCls} min-h-[38px]`}
@@ -259,9 +265,23 @@ function SubmitForm({ event: e }: { event: EventView }) {
             />
           </Field>
         </div>
+        {e.myTeam && e.myTeam.invited.length > 0 && (
+          <ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
+            {e.myTeam.invited.map((m) => (
+              <li key={m}>
+                <WalletText address={m} />:{" "}
+                {e.myTeam!.accepted.includes(m) ? (
+                  <span className="text-success">on your team</span>
+                ) : (
+                  <span className="text-meta">invited, not accepted yet</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {error && <p className="font-mono text-xs text-danger">{error}</p>}
         <div className="flex flex-wrap gap-2">
-          <button onClick={save} disabled={busy || !open} className={buttonCls}>
+          <button onClick={save} disabled={busy || !open || !!onTeam} className={buttonCls}>
             <Send className="h-3.5 w-3.5" />{" "}
             {isConnected ? (mine ? "Save changes" : "Submit") : "Connect wallet to submit"}
           </button>

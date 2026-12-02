@@ -3,10 +3,12 @@ import { useState } from "react";
 import { z } from "zod";
 import { Award, Flag, Plus, Send } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { PhaseChip, buttonCls, money, relative } from "@/components/hackathons/bits";
+import { PhaseChip, buttonCls } from "@/components/hackathons/bits";
+import { money, relative } from "@/lib/hackathons/format";
 import { useHackathons } from "@/lib/hackathons/client";
 import { SignInHint } from "@/components/hackathons/SignIn";
-import type { EventKind, EventSummary } from "@/lib/hackathons/model";
+import type { EventKind, ListItem } from "@/lib/hackathons/model";
+import { carryParams, carrySearch, type Carry } from "@/lib/hackathons/carry";
 import { truncateAddress } from "@/lib/wallet";
 import { cn } from "@/lib/utils";
 
@@ -14,14 +16,8 @@ import { cn } from "@/lib/utils";
 // hackathon"), it carries the contract along and each open event offers
 // "Submit here" with it filled in.
 
-const search = z.object({
-  kind: z.enum(["hackathon", "bounty"]).optional(),
-  chainId: z.coerce.number().optional(),
-  contract: z
-    .string()
-    .regex(/^0x[a-fA-F0-9]{40}$/)
-    .optional(),
-  app: z.string().max(300).optional(),
+const search = carrySearch.extend({
+  kind: z.enum(["hackathon", "bounty"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/hackathons/")({
@@ -34,8 +30,8 @@ function HackathonsPage() {
   const s = Route.useSearch();
   const [kind, setKind] = useState<EventKind>(s.kind ?? "hackathon");
   const list = useHackathons();
-  const carrying =
-    s.contract && s.chainId ? { contract: s.contract, chainId: s.chainId, app: s.app } : null;
+  const { kind: _kind, ...carry } = s;
+  const carrying: Carry | null = s.contract && s.chainId ? carryParams(carry) : null;
   const events = (list.data?.events ?? []).filter((e) => e.kind === kind);
   const order = ["open", "upcoming", "judging", "ended", "draft"];
   events.sort((a, b) => order.indexOf(a.phase) - order.indexOf(b.phase) || a.deadline - b.deadline);
@@ -61,7 +57,7 @@ function HackathonsPage() {
             <Send className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
             <span>
               Choose an event to submit{" "}
-              <span className="text-primary">{truncateAddress(carrying.contract)}</span> to. Your
+              <span className="text-primary">{truncateAddress(carrying.contract!)}</span> to. Your
               contract and links are filled in for you.
             </span>
           </div>
@@ -114,13 +110,7 @@ function HackathonsPage() {
   );
 }
 
-function EventCard({
-  event: e,
-  carrying,
-}: {
-  event: EventSummary;
-  carrying: { contract: string; chainId: number; app?: string } | null;
-}) {
+function EventCard({ event: e, carrying }: { event: ListItem; carrying: Carry | null }) {
   return (
     <li className="flex flex-col rounded border border-border bg-surface p-4">
       <div className="flex items-start justify-between gap-2">
@@ -161,7 +151,7 @@ function EventCard({
         <Link
           to="/hackathons/$id/submit"
           params={{ id: e.id }}
-          search={{ chainId: carrying.chainId, contract: carrying.contract, app: carrying.app }}
+          search={carrying}
           className={cn(buttonCls, "mt-3 self-start")}
         >
           <Send className="h-3.5 w-3.5" /> Submit here

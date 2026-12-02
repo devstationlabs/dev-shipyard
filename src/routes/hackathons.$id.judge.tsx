@@ -1,11 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useAccount, useConfig } from "wagmi";
 import { getPublicClient, sendTransaction, switchChain, writeContract } from "wagmi/actions";
 import { erc20Abi, parseEther, parseUnits, type Hex } from "viem";
 import { toast } from "sonner";
-import { Check, CircleHelp, Coins, Megaphone, Plus, Save, X } from "lucide-react";
+import {
+  Check,
+  CircleHelp,
+  Coins,
+  LogIn,
+  Megaphone,
+  Plus,
+  Save,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { WalletText } from "@/components/builder/BuilderName";
 import {
@@ -15,11 +25,16 @@ import {
   buttonCls,
   ghostCls,
   inputCls,
-  money,
 } from "@/components/hackathons/bits";
-import { hackathonAction, useHackathon, useRefreshHackathon } from "@/lib/hackathons/client";
-import type { Currency, EventView, Submission } from "@/lib/hackathons/model";
-import type { EntryProof } from "@/lib/hackathons/proof.server";
+import { money } from "@/lib/hackathons/format";
+import {
+  hackathonAction,
+  useEntryProof,
+  useHackathon,
+  useRefreshHackathon,
+} from "@/lib/hackathons/client";
+import type { EventView, SubmissionView, Winner } from "@/lib/hackathons/model";
+import { ensureGrant } from "@/lib/agent-access/grant";
 import { qusdcAddress } from "@/lib/contracts";
 import { chainConfig } from "@/lib/chains";
 import { slugForChainId } from "@/lib/explorer/network";
@@ -52,20 +67,12 @@ function JudgePage() {
 }
 
 function Judging({ event: e, viewer }: { event: EventView; viewer: string | null }) {
-  const proofs = useQuery({
-    queryKey: ["hackathon-proofs", e.id, e.submissions.length],
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const res = await fetch(`/api/hackathons?id=${encodeURIComponent(e.id)}&proof=1`);
-      const body = (await res.json().catch(() => null)) as {
-        proofs?: Record<string, EntryProof>;
-      } | null;
-      return body?.proofs ?? {};
-    },
-  });
   const ranked = [...e.submissions].sort(
     (a, b) => (e.summaries[b.id]?.average ?? -1) - (e.summaries[a.id]?.average ?? -1),
   );
+  // Bounty claims are reviewed in the order they came in: the first valid
+  // claim wins.
+  const ordered = e.kind === "bounty" ? [...e.submissions].sort((a, b) => a.at - b.at) : ranked;
 
   return (
     <div>
@@ -75,25 +82,20 @@ function Judging({ event: e, viewer }: { event: EventView; viewer: string | null
         subtitle={`${e.title} · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`}
       />
       <div className="space-y-8 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
-        <Section title="Entries, best scored first">
-          {ranked.length === 0 ? (
+        <Section
+          title={e.kind === "bounty" ? "Claims, oldest first" : "Entries, best scored first"}
+        >
+          {ordered.length === 0 ? (
             <p className="font-mono text-xs text-meta">No entries yet.</p>
           ) : (
             <ul className="space-y-3">
-              {ranked.map((s) => (
-                <EntryRow
-                  key={s.id}
-                  s={s}
-                  event={e}
-                  viewer={viewer}
-                  proof={proofs.data?.[s.id]}
-                  proofLoading={proofs.isLoading}
-                />
+              {ordered.map((s) => (
+                <EntryRow key={s.id} s={s} event={e} viewer={viewer} />
               ))}
             </ul>
           )}
         </Section>
-        {e.role === "organiser" && <Winners event={e} />}
+        {e.role === "organiser" && <Winners event={e} viewer={viewer} />}
       </div>
     </div>
   );
@@ -136,33 +138,29 @@ function EntryRow({
   s,
   event: e,
   viewer,
-  proof,
-  proofLoading,
 }: {
-  s: Submission;
+  s: SubmissionView;
   event: EventView;
   viewer: string | null;
-  proof?: EntryProof;
-  proofLoading: boolean;
 }) {
   const refresh = useRefreshHackathon();
+  const basis = `${s.chainId}:${s.contract}:${[s.wallet, ...s.members].join(",")}`;
+  const proofQ = useEntryProof(e.id, s.id, basis);
+  const proof = proofQ.data ?? undefined;
   const mine = e.scores.find((x) => x.submissionId === s.id && x.judge === viewer?.toLowerCase());
   const [value, setValue] = useState(mine?.score ?? 5);
   const [note, setNote] = useState(mine?.note ?? "");
+  const [reviewNote, setReviewNote] = useState(s.claim?.note ?? "");
   const [busy, setBusy] = useState(false);
   const summary = e.summaries[s.id];
   const net = slugForChainId(s.chainId);
   const others = e.scores.filter((x) => x.submissionId === s.id && x.note);
 
-  const save = async () => {
+  const send = async (body: Record<string, unknown>, done: string) => {
     setBusy(true);
     try {
-      await hackathonAction({
-        action: "score",
-        id: e.id,
-        score: { submissionId: s.id, score: value, note },
-      });
-      toast.success("Score saved");
+      await hackathonAction({ id: e.id, ...body });
+      toast.success(done);
       refresh(e.id);
     } catch (err) {
       toast.error((err as Error).message);
@@ -179,6 +177,17 @@ function EntryRow({
           <div className="font-mono text-[11px] text-meta">
             {s.team ? `${s.team} · ` : ""}
             <WalletText address={s.wallet} />
+            {s.members.length > 0 && (
+              <>
+                {" with "}
+                {s.members.map((m, i) => (
+                  <span key={m}>
+                    {i > 0 && ", "}
+                    <WalletText address={m} />
+                  </span>
+                ))}
+              </>
+            )}
             {s.track ? ` · ${e.tracks.find((t) => t.id === s.track)?.name ?? s.track}` : ""}
           </div>
         </div>
@@ -200,8 +209,8 @@ function EntryRow({
         {s.repoUrl && <OutLink href={s.repoUrl}>Code</OutLink>}
         {s.videoUrl && <OutLink href={s.videoUrl}>Video</OutLink>}
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {proofLoading && !proof ? (
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {proofQ.isLoading ? (
           <span className="font-mono text-[10px] text-meta">Checking on chain…</span>
         ) : (
           <>
@@ -215,13 +224,22 @@ function EntryRow({
               label="Deployed by the team"
               title={
                 proof?.creator
-                  ? `Created by ${proof.creator}`
+                  ? `Created by ${proof.creator}. The team is the entrant and teammates who accepted their invitation.`
                   : "Creator not known to the explorer yet"
               }
             />
             <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
               {proof?.transactions ?? "?"} transactions
             </span>
+            {(!proof ||
+              [proof.isContract, proof.verified, proof.builtByEntrant].includes(null)) && (
+              <button
+                onClick={() => proofQ.refetch()}
+                className="font-mono text-[10px] text-primary hover:underline"
+              >
+                Check again
+              </button>
+            )}
           </>
         )}
       </div>
@@ -233,6 +251,66 @@ function EntryRow({
             </li>
           ))}
         </ul>
+      )}
+      {e.kind === "bounty" && s.claim && (
+        <div className="mt-3 space-y-2 rounded border border-border px-3 py-2">
+          <div className="font-mono text-[11px]">
+            Claim:{" "}
+            <span
+              className={
+                s.claim.status === "accepted"
+                  ? "text-success"
+                  : s.claim.status === "rejected"
+                    ? "text-danger"
+                    : "text-meta"
+              }
+            >
+              {s.claim.status}
+            </span>
+            {s.claim.note && <span className="text-muted-foreground"> · {s.claim.note}</span>}
+          </div>
+          {e.role === "organiser" && !e.winnersPublishedAt && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className={cn(inputCls, "min-w-[200px] flex-1")}
+                value={reviewNote}
+                onChange={(v) => setReviewNote(v.target.value)}
+                placeholder="Why (shown to the claimant)"
+                maxLength={1000}
+              />
+              <button
+                disabled={busy}
+                onClick={() =>
+                  send(
+                    {
+                      action: "review",
+                      review: { submissionId: s.id, status: "accepted", note: reviewNote },
+                    },
+                    "Claim accepted",
+                  )
+                }
+                className={ghostCls}
+              >
+                <ThumbsUp className="h-3.5 w-3.5" /> Accept
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  send(
+                    {
+                      action: "review",
+                      review: { submissionId: s.id, status: "rejected", note: reviewNote },
+                    },
+                    "Claim rejected",
+                  )
+                }
+                className={cn(ghostCls, "text-danger")}
+              >
+                <ThumbsDown className="h-3.5 w-3.5" /> Reject
+              </button>
+            </div>
+          )}
+        </div>
       )}
       {!e.winnersPublishedAt && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -254,7 +332,16 @@ function EntryRow({
             placeholder="Note for the other judges (optional)"
             maxLength={1000}
           />
-          <button onClick={save} disabled={busy} className={ghostCls}>
+          <button
+            onClick={() =>
+              send(
+                { action: "score", score: { submissionId: s.id, score: value, note } },
+                "Score saved",
+              )
+            }
+            disabled={busy}
+            className={ghostCls}
+          >
             <Save className="h-3.5 w-3.5" /> {mine ? "Update" : "Save"} score
           </button>
         </div>
@@ -263,42 +350,88 @@ function EntryRow({
   );
 }
 
-interface Pick {
-  submissionId: string;
-  prize: string;
-  amount: number;
-  currency: Currency;
+// --- payouts sent but not yet recorded -------------------------------------------
+//
+// A payment is kept in this browser from the moment the wallet returns its
+// hash until the server has recorded it, so a failed or interrupted
+// recording never loses the hash (and nobody pays twice to "try again").
+
+const PENDING_KEY = "devstation-hackathon-payouts-v1";
+interface PendingPayout {
+  hash: string;
+  chainId: number;
+  at: number;
+}
+type PendingMap = Record<string, PendingPayout>;
+const pendingKey = (eventId: string, winnerId: string) => `${eventId}|${winnerId}`;
+
+function readPending(): PendingMap {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_KEY) ?? "{}") as PendingMap;
+  } catch {
+    return {};
+  }
+}
+function writePending(next: PendingMap) {
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify(next));
+  } catch {
+    /* storage full or blocked: the hash is still shown on screen */
+  }
 }
 
-function Winners({ event: e }: { event: EventView }) {
+function usePendingPayouts() {
+  const [pending, setPending] = useState<PendingMap>({});
+  useEffect(() => setPending(readPending()), []);
+  const update = (change: (cur: PendingMap) => PendingMap) => {
+    const next = change(readPending());
+    writePending(next);
+    setPending(next);
+  };
+  return {
+    pending,
+    keep: (key: string, p: PendingPayout) => update((cur) => ({ ...cur, [key]: p })),
+    forget: (key: string) =>
+      update((cur) => {
+        const next = { ...cur };
+        delete next[key];
+        return next;
+      }),
+  };
+}
+
+interface Pick {
+  submissionId: string;
+  prizeId: string;
+}
+
+const netName = (chainId: number | null | undefined) =>
+  chainId === 1990 ? "QIE Mainnet" : chainId === 1983 ? "QIE Testnet" : "";
+
+function Winners({ event: e, viewer }: { event: EventView; viewer: string | null }) {
   const refresh = useRefreshHackathon();
   const config = useConfig();
-  const { isConnected } = useAccount();
+  const { isConnected, address } = useAccount();
   const [picks, setPicks] = useState<Pick[]>(
-    e.winners.length
-      ? e.winners.map(({ submissionId, prize, amount, currency }) => ({
-          submissionId,
-          prize,
-          amount,
-          currency,
-        }))
-      : [],
+    e.winners.map(({ submissionId, prizeId }) => ({ submissionId, prizeId })),
   );
   const [busy, setBusy] = useState(false);
-  const [paste, setPaste] = useState<Record<number, string>>({});
+  const [paste, setPaste] = useState<Record<string, string>>({});
+  const { pending, keep, forget } = usePendingPayouts();
   const published = !!e.winnersPublishedAt;
+  const eligible =
+    e.kind === "bounty"
+      ? e.submissions.filter((s) => s.claim?.status === "accepted")
+      : e.submissions;
+  // The session (who the server records as paying) must be the wallet that
+  // signs the payment, or the payment goes out and cannot be recorded.
+  const mismatch =
+    isConnected && !!address && !!viewer && address.toLowerCase() !== viewer.toLowerCase();
 
   const add = () => {
     const prize = e.prizes[picks.length] ?? e.prizes[0];
-    setPicks((p) => [
-      ...p,
-      {
-        submissionId: e.submissions[0]?.id ?? "",
-        prize: prize?.label ?? "Winner",
-        amount: prize?.amount ?? 1,
-        currency: prize?.currency ?? "QUSDC",
-      },
-    ]);
+    if (!prize) return toast.error("Add a prize to the event first.");
+    setPicks((p) => [...p, { submissionId: eligible[0]?.id ?? "", prizeId: prize.id }]);
   };
 
   const save = async (publish: boolean) => {
@@ -319,24 +452,22 @@ function Winners({ event: e }: { event: EventView }) {
     }
   };
 
-  const record = async (index: number, txHash: string, chainId: number) => {
-    await hackathonAction({ action: "payout", id: e.id, index, txHash, chainId });
+  const record = async (w: Winner, txHash: string) => {
+    await hackathonAction({ action: "payout", id: e.id, winner: w.id, txHash });
+    forget(pendingKey(e.id, w.id));
     toast.success("Payout checked on chain and recorded");
     refresh(e.id);
   };
 
   // Pay with the connected wallet: DevStation's approval screen shows it.
-  const pay = async (index: number) => {
-    const w = e.winners[index];
+  const pay = async (w: Winner) => {
     const entry = e.submissions.find((s) => s.id === w.submissionId);
-    if (!w || !entry) return;
+    if (!entry || !w.chainId) return;
     if (!isConnected) return toast.error("Connect the organiser wallet first.");
-    const chainId =
-      w.currency === "QUSDC"
-        ? 1990
-        : e.chains.includes(entry.chainId)
-          ? entry.chainId
-          : e.chains[0];
+    if (mismatch) return toast.error("Sign in with this wallet first (see above).");
+    const key = pendingKey(e.id, w.id);
+    if (pending[key]) return toast.error("A payment for this prize is waiting to be recorded.");
+    const chainId = w.chainId;
     setBusy(true);
     try {
       await switchChain(config, { chainId }).catch(() => {});
@@ -344,7 +475,7 @@ function Winners({ event: e }: { event: EventView }) {
       if (w.currency === "QIE") {
         hash = await sendTransaction(config, {
           to: entry.wallet as Hex,
-          value: parseEther(String(w.amount)),
+          value: parseEther(w.amount),
           chainId,
         });
       } else {
@@ -360,16 +491,19 @@ function Winners({ event: e }: { event: EventView }) {
           address: token,
           abi: erc20Abi,
           functionName: "transfer",
-          args: [entry.wallet as Hex, parseUnits(String(w.amount), decimals)],
+          args: [entry.wallet as Hex, parseUnits(w.amount, decimals)],
           chainId,
         });
       }
+      // Kept before anything else can fail: the money has left.
+      keep(key, { hash, chainId, at: Date.now() });
+      setPaste((p) => ({ ...p, [w.id]: hash }));
       toast.message("Payment sent; checking it on chain…");
       await getPublicClient(config, { chainId })!.waitForTransactionReceipt({
         hash,
         timeout: 120_000,
       });
-      await record(index, hash, chainId);
+      await record(w, hash);
     } catch (err) {
       const m =
         (err as { shortMessage?: string; message?: string }).shortMessage ?? (err as Error).message;
@@ -385,64 +519,68 @@ function Winners({ event: e }: { event: EventView }) {
         <>
           <p className="font-mono text-[11px] text-meta">
             Pick the winning entries. Save keeps them private to organisers; publish shows them to
-            everyone, once submissions have closed.
+            everyone
+            {e.kind === "bounty"
+              ? ". Only accepted claims can win."
+              : ", once submissions have closed."}{" "}
+            Amounts and networks come from the event&apos;s prizes.
           </p>
           <ul className="space-y-2">
-            {picks.map((p, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-2">
-                <select
-                  className={cn(inputCls, "w-auto min-w-[160px]")}
-                  value={p.prize}
-                  onChange={(v) => {
-                    const prize = e.prizes.find((x) => x.label === v.target.value);
-                    setPicks((all) =>
-                      all.map((x, j) =>
-                        j === i
-                          ? {
-                              ...x,
-                              prize: v.target.value,
-                              amount: prize?.amount ?? x.amount,
-                              currency: prize?.currency ?? x.currency,
-                            }
-                          : x,
-                      ),
-                    );
-                  }}
-                >
-                  {[...new Set([...e.prizes.map((x) => x.label), p.prize])].map((label) => (
-                    <option key={label}>{label}</option>
-                  ))}
-                </select>
-                <select
-                  className={cn(inputCls, "w-auto min-w-[200px] flex-1")}
-                  value={p.submissionId}
-                  onChange={(v) =>
-                    setPicks((all) =>
-                      all.map((x, j) => (j === i ? { ...x, submissionId: v.target.value } : x)),
-                    )
-                  }
-                >
-                  {e.submissions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title} ({e.summaries[s.id]?.average ?? "—"})
-                    </option>
-                  ))}
-                </select>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {money(p.amount, p.currency)}
-                </span>
-                <button
-                  onClick={() => setPicks((all) => all.filter((_, j) => j !== i))}
-                  className="text-meta hover:text-danger"
-                  aria-label="Remove"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </li>
-            ))}
+            {picks.map((p, i) => {
+              const prize = e.prizes.find((x) => x.id === p.prizeId);
+              return (
+                <li key={i} className="flex flex-wrap items-center gap-2">
+                  <select
+                    className={cn(inputCls, "w-auto min-w-[160px]")}
+                    value={p.prizeId}
+                    onChange={(v) =>
+                      setPicks((all) =>
+                        all.map((x, j) => (j === i ? { ...x, prizeId: v.target.value } : x)),
+                      )
+                    }
+                  >
+                    {e.prizes.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className={cn(inputCls, "w-auto min-w-[200px] flex-1")}
+                    value={p.submissionId}
+                    onChange={(v) =>
+                      setPicks((all) =>
+                        all.map((x, j) => (j === i ? { ...x, submissionId: v.target.value } : x)),
+                      )
+                    }
+                  >
+                    {eligible.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title} ({e.summaries[s.id]?.average ?? "—"})
+                      </option>
+                    ))}
+                  </select>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {prize ? money(prize.amount, prize.currency) : "—"}
+                    {prize?.chainId ? ` on ${netName(prize.chainId)}` : ""}
+                  </span>
+                  <button
+                    onClick={() => setPicks((all) => all.filter((_, j) => j !== i))}
+                    className="text-meta hover:text-danger"
+                    aria-label="Remove"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <button onClick={add} disabled={!e.submissions.length} className={ghostCls}>
+            <button
+              onClick={add}
+              disabled={!eligible.length || !e.prizes.length}
+              className={ghostCls}
+            >
               <Plus className="h-3.5 w-3.5" /> Add winner
             </button>
             <button onClick={() => save(false)} disabled={busy} className={ghostCls}>
@@ -450,7 +588,11 @@ function Winners({ event: e }: { event: EventView }) {
             </button>
             <button
               onClick={() => save(true)}
-              disabled={busy || e.phase !== "judging" || !picks.length}
+              disabled={
+                busy ||
+                !picks.length ||
+                !(e.phase === "judging" || (e.kind === "bounty" && e.phase === "open"))
+              }
               className={buttonCls}
             >
               <Megaphone className="h-3.5 w-3.5" /> Publish winners
@@ -459,18 +601,41 @@ function Winners({ event: e }: { event: EventView }) {
         </>
       )}
 
+      {published && mismatch && (
+        <div className="flex flex-wrap items-center gap-2 rounded border border-warning/40 px-3 py-2 font-mono text-[11px] text-warning">
+          <span className="flex-1">
+            You are signed in as <WalletText address={viewer!} /> but the connected wallet is{" "}
+            <WalletText address={address!} />. Payouts are recorded for the signed-in wallet, so
+            sign in again with the connected one before paying.
+          </span>
+          <button
+            onClick={async () => {
+              if (await ensureGrant()) refresh(e.id);
+            }}
+            className={ghostCls}
+          >
+            <LogIn className="h-3.5 w-3.5" /> Sign in with this wallet
+          </button>
+        </div>
+      )}
+
       {e.winners.length > 0 && (
         <ul className="divide-y divide-border rounded border border-border">
-          {e.winners.map((w, i) => {
+          {e.winners.map((w) => {
             const s = e.submissions.find((x) => x.id === w.submissionId);
+            const waiting = pending[pendingKey(e.id, w.id)];
+            const typed = paste[w.id] ?? waiting?.hash ?? "";
             return (
-              <li key={i} className="space-y-2 px-3 py-2 font-mono text-xs">
+              <li key={w.id} className="space-y-2 px-3 py-2 font-mono text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <span className="text-primary">{w.prize}</span> · {s?.title} ·{" "}
                     {s && <WalletText address={s.wallet} className="text-muted-foreground" />}
                   </span>
-                  <span className="text-foreground">{money(w.amount, w.currency)}</span>
+                  <span className="text-foreground">
+                    {money(w.amount, w.currency)}
+                    {w.chainId ? ` on ${netName(w.chainId)}` : ""}
+                  </span>
                 </div>
                 {w.payout ? (
                   <div className="text-success">
@@ -483,37 +648,61 @@ function Winners({ event: e }: { event: EventView }) {
                   </div>
                 ) : w.currency === "USDT" ? (
                   <div className="text-meta">USDT prizes are paid by QIE outside DevStation.</div>
+                ) : !published ? (
+                  <div className="text-meta">Publish the winners to pay them.</div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button onClick={() => pay(i)} disabled={busy} className={buttonCls}>
-                      <Coins className="h-3.5 w-3.5" /> Pay {money(w.amount, w.currency)}
-                      {w.currency === "QUSDC" ? " on Mainnet" : ""}
-                    </button>
-                    <span className="text-meta">or record a payment made elsewhere:</span>
-                    <input
-                      className={cn(inputCls, "w-auto min-w-[220px] flex-1")}
-                      placeholder="0x… transaction hash"
-                      value={paste[i] ?? ""}
-                      onChange={(v) => setPaste((p) => ({ ...p, [i]: v.target.value.trim() }))}
-                    />
-                    <button
-                      disabled={busy || !/^0x[0-9a-fA-F]{64}$/.test(paste[i] ?? "")}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          const chainId =
-                            w.currency === "QUSDC" ? 1990 : (s?.chainId ?? e.chains[0]);
-                          await record(i, paste[i]!, chainId);
-                        } catch (err) {
-                          toast.error((err as Error).message);
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className={ghostCls}
-                    >
-                      Check and record
-                    </button>
+                  <div className="space-y-1">
+                    {waiting && (
+                      <div className="text-warning">
+                        A payment was sent ({truncateHash(waiting.hash)}) but is not recorded yet.
+                        Check and record it below; do not pay again.{" "}
+                        <button
+                          className="text-meta underline hover:text-danger"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Forget this payment? Only do this if it failed on chain; otherwise the winner would be paid twice.",
+                              )
+                            )
+                              forget(pendingKey(e.id, w.id));
+                          }}
+                        >
+                          It failed: forget it
+                        </button>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => pay(w)}
+                        disabled={busy || !!waiting || mismatch}
+                        className={buttonCls}
+                      >
+                        <Coins className="h-3.5 w-3.5" /> Pay {money(w.amount, w.currency)}
+                      </button>
+                      <span className="text-meta">or record a payment made elsewhere:</span>
+                      <input
+                        className={cn(inputCls, "w-auto min-w-[220px] flex-1")}
+                        placeholder="0x… transaction hash"
+                        value={typed}
+                        onChange={(v) => setPaste((p) => ({ ...p, [w.id]: v.target.value.trim() }))}
+                      />
+                      <button
+                        disabled={busy || !/^0x[0-9a-fA-F]{64}$/.test(typed)}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await record(w, typed);
+                          } catch (err) {
+                            toast.error((err as Error).message);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className={ghostCls}
+                      >
+                        Check and record
+                      </button>
+                    </div>
                   </div>
                 )}
               </li>

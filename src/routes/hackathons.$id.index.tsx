@@ -2,24 +2,24 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useAccount } from "wagmi";
 import { toast } from "sonner";
-import { CheckCircle2, Gavel, Pencil, Send, UserPlus } from "lucide-react";
+import { Check, CheckCircle2, Gavel, LogOut, Pencil, Send, UserPlus, Users, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ConnectModal } from "@/components/web3/ConnectModal";
 import { SignInHint } from "@/components/hackathons/SignIn";
 import { WalletText } from "@/components/builder/BuilderName";
 import {
+  Field,
   OutLink,
   PhaseChip,
   Prose,
   Section,
   buttonCls,
   ghostCls,
-  money,
-  relative,
-  when,
+  inputCls,
 } from "@/components/hackathons/bits";
+import { money, relative, utc, when } from "@/lib/hackathons/format";
 import { hackathonAction, useHackathon, useRefreshHackathon } from "@/lib/hackathons/client";
-import type { EventView, Submission } from "@/lib/hackathons/model";
+import { MAX_TEAM, type EventView, type SubmissionView } from "@/lib/hackathons/model";
 import { slugForChainId } from "@/lib/explorer/network";
 import { chainConfig } from "@/lib/chains";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
@@ -53,12 +53,12 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
   const canJoin = (e.phase === "upcoming" || e.phase === "open") && !e.registered;
   const judge = e.role === "judge" || e.role === "organiser";
 
-  const join = async () => {
+  const act = async (body: Record<string, unknown>, done: string) => {
     if (!isConnected) return setConnect(true);
     setBusy(true);
     try {
-      await hackathonAction({ action: "register", id: e.id });
-      toast.success(`You're in: ${e.title}`);
+      await hackathonAction({ id: e.id, ...body });
+      toast.success(done);
       refresh(e.id);
     } catch (err) {
       toast.error((err as Error).message);
@@ -66,8 +66,10 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
       setBusy(false);
     }
   };
+  const join = () => act({ action: "register" }, `You're in: ${e.title}`);
+  const regOpen = e.phase === "upcoming" || e.phase === "open";
 
-  const winnerOf = (s: Submission) => e.winners.filter((w) => w.submissionId === s.id);
+  const winnerOf = (s: SubmissionView) => e.winners.filter((w) => w.submissionId === s.id);
 
   return (
     <div>
@@ -88,10 +90,10 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
               <span className="text-foreground">{e.host}</span>
             )}
           </span>
-          <span className="text-muted-foreground">
+          <span className="text-muted-foreground" title={utc(e.startsAt)}>
             Opens <span className="text-foreground">{when(e.startsAt)}</span>
           </span>
-          <span className="text-muted-foreground">
+          <span className="text-muted-foreground" title={utc(e.deadline)}>
             Deadline <span className="text-foreground">{when(e.deadline)}</span> (
             {relative(e.deadline)})
           </span>
@@ -120,7 +122,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
               <CheckCircle2 className="h-3.5 w-3.5" /> You're in
             </span>
           )}
-          {e.phase === "open" && (
+          {e.phase === "open" && !e.memberOf && (
             <Link to="/hackathons/$id/submit" params={{ id: e.id }} className={buttonCls}>
               <Send className="h-3.5 w-3.5" />{" "}
               {e.mine
@@ -143,16 +145,85 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           )}
         </div>
 
+        {e.invites.length > 0 && regOpen && (
+          <Section title="Team invitations">
+            <ul className="divide-y divide-border rounded border border-border">
+              {e.invites.map((inv) => (
+                <li
+                  key={inv.from}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 font-mono text-xs"
+                >
+                  <span className="text-muted-foreground">
+                    <WalletText address={inv.from} className="text-foreground" /> invited you to
+                    {inv.team ? ` ${inv.team}` : " their team"}
+                    {inv.title ? ` (${inv.title})` : ""}
+                  </span>
+                  <span className="flex gap-2">
+                    <button
+                      disabled={busy || !!e.mine}
+                      title={e.mine ? "Withdraw your own entry first" : undefined}
+                      onClick={() =>
+                        act({ action: "join-team", captain: inv.from }, "You joined the team")
+                      }
+                      className={buttonCls}
+                    >
+                      <Check className="h-3.5 w-3.5" /> Accept
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        act({ action: "leave-team", captain: inv.from }, "Invitation declined")
+                      }
+                      className={ghostCls}
+                    >
+                      <X className="h-3.5 w-3.5" /> Decline
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {e.memberOf && (
+          <div className="flex flex-wrap items-center gap-2 rounded border border-border bg-surface px-3 py-2 font-mono text-xs text-muted-foreground">
+            <Users className="h-3.5 w-3.5 text-primary" />
+            <span className="flex-1">
+              You are on <WalletText address={e.memberOf} className="text-foreground" />
+              &apos;s team. They submit and receive prizes for the team.
+            </span>
+            {regOpen && (
+              <button
+                disabled={busy}
+                onClick={() => act({ action: "leave-team" }, "You left the team")}
+                className={ghostCls}
+              >
+                <LogOut className="h-3.5 w-3.5" /> Leave team
+              </button>
+            )}
+          </div>
+        )}
+
+        {e.myTeam && !e.memberOf && regOpen && (
+          <TeamPanel
+            event={e}
+            busy={busy}
+            onSave={(team, invite) =>
+              act({ action: "register", registration: { team, invite } }, "Team saved")
+            }
+          />
+        )}
+
         {e.winners.length > 0 && (
           <Section
             title={e.winnersPublishedAt ? "Winners" : "Winners (draft, only organisers see this)"}
           >
             <ul className="divide-y divide-border rounded border border-border">
-              {e.winners.map((w, i) => {
+              {e.winners.map((w) => {
                 const s = e.submissions.find((x) => x.id === w.submissionId);
                 return (
                   <li
-                    key={i}
+                    key={w.id}
                     className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 font-mono text-xs"
                   >
                     <span>
@@ -199,7 +270,15 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                   className="rounded border border-border bg-surface px-3 py-2 font-mono text-xs"
                 >
                   <div className="text-foreground">{p.label}</div>
-                  <div className="text-primary">{money(p.amount, p.currency)}</div>
+                  <div className="text-primary">
+                    {money(p.amount, p.currency)}
+                    {p.chainId && (
+                      <span className="text-meta">
+                        {" "}
+                        on {p.chainId === 1990 ? "QIE Mainnet" : "QIE Testnet"}
+                      </span>
+                    )}
+                  </div>
                   {p.track && (
                     <div className="text-meta">
                       {e.tracks.find((t) => t.id === p.track)?.name ?? p.track}
@@ -265,12 +344,81 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
   );
 }
 
+function TeamPanel({
+  event: e,
+  busy,
+  onSave,
+}: {
+  event: EventView;
+  busy: boolean;
+  onSave: (team: string, invite: string[]) => void;
+}) {
+  const team = e.myTeam!;
+  const [name, setName] = useState(team.name);
+  const [invites, setInvites] = useState(team.invited.join("\n"));
+  return (
+    <Section title="Your team">
+      <div className="space-y-2 rounded border border-border bg-surface p-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Team name (optional)">
+            <input
+              className={inputCls}
+              value={name}
+              onChange={(v) => setName(v.target.value)}
+              maxLength={80}
+            />
+          </Field>
+          <Field
+            label={`Invite teammates (up to ${MAX_TEAM})`}
+            hint="Wallets, one per line. Each accepts on this page while signed in; only they count as your team."
+          >
+            <textarea
+              className={`${inputCls} min-h-[38px]`}
+              value={invites}
+              onChange={(v) => setInvites(v.target.value)}
+            />
+          </Field>
+        </div>
+        {team.invited.length > 0 && (
+          <ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
+            {team.invited.map((m) => (
+              <li key={m}>
+                <WalletText address={m} />:{" "}
+                {team.accepted.includes(m) ? (
+                  <span className="text-success">on your team</span>
+                ) : (
+                  <span className="text-meta">invited, not accepted yet</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <button
+          disabled={busy}
+          onClick={() =>
+            onSave(
+              name,
+              invites
+                .split(/[\s,]+/)
+                .map((w) => w.trim())
+                .filter(Boolean),
+            )
+          }
+          className={ghostCls}
+        >
+          <Users className="h-3.5 w-3.5" /> Save team
+        </button>
+      </div>
+    </Section>
+  );
+}
+
 export function EntryCard({
   s,
   event,
   prizes,
 }: {
-  s: Submission;
+  s: SubmissionView;
   event: EventView;
   prizes: string[];
 }) {
@@ -291,7 +439,22 @@ export function EntryCard({
       </div>
       <div className="mt-0.5 font-mono text-[11px] text-meta">
         {s.team || <WalletText address={s.wallet} />}
+        {s.members.length > 0 && ` · team of ${s.members.length + 1}`}
         {track ? ` · ${track.name}` : ""}
+        {s.claim && (
+          <span
+            className={
+              s.claim.status === "accepted"
+                ? "text-success"
+                : s.claim.status === "rejected"
+                  ? "text-danger"
+                  : "text-meta"
+            }
+          >
+            {" · claim "}
+            {s.claim.status}
+          </span>
+        )}
       </div>
       {s.tagline && <p className="mt-2 text-sm text-muted-foreground">{s.tagline}</p>}
       <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-foreground">
