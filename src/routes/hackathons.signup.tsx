@@ -1,6 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { AuthCard, SignUpForm } from "@/components/hackathon-app/AuthForms";
+import { AuthTabs } from "@/components/hackathon-app/AuthForms";
 
 export const Route = createFileRoute("/hackathons/signup")({
   head: () => ({ meta: [{ title: "Create your account · DevStation Hackathons" }] }),
@@ -10,20 +10,5 @@ export const Route = createFileRoute("/hackathons/signup")({
 
 function SignUp() {
   const { next } = Route.useSearch();
-  return (
-    <AuthCard
-      title="Create your account"
-      subtitle="Join hackathons, form a team, submit projects and get paid on QIE."
-      footer={
-        <>
-          Already have an account?{" "}
-          <Link to="/hackathons/signin" search={{ next }} className="text-primary hover:underline">
-            Sign in
-          </Link>
-        </>
-      }
-    >
-      <SignUpForm next={next} />
-    </AuthCard>
-  );
+  return <AuthTabs mode="signup" next={next} />;
 }

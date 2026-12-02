@@ -82,7 +82,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
       setBusy(false);
     }
   };
-  const join = () => act({ action: "register" }, `You're in: ${e.title}`);
+  const join = () => act({ action: "register" }, `You're registered for ${e.title}`);
   const regOpen = e.phase === "upcoming" || e.phase === "open";
 
   const winnerOf = (s: SubmissionView) => e.winners.filter((w) => w.submissionId === s.id);
@@ -128,14 +128,23 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
 
         <div className="flex flex-wrap gap-2">
           {canJoin && (
-            <button onClick={join} disabled={busy} className={ghostCls}>
-              <UserPlus className="h-3.5 w-3.5" />{" "}
-              {e.kind === "bounty" ? "I'm working on it" : "Join"}
+            <button
+              onClick={join}
+              disabled={busy}
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
+            >
+              <UserPlus className="h-4 w-4" />
+              {e.kind === "bounty" ? "Take on this bounty" : "Register for this hackathon"}
             </button>
           )}
+          {!regOpen && !e.registered && e.kind !== "bounty" && (
+            <span className="inline-flex items-center rounded-md border border-border px-4 py-2 text-sm text-meta">
+              Registration closed
+            </span>
+          )}
           {e.registered && e.phase !== "ended" && (
-            <span className="inline-flex items-center gap-1 px-1 font-mono text-xs text-success">
-              <CheckCircle2 className="h-3.5 w-3.5" /> You're in
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-success/10 px-3 py-2 text-sm font-medium text-success">
+              <CheckCircle2 className="h-4 w-4" /> You're registered
             </span>
           )}
           {e.phase === "open" && !e.memberOf && (
@@ -387,7 +396,7 @@ function TeamPanel({
           </Field>
           <Field
             label={`Invite teammates (up to ${MAX_TEAM})`}
-            hint="Wallets, one per line. Each accepts on this page while signed in; only they count as your team."
+            hint="Teammates' emails, one per line. Each needs an account and accepts on this page while signed in; only they count as your team."
           >
             <textarea
               className={`${inputCls} min-h-[38px]`}

@@ -394,3 +394,48 @@ export function ResetForm({ initialEmail }: { initialEmail?: string }) {
     </form>
   );
 }
+
+/** The one door in: Sign in, with Create account beside it, on one card. */
+export function AuthTabs({ mode, next }: { mode: "signin" | "signup"; next?: string }) {
+  const tab = (to: "/hackathons/signin" | "/hackathons/signup", label: string, on: boolean) => (
+    <Link
+      to={to}
+      search={{ next }}
+      replace
+      role="tab"
+      aria-selected={on}
+      className={
+        on
+          ? "flex-1 rounded-md bg-surface-2 px-3 py-2 text-center text-sm font-semibold text-foreground shadow-sm"
+          : "flex-1 rounded-md px-3 py-2 text-center text-sm font-medium text-muted-foreground hover:text-foreground"
+      }
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <div className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
+      <div className="rounded-xl border border-border bg-surface p-6 shadow-sm sm:p-8">
+        <h1 className="text-xl font-bold text-foreground">
+          {mode === "signin" ? "Welcome back" : "Create your account"}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {mode === "signin"
+            ? "Sign in to register for hackathons, form a team and submit."
+            : "One free account for every DevStation hackathon."}
+        </p>
+        <div
+          role="tablist"
+          aria-label="Sign in or create an account"
+          className="mt-6 flex gap-1 rounded-lg border border-border bg-background p-1"
+        >
+          {tab("/hackathons/signin", "Sign in", mode === "signin")}
+          {tab("/hackathons/signup", "Create account", mode === "signup")}
+        </div>
+        <div className="mt-6">
+          {mode === "signin" ? <SignInForm next={next} /> : <SignUpForm next={next} />}
+        </div>
+      </div>
+    </div>
+  );
+}

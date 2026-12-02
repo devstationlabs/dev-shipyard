@@ -115,16 +115,14 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
           <p className="mt-3 text-lg font-semibold text-primary">{h.tagline}</p>
           <p className="mt-2 max-w-2xl text-muted-foreground">{h.summary}</p>
           <div className="mt-6 flex flex-wrap gap-3">
+            <RegisterButton h={h} phase={phase} />
             <a
               href={h.officialUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+              className="inline-flex items-center gap-2 rounded-md border border-border bg-background/60 px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-2"
             >
-              {phase === "open" || phase === "upcoming"
-                ? "Register on QIE's site"
-                : "Open the official site"}
-              <ExternalLink className="h-4 w-4" />
+              Official site <ExternalLink className="h-4 w-4" />
             </a>
             <a
               href={h.registrationUrl}
@@ -463,14 +461,9 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                 </div>
               ))}
             </dl>
-            <a
-              href={h.officialUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
-            >
-              Official site <ExternalLink className="h-4 w-4" />
-            </a>
+            <div className="mt-5">
+              <RegisterButton h={h} phase={phase} block />
+            </div>
           </div>
           <div className="rounded-xl border border-border bg-surface p-5">
             <h3 className="font-semibold text-foreground">Links</h3>
@@ -500,5 +493,59 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/**
+ * Register for a hackathon run on its organiser's own platform: registration
+ * is theirs, so while it is open the button takes you there; once the
+ * organiser closes it, the button says so (with when it closed) rather than
+ * sending people to a form that no longer takes them.
+ */
+function RegisterButton({
+  h,
+  phase,
+  block,
+}: {
+  h: FeaturedHackathon;
+  phase: FeaturedPhase;
+  block?: boolean;
+}) {
+  const open = phase === "open" || phase === "upcoming";
+  const base = cn(
+    "inline-flex items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold",
+    block && "w-full",
+  );
+  if (open) {
+    return (
+      <a
+        href={h.registrationUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn(base, "bg-primary text-primary-foreground hover:bg-primary-hover")}
+      >
+        Register now <ExternalLink className="h-4 w-4" />
+      </a>
+    );
+  }
+  const closedOn = new Date(h.dates.submissionDeadline).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  return (
+    <span className={cn("flex flex-col", block ? "w-full" : "items-start")}>
+      <button
+        type="button"
+        disabled
+        aria-disabled="true"
+        className={cn(base, "cursor-not-allowed bg-surface-2 text-meta")}
+      >
+        Registration closed
+      </button>
+      <span className="mt-1 text-center text-[11px] text-meta">
+        Closed {closedOn} · registered teams sign in on {h.organiser.name}'s site
+      </span>
+    </span>
   );
 }

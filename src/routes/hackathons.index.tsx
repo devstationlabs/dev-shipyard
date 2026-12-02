@@ -103,10 +103,10 @@ function HackathonsHome() {
             </a>
             {!me.data?.user && (
               <Link
-                to="/hackathons/signup"
+                to="/hackathons/signin"
                 className="inline-flex items-center gap-2 rounded-md border border-border bg-background/60 px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-2"
               >
-                Create a free account
+                Sign in
               </Link>
             )}
             <a

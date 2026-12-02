@@ -13,21 +13,15 @@ export function SignInHint({ eventId }: { viewer?: string | null; eventId?: stri
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
         <span className="flex-1">
-          Sign in or create a free account to register, form a team and submit.
+          Sign in to register, form a team and submit. New here? You can create a free account from
+          there.
         </span>
         <Link
           to="/hackathons/signin"
           search={{ next }}
-          className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-foreground hover:bg-surface-2"
+          className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 font-semibold text-primary-foreground hover:bg-primary-hover"
         >
           <LogIn className="h-3.5 w-3.5" /> Sign in
-        </Link>
-        <Link
-          to="/hackathons/signup"
-          search={{ next }}
-          className="rounded-md bg-primary px-3 py-1.5 font-semibold text-primary-foreground hover:bg-primary-hover"
-        >
-          Sign up
         </Link>
       </div>
     );

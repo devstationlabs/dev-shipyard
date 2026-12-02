@@ -260,7 +260,7 @@ function SubmitForm({ event: e }: { event: EventView }) {
           </Field>
           <Field
             label="Invite teammates (optional)"
-            hint="Wallets, one per line. Each joins by accepting on the event page while signed in; only those count as your team. Prizes are paid to your wallet."
+            hint="Teammates' emails, one per line. Each joins by accepting on the event page while signed in; only those count as your team. Prizes are paid to your linked wallet."
           >
             <textarea
               className={`${inputCls} min-h-[38px]`}

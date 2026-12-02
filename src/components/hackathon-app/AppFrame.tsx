@@ -33,20 +33,12 @@ function AccountMenu() {
   if (me.isLoading) return <span className="h-8 w-20 animate-pulse rounded bg-surface-2" />;
   if (!user) {
     return (
-      <div className="flex items-center gap-2">
-        <Link
-          to="/hackathons/signin"
-          className="whitespace-nowrap rounded px-2 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground sm:px-3"
-        >
-          Sign in
-        </Link>
-        <Link
-          to="/hackathons/signup"
-          className="whitespace-nowrap rounded bg-primary px-2.5 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:px-3"
-        >
-          Sign up
-        </Link>
-      </div>
+      <Link
+        to="/hackathons/signin"
+        className="whitespace-nowrap rounded-md bg-primary px-3.5 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+      >
+        Sign in
+      </Link>
     );
   }
   return (

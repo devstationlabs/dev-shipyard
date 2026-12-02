@@ -537,7 +537,7 @@ function NewEventPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="More organisers (optional)"
-            hint="Wallets, one per line. They can edit, judge, award and pay."
+            hint="Emails (or account ids, or linked wallets), one per line. They need a DevStation Hackathons account. They can edit, judge, award and pay."
           >
             <textarea
               className={`${inputCls} min-h-[70px]`}
@@ -547,7 +547,7 @@ function NewEventPage() {
           </Field>
           <Field
             label="Judges (optional)"
-            hint="Wallets, one per line. They see every entry and score it."
+            hint="Emails (or account ids, or linked wallets), one per line. They need a DevStation Hackathons account. They see every entry and score it."
           >
             <textarea
               className={`${inputCls} min-h-[70px]`}
