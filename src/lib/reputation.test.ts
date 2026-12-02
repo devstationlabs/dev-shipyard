@@ -1,11 +1,51 @@
 import { describe, expect, it } from "bun:test";
 import {
   deriveReputation,
+  newestFirst,
   rankDeployers,
+  reputationOverHistory,
   reputationSummary,
   tierFor,
   type DeploymentLike,
 } from "./reputation";
+
+describe("reputation over a long history", () => {
+  const at = (i: number): DeploymentLike => ({
+    contractAddress: `0x${i}`,
+    templateId: "custom",
+    projectName: `p${i}`,
+    network: "QIE Testnet",
+    deployedAt: i * 1000,
+    txHash: `0x${i}`,
+  });
+
+  it("checks verification on the newest contracts, not the oldest", () => {
+    const history = Array.from({ length: 50 }, (_, i) => at(i + 1)); // oldest first
+    // Only the 10 newest are verified.
+    const verified = new Set(history.slice(40).map((d) => d.contractAddress.toLowerCase()));
+    const { reputation, sample } = reputationOverHistory(history, verified, null, 10);
+    expect(sample.map((d) => d.projectName)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `p${50 - i}`),
+    );
+    expect(reputation.verificationRate).toBe(1);
+    expect(reputation.verified).toBe(10);
+  });
+
+  it("counts, dates and tier come from the whole history", () => {
+    const history = Array.from({ length: 50 }, (_, i) => at(i + 1));
+    const { reputation } = reputationOverHistory(history, null, null, 10);
+    expect(reputation.deployments).toBe(50);
+    expect(reputation.firstAt).toBe(1000);
+    expect(reputation.lastAt).toBe(50_000);
+    expect(reputation.tier).toBe(tierFor(50));
+    expect(reputation.verificationRate).toBeNull();
+  });
+
+  it("orders undated rows last", () => {
+    const rows = [at(2), { ...at(9), deployedAt: 0 }, at(5)];
+    expect(newestFirst(rows).map((d) => d.projectName)).toEqual(["p5", "p2", "p9"]);
+  });
+});
 
 const d = (over: Partial<DeploymentLike> = {}): DeploymentLike => ({
   contractAddress: "0x1",

@@ -24,6 +24,8 @@ export interface DeployedProject {
   qualifiedName?: string;
   compilerVersion?: string;
   constructorArgsEncoded?: string;
+  /** This browser saw its ProjectRegistry record confirm on chain. */
+  registeredOnChain?: boolean;
 }
 
 interface ProjectsState {

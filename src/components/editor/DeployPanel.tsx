@@ -68,7 +68,7 @@ export function DeployPanel({
   const { address, isConnected, chainId: walletChainId } = useAccount();
   const { switchChainAsync } = useSwitchChain();
   const publicClient = usePublicClient({ chainId });
-  const { recordDeployment, onChain } = useProjectRegistry();
+  const { recordDeployment } = useProjectRegistry();
   const { deployContractAsync } = useDeployContract();
   const onSponsorChain = isSponsorEligibleChain(chainId);
   const {
@@ -101,8 +101,10 @@ export function DeployPanel({
   // Selected network (chainId prop) must match the wallet before broadcasting.
   const walletMismatch = isConnected && walletChainId !== chainId;
 
+  // On the chain the deploy was sent to, not whichever the wallet is on now.
   const { data: receipt } = useWaitForTransactionReceipt({
     hash: txHash as `0x${string}` | undefined,
+    chainId,
   });
 
   // Parse constructor args from ABI
@@ -271,10 +273,22 @@ export function DeployPanel({
   useEffect(() => {
     if (!receipt || !txHash || recordedRef.current) return;
     recordedRef.current = true;
+    const ts = new Date().toLocaleTimeString();
+    // A mined transaction is not a deployed contract: a constructor that
+    // reverts still produces a receipt, with status "reverted" and no code at
+    // the address. Reporting that as deployed (and saving it to Projects)
+    // was how a failed deploy looked like a success.
+    if (receipt.status !== "success" || !receipt.contractAddress) {
+      onLog({
+        text: `[${ts}] [Error] Deploy reverted on chain (block ${receipt.blockNumber}): the constructor failed, so no contract was created.`,
+        status: "error",
+      });
+      toast.error("Deploy reverted: no contract was created");
+      return;
+    }
     const addr = receipt.contractAddress as `0x${string}`;
     setDeployed({ addr });
     onDeployedRef.current?.(addr, selected);
-    const ts = new Date().toLocaleTimeString();
     onLog({ text: `[${ts}] [Deploy] ✓ Confirmed: address: ${addr}`, status: "success" });
     const cfg = chainConfig(chainId);
     void recordDeployment({
@@ -290,14 +304,17 @@ export function DeployPanel({
       compilerVersion,
       constructorArgsEncoded: encodedCtorArgs,
     })
-      .then(() => {
-        if (onChain) {
+      // recordDeployment resolves only once the registry record is mined, and
+      // true only when there was a registry to record in.
+      .then((recorded) => {
+        if (recorded) {
           onLog({ text: `[${ts}] [Deploy] ✓ Recorded in ProjectRegistry`, status: "success" });
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        const why = err instanceof Error ? err.message.split("\n")[0] : "unknown error";
         onLog({
-          text: `[${ts}] [Warning] Saved locally; on-chain registry record failed`,
+          text: `[${ts}] [Warning] Saved locally; on-chain registry record failed (${why})`,
           status: "warning",
         });
       });
@@ -308,7 +325,6 @@ export function DeployPanel({
     selected,
     contract,
     recordDeployment,
-    onChain,
     onLog,
     standardJsonInput,
     compilerVersion,

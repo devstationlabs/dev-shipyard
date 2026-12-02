@@ -1,11 +1,15 @@
-import { useCallback } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useAccount, useReadContract, useWriteContract } from "wagmi";
+import { useAccount, useConfig, useWriteContract } from "wagmi";
+import { getPublicClient } from "wagmi/actions";
 import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import { projectRegistryAddress, isContractConfigured, ONCHAIN_WRITE_GAS } from "@/lib/contracts";
 import { useNetworkPref } from "@/lib/active-chain";
 import { getEcosystemStats, getCombinedEcosystemStats } from "@/lib/api/chain.functions";
+import { getRegistryDeployments } from "@/lib/api/profile.functions";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
+import { mergeProjects } from "@/lib/registry-merge";
+import { useProjects } from "@/lib/data/projects";
 import { storage, type StoredProject } from "@/lib/storage";
 
 interface RecordParams {
@@ -30,22 +34,89 @@ interface RecordParams {
 // falls back to localStorage so the UI keeps working pre-deploy.
 export function useProjectRegistry() {
   const { address } = useAccount();
+  const config = useConfig();
   const { writeContractAsync } = useWriteContract();
   const selectedChainId = useNetworkPref((s) => s.preferredChainId);
   const registry = projectRegistryAddress(selectedChainId);
   const onChain = isContractConfigured(registry);
+  // Bumped when this browser changes its local records, so the merged list
+  // below is recomputed.
+  const [localVersion, setLocalVersion] = useState(0);
 
-  const { data: chainDeployments, refetch } = useReadContract({
-    address: registry,
-    abi: projectRegistryAbi,
-    functionName: "getDeployments",
-    args: address ? [address] : undefined,
-    chainId: selectedChainId,
-    query: { enabled: onChain && !!address },
+  // Read on the server, which asks the contract and, when the contract cannot
+  // answer (the testnet registry's getDeployments always reverts on QIE: see
+  // registry-history.ts), rebuilds the list from the wallet's
+  // recordDeployment transactions.
+  const { data: registryRead, refetch } = useQuery({
+    queryKey: ["registry-deployments", selectedChainId, address?.toLowerCase()],
+    enabled: onChain && !!address,
+    staleTime: 30_000,
+    queryFn: () =>
+      getRegistryDeployments({ data: { chainId: selectedChainId, address: address! } }),
   });
 
+  /** Sends recordDeployment on the deployment's own chain and waits for it to
+   *  be mined. Throws if it reverted, so nobody is told "Recorded" for a
+   *  record that is not there. */
+  const sendRegistration = useCallback(
+    async (p: {
+      contractAddress: string;
+      templateId: string;
+      projectName: string;
+      network: string;
+      txHash: string;
+      chainId: number;
+    }) => {
+      const targetRegistry = projectRegistryAddress(p.chainId);
+      if (!isContractConfigured(targetRegistry)) {
+        throw new Error("ProjectRegistry is not deployed on this contract's network.");
+      }
+      // The registry of the chain the contract is on: registry addresses
+      // differ per chain, and the selected network's address on another chain
+      // is usually an address with no code, where the call "succeeds" and
+      // records nothing. An explicit gas limit, because QIE's eth_estimateGas
+      // lowballs storage-writing calls (~24k for a call that needs ~275k).
+      const hash = await writeContractAsync({
+        address: targetRegistry,
+        abi: projectRegistryAbi,
+        functionName: "recordDeployment",
+        args: [
+          p.contractAddress as `0x${string}`,
+          p.templateId,
+          p.projectName,
+          p.network,
+          p.txHash,
+        ],
+        chainId: p.chainId,
+        gas: ONCHAIN_WRITE_GAS,
+      });
+      const client = getPublicClient(config, { chainId: p.chainId });
+      if (!client) throw new Error("No connection to this contract's network.");
+      const receipt = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+      if (receipt.status !== "success") {
+        throw new Error("The registry transaction reverted; nothing was recorded.");
+      }
+      // Remembered locally: the explorer may take a while to index it, and
+      // offering "Register on chain" again in that gap made duplicates.
+      const projects = storage.loadProjects();
+      const updated = projects.map((x) =>
+        x.id.toLowerCase() === p.txHash.toLowerCase() ? { ...x, registeredOnChain: true } : x,
+      );
+      storage.saveProjects(updated);
+      // The Projects page's store reads the same records: reload it, or its
+      // next save would write back the copy without the flag.
+      useProjects.getState().hydrate();
+      setLocalVersion((v) => v + 1);
+      void refetch();
+    },
+    [config, refetch, writeContractAsync],
+  );
+
+  /** Saves a new deployment locally, then records it in ProjectRegistry.
+   *  Resolves true once the registry record is mined, false when there is no
+   *  registry on the deployment's chain; throws if the record failed. */
   const recordDeployment = useCallback(
-    async (p: RecordParams) => {
+    async (p: RecordParams): Promise<boolean> => {
       // Always mirror locally for instant UI feedback.
       const local: StoredProject = {
         id: p.txHash,
@@ -72,73 +143,30 @@ export function useProjectRegistry() {
       };
       const existing = storage.loadProjects().filter((x) => x.id !== local.id);
       storage.saveProjects([local, ...existing]);
+      useProjects.getState().hydrate();
+      setLocalVersion((v) => v + 1);
 
       const targetChain = p.chainId ?? selectedChainId;
-      const targetRegistry = projectRegistryAddress(targetChain);
-      if (!isContractConfigured(targetRegistry)) return;
-      // Link the deployment to DevStation's onchain ProjectRegistry. Target the
-      // deployment's chain explicitly so it can't land on the wrong network, and
-      // pin an explicit gas limit: QIE's eth_estimateGas lowballs storage-writing
-      // calls (~24k for a call that needs ~275k), which silently ran the write
-      // out of gas. The chain's gas price is a few wei, so a high cap is free.
-      // The registry of the chain the contract is on: registry addresses
-      // differ per chain, and the selected network's address on another chain
-      // is usually an address with no code, where the call "succeeds" and
-      // records nothing.
-      await writeContractAsync({
-        address: targetRegistry,
-        abi: projectRegistryAbi,
-        functionName: "recordDeployment",
-        args: [p.contractAddress, p.templateId, p.projectName, p.network, p.txHash],
-        chainId: targetChain,
-        gas: ONCHAIN_WRITE_GAS,
-      });
-      refetch();
+      if (!isContractConfigured(projectRegistryAddress(targetChain))) return false;
+      await sendRegistration({ ...p, chainId: targetChain });
+      return true;
     },
-    [writeContractAsync, refetch, selectedChainId, address],
+    [address, selectedChainId, sendRegistration],
   );
 
-  // Merge on-chain + local, dedupe by txHash (on-chain wins).
-  const onChainList =
-    (chainDeployments as
-      | ReadonlyArray<{
-          contractAddress: string;
-          templateId: string;
-          projectName: string;
-          network: string;
-          deployedAt: bigint;
-          txHash: string;
-        }>
-      | undefined) ?? [];
-  const merged: StoredProject[] = [];
-  const registeredHashes = new Set<string>();
-  for (const d of onChainList) {
-    if (registeredHashes.has(d.txHash)) continue;
-    registeredHashes.add(d.txHash);
-    merged.push({
-      id: d.txHash,
-      name: d.projectName,
-      templateId: d.templateId,
-      templateName: d.templateId === "custom" ? "Custom Solidity" : d.templateId,
-      address: d.contractAddress,
-      txHash: d.txHash,
-      blockNumber: 0,
-      deployedAt: Number(d.deployedAt) * 1000,
-      status: "DEPLOYED",
-      chainId: selectedChainId,
-      constructorArgs: {},
-    });
-  }
-  for (const l of storage.loadProjects()) {
-    if (registeredHashes.has(l.id)) continue;
-    // Per-wallet: require a connected wallet, and only show local deployments
-    // made by it. Legacy records (no deployer tag) are shown to whoever is
-    // connected, since they predate per-wallet scoping. Onchain entries above
-    // are already scoped to `address` by getDeployments.
-    if (!address) continue;
-    if (l.deployer && l.deployer.toLowerCase() !== address.toLowerCase()) continue;
-    merged.push(l);
-  }
+  // On-chain entries first, then this browser's records, one row per contract.
+  const { deployments, isRegistered: registered } = useMemo(
+    () =>
+      mergeProjects({
+        onChain: registryRead?.available ? registryRead.deployments : [],
+        local: storage.loadProjects(),
+        chainId: selectedChainId,
+        wallet: address,
+      }),
+    // localVersion: recompute after this browser's records change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [registryRead, selectedChainId, address, localVersion],
+  );
 
   // Back-fill: link an existing (local-only) deployment to the onchain registry.
   const registerOnChain = useCallback(
@@ -150,34 +178,28 @@ export function useProjectRegistry() {
       txHash: string;
       chainId?: number;
     }) => {
-      const targetChain = p.chainId ?? selectedChainId;
-      const targetRegistry = projectRegistryAddress(targetChain);
-      if (!isContractConfigured(targetRegistry)) {
-        throw new Error("ProjectRegistry is not deployed on this contract's network.");
+      if (registered({ txHash: p.txHash, address: p.contractAddress })) {
+        throw new Error("This contract is already recorded in ProjectRegistry.");
       }
-      await writeContractAsync({
-        address: targetRegistry,
-        abi: projectRegistryAbi,
-        functionName: "recordDeployment",
-        args: [
-          p.contractAddress as `0x${string}`,
-          p.templateId,
-          p.projectName,
-          p.network,
-          p.txHash,
-        ],
-        chainId: targetChain,
-        gas: ONCHAIN_WRITE_GAS,
-      });
-      refetch();
+      await sendRegistration({ ...p, chainId: p.chainId ?? selectedChainId });
     },
-    [writeContractAsync, refetch, selectedChainId],
+    [registered, selectedChainId, sendRegistration],
   );
 
-  // Whether a deployment (by txHash) is already linked on-chain.
-  const isRegistered = (txHash: string) => registeredHashes.has(txHash);
+  /** Whether a deployment is already linked on chain: by tx hash, by contract
+   *  address, or because this browser saw its registration confirm. */
+  const isRegistered = (p: { txHash: string; address?: string; registeredOnChain?: boolean }) =>
+    registered(p);
 
-  return { deployments: merged, recordDeployment, registerOnChain, isRegistered, onChain };
+  return {
+    deployments,
+    recordDeployment,
+    registerOnChain,
+    isRegistered,
+    onChain,
+    /** False when neither the registry nor the explorer answered. */
+    registryReachable: !registryRead || registryRead.available,
+  };
 }
 
 // App-wide deployment stats for the Overview, read from the onchain registry:

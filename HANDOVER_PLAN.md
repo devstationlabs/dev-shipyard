@@ -381,6 +381,17 @@ drips 1 test QIE per new wallet; QIE's own faucet gives 2 a day), and a Sign in
 with QIE ID sandbox (Partner Portal keys). QIE ID on testnet is not coming:
 names stay on mainnet. Any delay extends the timeline.
 
+## Owner action: redeploy the testnet ProjectRegistry
+
+The testnet ProjectRegistry (0x75d7…a27b) was compiled for an EVM with MCOPY,
+which QIE does not have: `getDeployments` always reverts with "invalid opcode
+0x5e" (its bytecode holds one MCOPY; checked 2 Dec). Recording still works.
+The app now rebuilds each wallet's list from its recordDeployment
+transactions, so Projects, profiles and the leaderboard work, but that leans on
+the explorer. The owner should redeploy the registry for shanghai (the compile
+script already targets it, and a test fails if any artifact contains MCOPY),
+then set `VITE_PROJECT_REGISTRY_ADDRESS_TESTNET`. Mainnet's registry is fine.
+
 ## Timeline
 
 Phases 0–3: done. Phases 3A–15 add up to about **45 working days**

@@ -1400,6 +1400,7 @@ function amountsText(a: Record<"QIE" | "QUSDC", bigint>): string {
 }
 
 function earnedText(model: Model): string {
+  if (!model.earningsAvailable) return "Earnings unavailable right now";
   const earned = model.earnedMainnet.QIE > 0n || model.earnedMainnet.QUSDC > 0n;
   return earned ? amountsText(model.earnedMainnet) : "No sales yet";
 }
@@ -1407,11 +1408,13 @@ function earnedText(model: Model): string {
 /** The marketplace card's headline: earnings once there are any, otherwise
  *  how many listings are live, never a bare zero. */
 function earningsHeadline(model: Model): string {
+  if (!model.earningsAvailable) return `${model.activeListings} live`;
   const earned = model.earnedMainnet.QIE > 0n || model.earnedMainnet.QUSDC > 0n;
   return earned ? amountsText(model.earnedMainnet) : `${model.activeListings} live`;
 }
 
 function marketplaceSub(model: Model): string {
+  if (!model.earningsAvailable) return "Earnings unavailable right now";
   const earned = model.earnedMainnet.QIE > 0n || model.earnedMainnet.QUSDC > 0n;
   if (earned) return `${model.sales + model.paidDeploys} sales · ${model.activeListings} live`;
   return model.listings.length > 0 ? "Listings, no sales yet" : "Nothing listed yet";
