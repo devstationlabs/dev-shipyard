@@ -15,9 +15,9 @@ import {
 } from "@/lib/hackathons/client";
 import { peopleOf } from "@/lib/hackathons/teams";
 import {
-  IMAGE_MAX_BYTES,
   PROJECT_DESCRIPTION_MAX,
   PROJECT_IMAGES_MAX,
+  imageFileProblem,
   projectInputSchema,
 } from "@/lib/hackathons/projects";
 import { card } from "./summit-styles";
@@ -111,8 +111,9 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
       return;
     }
     for (const file of list) {
-      if (file.size > IMAGE_MAX_BYTES) {
-        setError(`${file.name} is over 3 MB.`);
+      const problem = imageFileProblem(file);
+      if (problem) {
+        setError(problem);
         continue;
       }
       setUploading((n) => n + 1);

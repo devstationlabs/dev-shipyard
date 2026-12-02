@@ -3,15 +3,7 @@ import { z } from "zod";
 import { currentUser } from "@/lib/users/session.server";
 import type { User } from "@/lib/users/model";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
-import {
-  PROJECT_ID,
-  RuleError,
-  buildStatus,
-  phaseOf,
-  pid,
-  submissionById,
-  type BuildStatus,
-} from "@/lib/hackathons/model";
+import { PROJECT_ID, RuleError, phaseOf, pid, type BuildStatus } from "@/lib/hackathons/model";
 import {
   COMMENT_ID,
   addComment,
@@ -31,11 +23,12 @@ import {
   publishProject,
   viewProject,
   type Project,
+  type ProjectSummary,
 } from "@/lib/hackathons/projects";
-import { deleteProjectImages } from "@/lib/hackathons/project-images.server";
-import { removeProject } from "@/lib/hackathons/project-removal.server";
+import { dropUnusedImages, removeProject } from "@/lib/hackathons/project-removal.server";
 import {
   changeProject,
+  checkGallery,
   dropInvite,
   gallery,
   insertProject,
@@ -49,13 +42,14 @@ import {
 import { userStore } from "@/lib/users/store.server";
 import { commentNoticeMessage, sendMail } from "@/lib/mail.server";
 import { UNCHANGED } from "@/lib/records/doc-store.server";
+import { hackathonStore, listSummaries, readEvent } from "@/lib/hackathons/store.server";
 import {
-  hackathonStore,
-  listSummaries,
-  readEntries,
-  readEvent,
-} from "@/lib/hackathons/store.server";
-import { buildStatusOf } from "@/lib/hackathons/featured-builds.server";
+  buildStatesOf,
+  eventReader,
+  publicBuilds,
+  type BuildState,
+} from "@/lib/hackathons/public-builds.server";
+import { inChunks } from "@/lib/hackathons/retry.server";
 import { resolvePeople } from "@/lib/hackathons/people.server";
 import { featuredById, featuredPhase } from "@/lib/hackathons/featured";
 import type { DocStore } from "@/lib/records/doc-store.server";
@@ -63,8 +57,12 @@ import { notify, notifyLike } from "@/lib/hackathons/notifications.server";
 
 // Builders' projects (lib/hackathons/projects.ts has the rules).
 //
-// GET  /api/projects                 -> { projects }  published, for the gallery
-// GET  /api/projects?id=…            -> { project, entries }
+// GET  /api/projects                 -> { projects, nextCursor }  published, for
+//                                       the gallery: ?sort=popular|newest|winners
+//                                       &q=…&cursor=…&limit=… (see galleryPage)
+// GET  /api/projects?id=…            -> { project, entries }  someone outside the
+//                                       team sees only the hackathons where its
+//                                       build is public now
 // GET  /api/projects?mine=1          -> { projects, invites }  signed in
 // GET  /api/projects?by=<account>    -> { projects }  someone's published ones
 // POST /api/projects { action, … }   -> { project }   signed in
@@ -114,33 +112,96 @@ function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
 
 /** Where the project's build stands in each hackathon it was entered in
  *  (SUBMITTED, SHORTLISTED or WINNER), by event id. For its team only. */
-async function statusesOf(store: DocStore, p: Project): Promise<Record<string, BuildStatus>> {
-  const out: Record<string, BuildStatus> = {};
-  await Promise.all(
-    p.submissions.map(async (s) => {
-      if (featuredById(s.eventId)) {
-        const status = await buildStatusOf(store, s.eventId, p.id);
-        if (status) out[s.eventId] = status;
-        return;
-      }
-      const event = await readEvent(store, s.eventId);
-      const sub = event && submissionById(await readEntries(store, s.eventId), s.submissionId);
-      if (event && sub) out[s.eventId] = buildStatus(event, sub);
-    }),
-  );
-  return out;
+function statusesOf(states: Record<string, BuildState>): Record<string, BuildStatus> {
+  return Object.fromEntries(Object.entries(states).map(([id, s]) => [id, s.status]));
 }
 
-/** Each hackathon the project was submitted to, with where it stands and any
- *  prize it won (once the winners are published); the team also sees each
- *  build's status. */
-async function entriesOf(store: DocStore, p: Project, team: boolean) {
-  if (!p.submissions.length) return [];
+/** The hackathons where the project's build is public now: all that someone
+ *  outside its team sees of them (public-builds.server.ts). */
+const publicOnly = (p: Project, states: Record<string, BuildState>) =>
+  p.submissions.filter((s) => states[s.eventId]?.public);
+
+/** The project as `viewer` sees it (after a change). */
+async function viewOf(store: DocStore, p: Project, viewer: string | null) {
+  const view = viewProject(p, viewer);
+  if (!view || view.role !== "viewer" || !p.submissions.length) return view;
+  return viewProject(p, viewer, publicOnly(p, await buildStatesOf(store, p)));
+}
+
+/** How many projects "my projects" lists, and the most it answers per page
+ *  of the gallery. */
+const MINE_MAX = 100;
+const PAGE_DEFAULT = 24;
+const PAGE_MAX = 60;
+const BY_MAX = 200;
+const SORTS = ["popular", "newest", "winners"] as const;
+
+/**
+ * A page of the gallery: published projects, searched (`q`: title, tagline
+ * or technology) and sorted (`sort`: popular, newest, or winners only), from
+ * `cursor` (an offset; the answer's nextCursor, null at the end), `limit` at
+ * a time. With `by` (an account id), that person's published projects
+ * instead, up to BY_MAX. Each summary shown is checked against its project
+ * (projects.server.ts checkGallery), and `hackathons` counts only the
+ * hackathons where its build is public.
+ */
+async function galleryPage(store: DocStore, params: URLSearchParams) {
+  const pub = await publicBuilds(store);
+  const counted = (list: ProjectSummary[]) =>
+    list.map((s) => ({ ...s, hackathons: pub.get(s.id)?.length ?? 0 }));
+  const all = await gallery(store);
+  const by = params.get("by");
+  if (by) {
+    const theirs = all
+      .filter((p) => p.owner === by || p.members.includes(by))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, BY_MAX);
+    return { projects: counted(await checkGallery(store, theirs)), nextCursor: null };
+  }
+  const sort = SORTS.find((s) => s === params.get("sort")) ?? "popular";
+  const needle = (params.get("q") ?? "").trim().toLowerCase().slice(0, 100);
+  const limit = Math.min(Math.max(Number(params.get("limit")) || PAGE_DEFAULT, 1), PAGE_MAX);
+  const start = Math.max(Math.floor(Number(params.get("cursor")) || 0), 0);
+  const list = all
+    .filter(
+      (p) =>
+        !needle ||
+        [p.title, p.tagline, ...p.builtWith].some((v) => v.toLowerCase().includes(needle)),
+    )
+    .filter((p) => sort !== "winners" || !!pub.get(p.id)?.some((b) => b.status === "winner"))
+    .sort((a, b) =>
+      sort === "newest"
+        ? b.createdAt - a.createdAt || a.id.localeCompare(b.id)
+        : b.likeCount - a.likeCount || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id),
+    );
+  // Summaries that turn out stale (a deleted or unpublished project) are
+  // skipped, so keep reading until the page is full.
+  const page: ProjectSummary[] = [];
+  let at = start;
+  while (page.length < limit && at < list.length) {
+    const next = list.slice(at, at + (limit - page.length));
+    at += next.length;
+    page.push(...(await checkGallery(store, next)));
+  }
+  return {
+    projects: counted(page),
+    nextCursor: at < list.length ? String(at) : null,
+  };
+}
+
+/** Each hackathon in `subs` (what the viewer may see of the project's), with
+ *  where it stands and any prize it won (once the winners are published); the
+ *  team also sees each build's status (`states`). */
+async function entriesOf(
+  store: DocStore,
+  subs: Project["submissions"],
+  states: Record<string, BuildState> | null,
+) {
+  if (!subs.length) return [];
   const now = Date.now();
   const summaries = new Map((await listSummaries(store)).map((s) => [s.id, s]));
-  const statuses = team ? await statusesOf(store, p) : {};
   return Promise.all(
-    p.submissions.map(async (s) => {
+    subs.map(async (s) => {
       const summary = summaries.get(s.eventId);
       const featured = summary ? null : featuredById(s.eventId);
       const phase = summary
@@ -161,7 +222,7 @@ async function entriesOf(store: DocStore, p: Project, team: boolean) {
         eventTitle: summary?.title ?? s.eventTitle,
         phase,
         prize,
-        status: statuses[s.eventId] ?? null,
+        status: states?.[s.eventId]?.status ?? null,
       };
     }),
   );
@@ -206,44 +267,52 @@ export const Route = createFileRoute("/api/projects")({
           const one = url.searchParams.get("id");
           if (one) {
             const p = await readProject(store, one);
-            const view = p ? viewProject(p, viewer) : null;
-            if (!p || !view) return fail(404, "No such project.");
-            const [entries, comments] = await Promise.all([
-              entriesOf(store, p, view.role !== "viewer"),
+            const base = p ? viewProject(p, viewer) : null;
+            if (!p || !base) return fail(404, "No such project.");
+            const team = base.role !== "viewer";
+            const [states, comments] = await Promise.all([
+              p.submissions.length ? buildStatesOf(store, p) : Promise.resolve({}),
               readComments(store, p.id),
             ]);
+            const view = team
+              ? base
+              : viewProject(p, viewer, publicOnly(p, states as Record<string, BuildState>))!;
+            const entries = await entriesOf(store, view.submissions, team ? states : null);
             return Response.json({ ok: true, project: view, entries, comments });
           }
           if (url.searchParams.has("mine")) {
             if (!viewer) return fail(401, "Sign in to see your projects.");
-            const [mine, invites] = await Promise.all([
+            const [mine, invites, pub] = await Promise.all([
               projectsOf(store, viewer),
               invitesOf(store, viewer),
+              publicBuilds(store),
             ]);
+            // One read of each event, however many of the projects are in it.
+            const read = eventReader(store);
+            const projects = (
+              await inChunks(mine.slice(0, MINE_MAX), 10, async (p) => {
+                const view = viewProject(p, viewer);
+                return view
+                  ? { ...view, statuses: statusesOf(await buildStatesOf(store, p, read)) }
+                  : null;
+              })
+            )
+              .filter((v) => !!v)
+              .sort((a, b) => b.updatedAt - a.updatedAt);
             return Response.json(
               {
                 ok: true,
-                projects: (
-                  await Promise.all(
-                    mine.map(async (p) => {
-                      const view = viewProject(p, viewer);
-                      return view ? { ...view, statuses: await statusesOf(store, p) } : null;
-                    }),
-                  )
-                )
-                  .filter((v) => !!v)
-                  .sort((a, b) => b.updatedAt - a.updatedAt),
-                invites: invites.map((p) => ({ ...projectSummary(p), published: p.published })),
+                projects,
+                invites: invites.map((p) => ({
+                  ...projectSummary(p),
+                  hackathons: pub.get(p.id)?.length ?? 0,
+                  published: p.published,
+                })),
               },
               { headers: { "cache-control": "no-store" } },
             );
           }
-          const by = url.searchParams.get("by");
-          const list = await gallery(store);
-          return Response.json({
-            ok: true,
-            projects: by ? list.filter((p) => p.owner === by || p.members.includes(by)) : list,
-          });
+          return Response.json({ ok: true, ...(await galleryPage(store, url.searchParams)) });
         } catch (error) {
           if (error instanceof RuleError) return fail(error.status, error.message);
           console.error("projects:", error);
@@ -265,7 +334,8 @@ export const Route = createFileRoute("/api/projects")({
         const now = Date.now();
         try {
           const body = parse(actionSchema, await request.json().catch(() => null));
-          const answer = (p: Project) => Response.json({ ok: true, project: viewProject(p, me) });
+          const answer = async (p: Project) =>
+            Response.json({ ok: true, project: await viewOf(store, p, me) });
 
           switch (body.action) {
             case "create": {
@@ -275,15 +345,16 @@ export const Route = createFileRoute("/api/projects")({
             }
             case "update": {
               const input = parse(projectInputSchema, body.project);
-              let before: string[] = [];
+              let before: Project | null = null;
               const saved = await changeProject(store, body.id, (p) => {
-                before = p.images;
+                before = p;
                 return editProject(p, me, input, now);
               });
-              // Screenshots taken off the project are deleted (those this
-              // person may delete: see project-images.server.ts).
-              const dropped = before.filter((u) => !saved.images.includes(u));
-              if (dropped.length) await deleteProjectImages(saved, dropped, me, now);
+              // Uploaded images the project no longer shows (screenshots taken
+              // off, images taken out of the description) are deleted: those
+              // this person may delete and uses nowhere else (see
+              // project-removal.server.ts).
+              if (before) await dropUnusedImages(store, before, saved, me, now);
               return answer(saved);
             }
             case "publish":

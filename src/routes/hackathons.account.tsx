@@ -20,6 +20,7 @@ import { ensureGrant } from "@/lib/agent-access/grant";
 import { ConnectModal } from "@/components/web3/ConnectModal";
 import { WalletText } from "@/components/builder/BuilderName";
 import { Avatar } from "@/components/hackathon-app/AppFrame";
+import { Uploads } from "@/components/hackathon-app/Uploads";
 
 export const Route = createFileRoute("/hackathons/account")({
   head: () => ({ meta: [{ title: "Your account · DevStation Hackathons" }] }),
@@ -59,6 +60,7 @@ function AccountPage() {
       </div>
       <ProfileSection user={user} startEditing={!!edit} />
       <WalletCard user={user} />
+      <Uploads />
       <DeleteAccount />
     </div>
   );
@@ -111,6 +113,7 @@ function DeleteAccount() {
             Projects you own are deleted with their screenshots and builds; you leave the teams of
             other people's projects.
           </li>
+          <li>Every image you uploaded is deleted, wherever it is shown.</li>
           <li>
             Hackathon entries are withdrawn where the event still allows it. Entries that have been
             judged (after the deadline, or a winner) stay for the record, under "Deleted user".

@@ -152,7 +152,8 @@ describe("hosted events: the organisers decide who sees the builds", () => {
       const anon = await H(null, undefined, `?id=${id}`);
       expect(anon.body.event.phase).toBe("judging");
       expect(anon.body.event.submissions).toEqual([]);
-      expect(anon.body.event.entryCount).toBe(2);
+      // Not even how many, while the builds are private.
+      expect(anon.body.event.entryCount).toBeNull();
       expect(titles((await H("ana", undefined, `?id=${id}`)).body.event.submissions)).toEqual([
         "ana build",
       ]);
@@ -207,6 +208,8 @@ describe("hosted events: the organisers decide who sees the builds", () => {
     expect(myList.body.events.find((e: { id: string }) => e.id === id).myStatus).toBe(
       "shortlisted",
     );
+    // Capped at the newest MINE_MAX; `more` says whether any were left out.
+    expect(myList.body.more).toBe(false);
     // In public, only shortlisted builds show, with their status.
     await H("admin", { action: "entries-visibility", id, public: true });
     const subs = (await H(null, undefined, `?id=${id}`)).body.event.submissions as Array<{
@@ -218,6 +221,84 @@ describe("hosted events: the organisers decide who sees the builds", () => {
     expect((await H("admin", undefined, `?id=${id}`)).body.event.submissions).toHaveLength(2);
     await H("admin", { action: "entries-visibility", id, public: false });
   });
+
+  it("withdrawing clears the build's status; a new entry starts as submitted", async () => {
+    const { hackathonStore, readEvent } = await import("./store.server");
+    const store = (await hackathonStore())!;
+    const before = (await H("ana", undefined, `?id=${id}`)).body.event.mine;
+    expect(before.status).toBe("shortlisted");
+    // Public, it is in the projects list; withdrawn, it leaves at once.
+    await H("admin", { action: "entries-visibility", id, public: true });
+    const listed = async () =>
+      ((await H(null, undefined, "?projects=1")).body.projects as Array<{ id: string }>).some(
+        (p) => p.id === before.id,
+      );
+    expect(await listed()).toBe(true);
+    expect((await H("ana", { action: "withdraw", id })).status).toBe(200);
+    expect(await listed()).toBe(false);
+    await H("admin", { action: "entries-visibility", id, public: false });
+    expect((await readEvent(store, id))?.statuses?.[before.id]).toBeUndefined();
+    const again = await H("ana", {
+      action: "submit",
+      id,
+      submission: {
+        title: "ana build again",
+        description: "Lending on QIE with QUSDC collateral and a liquidation bot.",
+        chainId: 1983,
+        contract: contract(1),
+      },
+    });
+    expect(again.status).toBe(200);
+    expect((await H("ana", undefined, `?id=${id}`)).body.event.mine.status).toBe("submitted");
+    // Made public, it is not shown as shortlisted.
+    await H("admin", { action: "entries-visibility", id, public: true });
+    expect((await H(null, undefined, `?id=${id}`)).body.event.submissions).toEqual([]);
+    await H("admin", { action: "entries-visibility", id, public: false });
+  });
+});
+
+describe("hosted events: entries without a contract", () => {
+  it("are taken where the organisers made the contract optional, and the default asks for one", async () => {
+    const now = Date.now();
+    const make = async (title: string, requireContract?: boolean) => {
+      const r = await H("admin", {
+        action: "create",
+        event: {
+          kind: "hackathon",
+          title,
+          host: "Test host",
+          startsAt: now - 1000,
+          deadline: now + 86400_000,
+          published: true,
+          ...(requireContract === undefined ? {} : { requireContract }),
+        },
+      });
+      expect(r.status).toBe(200);
+      return r.body.event as { id: string; requireContract: boolean };
+    };
+    const strict = await make(`Strict Cup ${T}`);
+    const loose = await make(`Loose Cup ${T}`, false);
+    expect(strict.requireContract).toBe(true);
+    expect(loose.requireContract).toBe(false);
+    const entry = {
+      title: "No contract build",
+      description: "An off-chain indexer and dashboard for QIE validators.",
+      chainId: 1983,
+      contract: "",
+      repoUrl: "https://github.com/example/indexer",
+    };
+    for (const e of [strict, loose])
+      expect((await H("ben", { action: "register", id: e.id })).status).toBe(200);
+    const refused = await H("ben", { action: "submit", id: strict.id, submission: entry });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toContain("contract");
+    const taken = await H("ben", { action: "submit", id: loose.id, submission: entry });
+    expect(taken.status).toBe(200);
+    expect(taken.body.event.mine.contract).toBe("");
+    // Judges have nothing to check on chain for it.
+    const sub = taken.body.event.mine.id;
+    expect((await H("admin", undefined, `?id=${loose.id}&proof=${sub}`)).status).toBe(404);
+  });
 });
 
 describe("featured event: builds", () => {
@@ -225,9 +306,12 @@ describe("featured event: builds", () => {
   let draftP = "";
   let benP = "";
 
-  it("takes builds while open or judging only", () => {
+  it("takes builds only while submissions are open (up to the organiser's deadline)", () => {
     expect(takesBuilds(QIE_HACKATHON_3, DURING)).toBe(true);
-    expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-12-03T12:00:00Z"))).toBe(true);
+    expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-11-30T22:00:00Z"))).toBe(true);
+    // Judging: after the deadline, before winners are announced.
+    expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-12-01T00:00:00Z"))).toBe(false);
+    expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-12-03T12:00:00Z"))).toBe(false);
     expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-07-01T12:00:00Z"))).toBe(false);
     expect(takesBuilds(QIE_HACKATHON_3, Date.parse("2026-12-20T12:00:00Z"))).toBe(false);
     const p = {
@@ -237,7 +321,13 @@ describe("featured event: builds", () => {
     } as unknown as Project;
     expect(() =>
       checkAttach(QIE_HACKATHON_3, p, "u_a", Date.parse("2026-12-20T12:00:00Z")),
-    ).toThrow("not taking builds");
+    ).toThrow("closed for submissions");
+    expect(() =>
+      checkAttach(QIE_HACKATHON_3, p, "u_a", Date.parse("2026-12-02T12:00:00Z")),
+    ).toThrow("closed for submissions");
+    expect(() =>
+      checkAttach(QIE_HACKATHON_3, p, "u_a", Date.parse("2026-07-01T12:00:00Z")),
+    ).toThrow("not taking builds yet");
     expect(() => checkAttach(QIE_HACKATHON_3, p, "u_b", DURING)).toThrow(RuleError);
   });
 
@@ -258,12 +348,19 @@ describe("featured event: builds", () => {
     expect(r.status).toBe(200);
     expect(r.body.buildsPublic).toBe(false);
     expect(titles(r.body.mine)).toEqual([`Ana Pay ${T}`]);
-    // The project page lists the event.
-    const page = await P(null, undefined, `?id=${anaP}`);
+    // The project page lists the event for the team; a build only submitted,
+    // in private builds, is not shown to anyone else.
+    const page = await P("ana", undefined, `?id=${anaP}`);
     expect(page.body.entries.map((e: { eventId: string }) => e.eventId)).toContain(EVENT);
     expect(page.body.entries.find((e: { eventId: string }) => e.eventId === EVENT).phase).toBe(
       "open",
     );
+    expect(page.body.project.submissions.map((s: { eventId: string }) => s.eventId)).toContain(
+      EVENT,
+    );
+    const stranger = await P("cai", undefined, `?id=${anaP}`);
+    expect(stranger.body.entries).toEqual([]);
+    expect(stranger.body.project.submissions).toEqual([]);
 
     // A teammate attaches too.
     await P("ben", { action: "invite", id: benP, people: [email("dee")] });
@@ -365,6 +462,33 @@ describe("featured event: builds", () => {
     expect(titles((await B("ana")).body.mine)).toEqual([`Ana Pay ${T}`]);
   });
 
+  it("refuses to attach after the organiser's deadline, while judging; detaching still works", async () => {
+    // After the submission deadline (30 Nov), before winners are announced.
+    setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    try {
+      await B("ana", { action: "detach", id: EVENT, projectId: anaP });
+      const r = await B("ana", { action: "attach", id: EVENT, projectId: anaP });
+      expect(r.status).toBe(409);
+      expect(r.body.message).toContain("closed for submissions");
+      // Admins cannot add one either.
+      expect((await B("admin", { action: "attach", id: EVENT, projectId: anaP })).status).not.toBe(
+        200,
+      );
+      expect((await B("ana")).body.mine).toEqual([]);
+    } finally {
+      setSystemTime(new Date(DURING));
+    }
+    // Back in the window: it can be added again, and removed at any time.
+    expect((await B("ana", { action: "attach", id: EVENT, projectId: anaP })).status).toBe(200);
+    setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    try {
+      expect((await B("ana", { action: "detach", id: EVENT, projectId: anaP })).status).toBe(200);
+    } finally {
+      setSystemTime(new Date(DURING));
+    }
+    expect((await B("ana", { action: "attach", id: EVENT, projectId: anaP })).status).toBe(200);
+  });
+
   it("refuses to attach once the event has ended", async () => {
     // Within the sessions' lifetime (30 days), after winners are announced.
     setSystemTime(new Date("2026-12-12T12:00:00Z"));
@@ -376,5 +500,104 @@ describe("featured event: builds", () => {
     } finally {
       setSystemTime(new Date(DURING));
     }
+  });
+});
+
+describe("project pages show a stranger only the builds that are public", () => {
+  let event = "";
+  let page = "";
+  const events = (r: { body: { entries: Array<{ eventId: string }> } }) =>
+    r.body.entries.map((e) => e.eventId);
+  const count = async (who: string | null) =>
+    (await P(who, undefined, `?by=${ids.ana}`)).body.projects.find(
+      (p: { id: string }) => p.id === page,
+    )?.hackathons;
+
+  it("a submitted-only entry is the team's alone", async () => {
+    page = await project("ana", `Ana Ledger ${T}`);
+    const now = Date.now();
+    const created = await H("admin", {
+      action: "create",
+      event: {
+        kind: "hackathon",
+        title: `Private Cup ${T}`,
+        host: "Test host",
+        startsAt: now - 1000,
+        deadline: now + 86400_000,
+        published: true,
+        prizes: [{ label: "Winner", amount: "10", currency: "QIE", chainId: 1983 }],
+      },
+    });
+    event = created.body.event.id;
+    expect((await H("ana", { action: "register", id: event })).status).toBe(200);
+    const r = await H("ana", {
+      action: "submit",
+      id: event,
+      submission: {
+        title: "Ana Ledger",
+        description: "A ledger for QIE payroll, with exports for accountants.",
+        chainId: 1983,
+        contract: `0x${"7".repeat(40)}`,
+        projectId: page,
+      },
+    });
+    expect(r.status).toBe(200);
+    // The team sees the entry and its status.
+    const team = await P("ana", undefined, `?id=${page}`);
+    expect(events(team)).toContain(event);
+    expect(team.body.entries.find((e: { eventId: string }) => e.eventId === event).status).toBe(
+      "submitted",
+    );
+    // Nobody else learns it was entered, nor the event's name.
+    for (const who of [null, "cai"]) {
+      const view = await P(who, undefined, `?id=${page}`);
+      expect(events(view)).not.toContain(event);
+      expect(view.body.project.submissions).toEqual([]);
+      expect(JSON.stringify(view.body)).not.toContain(`Private Cup ${T}`);
+    }
+    expect(await count(null)).toBe(0);
+  });
+
+  it("shortlisted but builds private: still hidden", async () => {
+    const mine = (await H("ana", undefined, `?id=${event}`)).body.event.mine;
+    const r = await H("admin", {
+      action: "status",
+      id: event,
+      status: { submissionId: mine.id, status: "shortlisted" },
+    });
+    expect(r.status).toBe(200);
+    expect(events(await P("cai", undefined, `?id=${page}`))).not.toContain(event);
+    expect(await count("cai")).toBe(0);
+  });
+
+  it("shortlisted and public: shown, without its status", async () => {
+    await H("admin", { action: "entries-visibility", id: event, public: true });
+    const view = await P("cai", undefined, `?id=${page}`);
+    expect(events(view)).toEqual([event]);
+    expect(view.body.entries[0].status).toBeNull();
+    expect(view.body.project.submissions.map((s: { eventId: string }) => s.eventId)).toEqual([
+      event,
+    ]);
+    expect(await count(null)).toBe(1);
+    // Private again: gone again; the team still sees it.
+    await H("admin", { action: "entries-visibility", id: event, public: false });
+    expect(events(await P(null, undefined, `?id=${page}`))).toEqual([]);
+    expect(await count(null)).toBe(0);
+    expect(events(await P("ana", undefined, `?id=${page}`))).toEqual([event]);
+  });
+
+  it("featured builds: only shortlisted or winning builds, once public", async () => {
+    expect((await B("ana", { action: "attach", id: EVENT, projectId: page })).status).toBe(200);
+    await B("admin", { action: "visibility", id: EVENT, public: true });
+    // Public builds, but this one is only submitted.
+    expect(events(await P("cai", undefined, `?id=${page}`))).not.toContain(EVENT);
+    expect(events(await P("ana", undefined, `?id=${page}`))).toContain(EVENT);
+    await B("admin", { action: "status", id: EVENT, projectId: page, status: "shortlisted" });
+    expect(events(await P("cai", undefined, `?id=${page}`))).toContain(EVENT);
+    expect(await count(null)).toBe(1);
+    await B("admin", { action: "visibility", id: EVENT, public: false });
+    expect(events(await P("cai", undefined, `?id=${page}`))).not.toContain(EVENT);
+    expect(await count(null)).toBe(0);
+    await B("ana", { action: "detach", id: EVENT, projectId: page });
   });
 });

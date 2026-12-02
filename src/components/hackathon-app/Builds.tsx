@@ -27,18 +27,35 @@ export const PRIVATE_NOTE = "Private until the host publishes";
 export const UNLISTED_NOTE = "Only your team sees this until it is shortlisted";
 
 /** The host's switch: builds private or public, with a line on what it means. */
+/** Why making builds public while submissions are open needs a second
+ *  thought: other teams, still building, see the shortlisted ones. */
+export const EARLY_PUBLIC_WARNING =
+  "Submissions are still open: other teams will see the shortlisted builds before the deadline, and could borrow their ideas. Most hosts wait until the deadline.";
+
 export function BuildsVisibility({
   isPublic,
   busy,
   onChange,
   whoSees,
+  stillOpen = false,
 }: {
   isPublic: boolean;
   busy: boolean;
   onChange: (makePublic: boolean) => void;
   /** Who sees private builds, e.g. "organisers, judges and each team". */
   whoSees: string;
+  /** Submissions are still open (before the deadline): warn before going public. */
+  stillOpen?: boolean;
 }) {
+  const toggle = () => {
+    if (
+      !isPublic &&
+      stillOpen &&
+      !confirm(`${EARLY_PUBLIC_WARNING}\n\nMake the builds public now?`)
+    )
+      return;
+    onChange(!isPublic);
+  };
   return (
     <div className={cn(card, "flex items-center gap-4 p-4 text-left sm:p-5")}>
       <div className="min-w-0 flex-1">
@@ -50,6 +67,11 @@ export function BuildsVisibility({
             ? "Everyone sees the shortlisted builds and winners."
             : `Only ${whoSees} see them. Switch on to show the shortlisted builds and winners to everyone.`}
         </p>
+        {stillOpen && (
+          <p className="mt-1.5 text-sm font-medium text-foreground" role="note">
+            {EARLY_PUBLIC_WARNING}
+          </p>
+        )}
       </div>
       <button
         type="button"
@@ -57,7 +79,7 @@ export function BuildsVisibility({
         aria-checked={isPublic}
         aria-label="Make builds public"
         disabled={busy}
-        onClick={() => onChange(!isPublic)}
+        onClick={toggle}
         className={cn(
           "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
           isPublic ? "border-primary bg-primary" : "border-border bg-surface-2",
@@ -269,6 +291,7 @@ export function FeaturedBuilds({ h }: { h: FeaturedHackathon }) {
             busy={busy}
             onChange={setPublic}
             whoSees="admins and each build's team"
+            stillOpen={adding}
           />
         )}
         {q.isLoading ? (

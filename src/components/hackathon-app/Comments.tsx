@@ -9,7 +9,8 @@ import { card, pill } from "./summit-styles";
 import { inputCls } from "@/components/hackathons/bits";
 import { commentAction, type ProjectComment, type ProjectView } from "@/lib/hackathons/client";
 import { relative, when } from "@/lib/hackathons/format";
-import { usePublicProfile, useMe } from "@/lib/users/client";
+import { useMe } from "@/lib/users/client";
+import { usePerson } from "@/lib/hackathons/people-client";
 import { cn } from "@/lib/utils";
 
 // Comments on a project: questions and feedback from other builders, one
@@ -151,7 +152,7 @@ function Comment({
   onReply?: () => void;
   onDelete: () => void;
 }) {
-  const author = usePublicProfile(c.by);
+  const author = usePerson(c.by);
   if (c.deleted) return <p className="py-1 text-sm italic text-meta">This comment was removed.</p>;
   return (
     <div className="flex gap-3">

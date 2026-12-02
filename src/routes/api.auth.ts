@@ -35,7 +35,11 @@ import {
   readSessionToken,
   sessionCookie,
 } from "@/lib/users/session.server";
-import { deleteAccountData, deletionBlocker } from "@/lib/hackathons/account-deletion.server";
+import {
+  DeletionPaused,
+  deleteAccountData,
+  deletionBlocker,
+} from "@/lib/hackathons/account-deletion.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
 import { claimEmailInvites } from "@/lib/hackathons/teams.server";
 import {
@@ -481,6 +485,8 @@ export const Route = createFileRoute("/api/auth")({
             try {
               await deleteAccountData(hack, me.id, now);
             } catch (error) {
+              // Out of time: what is done is kept, and asking again carries on.
+              if (error instanceof DeletionPaused) return fail(error.status, error.message);
               console.error("auth: account deletion stopped part-way:", error);
               return fail(
                 500,

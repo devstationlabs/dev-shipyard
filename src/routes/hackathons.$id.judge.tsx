@@ -79,7 +79,7 @@ function Judging({ event: e, viewer }: { event: EventView; viewer: string | null
       <PageHeader
         breadcrumb={["DevStation", "Hackathons", e.title, "Judging"]}
         title="Judging"
-        subtitle={`${e.title} · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`}
+        subtitle={`${e.title} · ${e.entryCount ?? 0} ${e.entryCount === 1 ? "entry" : "entries"}`}
       />
       <div className="space-y-8 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
         <Section
@@ -145,7 +145,7 @@ function EntryRow({
 }) {
   const refresh = useRefreshHackathon();
   const basis = `${s.chainId}:${s.contract}:${[s.wallet, ...s.members].join(",")}`;
-  const proofQ = useEntryProof(e.id, s.id, basis);
+  const proofQ = useEntryProof(e.id, s.id, basis, !!s.contract);
   const proof = proofQ.data ?? undefined;
   const mine = e.scores.find((x) => x.submissionId === s.id && x.judge === viewer?.toLowerCase());
   const [value, setValue] = useState(mine?.score ?? 5);
@@ -198,19 +198,27 @@ function EntryRow({
       </div>
       <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{s.description}</p>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
-        <Link
-          to="/explorer/$network/address/$hash"
-          params={{ network: net, hash: s.contract }}
-          className="text-primary hover:underline"
-        >
-          {net === "mainnet" ? "Mainnet" : "Testnet"} contract {truncateAddress(s.contract)}
-        </Link>
+        {s.contract ? (
+          <Link
+            to="/explorer/$network/address/$hash"
+            params={{ network: net, hash: s.contract }}
+            className="text-primary hover:underline"
+          >
+            {net === "mainnet" ? "Mainnet" : "Testnet"} contract {truncateAddress(s.contract)}
+          </Link>
+        ) : (
+          <span className="text-meta">No contract</span>
+        )}
         {s.appUrl && <OutLink href={s.appUrl}>Live app</OutLink>}
         {s.repoUrl && <OutLink href={s.repoUrl}>Code</OutLink>}
         {s.videoUrl && <OutLink href={s.videoUrl}>Video</OutLink>}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {proofQ.isLoading ? (
+        {!s.contract ? (
+          <span className="font-mono text-[10px] text-meta">
+            No contract to check on chain: judge it on its app and code.
+          </span>
+        ) : proofQ.isLoading ? (
           <span className="font-mono text-[10px] text-meta">Checking on chain…</span>
         ) : (
           <>

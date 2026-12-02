@@ -315,3 +315,76 @@ export function PageIntro({
     </div>
   );
 }
+
+/** The phases an event goes through (hosted events' Phase and featured
+ *  hackathons' FeaturedPhase). */
+export type StatusPhase = "draft" | "upcoming" | "open" | "judging" | "ended";
+
+const PHASE_TONE: Record<StatusPhase, { ring: string; bg: string; dot: string; glow: string }> = {
+  draft: { ring: "ring-white/25", bg: "from-white/10 to-white/5", dot: "bg-white/50", glow: "" },
+  upcoming: {
+    ring: "ring-sky-300/40",
+    bg: "from-sky-500/30 to-indigo-500/20",
+    dot: "bg-sky-300",
+    glow: "shadow-[0_0_40px_-6px_rgba(56,189,248,0.6)]",
+  },
+  open: {
+    ring: "ring-emerald-300/40",
+    bg: "from-emerald-500/30 to-teal-500/20",
+    dot: "bg-emerald-300",
+    glow: "shadow-[0_0_40px_-6px_rgba(52,211,153,0.6)]",
+  },
+  judging: {
+    ring: "ring-amber-300/50",
+    bg: "from-amber-500/35 to-orange-600/25",
+    dot: "bg-amber-300",
+    glow: "shadow-[0_0_44px_-6px_rgba(251,191,36,0.65)]",
+  },
+  ended: { ring: "ring-white/25", bg: "from-white/15 to-white/5", dot: "bg-white/60", glow: "" },
+};
+
+/** An event hero's status: what is happening now, coloured by phase, with an
+ *  optional detail (the next date). Used by hosted and featured events. */
+export function PhaseStatus({
+  phase,
+  label,
+  detail,
+}: {
+  phase: StatusPhase;
+  label: string;
+  detail?: string;
+}) {
+  const tone = PHASE_TONE[phase];
+  const live = phase !== "ended" && phase !== "draft";
+  return (
+    <div
+      role="status"
+      className={cn(
+        "inline-flex items-center gap-3 rounded-full bg-gradient-to-r px-5 py-2.5 ring-1 ring-inset backdrop-blur",
+        tone.bg,
+        tone.ring,
+        tone.glow,
+      )}
+    >
+      <span className="relative flex h-3 w-3" aria-hidden>
+        {live && (
+          <span
+            className={cn(
+              "absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 motion-reduce:animate-none",
+              tone.dot,
+            )}
+          />
+        )}
+        <span className={cn("relative inline-flex h-3 w-3 rounded-full", tone.dot)} />
+      </span>
+      <span className="text-base font-semibold uppercase tracking-[0.14em] text-white sm:text-lg">
+        {label}
+      </span>
+      {detail && (
+        <span className="hidden border-l border-white/25 pl-3 text-sm text-white/80 sm:inline">
+          {detail}
+        </span>
+      )}
+    </div>
+  );
+}

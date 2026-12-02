@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/hackathons/terms")({
   head: () => ({ meta: [{ title: "Terms and privacy · DevStation Hackathons" }] }),
@@ -52,7 +52,47 @@ function Terms() {
 
       <h2 className="mt-6 text-lg font-semibold">Deleting your data</h2>
       <p className="mt-2">
-        To close your account and remove your data, email{" "}
+        You can delete your account yourself: sign in, open{" "}
+        <Link to="/hackathons/account" className="text-primary hover:underline">
+          Account
+        </Link>{" "}
+        and use Delete account, with your password. It can't be undone. You are signed out
+        everywhere, and you can sign up again with the same email later, as a new account.
+      </p>
+      <p className="mt-2">Deleting your account removes:</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5">
+        <li>Your profile, email address, password, linked wallet and sign-in sessions.</li>
+        <li>
+          Projects you own, with their screenshots and their builds in featured hackathons. You
+          leave the teams of other people's projects, and invitations to you are dropped.
+        </li>
+        <li>
+          Every image you uploaded (screenshots, images in descriptions, team logos, and images you
+          uploaded but never saved), wherever it is shown.
+        </li>
+        <li>
+          Your hackathon entries, where the event would still let you withdraw. Teams you own are
+          deleted and you leave the ones you are on.
+        </li>
+        <li>Your notifications, and any application you made to host hackathons.</li>
+      </ul>
+      <p className="mt-2">Kept, without anything that names you (shown as "Deleted user"):</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5">
+        <li>
+          Hackathon entries that have been judged or decided (submitted before a deadline that has
+          passed, a winner, or an accepted bounty claim), so judges' scores, winners and prize
+          payments stay correct. Their pitch is cleared; the payout wallet stays so a prize can
+          still be paid.
+        </li>
+        <li>Comments you wrote, and scores you gave as a judge.</li>
+        <li>Hackathons you organise alongside others, and your draft hackathons.</li>
+        <li>Likes you gave, which only ever count and are never shown by person.</li>
+      </ul>
+      <p className="mt-2">
+        If you are the only organiser of a published hackathon, add another organiser to it before
+        deleting your account, so its builders still have one. You can also delete a single project
+        from its page, and any image you uploaded from Your uploads on the Account page, without
+        deleting your account. For anything else, email{" "}
         <a href="mailto:devstationlabs@gmail.com" className="text-primary hover:underline">
           devstationlabs@gmail.com
         </a>{" "}

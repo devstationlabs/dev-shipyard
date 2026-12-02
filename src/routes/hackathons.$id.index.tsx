@@ -32,7 +32,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Hero, HeroBadge, HeroMeta } from "@/components/hackathon-app/summit";
+import { Hero, HeroBadge, HeroMeta, PhaseStatus } from "@/components/hackathon-app/summit";
 import {
   BuildsPrivate,
   BuildsVisibility,
@@ -107,6 +107,14 @@ function HostedEvent({ id }: { id: string }) {
   return <EventBody event={q.data.event} viewer={q.data.viewer} />;
 }
 
+/** The hero status's detail: the next date that matters in this phase. */
+function phaseDetail(e: EventView): string | undefined {
+  if (e.phase === "upcoming") return `Opens ${when(e.startsAt)}`;
+  if (e.phase === "open") return `Deadline ${when(e.deadline)}`;
+  if (e.phase === "judging" && e.resultsBy) return `Results by ${when(e.resultsBy)}`;
+  return undefined;
+}
+
 function EventBody({ event: e, viewer }: { event: EventView; viewer: string | null }) {
   const me = useMe();
   const navigate = useNavigate();
@@ -115,24 +123,29 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
   // Registration has its own window (model.ts): open from publication until
   // registrationEndsAt, or the deadline when the organisers set none.
   const regOpen = e.registrationOpen && !e.external;
-  const canJoin = regOpen && !e.registered;
+  const judge = e.role === "judge" || e.role === "organiser";
+  // Organisers and judges run the event; they do not enter it (model.ts).
+  const canJoin = regOpen && !e.registered && !judge;
   // Registration has closed and this viewer is not in: a calm closed state
   // instead of Register and Submit. External events register elsewhere.
-  const closedToMe = !regOpen && !e.registered && !e.external && e.role !== "organiser";
-  const judge = e.role === "judge" || e.role === "organiser";
+  const closedToMe = !regOpen && !e.registered && !e.external && !judge;
 
-  const act = async (body: Record<string, unknown>, done: string) => {
+  /** Do an action on this event. True when it was done; false when it was
+   *  not (the error is shown), so a form can keep what was typed. */
+  const act = async (body: Record<string, unknown>, done: string): Promise<boolean> => {
     if (!me.data?.user) {
-      navigate({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}` } });
-      return;
+      void navigate({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}` } });
+      return false;
     }
     setBusy(true);
     try {
       await hackathonAction({ id: e.id, ...body });
       toast.success(done);
       refresh(e.id);
+      return true;
     } catch (err) {
       toast.error((err as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -156,24 +169,26 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
     <div>
       <Hero>
         <div className="mx-auto max-w-4xl text-center">
-          <HeroBadge>
-            <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0b0b0e]">
-              {PHASE_LABEL[e.phase]}
-            </span>
-            {e.kind === "bounty" ? "Bounty" : "Hackathon"} by{" "}
-            {e.hostUrl ? (
-              <a
-                href={e.hostUrl}
-                target="_blank"
-                rel="noopener noreferrer nofollow ugc"
-                className="underline"
-              >
-                {e.host}
-              </a>
-            ) : (
-              e.host
-            )}
-          </HeroBadge>
+          <PhaseStatus phase={e.phase} label={PHASE_LABEL[e.phase]} detail={phaseDetail(e)} />
+          <div className="mt-4">
+            <HeroBadge>
+              <span className="pl-2">
+                {e.kind === "bounty" ? "Bounty" : "Hackathon"} by{" "}
+                {e.hostUrl ? (
+                  <a
+                    href={e.hostUrl}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow ugc"
+                    className="underline"
+                  >
+                    {e.host}
+                  </a>
+                ) : (
+                  e.host
+                )}
+              </span>
+            </HeroBadge>
+          </div>
           <h1 className="mt-7 text-balance text-[40px] font-medium leading-[1.04] tracking-[-0.03em] sm:text-6xl lg:text-7xl">
             {e.title}
           </h1>
@@ -263,7 +278,10 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
             },
             {
               icon: <Users />,
-              text: `${participantsLabel(e.participantCount)} · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`,
+              text:
+                e.entryCount === null
+                  ? participantsLabel(e.participantCount)
+                  : `${participantsLabel(e.participantCount)} · ${e.entryCount} ${e.entryCount === 1 ? "entry" : "entries"}`,
             },
             ...(e.resultsBy ? [{ icon: <Trophy />, text: `Results by ${when(e.resultsBy)}` }] : []),
           ]}
@@ -471,6 +489,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                 isPublic={e.entriesPublic}
                 busy={busy}
                 whoSees="organisers, judges and each team"
+                stillOpen={e.phase === "open" || e.phase === "upcoming"}
                 onChange={(on) =>
                   act(
                     { action: "entries-visibility", public: on },
@@ -483,7 +502,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
               <BuildsPrivate>
                 {e.mine || e.memberOf
                   ? "Your team's build is listed below. Only your team sees it for now."
-                  : `${e.entryCount} ${e.entryCount === 1 ? "build" : "builds"} so far.`}
+                  : undefined}
               </BuildsPrivate>
             )}
             {organiser && e.submissions.length > 0 && (
@@ -561,8 +580,8 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
           busy={busy}
           onClose={() => setRegistering(false)}
           onRegister={async (registration) => {
-            await act({ action: "register", registration }, `You're registered for ${e.title}`);
-            setRegistering(false);
+            if (await act({ action: "register", registration }, `You're registered for ${e.title}`))
+              setRegistering(false);
           }}
         />
       )}
@@ -717,13 +736,15 @@ export function EntryCard({
           {s.description}
         </p>
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
-          <Link
-            to="/explorer/$network/address/$hash"
-            params={{ network: net, hash: s.contract }}
-            className="text-primary hover:underline"
-          >
-            Contract {truncateAddress(s.contract)}
-          </Link>
+          {s.contract && (
+            <Link
+              to="/explorer/$network/address/$hash"
+              params={{ network: net, hash: s.contract }}
+              className="text-primary hover:underline"
+            >
+              Contract {truncateAddress(s.contract)}
+            </Link>
+          )}
           {s.appUrl && <OutLink href={s.appUrl}>Live app</OutLink>}
           {s.repoUrl && <OutLink href={s.repoUrl}>Code</OutLink>}
           {s.videoUrl && <OutLink href={s.videoUrl}>Video</OutLink>}

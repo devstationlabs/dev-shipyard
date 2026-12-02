@@ -2,13 +2,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { currentUser } from "@/lib/users/session.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
-import { PROJECT_ID, pid } from "@/lib/hackathons/model";
+import { PROJECT_ID, RuleError, pid } from "@/lib/hackathons/model";
 import { IMAGE_MAX_BYTES, sniffImage } from "@/lib/hackathons/projects";
 import { changeProject, readProject } from "@/lib/hackathons/projects.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
 import {
   IMAGE_ID,
+  UPLOADS_MAX,
+  UPLOAD_BYTES_MAX,
+  forgetUpload,
   imageStore,
+  listUploads,
   mayDeleteImage,
   noteUpload,
   projectOfImage,
@@ -25,6 +29,11 @@ import {
 //        being created has no id yet); PNG, JPEG, WebP or GIF up to 3 MB,
 //        recognised from the bytes themselves (never the name or claimed
 //        type, and never SVG, which can carry script)
+//        Every upload is indexed under its uploader first (an upload that
+//        cannot be indexed fails), and counts against the account's quota:
+//        UPLOADS_MAX images, UPLOAD_BYTES_MAX bytes (deleting gives it back)
+// GET    /api/project-images?mine=1&cursor=…             -> { uploads, nextCursor,
+//        count, bytes, max }  signed in: your uploads, newest first, 24 a page
 // GET    /api/project-images?id=img-…                    -> the image
 //        served with its sniffed type, nosniff and a CSP that allows nothing;
 //        cached for a few minutes only, so a deleted image stops showing soon
@@ -54,7 +63,29 @@ export const Route = createFileRoute("/api/project-images")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const id = new URL(request.url).searchParams.get("id") ?? "";
+        const params = new URL(request.url).searchParams;
+        if (params.has("mine")) {
+          const user = await currentUser(request);
+          if (!user?.emailVerified) return fail(401, "Sign in to DevStation Hackathons first.");
+          if (!checkRateLimit(`img-list:${pid(user.id)}`, 600, HOUR))
+            return fail(429, "Too many requests. Try again later.");
+          const hackStore = await hackathonStore();
+          if (!hackStore) return fail(503, "Images are not available on this deployment.");
+          const offset = Math.max(Math.floor(Number(params.get("cursor")) || 0), 0);
+          const page = await listUploads(hackStore, user.id, offset, 24);
+          return Response.json(
+            {
+              ok: true,
+              uploads: page.items.map((x) => ({ ...x, url: `/api/project-images?id=${x.id}` })),
+              nextCursor: page.next === null ? null : String(page.next),
+              count: page.count,
+              bytes: page.bytes,
+              max: { count: UPLOADS_MAX, bytes: UPLOAD_BYTES_MAX },
+            },
+            { headers: { "cache-control": "no-store" } },
+          );
+        }
+        const id = params.get("id") ?? "";
         if (!IMAGE_ID.test(id)) return fail(404, "No such image.");
         if (!(await imageStore())) return fail(503, "Images are not available on this deployment.");
         const img = await readImage(id);
@@ -94,8 +125,11 @@ export const Route = createFileRoute("/api/project-images")({
         if (file.size === 0) return fail(400, "That file is empty.");
 
         const hackStore = await hackathonStore();
+        // Every upload must be indexed under its uploader (account deletion
+        // and the account page find them there).
+        if (!hackStore) return fail(503, "Images are not available on this deployment.");
         if (projectId) {
-          const project = hackStore ? await readProject(hackStore, projectId) : null;
+          const project = await readProject(hackStore, projectId);
           if (!project) return fail(404, "No such project.");
           if (project.owner !== me && !project.members.includes(me))
             return fail(403, "Only the project's team can add images.");
@@ -113,13 +147,29 @@ export const Route = createFileRoute("/api/project-images")({
           by: me,
           project: projectId,
           at: Date.now(),
+          size: bytes.length,
         };
-        await saveImage(id, record);
-        // Remembered under the uploader, so deleting the account finds it.
-        if (hackStore)
-          await noteUpload(hackStore, me, id).catch((err) =>
-            console.error("project-images: upload not indexed:", err),
-          );
+        // Indexed (and counted against the quota) before it is saved, so no
+        // image is ever kept that its uploader cannot find again.
+        try {
+          await noteUpload(hackStore, me, {
+            id,
+            at: record.at,
+            size: record.size!,
+            project: projectId,
+          });
+        } catch (err) {
+          if (err instanceof RuleError) return fail(err.status, err.message);
+          console.error("project-images: upload not indexed:", err);
+          return fail(500, "Could not upload that image. Try again.");
+        }
+        try {
+          await saveImage(id, record);
+        } catch (err) {
+          console.error("project-images: upload not saved:", err);
+          await forgetUpload(hackStore, me, id).catch(() => undefined);
+          return fail(500, "Could not upload that image. Try again.");
+        }
         return Response.json({ ok: true, url: `/api/project-images?id=${id}` });
       },
 
@@ -136,8 +186,13 @@ export const Route = createFileRoute("/api/project-images")({
         const { id } = parsed.data;
         if (!(await imageStore())) return fail(503, "Images are not available on this deployment.");
         const img = await readImage(id);
-        if (!img) return fail(404, "No such image.");
         const hackStore = await hackathonStore();
+        if (!img) {
+          // Already deleted: if it is still on your list of uploads, take it off.
+          if (hackStore && (await forgetUpload(hackStore, me, id)))
+            return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+          return fail(404, "No such image.");
+        }
         const project = await projectOfImage(hackStore, img);
         if (!mayDeleteImage(img, me, project))
           return fail(403, "Only whoever uploaded it, or the project's team, can delete an image.");

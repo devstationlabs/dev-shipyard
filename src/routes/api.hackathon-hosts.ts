@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { currentUser } from "@/lib/users/session.server";
+import { userStore } from "@/lib/users/store.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
 import { adminEmails, adminList, hostApplicationSchema, isAdmin } from "@/lib/hackathons/hosting";
 import {
@@ -101,6 +102,7 @@ export const Route = createFileRoute("/api/hackathon-hosts")({
 
           if (!isAdmin(user, admins))
             return fail(403, "Only DevStation's admins review applications.");
+          const users = await userStore();
           const decided = await decideRequest(
             store,
             body.id,
@@ -108,6 +110,8 @@ export const Route = createFileRoute("/api/hackathon-hosts")({
             user.id,
             body.note,
             now,
+            // An application from an account deleted since is refused.
+            async (id) => !users || !!(await users.byId(id)),
           );
           void sendMail({
             to: decided.email,

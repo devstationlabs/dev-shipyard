@@ -75,6 +75,8 @@ import {
   updateEntry,
 } from "@/lib/hackathons/store.server";
 import type { DocStore } from "@/lib/records/doc-store.server";
+import { invalidatePublicBuilds } from "@/lib/hackathons/public-builds.server";
+import { inChunks } from "@/lib/hackathons/retry.server";
 import { linkSubmission, maySubmit, unlinkSubmission } from "@/lib/hackathons/projects";
 import { changeProject, eventsOf, noteEvent, readProject } from "@/lib/hackathons/projects.server";
 import { broadcast, notify, postToEvent } from "@/lib/hackathons/notifications.server";
@@ -258,20 +260,35 @@ async function imagesOf(store: DocStore, ids: string[]): Promise<Map<string, str
   return new Map(found);
 }
 
-const PROJECTS_TTL_MS = 60_000;
+const PROJECTS_TTL_MS = 30_000;
+/** At most this many of someone's events in "My hackathons", newest first. */
+export const MINE_MAX = 100;
 let projectsCache: { at: number; list: PublicProject[] } | null = null;
 
+/** Which builds the public sees changed here (a status, the visibility, the
+ *  winners): drop this instance's copies of what shows them. Other instances
+ *  catch up within their TTL. */
+function shownChanged(store: DocStore) {
+  projectsCache = null;
+  invalidatePublicBuilds(store);
+}
+
 async function publicProjects(store: DocStore, now = Date.now()): Promise<PublicProject[]> {
-  if (projectsCache && now - projectsCache.at < PROJECTS_TTL_MS) return projectsCache.list;
+  if (projectsCache && now >= projectsCache.at && now - projectsCache.at < PROJECTS_TTL_MS)
+    return projectsCache.list;
   const events = (await listSummaries(store))
     .filter((e) => phaseOf(e, now) !== "draft" && (e.entriesPublic || e.winnersPublishedAt))
     .sort((a, b) => b.deadline - a.deadline)
     .slice(0, 50);
-  const list: PublicProject[] = [];
-  for (const summary of events) {
+  const read = await inChunks(events, 8, async (summary) => {
     const event = await readEvent(store, summary.id);
-    if (!event) continue;
-    const view = viewFor(event, await readEntries(store, event.id), null, now);
+    return event ? { event, entries: await readEntries(store, event.id) } : null;
+  });
+  const list: PublicProject[] = [];
+  for (const got of read) {
+    if (!got) continue;
+    const { event } = got;
+    const view = viewFor(event, got.entries, null, now);
     if (!view) continue;
     const images = await imagesOf(
       store,
@@ -381,6 +398,7 @@ async function proofFor(store: DocStore, event: HackEvent, entries: Entries, sub
   const owner = ownerOfSubmission(entries, submissionId);
   const entry = owner ? entries[owner] : null;
   if (!entry?.submission) throw new RuleError(404, "No such entry.");
+  if (!entry.submission.contract) throw new RuleError(404, "This entry has no contract to check.");
   const { entryProof, proofBasis, proofComplete, proofTtl } =
     await import("@/lib/hackathons/proof.server");
   // Only linked wallets of the entrant and accepted teammates count.
@@ -420,20 +438,22 @@ export const Route = createFileRoute("/api/hackathons")({
             if (!viewer) return fail(401, "Sign in to see your hackathons.");
             const ids = new Set(await eventsOf(store, viewer));
             const now = Date.now();
-            const events = await Promise.all(
-              (await listSummaries(store))
-                .filter((e) => ids.has(e.id) || isOrganiser(e, viewer))
-                .sort((a, b) => b.deadline - a.deadline)
-                .map(async (e) => ({
-                  ...listItem(e, now),
-                  organiser: isOrganiser(e, viewer),
-                  ...(ids.has(e.id)
-                    ? await myPart(store, e.id, viewer)
-                    : { registered: false, myStatus: null }),
-                })),
-            );
+            // The newest MINE_MAX, their entries read a few at a time (each
+            // is two reads), not all at once.
+            const all = (await listSummaries(store))
+              .filter((e) => ids.has(e.id) || isOrganiser(e, viewer))
+              .sort((a, b) => b.deadline - a.deadline);
+            const events = await inChunks(all.slice(0, MINE_MAX), 8, async (e) => ({
+              ...listItem(e, now),
+              // Organisers see how many have submitted, private or not.
+              ...(isOrganiser(e, viewer) ? { entries: e.entries } : {}),
+              organiser: isOrganiser(e, viewer),
+              ...(ids.has(e.id)
+                ? await myPart(store, e.id, viewer)
+                : { registered: false, myStatus: null }),
+            }));
             return Response.json(
-              { ok: true, events, canCreate, viewer },
+              { ok: true, events, more: all.length > MINE_MAX, canCreate, viewer },
               { headers: { "cache-control": "no-store" } },
             );
           }
@@ -458,7 +478,8 @@ export const Route = createFileRoute("/api/hackathons")({
                 proof: await proofFor(store, event, entries, proof),
               });
             }
-            // Keep the list's counts roughly current without a write per view.
+            // Keep the list's counts roughly current without a write per view
+            // (a failure is logged by putSummary and repaired by listing).
             await putSummary(store, event, countsOf(entries), true).catch(() => undefined);
             const images = await imagesOf(
               store,
@@ -636,6 +657,8 @@ export const Route = createFileRoute("/api/hackathons")({
                     at: sub.at,
                   }),
                 ).catch((err) => console.error("hackathons: project link:", err));
+              // A shown entry may have changed: this instance lists it afresh.
+              shownChanged(store);
               return answer(event, entries);
             }
 
@@ -654,15 +677,20 @@ export const Route = createFileRoute("/api/hackathons")({
                   await changeProject(store, before.projectId, (p) =>
                     unlinkSubmission(p, event.id),
                   ).catch(() => undefined);
+                // Its winner places, claim and build status (shortlisted)
+                // go with it, so a new entry starts as submitted.
                 if (
                   event.winners.some((w) => w.submissionId === before.id) ||
-                  event.claims[before.id]
-                )
+                  event.claims[before.id] ||
+                  event.statuses?.[before.id]
+                ) {
                   current =
                     (await changeEvent(store, event.id, (e) =>
                       forgetSubmission(e, before.id, now),
                     )) ?? event;
+                }
               }
+              shownChanged(store);
               await recount();
               return answer(current, entries);
             }
@@ -746,7 +774,7 @@ export const Route = createFileRoute("/api/hackathons")({
               const saved = await changeEvent(store, event.id, (e) =>
                 setEntriesVisibility(e, me, body.public, now),
               );
-              projectsCache = null;
+              shownChanged(store);
               return answer(saved!, entries);
             }
 
@@ -758,6 +786,7 @@ export const Route = createFileRoute("/api/hackathons")({
               const saved = await changeEvent(store, event.id, (e) =>
                 setBuildStatus(e, entries, me, input, now),
               );
+              shownChanged(store);
               if (owner && was && input.status === "shortlisted" && wasStatus !== "shortlisted")
                 await notify(store, teamOf(entries[owner]), {
                   kind: "shortlisted",
@@ -839,6 +868,7 @@ export const Route = createFileRoute("/api/hackathons")({
               const saved = await changeEvent(store, event.id, (e) =>
                 setWinners(e, entries, me, input, body.publish, now),
               );
+              shownChanged(store);
               if (saved?.winnersPublishedAt) {
                 for (const w of saved.winners) {
                   const owner = ownerOfSubmission(entries, w.submissionId);

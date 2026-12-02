@@ -57,10 +57,11 @@ export interface FeaturedBuild {
 /** The id a featured event's build is recorded under on the project. */
 export const featuredSubmissionId = (eventId: string) => `featured-${eventId}`;
 
-/** Whether builds can be added now: while submissions are open or judged. */
+/** Whether builds can be added now: only while submissions are open, up to
+ *  the organiser's deadline. Nobody (admins included) adds one after it;
+ *  removing a build is allowed at any time (checkDetach). */
 export function takesBuilds(h: FeaturedHackathon, now: number): boolean {
-  const phase = featuredPhase(h, now);
-  return phase === "open" || phase === "judging";
+  return featuredPhase(h, now) === "open";
 }
 
 /** Refuse adding `p` to `h` unless `by` is on its team, it is published and
@@ -68,7 +69,13 @@ export function takesBuilds(h: FeaturedHackathon, now: number): boolean {
 export function checkAttach(h: FeaturedHackathon, p: Project, by: string, now: number): void {
   maySubmit(p, by);
   if (!p.published) throw new RuleError(409, "Publish the project before adding it.");
-  if (!takesBuilds(h, now)) throw new RuleError(409, `${h.title} is not taking builds now.`);
+  if (!takesBuilds(h, now))
+    throw new RuleError(
+      409,
+      featuredPhase(h, now) === "upcoming"
+        ? `${h.title} is not taking builds yet.`
+        : `${h.title} has closed for submissions, so builds can no longer be added.`,
+    );
 }
 
 /** Refuse removing `p` unless `by` is on its team. Allowed at any time. */

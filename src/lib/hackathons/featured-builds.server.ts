@@ -7,6 +7,12 @@
 // The project also records the event in its own `submissions`, so its page
 // lists it. A removed build is deleted from the index; a deleted project
 // leaves its tombstone (projects.server.ts) and is skipped when read.
+//
+// Reading every build means reading every attached project, so the full list
+// is kept per event on each instance for a short while (BUILDS_TTL_MS). It is
+// dropped at once when this instance adds, removes or reviews a build, changes
+// who sees them, or changes one of the projects; other instances catch up
+// within the TTL.
 
 import type { DocStore } from "@/lib/records/doc-store.server";
 import type { FeaturedHackathon } from "./featured";
@@ -19,7 +25,7 @@ import {
 } from "./featured-builds";
 import { RuleError, type BuildStatus } from "./model";
 import type { Project } from "./projects";
-import { readProject } from "./projects.server";
+import { onProjectChanged, projectIdsOf, readProject } from "./projects.server";
 
 const buildsKey = (eventId: string) => `featured/${eventId}/builds`;
 const settingsKey = (eventId: string) => `featured/${eventId}/settings`;
@@ -27,6 +33,21 @@ const settingsKey = (eventId: string) => `featured/${eventId}/settings`;
 interface BuildIndex {
   items: Record<string, FeaturedBuildLink>;
 }
+
+export type BuildRow = { build: FeaturedBuild; project: Project };
+
+export const BUILDS_TTL_MS = 30_000;
+const cache = new WeakMap<DocStore, Map<string, { at: number; rows: BuildRow[] }>>();
+
+/** Forget this instance's copy of an event's builds. */
+export function invalidateBuilds(store: DocStore, eventId: string): void {
+  cache.get(store)?.delete(eventId);
+}
+
+// A project's card changes with the project (title, screenshots, published).
+onProjectChanged((store, p) => {
+  for (const s of p.submissions) invalidateBuilds(store, s.eventId);
+});
 
 export async function readBuildSettings(
   store: DocStore,
@@ -43,11 +64,13 @@ export async function setBuildsPublic(
   by: string,
   now: number,
 ): Promise<FeaturedBuildSettings> {
-  return store.update<FeaturedBuildSettings>(settingsKey(eventId), () => ({
+  const saved = await store.update<FeaturedBuildSettings>(settingsKey(eventId), () => ({
     buildsPublic,
     by,
     at: now,
   }));
+  invalidateBuilds(store, eventId);
+  return saved;
 }
 
 export async function addBuild(store: DocStore, eventId: string, link: FeaturedBuildLink) {
@@ -60,6 +83,7 @@ export async function addBuild(store: DocStore, eventId: string, link: FeaturedB
     items[link.projectId] = was ? { ...was, by: link.by } : link;
     return { items };
   });
+  invalidateBuilds(store, eventId);
 }
 
 export async function removeBuild(store: DocStore, eventId: string, projectId: string) {
@@ -68,6 +92,7 @@ export async function removeBuild(store: DocStore, eventId: string, projectId: s
     delete items[projectId];
     return { items };
   });
+  invalidateBuilds(store, eventId);
 }
 
 /** Admins set a build's status (SUBMITTED clears it). */
@@ -87,6 +112,15 @@ export async function setBuildStatus(
     items[projectId] = next;
     return { items };
   });
+  invalidateBuilds(store, eventId);
+}
+
+/** The links in an event's builds index (no project is read). */
+export async function readBuildLinks(
+  store: DocStore,
+  eventId: string,
+): Promise<FeaturedBuildLink[]> {
+  return Object.values((await store.get<BuildIndex>(buildsKey(eventId)))?.items ?? {});
 }
 
 /** A project's build in a featured event: its status, or null when it was
@@ -100,19 +134,50 @@ export async function buildStatusOf(
   return link ? (link.status ?? "submitted") : null;
 }
 
+async function rowsOf(
+  store: DocStore,
+  h: FeaturedHackathon,
+  links: FeaturedBuildLink[],
+): Promise<BuildRow[]> {
+  const out: BuildRow[] = [];
+  // A few at a time: an event can hold FEATURED_BUILDS_MAX builds.
+  for (let i = 0; i < links.length; i += 25) {
+    const read = await Promise.all(
+      links.slice(i, i + 25).map(async (link) => {
+        const project = await readProject(store, link.projectId);
+        const build = project ? buildOf(h, project, link) : null;
+        return project && build ? { build, project } : null;
+      }),
+    );
+    for (const r of read) if (r) out.push(r);
+  }
+  return out;
+}
+
 /** Every build that may show: live, published projects only. */
 export async function readBuilds(
   store: DocStore,
   h: FeaturedHackathon,
-): Promise<Array<{ build: FeaturedBuild; project: Project }>> {
-  const index = await store.get<BuildIndex>(buildsKey(h.id));
-  const links = Object.values(index?.items ?? {});
-  const read = await Promise.all(
-    links.map(async (link) => {
-      const project = await readProject(store, link.projectId);
-      const build = project ? buildOf(h, project, link) : null;
-      return project && build ? { build, project } : null;
-    }),
-  );
-  return read.filter((x): x is { build: FeaturedBuild; project: Project } => !!x);
+  now = Date.now(),
+): Promise<BuildRow[]> {
+  let byEvent = cache.get(store);
+  const hit = byEvent?.get(h.id);
+  if (hit && now >= hit.at && now - hit.at < BUILDS_TTL_MS) return hit.rows;
+  const rows = await rowsOf(store, h, await readBuildLinks(store, h.id));
+  if (!byEvent) cache.set(store, (byEvent = new Map()));
+  byEvent.set(h.id, { at: now, rows });
+  return rows;
+}
+
+/** Only the builds of projects `account` is on: what someone who is not an
+ *  admin can see while the builds are private. Reads their projects only. */
+export async function readBuildsOf(
+  store: DocStore,
+  h: FeaturedHackathon,
+  account: string,
+): Promise<BuildRow[]> {
+  const theirs = new Set(await projectIdsOf(store, account));
+  if (!theirs.size) return [];
+  const links = (await readBuildLinks(store, h.id)).filter((l) => theirs.has(l.projectId));
+  return rowsOf(store, h, links);
 }

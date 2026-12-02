@@ -3,7 +3,7 @@
 // fetch with the account's session cookie (see routes/api.auth.ts).
 // says there is no session yet.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BuildStatus, EventView, ListItem } from "./model";
 import type { EntryProof } from "./proof.server";
 import type { ProjectComment, ProjectSummary, ProjectView } from "./projects";
@@ -101,9 +101,16 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-export function useEntryProof(eventId: string, submissionId: string, basis: string) {
+export function useEntryProof(
+  eventId: string,
+  submissionId: string,
+  basis: string,
+  /** False for an entry without a contract: there is nothing to check. */
+  enabled = true,
+) {
   return useQuery({
     queryKey: ["hackathon-proof", eventId, submissionId, basis],
+    enabled,
     staleTime: 5 * 60_000,
     // A failed check is asked again on the next visit, not remembered.
     retry: false,
@@ -148,9 +155,8 @@ export function useProjects(by?: string) {
     queryKey: ["hackathon-projects", by ?? ""],
     queryFn: async (): Promise<PublicProject[]> => {
       const q = by ? `?projects=1&by=${encodeURIComponent(by)}` : "?projects=1";
-      const res = await fetch(`/api/hackathons${q}`);
-      if (!res.ok) return [];
-      return ((await res.json()) as { projects?: PublicProject[] }).projects ?? [];
+      // A failed load is an error (the page says so), never an empty list.
+      return (await getJson<{ projects?: PublicProject[] }>(`/api/hackathons${q}`)).projects ?? [];
     },
     staleTime: 60_000,
   });
@@ -170,24 +176,56 @@ export interface ProjectEntry {
   status: BuildStatus | null;
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { credentials: "same-origin" });
+/** A read that failed, with the HTTP status (0: no answer at all), so a page
+ *  can tell "there is no such thing" (404) from "could not load it". */
+export class LoadError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export const isNotFound = (err: unknown) => err instanceof LoadError && err.status === 404;
+
+export async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { credentials: "same-origin" }).catch(() => null);
+  if (!res) throw new LoadError("Could not reach DevStation.", 0);
   const body = (await res.json().catch(() => null)) as (T & { message?: string }) | null;
-  if (!res.ok || !body) throw new Error(body?.message ?? "Could not load that.");
+  if (!res.ok || !body) throw new LoadError(body?.message ?? "Could not load that.", res.status);
   return body;
 }
 
-/** Published projects, for the gallery (or one person's). */
-export function useGallery(by?: string) {
+/** One person's published projects. */
+export function useGallery(by: string) {
   return useQuery({
-    queryKey: ["project-gallery", by ?? ""],
+    queryKey: ["project-gallery", by],
     staleTime: 30_000,
     queryFn: async () =>
-      (
-        await getJson<{ projects: ProjectSummary[] }>(
-          by ? `/api/projects?by=${encodeURIComponent(by)}` : "/api/projects",
-        )
-      ).projects,
+      (await getJson<{ projects: ProjectSummary[] }>(`/api/projects?by=${encodeURIComponent(by)}`))
+        .projects,
+  });
+}
+
+export type GallerySort = "popular" | "newest" | "winners";
+
+/** The gallery of published projects, a page at a time (fetchNextPage loads
+ *  more), searched and sorted on the server. */
+export function useGalleryPages(sort: GallerySort, q: string) {
+  return useInfiniteQuery({
+    queryKey: ["project-gallery", "pages", sort, q],
+    staleTime: 30_000,
+    initialPageParam: "",
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ sort });
+      if (q) params.set("q", q);
+      if (pageParam) params.set("cursor", pageParam);
+      return getJson<{ projects: ProjectSummary[]; nextCursor: string | null }>(
+        `/api/projects?${params}`,
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }
 
@@ -196,6 +234,8 @@ export function useProject(id: string) {
     queryKey: ["project", id],
     enabled: !!id,
     staleTime: 15_000,
+    // Not found stays not found; anything else is worth another try.
+    retry: (failures, err) => !isNotFound(err) && failures < 2,
     queryFn: () =>
       getJson<{ project: ProjectView; entries: ProjectEntry[]; comments: ProjectComment[] }>(
         `/api/projects?id=${encodeURIComponent(id)}`,
@@ -221,14 +261,14 @@ export function useMyHackathons(enabled = true) {
     queryKey: ["my-hackathons"],
     enabled,
     staleTime: 10_000,
-    queryFn: async () =>
-      (
-        await getJson<{
-          events: Array<
-            ListItem & { organiser: boolean; registered: boolean; myStatus: BuildStatus | null }
-          >;
-        }>("/api/hackathons?mine=1")
-      ).events,
+    queryFn: () =>
+      getJson<{
+        events: Array<
+          ListItem & { organiser: boolean; registered: boolean; myStatus: BuildStatus | null }
+        >;
+        /** More than the newest MINE_MAX: the rest are left out. */
+        more?: boolean;
+      }>("/api/hackathons?mine=1"),
   });
 }
 
@@ -300,6 +340,32 @@ export async function uploadProjectImage(file: File, projectId?: string): Promis
   const answer = (await res.json().catch(() => null)) as { url?: string; message?: string } | null;
   if (!res.ok || !answer?.url) throw new Error(answer?.message ?? "Could not upload that image.");
   return answer.url;
+}
+
+export interface MyUpload {
+  id: string;
+  url: string;
+  at: number;
+  size: number;
+  project: string;
+}
+
+/** The images you uploaded, newest first, a page at a time, with how much of
+ *  the account's quota they use. */
+export function useMyUploads() {
+  return useInfiniteQuery({
+    queryKey: ["my-uploads"],
+    initialPageParam: "",
+    queryFn: ({ pageParam }) =>
+      getJson<{
+        uploads: MyUpload[];
+        nextCursor: string | null;
+        count: number;
+        bytes: number;
+        max: { count: number; bytes: number };
+      }>(`/api/project-images?mine=1${pageParam ? `&cursor=${pageParam}` : ""}`),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
 }
 
 /** Delete an uploaded image (its uploader or the project's team). */

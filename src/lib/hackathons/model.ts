@@ -205,6 +205,10 @@ export const eventInputSchema = z
     maxEntries: z.number().int().min(1).max(MAX_ENTRIES_LIMIT).default(DEFAULT_MAX_ENTRIES),
     /** Bounty: more than one accepted claim may be paid. */
     multipleWinners: z.boolean().default(false),
+    /** Every entry must give a deployed contract address (the default, and
+     *  what events made before this setting had). Off: an entry may leave it
+     *  out, but then must link its live app or repository (see submit). */
+    requireContract: z.boolean().default(true),
     /** Run on another platform: listed here, entered there. */
     external: z
       .object({
@@ -265,7 +269,8 @@ export const submissionInputSchema = z.object({
   description: text(20_000).min(20, "Say what it does in at least a sentence or two"),
   track: text(60).default(""),
   chainId: chain,
-  contract: wallet,
+  /** Empty only where the event does not require a contract (submit). */
+  contract: z.union([wallet, z.literal("")]).default(""),
   appUrl: optionalUrl,
   repoUrl: optionalUrl,
   videoUrl: optionalUrl,
@@ -640,6 +645,14 @@ export function isJudge(
   return isOrganiser(e, who) || e.judges.includes(pid(who));
 }
 
+/** Organisers and judges run the event, so they cannot enter it (register,
+ *  join a team or submit): they would be judging their own work. */
+export function notStaff(e: Pick<HackEvent, "judges" | "organisers" | "createdBy">, who: string) {
+  if (isOrganiser(e, who))
+    throw new RuleError(403, "You organise this event, so you can't enter it.");
+  if (isJudge(e, who)) throw new RuleError(403, "You judge this event, so you can't enter it.");
+}
+
 /** Whether a participant is on the server's organiser list (may create events). */
 export function mayCreate(who: string | null, allowList: string[]): boolean {
   return !!who && allowList.map(pid).includes(pid(who));
@@ -891,6 +904,7 @@ export function register(
   lead: string | null = entry?.memberOf ?? null,
 ): Entry {
   registrationOpen(e, now);
+  notStaff(e, by);
   const current = withLiveTeam(entry, lead);
   roomFor(e, current, stats);
   const w = pid(by);
@@ -1037,11 +1051,25 @@ export function submit(
           : "Submissions are closed.",
     );
   }
+  notStaff(e, by);
   if (!(e.chains as number[]).includes(input.chainId)) {
     throw new RuleError(400, "This event does not accept contracts on that network.");
   }
   if (e.tracks.length && input.track && !e.tracks.some((t) => t.id === input.track)) {
     throw new RuleError(400, "Unknown track.");
+  }
+  if (!input.contract) {
+    if (e.requireContract !== false)
+      throw new RuleError(
+        400,
+        "Add the address of your deployed contract: this event asks for one.",
+      );
+    // Something judges can look at instead.
+    if (!input.appUrl && !input.repoUrl)
+      throw new RuleError(
+        400,
+        "Without a contract address, link your live app or your repository so judges can see what you built.",
+      );
   }
   if (ctx.memberOf) {
     throw new RuleError(
@@ -1135,6 +1163,7 @@ export function acceptInvite(
   },
 ): { mine: Entry; captain: Entry } {
   registrationOpen(e, now);
+  notStaff(e, by);
   const mine = withLiveTeam(myEntry, leads.mine);
   const captainEntry = withLiveTeam(theirs, leads.captain);
   const w = pid(by);
@@ -1195,6 +1224,7 @@ export function score(
   if (!entry?.submission || entry.submission.id !== input.submissionId)
     throw new RuleError(404, "No such entry.");
   const j = pid(by);
+  if (teamOf(entry).includes(j)) throw new RuleError(403, "You can't score an entry you're on.");
   const others = entry.scores.filter((s) => s.judge !== j);
   return { ...entry, scores: [...others, { ...input, judge: j, at: now }] };
 }
@@ -1413,7 +1443,8 @@ export function listItem(s: EventSummary, now = Date.now()) {
     registrationOpen: registrationIsOpen(s, now),
     prizePool: s.prizePool,
     participants: s.participants,
-    entries: s.entries,
+    /** Null while builds are private (see viewFor's entryCount). */
+    entries: s.entriesPublic || s.winnersPublishedAt ? s.entries : null,
     chains: s.chains ?? [],
     createdAt: s.createdAt ?? s.startsAt,
   };
@@ -1519,7 +1550,9 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
     submissions: visible.map((x) =>
       viewSubmission(e, x, judge || x.id === me || x.id === memberOf),
     ),
-    entryCount: withSubs.length,
+    /** How many have submitted: null for anyone but organisers and judges
+     *  while builds are private (how many are in is the organisers' to share). */
+    entryCount: staff || e.entriesPublic === true || e.winnersPublishedAt ? withSubs.length : null,
     registrations: organiser
       ? list.map((x) => ({
           id: x.id,
@@ -1569,6 +1602,8 @@ export function normaliseEvent(raw: HackEvent): HackEvent {
     prizes,
     maxEntries: raw.maxEntries ?? DEFAULT_MAX_ENTRIES,
     multipleWinners: raw.multipleWinners ?? false,
+    // Events made before the setting always required a contract.
+    requireContract: raw.requireContract ?? true,
     winners: (raw.winners ?? []).filter((w) => typeof w.id === "string"),
     claims: raw.claims ?? {},
     updates: raw.updates ?? [],

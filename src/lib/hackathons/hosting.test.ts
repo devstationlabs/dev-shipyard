@@ -162,3 +162,46 @@ describe("/api/hackathon-hosts", () => {
     ).toBe(403);
   });
 });
+
+describe("an application from an account deleted since", () => {
+  it("cannot be approved, whether deletion cleared it or the account is simply gone", async () => {
+    const { userStore } = await import("@/lib/users/store.server");
+    const { hackathonStore } = await import("./store.server");
+    const { deleteAccountData } = await import("./account-deletion.server");
+    const users = (await userStore())!;
+    const store = (await hackathonStore())!;
+    const apply = async (who: string) => {
+      const r = await call(hosts, "/api/hackathon-hosts", who, { action: "apply", application });
+      expect(r.status).toBe(200);
+      return r.body.request.id as string;
+    };
+
+    // Deleted the usual way: the application is cleared with the account.
+    const gone = await account("gone", `gone.${T}@example.com`);
+    const goneRequest = await apply("gone");
+    await deleteAccountData(store, gone.id, Date.now());
+    await users.remove(gone.id, Date.now());
+    const admin = await call(hosts, "/api/hackathon-hosts", "admin");
+    expect(admin.body.requests.map((x: { id: string }) => x.id)).not.toContain(goneRequest);
+    const r1 = await call(hosts, "/api/hackathon-hosts", "admin", {
+      action: "decide",
+      id: goneRequest,
+      approve: true,
+    });
+    expect(r1.status).toBe(410);
+
+    // The account went but its application was left as it was.
+    const left = await account("left", `left.${T}@example.com`);
+    const leftRequest = await apply("left");
+    await users.remove(left.id, Date.now());
+    const r2 = await call(hosts, "/api/hackathon-hosts", "admin", {
+      action: "decide",
+      id: leftRequest,
+      approve: true,
+    });
+    expect(r2.status).toBe(410);
+    const approved = await store.get<Record<string, unknown>>("hosts/approved");
+    expect(approved?.[gone.id]).toBeUndefined();
+    expect(approved?.[left.id]).toBeUndefined();
+  });
+});

@@ -33,6 +33,7 @@ import { Route as ApiHackathonHostsRouteImport } from './routes/api.hackathon-ho
 import { Route as ApiHackathonsRouteImport } from './routes/api.hackathons'
 import { Route as ApiListingsRouteImport } from './routes/api.listings'
 import { Route as ApiNotificationsRouteImport } from './routes/api.notifications'
+import { Route as ApiPeopleRouteImport } from './routes/api.people'
 import { Route as ApiPluginsRouteImport } from './routes/api.plugins'
 import { Route as ApiProjectImagesRouteImport } from './routes/api.project-images'
 import { Route as ApiProjectsRouteImport } from './routes/api.projects'
@@ -255,6 +256,11 @@ const ApiListingsRoute = ApiListingsRouteImport.update({
 const ApiNotificationsRoute = ApiNotificationsRouteImport.update({
   id: '/api/notifications',
   path: '/api/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPeopleRoute = ApiPeopleRouteImport.update({
+  id: '/api/people',
+  path: '/api/people',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPluginsRoute = ApiPluginsRouteImport.update({
@@ -809,6 +815,7 @@ export interface FileRoutesByFullPath {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/notifications': typeof ApiNotificationsRoute
+  '/api/people': typeof ApiPeopleRoute
   '/api/plugins': typeof ApiPluginsRoute
   '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
@@ -935,6 +942,7 @@ export interface FileRoutesByTo {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/notifications': typeof ApiNotificationsRoute
+  '/api/people': typeof ApiPeopleRoute
   '/api/plugins': typeof ApiPluginsRoute
   '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
@@ -1063,6 +1071,7 @@ export interface FileRoutesById {
   '/api/hackathons': typeof ApiHackathonsRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/notifications': typeof ApiNotificationsRoute
+  '/api/people': typeof ApiPeopleRoute
   '/api/plugins': typeof ApiPluginsRoute
   '/api/project-images': typeof ApiProjectImagesRoute
   '/api/projects': typeof ApiProjectsRoute
@@ -1194,6 +1203,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/notifications'
+    | '/api/people'
     | '/api/plugins'
     | '/api/project-images'
     | '/api/projects'
@@ -1320,6 +1330,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/notifications'
+    | '/api/people'
     | '/api/plugins'
     | '/api/project-images'
     | '/api/projects'
@@ -1447,6 +1458,7 @@ export interface FileRouteTypes {
     | '/api/hackathons'
     | '/api/listings'
     | '/api/notifications'
+    | '/api/people'
     | '/api/plugins'
     | '/api/project-images'
     | '/api/projects'
@@ -1577,6 +1589,7 @@ export interface RootRouteChildren {
   ApiHackathonsRoute: typeof ApiHackathonsRoute
   ApiListingsRoute: typeof ApiListingsRoute
   ApiNotificationsRoute: typeof ApiNotificationsRoute
+  ApiPeopleRoute: typeof ApiPeopleRoute
   ApiPluginsRoute: typeof ApiPluginsRoute
   ApiProjectImagesRoute: typeof ApiProjectImagesRoute
   ApiProjectsRoute: typeof ApiProjectsRoute
@@ -1778,6 +1791,13 @@ declare module '@tanstack/react-router' {
       path: '/api/notifications'
       fullPath: '/api/notifications'
       preLoaderRoute: typeof ApiNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/people': {
+      id: '/api/people'
+      path: '/api/people'
+      fullPath: '/api/people'
+      preLoaderRoute: typeof ApiPeopleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/plugins': {
@@ -2730,6 +2750,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHackathonsRoute: ApiHackathonsRoute,
   ApiListingsRoute: ApiListingsRoute,
   ApiNotificationsRoute: ApiNotificationsRoute,
+  ApiPeopleRoute: ApiPeopleRoute,
   ApiPluginsRoute: ApiPluginsRoute,
   ApiProjectImagesRoute: ApiProjectImagesRoute,
   ApiProjectsRoute: ApiProjectsRoute,

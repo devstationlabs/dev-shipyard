@@ -70,6 +70,7 @@ const ALICE = "0x3333333333333333333333333333333333333333";
 const BOB = "0x4444444444444444444444444444444444444444";
 const CAROL = "0x6666666666666666666666666666666666666666";
 const CONTRACT = "0x5555555555555555555555555555555555555555";
+const DAVE = "0x7777777777777777777777777777777777777777";
 const T0 = 1_800_000_000_000;
 const DAY = 86_400_000;
 
@@ -404,6 +405,123 @@ describe("entries", () => {
   });
 });
 
+describe("the contract address", () => {
+  it("is required by default, and for events made before the setting", async () => {
+    const e = fresh();
+    expect(e.requireContract).toBe(true);
+    const entries = enter(e, {}, ALICE);
+    expect(() =>
+      submit(e, entries[ALICE], ALICE, entry({ contract: "" }), open, ids, noCtx(entries)),
+    ).toThrow("deployed contract");
+    // A stored event without the field reads as requiring one.
+    const { normaliseEvent } = await import("./model");
+    const { requireContract: _r, ...old } = e;
+    expect(normaliseEvent(old as HackEvent).requireContract).toBe(true);
+  });
+
+  it("can be optional, if the entry links its app or repository instead", () => {
+    const e = fresh({ requireContract: false });
+    let entries = enter(e, {}, ALICE, { contract: "" });
+    expect(subOf(entries, ALICE).contract).toBe("");
+    entries = enter(e, entries, BOB, {
+      contract: "",
+      appUrl: "",
+      repoUrl: "https://git.example/b",
+    });
+    expect(subOf(entries, BOB).repoUrl).toBe("https://git.example/b");
+    expect(() =>
+      submit(
+        e,
+        register(e, null, CAROL, {}, open - 1, entryStats(entries)),
+        CAROL,
+        entry({ contract: "", appUrl: "", repoUrl: "" }),
+        open,
+        ids,
+        noCtx(entries),
+      ),
+    ).toThrow("live app or your repository");
+    // A contract is still welcome.
+    entries = enter(e, entries, CAROL, { contract: CAROL });
+    expect(subOf(entries, CAROL).contract).toBe(CAROL.toLowerCase());
+  });
+
+  it("an entry without one holds no contract", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "contract-"));
+    const store = diskDocStore(dir);
+    await holdContract(store, "ev-none", 1983, "", ALICE);
+    await holdContract(store, "ev-none", 1983, "", BOB);
+    await releaseContract(store, "ev-none", 1983, "", ALICE);
+    expect(await store.get("events/ev-none/contracts/1983-")).toBeNull();
+  });
+});
+
+describe("organisers and judges do not enter their own event", () => {
+  it("cannot register, join a team or submit", () => {
+    const e = fresh({ organisers: [BOB] });
+    for (const who of [ORG, BOB, JUDGE]) {
+      expect(() => register(e, null, who, {}, open, entryStats({}))).toThrow("so you can't enter");
+      expect(() =>
+        submit(e, { id: who } as Entry, who, entry({ contract: who }), open, ids, noCtx()),
+      ).toThrow("so you can't enter");
+    }
+    // Invited to a team: still refused.
+    let entries = enter(e, {}, ALICE);
+    entries[ALICE.toLowerCase()] = register(
+      e,
+      entries[ALICE.toLowerCase()],
+      ALICE,
+      { team: "Lenders", invite: [JUDGE] },
+      open,
+      entryStats(entries),
+    );
+    expect(() =>
+      acceptInvite(e, null, entries[ALICE.toLowerCase()], JUDGE, open, entryStats(entries)),
+    ).toThrow("You judge this event");
+    // Someone else still can.
+    entries = enter(e, entries, CAROL, { contract: CAROL });
+    expect(subOf(entries, CAROL).title).toBe("QIE Lend");
+  });
+
+  it("a judge cannot score an entry they are on", () => {
+    // Made a judge after joining Alice's team (an edit later in the event).
+    const before = fresh();
+    let entries = enter(before, {}, ALICE);
+    entries[ALICE.toLowerCase()] = register(
+      before,
+      entries[ALICE.toLowerCase()],
+      ALICE,
+      { team: "Lenders", invite: [CAROL] },
+      open,
+      entryStats(entries),
+    );
+    const joined = acceptInvite(
+      before,
+      null,
+      entries[ALICE.toLowerCase()],
+      CAROL,
+      open,
+      entryStats(entries),
+    );
+    entries = {
+      ...entries,
+      [ALICE.toLowerCase()]: joined.captain,
+      [CAROL.toLowerCase()]: joined.mine,
+    };
+    const e = { ...before, judges: [...before.judges, CAROL.toLowerCase()] };
+    const sub = subOf(entries, ALICE);
+    const scoreIt = (who: string) =>
+      score(
+        e,
+        entries[ALICE.toLowerCase()],
+        who,
+        { submissionId: sub.id, score: 9, note: "" },
+        closed,
+      );
+    expect(() => scoreIt(CAROL)).toThrow("an entry you're on");
+    expect(scoreIt(JUDGE).scores.map((x) => x.judge)).toEqual([JUDGE.toLowerCase()]);
+  });
+});
+
 describe("teams", () => {
   it("only teammates who accept count; the entrant cannot add them by typing", () => {
     const e = fresh();
@@ -422,7 +540,7 @@ describe("teams", () => {
     ]);
 
     // Not invited: refused.
-    expect(() => acceptInvite(e, null, entries[ALICE], JUDGE, open, entryStats(entries))).toThrow(
+    expect(() => acceptInvite(e, null, entries[ALICE], DAVE, open, entryStats(entries))).toThrow(
       "no invitation",
     );
     // A member does not enter separately.
@@ -847,7 +965,17 @@ describe("what each viewer sees", () => {
     // Before the deadline: builders see only their own entry, no scores.
     const bob = viewFor(e, entries, BOB, open)!;
     expect(bob.submissions).toHaveLength(0);
-    expect(bob.entryCount).toBe(1);
+    // How many have submitted is for the organisers and judges while builds
+    // are private; public once they share the builds.
+    expect(bob.entryCount).toBeNull();
+    expect(viewFor(e, entries, JUDGE, open)!.entryCount).toBe(1);
+    expect(viewFor(e, entries, ORG, open)!.entryCount).toBe(1);
+    expect(viewFor({ ...e, entriesPublic: true }, entries, BOB, open)!.entryCount).toBe(1);
+    expect(listItem(summarise(e, { participants: 2, entries: 1 }), open).entries).toBeNull();
+    expect(
+      listItem(summarise({ ...e, entriesPublic: true }, { participants: 2, entries: 1 }), open)
+        .entries,
+    ).toBe(1);
     expect(bob.participantCount).toBe(2);
     expect(bob.registrations).toHaveLength(0);
     expect(bob.registered).toBe(true);
@@ -1161,7 +1289,7 @@ beforeAll(async () => {
   const { Route } = await import("@/routes/api.hackathons");
   api = (Route as unknown as { options: { server: { handlers: Record<string, Handler> } } }).options
     .server.handlers;
-  for (const w of [ORG, JUDGE, ALICE, BOB, CAROL]) await personaOf(w);
+  for (const w of [ORG, JUDGE, ALICE, BOB, CAROL, DAVE]) await personaOf(w);
 });
 // Each persona is a confirmed DevStation Hackathons account with its wallet
 // linked; requests carry that account's session, as the browser would.
@@ -1305,7 +1433,9 @@ describe("/api/hackathons", () => {
   });
 
   it("teammates join by accepting while signed in", async () => {
-    expect((await post(JUDGE, { action: "join-team", id, captain: ALICE })).status).toBe(404);
+    expect((await post(DAVE, { action: "join-team", id, captain: ALICE })).status).toBe(404);
+    // A judge cannot join a team in the event they judge.
+    expect((await post(JUDGE, { action: "join-team", id, captain: ALICE })).status).toBe(403);
     const invited = (await get(CAROL, `?id=${id}`)).body.event;
     expect(invited.invites.map((i: Answer) => i.from)).toEqual([await idOf(ALICE)]);
     const r = await post(CAROL, { action: "join-team", id, captain: ALICE });

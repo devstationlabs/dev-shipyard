@@ -62,7 +62,8 @@ import {
   uploadsOf,
 } from "./project-images.server";
 import { removeProject } from "./project-removal.server";
-import { leaveProject, unlinkSubmission, type Project } from "./projects";
+import { inChunks } from "./retry.server";
+import { leaveProject, projectImageUrls, unlinkSubmission, type Project } from "./projects";
 import { changeProject, eventsOf, invitesOf, projectsOf, readProject } from "./projects.server";
 import {
   changeEvent,
@@ -170,7 +171,8 @@ async function leaveProjects(store: DocStore, me: string, now: number): Promise<
 }
 
 /** Tombstone every image `me` uploaded that can be found: from their upload
- *  list, from projects they own or are on, and the logos of standing teams
+ *  list (every upload is indexed, pages included), from projects they own or
+ *  are on (screenshots and descriptions), and the logos of standing teams
  *  they own or are on (`logos`). One on someone else's project is also taken
  *  off it. */
 async function deleteUploads(
@@ -187,11 +189,11 @@ async function deleteUploads(
   }
   const where = new Map<string, Project>();
   for (const p of projects)
-    for (const url of p.images) {
+    for (const url of projectImageUrls(p)) {
       const id = imageIdOf(url);
       if (id) {
         ids.add(id);
-        if (p.owner !== me) where.set(id, p);
+        if (p.owner !== me && p.images.includes(url)) where.set(id, p);
       }
     }
   for (const id of ids) {
@@ -235,40 +237,92 @@ async function forgetHosting(store: DocStore, me: string) {
   });
 }
 
+/** How long one deletion request may spend on events before it stops and
+ *  asks the person to carry on (a serverless function has a time limit). */
+export const DELETION_BUDGET_MS = 15_000;
+/** Events read at a time while looking for the account. */
+const EVENTS_CHUNK = 8;
+
+/** Which events a deletion in progress has already dealt with, so a deletion
+ *  that stopped part-way carries on where it was. */
+type Progress = { done: string[]; at: number };
+const progressKey = (me: string) => `account-deletion/${me}`;
+
+/** Thrown when a deletion has used its time: what is done is kept, and asking
+ *  again carries on. */
+export class DeletionPaused extends RuleError {
+  constructor() {
+    super(
+      503,
+      "Deleting your account is taking a while. Nothing is lost: press Delete account again to carry on.",
+    );
+  }
+}
+
+/** Event `id` when it names the account `me` (an entry, a place on a team or
+ *  an invitation to one), else null. */
+async function namingEvent(store: DocStore, id: string, me: string): Promise<HackEvent | null> {
+  const e = await readEvent(store, id);
+  if (!e || e.external) return null;
+  const entries = Object.values(await readEntries(store, id));
+  const named = entries.some(
+    (x) => x.id === me || x.team.invited.includes(me) || x.team.accepted.includes(me),
+  );
+  return named ? e : null;
+}
+
+/**
+ * Leave every hosted event that names the account: first those in its
+ * events-by list (each one it registered for or joined a team in), then, for
+ * invitations and entries made before that list was kept, every other listed
+ * event that has anyone in it (an event whose summary counts nobody has no
+ * entries, so no invitations either). Events are read a few at a time and
+ * changed one by one; each finished chunk is recorded, so a deletion that runs
+ * out of time (DeletionPaused) or fails carries on from there.
+ */
+async function leaveEvents(
+  store: DocStore,
+  me: string,
+  now: number,
+  budgetMs: number,
+  clock: () => number,
+) {
+  const started = clock();
+  const progress = await store.get<Progress>(progressKey(me));
+  const done = new Set(progress?.done ?? []);
+  const mine = (await eventsOf(store, me)).filter((id) => !featuredById(id));
+  const mineSet = new Set(mine);
+  const others = (await listSummaries(store))
+    .filter((s) => !mineSet.has(s.id) && !featuredById(s.id) && s.participants > 0)
+    .map((s) => s.id);
+  const todo = [...mine, ...others].filter((id) => !done.has(id));
+  for (let i = 0; i < todo.length; i += EVENTS_CHUNK) {
+    if (clock() - started > budgetMs) throw new DeletionPaused();
+    const chunk = todo.slice(i, i + EVENTS_CHUNK);
+    const named = await inChunks(chunk, EVENTS_CHUNK, (id) => namingEvent(store, id, me));
+    for (const e of named) if (e) await leaveHostedEvent(store, e, me, now);
+    await store.update<Progress>(progressKey(me), (cur) => ({
+      done: [...new Set([...(cur?.done ?? []), ...chunk])],
+      at: now,
+    }));
+  }
+}
+
 /**
  * Remove an account's hackathon data (see the top of this file). Call
- * deletionBlocker first. Throws if a step fails; running it again carries on.
+ * deletionBlocker first. Throws if a step fails, or DeletionPaused when it
+ * ran out of time; running it again carries on.
  */
 export async function deleteAccountData(
   store: DocStore,
   account: string,
   now: number,
+  { budgetMs = DELETION_BUDGET_MS, clock = Date.now } = {},
 ): Promise<void> {
   const me = pid(account);
 
-  // Hosted hackathons: every event the account took part in. The event list
-  // is read too, for entries made before events-by was kept.
-  const eventIds = [
-    ...new Set([...(await eventsOf(store, me)), ...(await listSummaries(store)).map((s) => s.id)]),
-  ].filter((id) => !featuredById(id));
-  // Read in parallel (a few at a time) to find the events that name the
-  // account; change those one by one.
-  const involved: HackEvent[] = [];
-  for (let i = 0; i < eventIds.length; i += 8) {
-    const batch = await Promise.all(
-      eventIds.slice(i, i + 8).map(async (id) => {
-        const e = await readEvent(store, id);
-        if (!e || e.external) return null;
-        const entries = Object.values(await readEntries(store, id));
-        const named = entries.some(
-          (x) => x.id === me || x.team.invited.includes(me) || x.team.accepted.includes(me),
-        );
-        return named ? e : null;
-      }),
-    );
-    involved.push(...batch.filter((e): e is HackEvent => !!e));
-  }
-  for (const e of involved) await leaveHostedEvent(store, e, me, now);
+  // Hosted hackathons.
+  await leaveEvents(store, me, now, budgetMs, clock);
 
   // Projects: leave other people's, then delete owned ones with what hangs
   // off them. Uploads are found while the projects are still readable.
@@ -289,4 +343,7 @@ export async function deleteAccountData(
     await store.updateIf<{ ids: string[] }>(key, (cur) =>
       cur?.ids.length ? { ids: [] } : UNCHANGED,
     );
+  await store.updateIf<Progress>(progressKey(me), (cur) =>
+    cur?.done.length ? { done: [], at: now } : UNCHANGED,
+  );
 }

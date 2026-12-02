@@ -11,6 +11,7 @@ import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
 import { Cover } from "@/components/hackathon-app/Cover";
 import { StatusPill } from "@/components/hackathon-app/StatusPill";
+import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
 
 // Your space on DevStation Hackathons: the projects you own or are on
 // (drafts included), the hackathons you registered for or run, and
@@ -81,6 +82,8 @@ function MyProjects() {
         ))}
       </div>
     );
+  if (q.isError)
+    return <LoadFailed what="your projects" error={q.error} onRetry={() => void q.refetch()} />;
   const projects = q.data?.projects ?? [];
   const invites = q.data?.invites ?? [];
   return (
@@ -191,7 +194,9 @@ function MyProjects() {
 function MyHackathons() {
   const q = useMyHackathons();
   if (q.isLoading) return <div className={cn(card, "h-40 animate-pulse")} />;
-  const events = q.data ?? [];
+  if (q.isError)
+    return <LoadFailed what="your hackathons" error={q.error} onRetry={() => void q.refetch()} />;
+  const events = q.data?.events ?? [];
   if (events.length === 0)
     return (
       <div className={cn(card, "p-10 text-center")}>
@@ -206,34 +211,41 @@ function MyHackathons() {
       </div>
     );
   return (
-    <ul className={cn(card, "divide-y divide-border")}>
-      {events.map((e) => (
-        <li key={e.id}>
-          <Link
-            to="/hackathons/$id"
-            params={{ id: e.id }}
-            className="flex flex-wrap items-center gap-3 px-5 py-4 hover:bg-surface-2/40"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-medium text-foreground">
-                {e.title}
+    <>
+      <ul className={cn(card, "divide-y divide-border")}>
+        {events.map((e) => (
+          <li key={e.id}>
+            <Link
+              to="/hackathons/$id"
+              params={{ id: e.id }}
+              className="flex flex-wrap items-center gap-3 px-5 py-4 hover:bg-surface-2/40"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium text-foreground">
+                  {e.title}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  by {e.host}
+                  {e.organiser ? " · you organise this" : ""}
+                </span>
               </span>
-              <span className="text-xs text-muted-foreground">
-                by {e.host}
-                {e.organiser ? " · you organise this" : ""}
+              {e.myStatus && <StatusPill status={e.myStatus} />}
+              <PhaseChip phase={e.phase} />
+              <span className="w-32 text-right text-xs text-meta">
+                {e.phase === "upcoming" ? "Opens " : "Deadline "}
+                {e.phase === "ended" || e.phase === "judging"
+                  ? day(e.deadline)
+                  : relative(e.phase === "upcoming" ? e.startsAt : e.deadline)}
               </span>
-            </span>
-            {e.myStatus && <StatusPill status={e.myStatus} />}
-            <PhaseChip phase={e.phase} />
-            <span className="w-32 text-right text-xs text-meta">
-              {e.phase === "upcoming" ? "Opens " : "Deadline "}
-              {e.phase === "ended" || e.phase === "judging"
-                ? day(e.deadline)
-                : relative(e.phase === "upcoming" ? e.startsAt : e.deadline)}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {q.data?.more && (
+        <p className="mt-3 text-xs text-meta">
+          Showing your {events.length} most recent hackathons.
+        </p>
+      )}
+    </>
   );
 }

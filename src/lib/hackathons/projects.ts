@@ -120,8 +120,11 @@ export interface Project extends ProjectInput {
   updatedAt: number;
 }
 
-/** What a project's page shows to `viewer`, or null when they may not see it. */
-export function viewProject(p: Project, viewer: string | null) {
+/** What a project's page shows to `viewer`, or null when they may not see it.
+ *  The team sees every hackathon the project was entered in; anyone else only
+ *  `shown`: the entries whose build is public now (public-builds.server.ts
+ *  works them out), none when not given. */
+export function viewProject(p: Project, viewer: string | null, shown: ProjectSubmission[] = []) {
   const me = viewer ? pid(viewer) : null;
   const owner = me === p.owner;
   const member = !!me && p.members.includes(me);
@@ -134,6 +137,8 @@ export function viewProject(p: Project, viewer: string | null) {
     // Pending invitations: the team sees them; an invitee sees their own.
     invited: owner || member ? p.invited : me && p.invited.includes(me) ? [me] : [],
     role: owner ? ("owner" as const) : member ? ("member" as const) : ("viewer" as const),
+    // A build only submitted is not public, not even as "entered in".
+    submissions: owner || member ? p.submissions : shown,
     // Private to the team.
     feedback: owner || member ? (p.feedback ?? "") : "",
     contact: p.contact ?? { name: "", telegram: "", discord: "", x: "" },
@@ -142,7 +147,9 @@ export function viewProject(p: Project, viewer: string | null) {
 }
 export type ProjectView = NonNullable<ReturnType<typeof viewProject>>;
 
-/** The gallery's line for a published project. */
+/** The gallery's line for a published project. `hackathons` is stored as the
+ *  number of hackathons it was entered in; the API answers with the number
+ *  whose build is public instead (see viewProject). */
 export function projectSummary(p: Project) {
   return {
     id: p.id,
@@ -183,9 +190,22 @@ export function videoEmbed(url: string): string | null {
     }
   }
   if (yt) return `https://www.youtube-nocookie.com/embed/${yt}?rel=0`;
-  if (host === "vimeo.com") {
-    const m = u.pathname.match(/^\/(\d{5,12})/);
-    if (m) return `https://player.vimeo.com/video/${m[1]}?dnt=1`;
+  // Vimeo: vimeo.com/<id> (and /<id>/<hash> for an unlisted video),
+  // vimeo.com/channels/<name>/<id>, vimeo.com/groups/<name>/videos/<id>,
+  // vimeo.com/showcase/<n>/video/<id>, and the player's own address,
+  // player.vimeo.com/video/<id> (with ?h=<hash> when unlisted).
+  let vimeo: RegExpMatchArray | null = null;
+  if (host === "vimeo.com")
+    vimeo =
+      u.pathname.match(/^\/(\d{5,12})(?:\/([0-9a-f]{6,20}))?\/?$/) ??
+      u.pathname.match(
+        /^\/(?:channels\/[\w-]{1,60}|groups\/[\w-]{1,60}\/videos|showcase\/\d{1,12}\/video|video)\/(\d{5,12})\/?$/,
+      );
+  else if (host === "player.vimeo.com") vimeo = u.pathname.match(/^\/video\/(\d{5,12})\/?$/);
+  if (vimeo) {
+    const hash = vimeo[2] ?? u.searchParams.get("h");
+    const h = hash && /^[0-9a-f]{6,20}$/.test(hash) ? `h=${hash}&` : "";
+    return `https://player.vimeo.com/video/${vimeo[1]}?${h}dnt=1`;
   }
   return null;
 }
@@ -395,6 +415,38 @@ export const UPLOADED_IMAGE = /^\/api\/project-images\?id=img-[a-z0-9]{16,40}$/;
 export const IMAGE_MAX_BYTES = 3 * 1024 * 1024;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 export type ImageType = (typeof IMAGE_TYPES)[number];
+
+/** The addresses of images uploaded to DevStation that a text (a project's
+ *  Markdown description) shows. */
+export function uploadedImagesIn(text: string): string[] {
+  const found = text.match(/\/api\/project-images\?id=img-[a-z0-9]{16,40}(?![a-z0-9])/g) ?? [];
+  return [...new Set(found)];
+}
+
+/** Every uploaded image a project uses: its screenshots and those in its
+ *  description. */
+export function projectImageUrls(p: Pick<ProjectInput, "images" | "description">): string[] {
+  return [
+    ...new Set([
+      ...p.images.filter((u) => UPLOADED_IMAGE.test(u)),
+      ...uploadedImagesIn(p.description),
+    ]),
+  ];
+}
+
+/** Why a file cannot be uploaded as an image, or null: the checks the server
+ *  makes that the browser can make first (the server also reads the bytes). */
+export function imageFileProblem(file: {
+  name: string;
+  type: string;
+  size: number;
+}): string | null {
+  if (!(IMAGE_TYPES as readonly string[]).includes(file.type))
+    return `${file.name} is not a PNG, JPEG, WebP or GIF image.`;
+  if (file.size > IMAGE_MAX_BYTES) return `${file.name} is over 3 MB.`;
+  if (file.size === 0) return `${file.name} is empty.`;
+  return null;
+}
 
 /** What an image really is, from its first bytes (never from the name or the
  *  type the browser claims). SVG and anything else is refused. */
