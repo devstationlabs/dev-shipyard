@@ -25,8 +25,7 @@ import {
   type Project,
   type ProjectSummary,
 } from "@/lib/hackathons/projects";
-import { deleteProjectImages } from "@/lib/hackathons/project-images.server";
-import { removeProject } from "@/lib/hackathons/project-removal.server";
+import { dropUnusedImages, removeProject } from "@/lib/hackathons/project-removal.server";
 import {
   changeProject,
   checkGallery,
@@ -339,15 +338,16 @@ export const Route = createFileRoute("/api/projects")({
             }
             case "update": {
               const input = parse(projectInputSchema, body.project);
-              let before: string[] = [];
+              let before: Project | null = null;
               const saved = await changeProject(store, body.id, (p) => {
-                before = p.images;
+                before = p;
                 return editProject(p, me, input, now);
               });
-              // Screenshots taken off the project are deleted (those this
-              // person may delete: see project-images.server.ts).
-              const dropped = before.filter((u) => !saved.images.includes(u));
-              if (dropped.length) await deleteProjectImages(saved, dropped, me, now);
+              // Uploaded images the project no longer shows (screenshots taken
+              // off, images taken out of the description) are deleted: those
+              // this person may delete and uses nowhere else (see
+              // project-removal.server.ts).
+              if (before) await dropUnusedImages(store, before, saved, me, now);
               return answer(saved);
             }
             case "publish":

@@ -61,7 +61,7 @@ import {
   uploadsOf,
 } from "./project-images.server";
 import { removeProject } from "./project-removal.server";
-import { leaveProject, unlinkSubmission, type Project } from "./projects";
+import { leaveProject, projectImageUrls, unlinkSubmission, type Project } from "./projects";
 import { changeProject, eventsOf, invitesOf, projectsOf, readProject } from "./projects.server";
 import {
   changeEvent,
@@ -169,7 +169,8 @@ async function leaveProjects(store: DocStore, me: string, now: number): Promise<
 }
 
 /** Tombstone every image `me` uploaded that can be found: from their upload
- *  list, from projects they own or are on, and the logos of standing teams
+ *  list (every upload is indexed, pages included), from projects they own or
+ *  are on (screenshots and descriptions), and the logos of standing teams
  *  they own or are on (`logos`). One on someone else's project is also taken
  *  off it. */
 async function deleteUploads(
@@ -186,11 +187,11 @@ async function deleteUploads(
   }
   const where = new Map<string, Project>();
   for (const p of projects)
-    for (const url of p.images) {
+    for (const url of projectImageUrls(p)) {
       const id = imageIdOf(url);
       if (id) {
         ids.add(id);
-        if (p.owner !== me) where.set(id, p);
+        if (p.owner !== me && p.images.includes(url)) where.set(id, p);
       }
     }
   for (const id of ids) {

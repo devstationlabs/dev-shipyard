@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Markdown } from "./Markdown";
 import { uploadProjectImage } from "@/lib/hackathons/client";
+import { imageFileProblem } from "@/lib/hackathons/projects";
 import { cn } from "@/lib/utils";
 
 // A Markdown editor in the style of DoraHacks' description field: a toolbar
@@ -129,7 +130,11 @@ export function MarkdownEditor({
   };
 
   const insertImage = async (file: File) => {
-    setError(null);
+    // The same checks as the screenshot uploader (ProjectEditor): type and
+    // size, before anything is sent.
+    const problem = imageFileProblem(file);
+    setError(problem);
+    if (problem) return;
     setUploading(true);
     try {
       const url = await uploadProjectImage(file, projectId);

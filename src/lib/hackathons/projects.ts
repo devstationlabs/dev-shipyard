@@ -403,6 +403,38 @@ export const IMAGE_MAX_BYTES = 3 * 1024 * 1024;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 export type ImageType = (typeof IMAGE_TYPES)[number];
 
+/** The addresses of images uploaded to DevStation that a text (a project's
+ *  Markdown description) shows. */
+export function uploadedImagesIn(text: string): string[] {
+  const found = text.match(/\/api\/project-images\?id=img-[a-z0-9]{16,40}(?![a-z0-9])/g) ?? [];
+  return [...new Set(found)];
+}
+
+/** Every uploaded image a project uses: its screenshots and those in its
+ *  description. */
+export function projectImageUrls(p: Pick<ProjectInput, "images" | "description">): string[] {
+  return [
+    ...new Set([
+      ...p.images.filter((u) => UPLOADED_IMAGE.test(u)),
+      ...uploadedImagesIn(p.description),
+    ]),
+  ];
+}
+
+/** Why a file cannot be uploaded as an image, or null: the checks the server
+ *  makes that the browser can make first (the server also reads the bytes). */
+export function imageFileProblem(file: {
+  name: string;
+  type: string;
+  size: number;
+}): string | null {
+  if (!(IMAGE_TYPES as readonly string[]).includes(file.type))
+    return `${file.name} is not a PNG, JPEG, WebP or GIF image.`;
+  if (file.size > IMAGE_MAX_BYTES) return `${file.name} is over 3 MB.`;
+  if (file.size === 0) return `${file.name} is empty.`;
+  return null;
+}
+
 /** What an image really is, from its first bytes (never from the name or the
  *  type the browser claims). SVG and anything else is refused. */
 export function sniffImage(bytes: Uint8Array): ImageType | null {

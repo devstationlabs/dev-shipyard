@@ -319,6 +319,32 @@ export async function uploadProjectImage(file: File, projectId?: string): Promis
   return answer.url;
 }
 
+export interface MyUpload {
+  id: string;
+  url: string;
+  at: number;
+  size: number;
+  project: string;
+}
+
+/** The images you uploaded, newest first, a page at a time, with how much of
+ *  the account's quota they use. */
+export function useMyUploads() {
+  return useInfiniteQuery({
+    queryKey: ["my-uploads"],
+    initialPageParam: "",
+    queryFn: ({ pageParam }) =>
+      getJson<{
+        uploads: MyUpload[];
+        nextCursor: string | null;
+        count: number;
+        bytes: number;
+        max: { count: number; bytes: number };
+      }>(`/api/project-images?mine=1${pageParam ? `&cursor=${pageParam}` : ""}`),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
 /** Delete an uploaded image (its uploader or the project's team). */
 export async function deleteProjectImage(url: string): Promise<void> {
   const id = /[?&]id=(img-[a-z0-9]{16,40})$/.exec(url)?.[1];

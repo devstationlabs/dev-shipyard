@@ -6,23 +6,23 @@
 //               or, once deleted, a tombstone { deletedAt, by, project }:
 //               the store has no delete, so the bytes are overwritten
 //
-// and the hackathons store keeps who uploaded what, so an account's uploads
-// can be found again when it is deleted:
-//
-//   images-by/<account>   { ids }  newest first
+// and the hackathons store keeps who uploaded what ("who uploaded what"
+// below), so an account's uploads can be listed, counted against its quota,
+// and found again when it is deleted.
 //
 // Who may delete an image: whoever uploaded it, or anyone on the team of the
 // project it was uploaded for.
 
 import { join } from "node:path";
-import type { DocStore } from "@/lib/records/doc-store.server";
+import { UNCHANGED, type DocStore } from "@/lib/records/doc-store.server";
 import { namedStore } from "@/lib/marketplace/listing-storage.server";
-import { pid } from "./model";
+import { RuleError, pid } from "./model";
 import { UPLOADED_IMAGE, type ImageType, type Project } from "./projects";
 import { readProject } from "./projects.server";
+import { withRetry } from "./retry.server";
+import { hackathonStore } from "./store.server";
 
 export const IMAGE_ID = /^img-[a-z0-9]{16,40}$/;
-const IMAGES_BY_MAX = 500;
 
 export interface StoredImage {
   type: ImageType;
@@ -30,7 +30,13 @@ export interface StoredImage {
   by: string;
   project: string;
   at: number;
+  /** Bytes (absent on images uploaded before it was kept). */
+  size?: number;
 }
+
+/** An image's size in bytes, from its record. */
+export const sizeOf = (img: Pick<StoredImage, "data" | "size">) =>
+  img.size ?? Math.floor((img.data.length * 3) / 4);
 
 interface ImageTombstone {
   deletedAt: number;
@@ -70,12 +76,18 @@ export async function saveImage(id: string, img: StoredImage): Promise<void> {
   await store.write(`${id}.json`, JSON.stringify(img));
 }
 
-/** Replace an image with a tombstone: its bytes are gone and it serves 404. */
+/** Replace an image with a tombstone: its bytes are gone and it serves 404.
+ *  It comes off its uploader's index, giving back its share of their quota. */
 export async function tombstoneImage(id: string, img: StoredImage, now: number): Promise<void> {
   const store = await imageStore();
   if (!store) throw new Error("Images are not available on this deployment.");
   const tomb: ImageTombstone = { deletedAt: now, by: img.by, project: img.project };
   await store.write(`${id}.json`, JSON.stringify(tomb));
+  const hack = await hackathonStore();
+  if (hack)
+    await forgetUpload(hack, img.by, id).catch((err) =>
+      console.error("project-images: deleted, but not taken off the index:", id, err),
+    );
 }
 
 /** Whether `actor` may delete `img`: its uploader, or someone on the team of
@@ -97,41 +109,245 @@ export function mayDeleteImage(
 }
 
 // --- who uploaded what ----------------------------------------------------------------
+//
+// Every upload is indexed under its uploader before its bytes are saved (an
+// upload that cannot be indexed fails), so deleting the account, or the
+// person on their account page, finds every one. The index has no cap: the
+// head document holds the newest UPLOADS_PAGE uploads and the account's
+// totals, and when it fills they move to a page of their own:
+//
+//   images-by/<account>       { items, pages, count, bytes }   newest last
+//   images-by/<account>/<n>   { items }   older uploads, page n (0 is oldest)
+//
+// `count` and `bytes` are the account's live uploads, checked against the
+// quota in the same compare-and-swap that indexes a new one, and given back
+// when an image is deleted. Older stores kept { ids } (newest first, at most
+// 500) in the head document; it is read as items of unknown size.
+
+export const UPLOADS_PAGE = 100;
+/** Per account: at most this many live uploads, and this many bytes. */
+export const UPLOADS_MAX = 300;
+export const UPLOAD_BYTES_MAX = 200 * 1024 * 1024;
+
+export interface UploadItem {
+  id: string;
+  at: number;
+  size: number;
+  /** The project it was uploaded for, "" for none. */
+  project: string;
+}
+
+interface UploadHead {
+  items: UploadItem[];
+  /** How many full pages there are (images-by/<account>/0 … pages-1). */
+  pages: number;
+  count: number;
+  bytes: number;
+}
+interface LegacyHead {
+  ids?: string[];
+}
 
 const byKey = (account: string) => `images-by/${pid(account)}`;
+const pageKey = (account: string, n: number) => `images-by/${pid(account)}/${n}`;
 
-export async function noteUpload(store: DocStore, account: string, id: string): Promise<void> {
-  await store.update<{ ids: string[] }>(byKey(account), (cur) => ({
-    ids: [id, ...(cur?.ids ?? []).filter((x) => x !== id)].slice(0, IMAGES_BY_MAX),
-  }));
+function headOf(raw: (Partial<UploadHead> & LegacyHead) | null): UploadHead {
+  if (raw?.items) {
+    return {
+      items: raw.items,
+      pages: raw.pages ?? 0,
+      count: raw.count ?? raw.items.length,
+      bytes: raw.bytes ?? 0,
+    };
+  }
+  const ids = [...(raw?.ids ?? [])].reverse();
+  return {
+    items: ids.map((id) => ({ id, at: 0, size: 0, project: "" })),
+    pages: 0,
+    count: ids.length,
+    bytes: 0,
+  };
+}
+
+const MB = 1024 * 1024;
+
+/**
+ * Index an upload under `account`, refused (RuleError 409) when it would take
+ * the account over UPLOADS_MAX images or UPLOAD_BYTES_MAX bytes. Call before
+ * saving the image; give it back with forgetUpload if the save fails.
+ */
+export async function noteUpload(store: DocStore, account: string, item: UploadItem) {
+  const key = byKey(account);
+  for (let round = 0; round < 5; round++) {
+    let full: UploadHead | null = null;
+    await withRetry(`uploads: indexing ${item.id}`, () =>
+      store.updateIf<Partial<UploadHead> & LegacyHead>(key, (cur) => {
+        full = null;
+        const head = headOf(cur);
+        if (head.items.some((x) => x.id === item.id)) return UNCHANGED;
+        if (head.count >= UPLOADS_MAX)
+          throw new RuleError(
+            409,
+            `An account keeps at most ${UPLOADS_MAX} uploaded images. Delete some under Account, Your uploads.`,
+          );
+        if (head.bytes + item.size > UPLOAD_BYTES_MAX)
+          throw new RuleError(
+            409,
+            `An account keeps at most ${UPLOAD_BYTES_MAX / MB} MB of uploaded images. Delete some under Account, Your uploads.`,
+          );
+        if (head.items.length >= UPLOADS_PAGE) {
+          full = head;
+          return UNCHANGED;
+        }
+        return {
+          ...head,
+          items: [...head.items, item],
+          count: head.count + 1,
+          bytes: head.bytes + item.size,
+        };
+      }),
+    );
+    const was = full as UploadHead | null;
+    if (!was) return;
+    // The head is full: its uploads become page `pages` (written once: every
+    // writer that saw this full head writes the same page), then the head
+    // starts again empty.
+    await withRetry(`uploads: page ${was.pages}`, () =>
+      store.updateIf<{ items: UploadItem[] }>(pageKey(account, was.pages), (cur) =>
+        cur ? UNCHANGED : { items: was.items },
+      ),
+    );
+    await withRetry(`uploads: new page`, () =>
+      store.updateIf<Partial<UploadHead> & LegacyHead>(key, (cur) => {
+        const head = headOf(cur);
+        if (head.pages !== was.pages || head.items.length < UPLOADS_PAGE) return UNCHANGED;
+        return { ...head, items: [], pages: head.pages + 1 };
+      }),
+    );
+  }
+  throw new Error(`Could not index upload ${item.id}`);
+}
+
+/**
+ * Take an upload off its uploader's index and give back its share of the
+ * quota. Returns whether it was there. For a deleted image, and for an upload
+ * whose bytes could not be saved.
+ */
+export async function forgetUpload(store: DocStore, account: string, id: string): Promise<boolean> {
+  const key = byKey(account);
+  let gone: UploadItem | null = null;
+  await withRetry(`uploads: forgetting ${id}`, () =>
+    store.updateIf<Partial<UploadHead> & LegacyHead>(key, (cur) => {
+      gone = null;
+      const head = headOf(cur);
+      const item = head.items.find((x) => x.id === id);
+      if (!item) return UNCHANGED;
+      gone = item;
+      return {
+        ...head,
+        items: head.items.filter((x) => x.id !== id),
+        count: Math.max(0, head.count - 1),
+        bytes: Math.max(0, head.bytes - item.size),
+      };
+    }),
+  );
+  if (gone) return true;
+  const head = headOf(await store.get(key));
+  for (let n = head.pages - 1; n >= 0; n--) {
+    let found: UploadItem | null = null;
+    await withRetry(`uploads: forgetting ${id}`, () =>
+      store.updateIf<{ items: UploadItem[] }>(pageKey(account, n), (cur) => {
+        found = cur?.items.find((x) => x.id === id) ?? null;
+        return found ? { items: cur!.items.filter((x) => x.id !== id) } : UNCHANGED;
+      }),
+    );
+    const item = found as UploadItem | null;
+    if (!item) continue;
+    await withRetry(`uploads: quota`, () =>
+      store.update<Partial<UploadHead> & LegacyHead>(key, (cur) => {
+        const h = headOf(cur);
+        return {
+          ...h,
+          count: Math.max(0, h.count - 1),
+          bytes: Math.max(0, h.bytes - item.size),
+        };
+      }),
+    );
+    return true;
+  }
+  return false;
+}
+
+/** Every upload of an account, newest first (pages included). */
+export async function uploadItemsOf(store: DocStore, account: string): Promise<UploadItem[]> {
+  const head = headOf(await store.get(byKey(account)));
+  const pages = await Promise.all(
+    Array.from({ length: head.pages }, (_, n) =>
+      store.get<{ items: UploadItem[] }>(pageKey(account, n)),
+    ),
+  );
+  return [...pages.flatMap((p) => p?.items ?? []), ...head.items].reverse();
 }
 
 export async function uploadsOf(store: DocStore, account: string): Promise<string[]> {
-  return (await store.get<{ ids: string[] }>(byKey(account)))?.ids ?? [];
+  return (await uploadItemsOf(store, account)).map((x) => x.id);
 }
 
+/** An account's uploads, newest first, `limit` from `offset`, with its totals
+ *  against the quota. */
+export async function listUploads(
+  store: DocStore,
+  account: string,
+  offset: number,
+  limit: number,
+): Promise<{ items: UploadItem[]; next: number | null; count: number; bytes: number }> {
+  const head = headOf(await store.get(byKey(account)));
+  const all = await uploadItemsOf(store, account);
+  const items = all.slice(offset, offset + limit);
+  return {
+    items,
+    next: offset + limit < all.length ? offset + limit : null,
+    count: head.count,
+    bytes: head.bytes,
+  };
+}
+
+/** Empty an account's index (its uploads are deleted). The page counter
+ *  stays, so a page written later never meets an old one. */
 export async function forgetUploads(store: DocStore, account: string): Promise<void> {
-  await store.update<{ ids: string[] }>(byKey(account), () => ({ ids: [] }));
+  const head = headOf(await store.get(byKey(account)));
+  for (let n = 0; n < head.pages; n++)
+    await store.updateIf<{ items: UploadItem[] }>(pageKey(account, n), (cur) =>
+      cur?.items.length ? { items: [] } : UNCHANGED,
+    );
+  await store.update<Partial<UploadHead> & LegacyHead>(byKey(account), (cur) => ({
+    items: [],
+    pages: headOf(cur).pages,
+    count: 0,
+    bytes: 0,
+  }));
 }
 
 /**
  * Delete the uploaded images among `urls` that belong to project `p` (uploaded
  * for it, or uploaded while it was being created) and that `actor` may
  * delete. For a project being deleted, and for screenshots taken off a
- * project. An image uploaded for another project, or by someone else for no
- * project, is left alone: its address may be used elsewhere. Best-effort:
- * returns the ids deleted.
+ * project (screenshots, and images in its description). An image uploaded for
+ * another project, or by someone else for no project, is left alone: its
+ * address may be used elsewhere; so is any in `keep` (addresses still used:
+ * see urlsInUse). Best-effort: returns the ids deleted.
  */
 export async function deleteProjectImages(
   p: Project,
   urls: string[],
   actor: string,
   now: number,
+  keep: Set<string> = new Set(),
 ): Promise<string[]> {
   const done: string[] = [];
   for (const url of new Set(urls)) {
     const id = imageIdOf(url);
-    if (!id) continue;
+    if (!id || keep.has(url)) continue;
     try {
       const img = await readImage(id);
       if (!img || (img.project && img.project !== p.id)) continue;
