@@ -18,7 +18,8 @@ import {
 } from "./usage.server";
 import { applyShowcase, isHostedRecord, removeApp, upsertApp } from "./apps.server";
 import { addCount, markSeen, mergeCounts } from "./activity.server";
-import { assessStatus, type StatusInput } from "./status.server";
+import { assessStatus, hostingReady, type StatusInput } from "./status.server";
+import { resetAddressCheck } from "@/lib/publish/app-host.server";
 
 let dir: string;
 beforeAll(() => {
@@ -247,5 +248,20 @@ describe("status", () => {
     expect(r.services.ai.health).toBe("exhausted");
     expect(r.services.testnet.health).toBe("down");
     expect(assessStatus({ ...base, usage: null }).services.records.health).toBe("down");
+  });
+
+  it("publishing is reported off on Netlify when app addresses cannot be registered", async () => {
+    expect(await hostingReady()).toBe(true);
+    expect(assessStatus({ ...base, hostingConfigured: false }).services.publish.health).toBe("off");
+    process.env.AWS_LAMBDA_FUNCTION_NAME = "server";
+    resetAddressCheck();
+    try {
+      // On Netlify with no NETLIFY_SITE_TOKEN: files would be stored, but
+      // no address would ever open.
+      expect(await hostingReady()).toBe(false);
+    } finally {
+      delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+      resetAddressCheck();
+    }
   });
 });

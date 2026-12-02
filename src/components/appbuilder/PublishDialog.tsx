@@ -3,10 +3,11 @@ import { Check, ExternalLink, Globe, Loader2, Rocket, X } from "lucide-react";
 import { usePublishApp } from "@/hooks/usePublishApp";
 import type { AppProject } from "@/lib/appgen/projects";
 import { APPS_DOMAIN } from "@/lib/site-hosts";
+import { cleanLabel, draftLabel, normaliseSlug } from "@/lib/publish/sites";
 
 // Choosing the address an app goes live at.
 //
-// The address used to be the project's name, sent straight to the runner. Two
+// The address used to be the project's name, sent as it was. Two
 // people who both kept "Untitled app", or who cloned the same marketplace app,
 // asked for the same hostname; the first got it and everybody after got a red
 // toast with nowhere to go. Now the address is shown before anything is
@@ -21,16 +22,6 @@ interface Availability {
   state: SlugState;
   message?: string;
   suggestions: string[];
-}
-
-/** The same cleaning the runner does, so the field shows what will be used. */
-function cleanAddress(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+/, "")
-    .slice(0, 40);
 }
 
 function addressOf(url: string | null | undefined): string {
@@ -51,7 +42,12 @@ export function PublishDialog({
 }) {
   const { publish, publishing } = usePublishApp();
   const current = addressOf(project.liveUrl);
-  const [address, setAddress] = useState(() => current || cleanAddress(project.name) || "my-app");
+  // The field is cleaned with the server's own rules (lib/publish/sites.ts),
+  // so it shows the address that will be used.
+  const [address, setAddress] = useState(
+    () => current || cleanLabel(project.name).slice(0, 40) || "my-app",
+  );
+  const wanted = cleanLabel(address);
   const [checking, setChecking] = useState(false);
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [done, setDone] = useState<{
@@ -64,8 +60,10 @@ export function PublishDialog({
   const suggested = useRef(false);
 
   useEffect(() => {
-    const wanted = address.trim();
     if (!wanted) {
+      // Cleared: nothing to check, and no check still pending (the one that
+      // was in flight is abandoned below, so it would never clear this).
+      setChecking(false);
       setAvailability(null);
       return;
     }
@@ -102,14 +100,21 @@ export function PublishDialog({
       alive = false;
       clearTimeout(timer);
     };
-  }, [address]);
+  }, [wanted]);
 
   const fileCount = useMemo(() => Object.keys(files).length, [files]);
+  // Only once the answer is about the address in the field now, not one
+  // typed a moment ago.
   const ready =
-    !publishing && fileCount > 0 && !!availability?.slug && availability.state !== "unusable";
+    !publishing &&
+    !checking &&
+    fileCount > 0 &&
+    !!availability?.slug &&
+    availability.slug === normaliseSlug(wanted) &&
+    availability.state !== "unusable";
 
   const go = async () => {
-    const result = await publish(project, { slug: address.trim(), files, fallback: true });
+    const result = await publish(project, { slug: wanted, files, fallback: true });
     if (result.ok && result.url) {
       setDone({ url: result.url, renamedFrom: result.renamedFrom, note: result.note });
       onPublished?.(result.url);
@@ -145,7 +150,7 @@ export function PublishDialog({
         <input
           autoFocus
           value={address}
-          onChange={(e) => setAddress(cleanAddress(e.target.value))}
+          onChange={(e) => setAddress(draftLabel(e.target.value))}
           onKeyDown={(e) => {
             if (e.key === "Enter" && ready) void go();
           }}
@@ -163,7 +168,11 @@ export function PublishDialog({
         </button>
       </div>
 
-      <p className="mt-2 flex items-center gap-1.5 font-mono text-[10px]">
+      <p
+        className="mt-2 flex items-center gap-1.5 font-mono text-[10px]"
+        role="status"
+        aria-live="polite"
+      >
         {checking ? (
           <span className="flex items-center gap-1.5 text-meta">
             <Loader2 className="h-3 w-3 animate-spin" /> Checking that address…
