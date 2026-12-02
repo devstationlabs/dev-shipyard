@@ -25,6 +25,9 @@
   # Auto-detected anyway, but pin it so a stray host build command can't fall
   # back to the wrong (Cloudflare/Vercel) preset.
   NITRO_PRESET = "netlify"
+  # The same Bun as CI (.github/workflows/ci.yml) and local development:
+  # Netlify's default lagged behind (1.3.12 while CI ran "latest").
+  BUN_VERSION = "1.4.4"
 
 [functions]
   directory = ".netlify/functions-internal"
