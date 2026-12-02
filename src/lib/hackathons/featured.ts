@@ -63,6 +63,8 @@ export interface FeaturedHackathon {
   faq: Array<{ question: string; answer: string }>;
   links: Array<{ label: string; url: string }>;
   stats: Array<{ label: string; value: string }>;
+  /** Artwork: a wide banner (16:9) and a square tile, under /public. */
+  art?: { banner: string; tile: string; logo?: string };
 }
 
 export const QIE_HACKATHON_3: FeaturedHackathon = {
@@ -74,6 +76,11 @@ export const QIE_HACKATHON_3: FeaturedHackathon = {
     "Not the best demo: the best startup launched on QIE. Deploy on QIE Mainnet, launch to real users, and prove traction within 90 days.",
   organiser: { name: "QIE Blockchain", url: "https://www.qie.digital", email: "info@qie.digital" },
   officialUrl: "https://hackathon.qie.digital",
+  art: {
+    banner: "/hackathons/qie-hackathon-3.webp",
+    tile: "/hackathons/qie-hackathon-3-tile.webp",
+    logo: "/hackathons/qie-gem.svg",
+  },
   registrationUrl: "https://hackathon.qie.digital/login",
   winnersApi: "https://hackathon.qie.digital/api/winners",
   chains: ["QIE Mainnet"],

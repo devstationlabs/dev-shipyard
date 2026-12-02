@@ -87,6 +87,13 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
     <div>
       <Hero>
         <div className="mx-auto max-w-4xl text-center">
+          {h.art?.logo && (
+            <img
+              src={h.art.logo}
+              alt={`${h.organiser.name} logo`}
+              className="mx-auto mb-6 h-16 w-16 drop-shadow-[0_8px_30px_rgba(192,38,211,0.55)] sm:h-20 sm:w-20"
+            />
+          )}
           <HeroBadge>
             <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0b0b0e]">
               {PHASE_TEXT[phase]}

@@ -92,6 +92,9 @@ interface Row {
   external: boolean;
   createdAt: number;
   tracks: string[];
+  /** Artwork, when the event has its own. */
+  banner?: string;
+  tile?: string;
 }
 
 function useRows(): { rows: Row[]; loading: boolean; error: string | null; canCreate: boolean } {
@@ -114,6 +117,8 @@ function useRows(): { rows: Row[]; loading: boolean; error: string | null; canCr
       external: true,
       createdAt: Date.parse(h.dates.registrationOpens),
       tracks: h.tracks.map((t) => t.name),
+      banner: h.art?.banner,
+      tile: h.art?.tile,
     }));
     const hosted: Row[] = (list.data?.events ?? []).map((e) => ({
       id: e.id,
@@ -524,6 +529,16 @@ function FeaturedCard({ r }: { r: Row }) {
           "radial-gradient(90% 120% at 100% 0%, rgba(242,90,44,0.5), transparent 55%), radial-gradient(70% 90% at 0% 100%, rgba(96,104,140,0.65), transparent 60%), #0b0b0e",
       }}
     >
+      {r.banner && (
+        <div className="aspect-[16/9] overflow-hidden">
+          <img
+            src={r.banner}
+            alt={`${r.title} banner`}
+            loading="lazy"
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]"
+          />
+        </div>
+      )}
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-inset ring-white/15">
@@ -532,7 +547,9 @@ function FeaturedCard({ r }: { r: Row }) {
           </span>
           <span className="truncate text-white/60">{r.host}</span>
         </div>
-        <h3 className="mt-5 text-xl font-medium tracking-tight">{r.title}</h3>
+        <h3 className={cn("text-xl font-medium tracking-tight", r.banner ? "mt-3" : "mt-5")}>
+          {r.title}
+        </h3>
         {r.tagline && <p className="mt-1 line-clamp-2 text-sm text-white/70">{r.tagline}</p>}
         <div className="mt-auto flex items-end justify-between gap-3 pt-6">
           <div>
@@ -558,9 +575,27 @@ function ResultRow({ r, carrying }: { r: Row; carrying: Carry | null }) {
           tabIndex={-1}
           aria-hidden
         >
-          <div className="h-28 overflow-hidden sm:h-full [&>div]:h-full [&>div]:aspect-auto">
-            <Cover title={r.title} />
-          </div>
+          {r.tile && r.banner ? (
+            <div className="h-full overflow-hidden">
+              {/* The wide banner on phones, the square tile beside the text. */}
+              <img
+                src={r.banner}
+                alt=""
+                loading="lazy"
+                className="aspect-[16/9] w-full object-cover sm:hidden"
+              />
+              <img
+                src={r.tile}
+                alt=""
+                loading="lazy"
+                className="hidden h-full w-full object-cover transition duration-500 group-hover:scale-[1.03] sm:block"
+              />
+            </div>
+          ) : (
+            <div className="h-28 overflow-hidden sm:h-full [&>div]:aspect-auto [&>div]:h-full">
+              <Cover title={r.title} />
+            </div>
+          )}
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-4 p-5 md:flex-row">
           <div className="min-w-0 flex-1">
