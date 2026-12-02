@@ -1,18 +1,43 @@
-// Making <name>.devstation.online reach this site.
+// Making <name>.<apps domain> reach this site.
 //
 // Netlify only routes a hostname to a site when the site lists it as a domain.
 // A wildcard (*.devstation.online) cannot be added from the dashboard, so each
-// published app's hostname is added as a domain alias through Netlify's API
-// when it is published, and removed when it is taken down. DNS is already in
-// place: a "*" CNAME to the site, and Netlify DNS's wildcard certificate.
+// published app's hostname is a domain alias, set through Netlify's API. DNS
+// is already in place: a "*" CNAME to the site, and a wildcard certificate.
 //
-// Needs a Netlify token of the team that owns the site: NETLIFY_SITE_TOKEN,
-// else NETLIFY_AUTH_TOKEN (which /api/apps-deploy also uses, and may belong to
-// another account). The site
-// is found by its id when Netlify provides one, else by its own domain:
-// Netlify's API takes either.
+// Netlify keeps the aliases as one list, read and written whole: there is no
+// call that adds or removes one. Two publishes that each read the list, add
+// their own host and write it back drop each other's host. So nothing writes
+// "my host" any more. Instead:
+//
+//   1. The apps that should have an address are one document, aliases/state
+//      in the published-sites store, changed only by compare-and-swap. A
+//      publish adds its name there, an unpublish takes its name out.
+//   2. Then reconcile: read Netlify's list, keep every alias that is not an
+//      app's (the console, hackathon, docs, ide...) as it is, make the app
+//      aliases exactly the document's, write that, and read Netlify again to
+//      check. If the list or the document moved meanwhile, do it again.
+//
+// Any publish or unpublish therefore converges the whole list, not just its
+// own host, and the last writer always checks after its write: a host
+// dropped by a slower writer's stale list is put back by whoever notices.
+//
+// Netlify caps the aliases a site may have. The exact number is not
+// published, so the number of app addresses is NETLIFY_MAX_ALIASES (default
+// 90), and a new app past it is refused before anything is spent.
+//
+// Needs NETLIFY_SITE_TOKEN: a token of the team that owns the site. The site
+// is found by its id when Netlify provides one, else by its own domain.
+
+import { UNCHANGED, type DocStore } from "@/lib/records/doc-store.server";
+import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
+import { normaliseSlug, slugFromHost } from "./sites";
+import { readSite } from "./sites.server";
 
 const API = "https://api.netlify.com/api/v1";
+const STATE_KEY = "aliases/state";
+export const DEFAULT_MAX_APP_ALIASES = 90;
+const RECONCILE_TRIES = 6;
 
 export type HostResult = { ok: true } | { ok: false; message: string };
 
@@ -21,96 +46,260 @@ interface Config {
   siteId: string;
 }
 
-function config(env: NodeJS.ProcessEnv = process.env, domain = ""): Config | null {
-  const token = env.NETLIFY_SITE_TOKEN || env.NETLIFY_AUTH_TOKEN || "";
+function config(env: NodeJS.ProcessEnv = process.env, domain = PUBLIC_DOMAIN): Config | null {
+  const token = env.NETLIFY_SITE_TOKEN || "";
   const runtime = (globalThis as { Netlify?: { context?: { site?: { id?: string } } } }).Netlify;
   const siteId = env.NETLIFY_SITE_ID || env.SITE_ID || runtime?.context?.site?.id || domain || "";
   return token && siteId ? { token, siteId } : null;
 }
 
-/** Adds or removes one hostname from the site's aliases. The list is read
- *  and written whole (Netlify has no per-alias call), so a lost race is
- *  retried after re-reading. */
-async function changeAliases(
-  host: string,
-  want: boolean,
+/** How many apps may have an address at once. */
+export function maxAppAliases(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number.parseInt(env.NETLIFY_MAX_ALIASES ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_APP_ALIASES;
+}
+
+export function fullMessage(limit: number): string {
+  return `DevStation can host ${limit} live apps right now; it is full. Try again later or contact us.`;
+}
+
+// --- The apps that should have an address ------------------------------------
+
+interface AliasState {
+  /** App names (not hostnames), so a change of apps domain needs no rewrite. */
+  slugs: string[];
+  updatedAt: number;
+}
+
+/**
+ * The app names that should have an address. The first time, the document
+ * is built from the sites that are live: the aliases Netlify already has were
+ * added one by one before this document existed, and reconciling against an
+ * empty document would take every one of them away.
+ */
+export async function desiredSlugs(store: DocStore): Promise<string[]> {
+  const current = await store.get<AliasState>(STATE_KEY);
+  if (current) return current.slugs;
+  const keys = await store.list("site/");
+  const live = await Promise.all(
+    keys.map(async (k) => {
+      const slug = k.slice("site/".length);
+      return (await readSite(store, slug).catch(() => null)) ? slug : null;
+    }),
+  );
+  const seeded = live.filter((s): s is string => !!s).sort();
+  const saved = await store.updateIf<AliasState>(STATE_KEY, (cur) =>
+    cur ? UNCHANGED : { slugs: seeded, updatedAt: Date.now() },
+  );
+  return saved?.slugs ?? seeded;
+}
+
+export type Claim = { ok: true } | { ok: false; full: true; limit: number; message: string };
+
+/** Takes the names of sites that are no longer live out of the document.
+ *  Run when it is full, which is when a stale name costs somebody a place. */
+async function pruneDead(store: DocStore): Promise<void> {
+  const slugs = await desiredSlugs(store);
+  const dead = new Set<string>();
+  await Promise.all(
+    slugs.map(async (s) => {
+      if ((await readSite(store, s).catch(() => undefined)) === null) dead.add(s);
+    }),
+  );
+  if (dead.size === 0) return;
+  await store.updateIf<AliasState>(STATE_KEY, (cur) =>
+    cur ? { slugs: cur.slugs.filter((s) => !dead.has(s)), updatedAt: Date.now() } : UNCHANGED,
+  );
+}
+
+/** Whether `slug` could have an address: it already has one, or there is
+ *  room. Does not take the place (see claimAppHost). */
+export async function capacityFor(store: DocStore, raw: string, limit: number): Promise<Claim> {
+  const slug = normaliseSlug(raw);
+  const check = async () => {
+    const slugs = await desiredSlugs(store);
+    return !slug || slugs.includes(slug) || slugs.length < limit;
+  };
+  if (await check()) return { ok: true };
+  await pruneDead(store);
+  if (await check()) return { ok: true };
+  return { ok: false, full: true, limit, message: fullMessage(limit) };
+}
+
+/** Adds `slug` to the apps that should have an address, unless that would
+ *  pass `limit`. Atomic: two new apps racing for the last place cannot both
+ *  have it. */
+export async function claimAppHost(store: DocStore, slug: string, limit: number): Promise<Claim> {
+  await desiredSlugs(store);
+  let full = false;
+  const attempt = () =>
+    store.updateIf<AliasState>(STATE_KEY, (cur) => {
+      const slugs = cur?.slugs ?? [];
+      full = false;
+      if (slugs.includes(slug)) return UNCHANGED;
+      if (slugs.length >= limit) {
+        full = true;
+        return UNCHANGED;
+      }
+      return { slugs: [...slugs, slug].sort(), updatedAt: Date.now() };
+    });
+  await attempt();
+  if (full) {
+    await pruneDead(store);
+    await attempt();
+  }
+  return full ? { ok: false, full: true, limit, message: fullMessage(limit) } : { ok: true };
+}
+
+/** Takes `slug` out of the apps that should have an address. */
+export async function releaseAppHost(store: DocStore, slug: string): Promise<void> {
+  await desiredSlugs(store);
+  await store.updateIf<AliasState>(STATE_KEY, (cur) =>
+    cur?.slugs.includes(slug)
+      ? { slugs: cur.slugs.filter((s) => s !== slug), updatedAt: Date.now() }
+      : UNCHANGED,
+  );
+}
+
+// --- Netlify's list -----------------------------------------------------------
+
+/** Pure: the alias list that keeps every alias that is not an app's, and has
+ *  exactly the wanted app hosts. Existing entries keep their order. */
+export function targetAliases(current: string[], want: Set<string>, domain: string): string[] {
+  const isApp = (h: string) => slugFromHost(h, domain) !== null;
+  const kept = current.filter((h) => !isApp(h) || want.has(h));
+  const added = [...want].filter((h) => !kept.includes(h)).sort();
+  return [...new Set([...kept, ...added])];
+}
+
+const sameSet = (a: string[], b: string[]) => {
+  const x = new Set(a);
+  const y = new Set(b);
+  return x.size === y.size && [...x].every((h) => y.has(h));
+};
+
+export interface ReconcileResult {
+  ok: boolean;
+  message?: string;
+  /** Netlify's list as last read, lowercase. */
+  aliases?: string[];
+}
+
+/**
+ * Makes Netlify's alias list match the document, and checks that it does.
+ * Idempotent: safe to run from any publish or unpublish, any number of times.
+ */
+export async function reconcileAppHosts(
+  store: DocStore,
+  domain: string,
   fetchImpl: typeof fetch = fetch,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<HostResult> {
-  const cfg = config(env, host.split(".").slice(1).join("."));
+): Promise<ReconcileResult> {
+  const cfg = config(env);
   if (!cfg)
     return {
       ok: false,
       message: "This deployment cannot register app addresses (no Netlify token or site id).",
     };
-  const headers = {
-    authorization: `Bearer ${cfg.token}`,
-    "content-type": "application/json",
-  };
+  const headers = { authorization: `Bearer ${cfg.token}`, "content-type": "application/json" };
   const url = `${API}/sites/${encodeURIComponent(cfg.siteId)}`;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const read = async (): Promise<string[] | string> => {
     const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(10_000) }).catch(
       () => null,
     );
     if (!res || !res.ok)
-      return {
-        ok: false,
-        message: `Netlify did not answer for this site (${res?.status ?? "no response"}).`,
-      };
+      return `Netlify did not answer for this site (${res?.status ?? "no response"}).`;
     const site = (await res.json().catch(() => null)) as { domain_aliases?: string[] } | null;
-    const current = (site?.domain_aliases ?? []).map((d) => d.toLowerCase());
-    const has = current.includes(host);
-    if (has === want) return { ok: true };
-    const next = want ? [...current, host] : current.filter((d) => d !== host);
+    return (site?.domain_aliases ?? []).map((d) => d.toLowerCase());
+  };
+  const wanted = async () =>
+    new Set((await desiredSlugs(store)).map((s) => `${s}.${domain}`.toLowerCase()));
+
+  let last: string[] | undefined;
+  for (let attempt = 0; attempt < RECONCILE_TRIES; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 50 * attempt + Math.random() * 150));
+    const want = await wanted();
+    const current = await read();
+    if (typeof current === "string") return { ok: false, message: current, aliases: last };
+    last = current;
+    const target = targetAliases(current, want, domain);
+    if (sameSet(current, target)) return { ok: true, aliases: current };
+
     const put = await fetchImpl(url, {
       method: "PATCH",
       headers,
-      body: JSON.stringify({ domain_aliases: next }),
+      body: JSON.stringify({ domain_aliases: target }),
       signal: AbortSignal.timeout(15_000),
     }).catch(() => null);
     if (!put)
       return { ok: false, message: "Netlify could not be reached to register the address." };
     if (!put.ok) {
-      const body = (await put.json().catch(() => null)) as {
-        message?: string;
-        errors?: unknown;
-      } | null;
+      const body = (await put.json().catch(() => null)) as { message?: string } | null;
       return {
         ok: false,
-        message: `Netlify refused the address: ${body?.message ?? put.status}`,
+        message: `Netlify refused the address list: ${body?.message ?? put.status}`,
+        aliases: last,
       };
     }
-    const saved = ((await put.json().catch(() => null)) as { domain_aliases?: string[] } | null)
-      ?.domain_aliases;
-    if (!saved || saved.map((d) => d.toLowerCase()).includes(host) === want) return { ok: true };
-    // Someone else's change landed in between: read again.
+
+    // Check against what is wanted NOW: a publish that landed while this one
+    // was writing is in the document, and if this write dropped its host,
+    // the next round puts it back.
+    const after = await read();
+    if (typeof after === "string") return { ok: false, message: after, aliases: last };
+    last = after;
+    const latest = await wanted();
+    if (sameSet(after, targetAliases(after, latest, domain))) return { ok: true, aliases: after };
   }
-  return { ok: false, message: "The address could not be registered. Publish again." };
+  return {
+    ok: false,
+    message: "The address list kept changing while it was written. Publish again.",
+    aliases: last,
+  };
 }
 
-export function addAppHost(
-  host: string,
-  fetchImpl?: typeof fetch,
-  env?: NodeJS.ProcessEnv,
-): Promise<HostResult> {
-  return changeAliases(host.toLowerCase(), true, fetchImpl, env);
+/**
+ * Gives an app its address: takes a place for it, then reconciles. Counts
+ * as done when the whole list settled, or at least this app's host is on it.
+ */
+export async function addAppHost(
+  store: DocStore,
+  slug: string,
+  domain: string,
+  opts: { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv } = {},
+): Promise<HostResult & { full?: boolean }> {
+  const env = opts.env ?? process.env;
+  const claim = await claimAppHost(store, slug, maxAppAliases(env));
+  if (!claim.ok) return { ok: false, full: true, message: claim.message };
+  const r = await reconcileAppHosts(store, domain, opts.fetchImpl, env);
+  if (r.ok || r.aliases?.includes(`${slug}.${domain}`.toLowerCase())) return { ok: true };
+  return { ok: false, message: r.message ?? "The address could not be registered." };
 }
 
-export function removeAppHost(
-  host: string,
-  fetchImpl?: typeof fetch,
-  env?: NodeJS.ProcessEnv,
+/** Takes an app's address away, and reconciles the rest while at it. */
+export async function removeAppHost(
+  store: DocStore,
+  slug: string,
+  domain: string,
+  opts: { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv } = {},
 ): Promise<HostResult> {
-  return changeAliases(host.toLowerCase(), false, fetchImpl, env);
+  await releaseAppHost(store, slug);
+  const r = await reconcileAppHosts(store, domain, opts.fetchImpl, opts.env);
+  const host = `${slug}.${domain}`.toLowerCase();
+  if (r.ok || (r.aliases && !r.aliases.includes(host))) return { ok: true };
+  return { ok: false, message: r.message ?? "The address could not be removed." };
+}
+
+/** Whether this is a Netlify deployment, where an app's address opens only
+ *  once the site lists it as an alias. */
+export function onNetlify(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !!(env.NETLIFY || env.SITE_ID || env.AWS_LAMBDA_FUNCTION_NAME);
 }
 
 /** Only on a Netlify deployment: elsewhere (tests, local) there is no site
  *  to register with, and the app is served by host anyway. */
 export function registersHosts(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (
-    !!(env.NETLIFY || env.SITE_ID || env.AWS_LAMBDA_FUNCTION_NAME) &&
-    !!(env.NETLIFY_SITE_TOKEN || env.NETLIFY_AUTH_TOKEN)
-  );
+  return onNetlify(env) && !!env.NETLIFY_SITE_TOKEN;
 }
 
 let checked: { at: number; value: AddressCheck } | null = null;
@@ -121,10 +310,9 @@ export type AddressCheck = "ready" | "no_token" | "no_access";
 export async function addressCheck(
   fetchImpl: typeof fetch = fetch,
   env: NodeJS.ProcessEnv = process.env,
-  domain = "devstation.online",
 ): Promise<AddressCheck> {
   if (checked && Date.now() - checked.at < 600_000) return checked.value;
-  const cfg = config(env, domain);
+  const cfg = config(env);
   let value: AddressCheck = "no_token";
   if (cfg) {
     const res = await fetchImpl(`${API}/sites/${encodeURIComponent(cfg.siteId)}`, {
@@ -135,4 +323,9 @@ export async function addressCheck(
   }
   checked = { at: Date.now(), value };
   return value;
+}
+
+/** Forget the cached addressCheck answer (tests). */
+export function resetAddressCheck(): void {
+  checked = null;
 }

@@ -1,52 +1,304 @@
-import { describe, expect, test } from "bun:test";
-import { addAppHost, removeAppHost } from "./app-host.server";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { diskDocStore, type DocStore } from "@/lib/records/doc-store.server";
+import {
+  addAppHost,
+  capacityFor,
+  claimAppHost,
+  desiredSlugs,
+  fullMessage,
+  maxAppAliases,
+  reconcileAppHosts,
+  registersHosts,
+  removeAppHost,
+  targetAliases,
+} from "./app-host.server";
+import { publishSite, unpublishSite } from "./sites.server";
 
-// Each published app's hostname becomes a domain alias of the site, through
-// Netlify's API, without dropping the aliases already there.
+// Each published app's hostname is a domain alias of the site, set through
+// Netlify's API, which only reads and writes the whole list. These run
+// against a fake Netlify whose calls take time, so concurrent publishes
+// really do interleave their reads and writes.
 
-const env = { NETLIFY_AUTH_TOKEN: "tok", SITE_ID: "site-1" } as NodeJS.ProcessEnv;
+const D = "devstation.online";
+const env = { NETLIFY_SITE_TOKEN: "tok", SITE_ID: "site-1" } as NodeJS.ProcessEnv;
+const OWNER = "0x1111111111111111111111111111111111111111";
+const OURS = ["console.devstation.online", "hackathon.devstation.online", "ide.devstation.online"];
 
-function fakeNetlify(start: string[]) {
-  let aliases = [...start];
-  const calls: string[] = [];
-  const impl = (async (url: string, init?: RequestInit) => {
-    calls.push(`${init?.method ?? "GET"} ${url}`);
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer tok");
-    if (init?.method === "PATCH") aliases = JSON.parse(String(init.body)).domain_aliases;
-    return Response.json({ domain_aliases: aliases });
-  }) as unknown as typeof fetch;
-  return { impl, calls, aliases: () => aliases };
+const dirs: string[] = [];
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+/** An empty store. Unless `unseeded`, its list of apps that should have an
+ *  address is started (empty) before anything is published, so each test
+ *  says exactly which apps are wanted. */
+async function freshStore(unseeded = false): Promise<DocStore> {
+  const dir = mkdtempSync(join(tmpdir(), "aliases-"));
+  dirs.push(dir);
+  const store = diskDocStore(dir);
+  if (!unseeded) await desiredSlugs(store);
+  return store;
 }
 
-describe("app hostnames on Netlify", () => {
-  test("adds the hostname and keeps the others", async () => {
-    const n = fakeNetlify(["console.devstation.online", "hackathon.devstation.online"]);
-    expect(await addAppHost("Orbit.devstation.online", n.impl, env)).toEqual({ ok: true });
-    expect(n.aliases()).toEqual([
-      "console.devstation.online",
-      "hackathon.devstation.online",
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The same store, with every call taking a random while: in production the
+ *  document and Netlify are both remote, and one publish's read of the
+ *  document can come before another's write to it. */
+function slow(store: DocStore): DocStore {
+  const pause = () => sleep(Math.random() * 8);
+  return {
+    get: async (k) => (await pause(), store.get(k)),
+    update: async (k, c) => (await pause(), store.update(k, c)),
+    updateIf: async (k, c) => (await pause(), store.updateIf(k, c)),
+    set: async (k, v) => (await pause(), store.set(k, v)),
+    delete: async (k) => (await pause(), store.delete(k)),
+    list: async (p) => (await pause(), store.list(p)),
+  };
+}
+
+/** A Netlify site: GET and PATCH /sites/:id, each taking `latency()` ms
+ *  between reading or writing the list and answering. */
+function fakeNetlify(start: string[], latency: () => number = () => 5) {
+  let aliases = [...start];
+  const calls: string[] = [];
+  let beforeRead: (() => void) | null = null;
+  let afterWrite: (() => void) | null = null;
+  const impl = (async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    calls.push(`${method} ${url}`);
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer tok");
+    if (method === "PATCH") {
+      // The write lands after a while: anything read meanwhile is stale.
+      await sleep(latency());
+      aliases = [...JSON.parse(String(init!.body)).domain_aliases];
+      const saved = [...aliases];
+      afterWrite?.();
+      return Response.json({ domain_aliases: saved });
+    }
+    beforeRead?.();
+    const snapshot = [...aliases];
+    await sleep(latency());
+    return Response.json({ domain_aliases: snapshot });
+  }) as unknown as typeof fetch;
+  return {
+    impl,
+    calls,
+    aliases: () => aliases,
+    set: (next: string[]) => (aliases = [...next]),
+    onRead: (fn: (() => void) | null) => (beforeRead = fn),
+    onWrite: (fn: (() => void) | null) => (afterWrite = fn),
+  };
+}
+
+async function publish(store: DocStore, slug: string) {
+  const r = await publishSite(store, { slug, owner: OWNER, files: { "index.html": "x" } }, D);
+  expect(r.ok).toBe(true);
+}
+
+describe("the alias list", () => {
+  test("keeps every alias that is not an app's, and sets the app ones exactly", () => {
+    const current = [
+      ...OURS,
+      "old-app.devstation.online",
+      "other.example",
+      "a.b.devstation.online",
+    ];
+    const want = new Set(["orbit.devstation.online"]);
+    expect(targetAliases(current, want, D)).toEqual([
+      ...OURS,
+      "other.example",
+      "a.b.devstation.online",
       "orbit.devstation.online",
     ]);
+  });
+
+  test("adds the hostname and keeps DevStation's own", async () => {
+    const store = await freshStore();
+    const n = fakeNetlify(OURS);
+    await publish(store, "orbit");
+    expect(await addAppHost(store, "orbit", D, { fetchImpl: n.impl, env })).toEqual({ ok: true });
+    expect(n.aliases()).toEqual([...OURS, "orbit.devstation.online"]);
     expect(n.calls[0]).toBe("GET https://api.netlify.com/api/v1/sites/site-1");
   });
 
-  test("does nothing when it is already there, and removes only that one", async () => {
-    const n = fakeNetlify(["console.devstation.online", "orbit.devstation.online"]);
-    await addAppHost("orbit.devstation.online", n.impl, env);
+  test("does nothing when the list is already right, and removes only that one", async () => {
+    const store = await freshStore();
+    await publish(store, "orbit");
+    const n = fakeNetlify([...OURS, "orbit.devstation.online"]);
+    await addAppHost(store, "orbit", D, { fetchImpl: n.impl, env });
     expect(n.calls.filter((c) => c.startsWith("PATCH"))).toHaveLength(0);
-    await removeAppHost("orbit.devstation.online", n.impl, env);
-    expect(n.aliases()).toEqual(["console.devstation.online"]);
+    await removeAppHost(store, "orbit", D, { fetchImpl: n.impl, env });
+    expect(n.aliases()).toEqual(OURS);
   });
 
-  test("finds the site by its domain when Netlify gives no id", async () => {
-    const n = fakeNetlify([]);
-    await addAppHost("orbit.devstation.online", n.impl, { NETLIFY_AUTH_TOKEN: "tok" } as never);
-    expect(n.calls[0]).toBe("GET https://api.netlify.com/api/v1/sites/devstation.online");
+  test("two concurrent publishes both end up with an address", async () => {
+    for (let round = 0; round < 10; round++) {
+      const store = slow(await freshStore());
+      await Promise.all([publish(store, "alpha"), publish(store, "beta")]);
+      const n = fakeNetlify(OURS, () => 2 + Math.random() * 10);
+      const [a, b] = await Promise.all([
+        addAppHost(store, "alpha", D, { fetchImpl: n.impl, env }),
+        addAppHost(store, "beta", D, { fetchImpl: n.impl, env }),
+      ]);
+      expect([a.ok, b.ok]).toEqual([true, true]);
+      expect(new Set(n.aliases())).toEqual(
+        new Set([...OURS, "alpha.devstation.online", "beta.devstation.online"]),
+      );
+    }
+  });
+
+  test("a publish and an unpublish at once: the one stays, the other goes", async () => {
+    for (let round = 0; round < 10; round++) {
+      const store = slow(await freshStore());
+      await Promise.all([publish(store, "keep"), publish(store, "gone"), publish(store, "new")]);
+      await claimAppHost(store, "keep", 90);
+      await claimAppHost(store, "gone", 90);
+      const n = fakeNetlify(
+        [...OURS, "keep.devstation.online", "gone.devstation.online"],
+        () => 2 + Math.random() * 10,
+      );
+      await unpublishSite(store, "gone", OWNER);
+      await Promise.all([
+        addAppHost(store, "new", D, { fetchImpl: n.impl, env }),
+        removeAppHost(store, "gone", D, { fetchImpl: n.impl, env }),
+      ]);
+      expect(new Set(n.aliases())).toEqual(
+        new Set([...OURS, "keep.devstation.online", "new.devstation.online"]),
+      );
+    }
+  });
+
+  test("many publishes and unpublishes at once converge on exactly the live apps", async () => {
+    const store = slow(await freshStore());
+    const names = Array.from({ length: 8 }, (_, i) => `app-${i}`);
+    await Promise.all(names.map((s) => publish(store, s)));
+    const n = fakeNetlify(OURS, () => Math.random() * 15);
+    await Promise.all(names.map((s) => addAppHost(store, s, D, { fetchImpl: n.impl, env })));
+    await Promise.all(names.slice(0, 3).map((s) => unpublishSite(store, s, OWNER)));
+    await Promise.all([
+      ...names.slice(0, 3).map((s) => removeAppHost(store, s, D, { fetchImpl: n.impl, env })),
+      ...names.slice(3).map((s) => addAppHost(store, s, D, { fetchImpl: n.impl, env })),
+    ]);
+    expect(new Set(n.aliases())).toEqual(
+      new Set([...OURS, ...names.slice(3).map((s) => `${s}.${D}`)]),
+    );
+  });
+
+  test("a stale write that lands after this one's is noticed and repaired", async () => {
+    const store = await freshStore();
+    await publish(store, "first");
+    await publish(store, "second");
+    const n = fakeNetlify(OURS);
+    await addAppHost(store, "first", D, { fetchImpl: n.impl, env });
+    await claimAppHost(store, "second", 90);
+    // Another instance's write, computed before "second" was wanted, lands
+    // just after ours and drops it.
+    n.onWrite(() => {
+      n.onWrite(null);
+      n.set([...OURS, "first.devstation.online"]);
+    });
+    const r = await reconcileAppHosts(store, D, n.impl, env);
+    expect(r.ok).toBe(true);
+    expect(n.aliases()).toContain("second.devstation.online");
+    expect(n.aliases()).toContain("first.devstation.online");
+  });
+
+  test("the first run starts from the live sites: no live app loses its address", async () => {
+    const store = await freshStore(true);
+    await publish(store, "live-one");
+    await publish(store, "taken-down");
+    await unpublishSite(store, "taken-down", OWNER);
+    expect(await desiredSlugs(store)).toEqual(["live-one"]);
+    const n = fakeNetlify([...OURS, "live-one.devstation.online", "taken-down.devstation.online"]);
+    expect((await reconcileAppHosts(store, D, n.impl, env)).ok).toBe(true);
+    // The removed site's address is collected; the live one's is kept.
+    expect(n.aliases()).toEqual([...OURS, "live-one.devstation.online"]);
   });
 
   test("says why when Netlify refuses", async () => {
+    const store = await freshStore();
     const refuse = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
-    const r = await addAppHost("orbit.devstation.online", refuse, env);
+    const r = await addAppHost(store, "orbit", D, { fetchImpl: refuse, env });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("how many apps can have an address", () => {
+  test("NETLIFY_MAX_ALIASES sets it; 90 otherwise", () => {
+    expect(maxAppAliases({} as NodeJS.ProcessEnv)).toBe(90);
+    expect(maxAppAliases({ NETLIFY_MAX_ALIASES: "40" } as NodeJS.ProcessEnv)).toBe(40);
+    expect(maxAppAliases({ NETLIFY_MAX_ALIASES: "nope" } as NodeJS.ProcessEnv)).toBe(90);
+  });
+
+  test("a new app past the limit is refused; one already counted is not", async () => {
+    const store = await freshStore();
+    const limited = { ...env, NETLIFY_MAX_ALIASES: "2" } as NodeJS.ProcessEnv;
+    const n = fakeNetlify(OURS);
+    for (const s of ["one", "two", "three"]) await publish(store, s);
+    expect((await addAppHost(store, "one", D, { fetchImpl: n.impl, env: limited })).ok).toBe(true);
+    expect((await addAppHost(store, "two", D, { fetchImpl: n.impl, env: limited })).ok).toBe(true);
+    expect(await capacityFor(store, "three", 2)).toEqual({
+      ok: false,
+      full: true,
+      limit: 2,
+      message: fullMessage(2),
+    });
+    expect((await capacityFor(store, "two", 2)).ok).toBe(true);
+    const refused = await addAppHost(store, "three", D, { fetchImpl: n.impl, env: limited });
+    expect(refused).toMatchObject({ ok: false, full: true });
+    expect(n.aliases()).not.toContain("three.devstation.online");
+    expect(fullMessage(2)).toBe(
+      "DevStation can host 2 live apps right now; it is full. Try again later or contact us.",
+    );
+    // Taking one down frees its place.
+    await unpublishSite(store, "one", OWNER);
+    await removeAppHost(store, "one", D, { fetchImpl: n.impl, env: limited });
+    expect((await addAppHost(store, "three", D, { fetchImpl: n.impl, env: limited })).ok).toBe(
+      true,
+    );
+  });
+
+  test("two new apps racing for the last place: exactly one gets it", async () => {
+    const store = await freshStore();
+    for (const s of ["one", "two", "three"]) await publish(store, s);
+    await claimAppHost(store, "one", 2);
+    const [a, b] = await Promise.all([
+      claimAppHost(store, "two", 2),
+      claimAppHost(store, "three", 2),
+    ]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+  });
+
+  test("a place held by a site that is gone is given back when it is needed", async () => {
+    const store = await freshStore();
+    for (const s of ["one", "two"]) await publish(store, s);
+    await claimAppHost(store, "one", 1);
+    // Taken down without its address being released (a failed removal).
+    await unpublishSite(store, "one", OWNER);
+    expect((await claimAppHost(store, "two", 1)).ok).toBe(true);
+    expect(await desiredSlugs(store)).toEqual(["two"]);
+  });
+});
+
+describe("the token", () => {
+  test("only NETLIFY_SITE_TOKEN registers addresses", async () => {
+    expect(registersHosts({ NETLIFY: "true", NETLIFY_AUTH_TOKEN: "x" } as never)).toBe(false);
+    expect(registersHosts({ NETLIFY: "true", NETLIFY_SITE_TOKEN: "x" } as never)).toBe(true);
+    const r = await reconcileAppHosts(await freshStore(), D, fetch, {
+      NETLIFY_AUTH_TOKEN: "operator",
+      SITE_ID: "s",
+    } as never);
+    expect(r.ok).toBe(false);
+  });
+
+  test("finds the site by its domain when Netlify gives no id", async () => {
+    const store = await freshStore();
+    const n = fakeNetlify([]);
+    await addAppHost(store, "orbit", D, {
+      fetchImpl: n.impl,
+      env: { NETLIFY_SITE_TOKEN: "tok" } as never,
+    });
+    expect(n.calls[0]).toBe("GET https://api.netlify.com/api/v1/sites/devstation.online");
   });
 });
