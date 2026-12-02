@@ -279,6 +279,78 @@ export const submissionInputSchema = z.object({
 });
 export type SubmissionInput = z.output<typeof submissionInputSchema>;
 
+// --- what the forms send -------------------------------------------------------
+//
+// People are typed into the forms as emails, account ids or wallets; the
+// server turns them into account ids (people.server.ts, resolveBody in
+// api/hackathons) before the schemas above see them. So a form checks people
+// with personRefSchema, and everything else with the server's own schema.
+
+const EMAIL_REF = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
+/** Someone named in a form: an email, an account id or a wallet. */
+export const personRefSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .refine(
+    (v) => EMAIL_REF.test(v) || /^[A-Za-z0-9_:.-]{3,80}$/.test(v),
+    "Enter an email, account id or wallet",
+  );
+
+export type FormCheck<T> = { ok: true; data: T } | { ok: false; error: string };
+
+function firstIssue(e: z.ZodError, prefix = ""): string {
+  const i = e.issues[0];
+  const path = [prefix, ...(i?.path ?? []).map(String)].filter(Boolean).join(".");
+  return `${path || "form"}: ${i?.message ?? "Check the form"}`;
+}
+
+/** The people lists of a form, as typed (emails welcome). */
+function checkPeople<K extends string>(
+  raw: Record<K, unknown>,
+  limits: Record<K, number>,
+): FormCheck<Record<K, string[]>> {
+  const out = {} as Record<K, string[]>;
+  for (const k of Object.keys(limits) as K[]) {
+    const r = z
+      .array(personRefSchema)
+      .max(limits[k], `At most ${limits[k]} ${k === "members" ? "teammates" : k}`)
+      .default([])
+      .safeParse(raw[k]);
+    if (!r.success) return { ok: false, error: firstIssue(r.error, k) };
+    out[k] = [...new Set(r.data)];
+  }
+  return { ok: true, data: out };
+}
+
+/** The event form's check: eventInputSchema's, with organisers and judges as
+ *  typed (emails, account ids or wallets) for the server to resolve. */
+export function checkEventForm(
+  raw: Record<string, unknown>,
+): FormCheck<
+  Omit<EventInput, "organisers" | "judges"> & { organisers: string[]; judges: string[] }
+> {
+  const people = checkPeople(raw as Record<"organisers" | "judges", unknown>, {
+    organisers: 10,
+    judges: 30,
+  });
+  if (!people.ok) return people;
+  const rest = eventInputSchema.safeParse({ ...raw, organisers: [], judges: [] });
+  if (!rest.success) return { ok: false, error: firstIssue(rest.error) };
+  return { ok: true, data: { ...rest.data, ...people.data } };
+}
+
+/** The submit form's check: submissionInputSchema's, with teammates as typed. */
+export function checkSubmissionForm(
+  raw: Record<string, unknown>,
+): FormCheck<Omit<SubmissionInput, "members"> & { members: string[] }> {
+  const people = checkPeople(raw as Record<"members", unknown>, { members: MAX_TEAM });
+  if (!people.ok) return people;
+  const rest = submissionInputSchema.safeParse({ ...raw, members: [] });
+  if (!rest.success) return { ok: false, error: firstIssue(rest.error) };
+  return { ok: true, data: { ...rest.data, ...people.data } };
+}
+
 export const scoreInputSchema = z.object({
   submissionId: z.string().min(1).max(80),
   score: z.number().int().min(0).max(10),

@@ -27,6 +27,8 @@ import {
   reviewClaim,
   score,
   buildStatus,
+  checkEventForm,
+  checkSubmissionForm,
   setBuildStatus,
   setEntriesVisibility,
   setWinners,
@@ -1517,5 +1519,84 @@ describe("external events", () => {
       "cannot move elsewhere",
     );
     expect(editEvent(e, input({ external }), ORG, open, entryStats({})).external).toEqual(external);
+  });
+});
+
+describe("the forms take people by email", () => {
+  const emailOf = async (w: string) => {
+    const { userStore } = await import("@/lib/users/store.server");
+    return (await (await userStore())!.byId(await idOf(w)))!.email;
+  };
+  const now = Date.now();
+  const form = (over: Record<string, unknown> = {}) => ({
+    kind: "hackathon",
+    title: "Typed Emails Hackathon",
+    host: "QIE",
+    startsAt: now - DAY,
+    deadline: now + DAY,
+    published: true,
+    ...over,
+  });
+
+  it("checks people as emails, account ids or wallets, and everything else as the server does", () => {
+    const people = ["judge@example.com", "u_abcd1234", JUDGE];
+    // The server's own schema wants resolved ids: that was the bug.
+    expect(eventInputSchema.safeParse(form({ judges: ["judge@example.com"] })).success).toBe(false);
+    const ok = checkEventForm(form({ judges: people, organisers: ["org@example.com"] }));
+    expect(ok).toMatchObject({
+      ok: true,
+      data: { judges: people, organisers: ["org@example.com"] },
+    });
+    expect(checkEventForm(form({ judges: ["not an email"] }))).toEqual({
+      ok: false,
+      error: "judges.0: Enter an email, account id or wallet",
+    });
+    expect(checkEventForm(form({ judges: people, title: "x" }))).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("title"),
+    });
+    const sub = {
+      title: "QIE Lend",
+      description: "Lending on QIE with QUSDC collateral and a liquidation bot.",
+      chainId: 1983,
+      contract: CONTRACT,
+      members: ["mate@example.com", BOB],
+    };
+    expect(submissionInputSchema.safeParse(sub).success).toBe(false);
+    expect(checkSubmissionForm(sub)).toMatchObject({
+      ok: true,
+      data: { members: ["mate@example.com", BOB] },
+    });
+    expect(
+      checkSubmissionForm({ ...sub, members: Array.from({ length: 11 }, (_, i) => `m${i}@x.co`) }),
+    ).toMatchObject({ ok: false, error: expect.stringContaining("members") });
+  });
+
+  it("creates an event with judges and organisers by email, through the API", async () => {
+    const checked = checkEventForm(
+      form({ judges: [await emailOf(JUDGE)], organisers: [(await emailOf(CAROL)).toUpperCase()] }),
+    );
+    if (!checked.ok) throw new Error(checked.error);
+    const r = await post(ORG, { action: "create", event: checked.data });
+    expect(r.status).toBe(200);
+    expect(r.body.event.judges).toEqual([await idOf(JUDGE)]);
+    expect(r.body.event.organisers).toContain(await idOf(CAROL));
+  });
+
+  it("submits with teammates by email, through the API", async () => {
+    const created = await post(ORG, { action: "create", event: form({ title: "Typed Mates" }) });
+    const id = created.body.event.id as string;
+    expect((await post(ALICE, { action: "register", id })).status).toBe(200);
+    const checked = checkSubmissionForm({
+      title: "QIE Lend",
+      description: "Lending on QIE with QUSDC collateral and a liquidation bot.",
+      chainId: 1983,
+      contract: ALICE,
+      members: [await emailOf(BOB)],
+    });
+    if (!checked.ok) throw new Error(checked.error);
+    const r = await post(ALICE, { action: "submit", id, submission: checked.data });
+    expect(r.status).toBe(200);
+    expect(r.body.event.myTeam.invited).toEqual([await idOf(BOB)]);
   });
 });

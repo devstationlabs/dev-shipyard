@@ -20,7 +20,7 @@ import {
   useRefreshProjects,
   type ProjectView,
 } from "@/lib/hackathons/client";
-import { PROJECT_ID, submissionInputSchema, type EventView } from "@/lib/hackathons/model";
+import { PROJECT_ID, checkSubmissionForm, type EventView } from "@/lib/hackathons/model";
 import { carrySearch } from "@/lib/hackathons/carry";
 import { storage } from "@/lib/storage";
 
@@ -141,15 +141,14 @@ function SubmitForm({ event: e }: { event: EventView }) {
       void navigateTo({ to: "/hackathons/signin", search: { next: `/hackathons/${e.id}/submit` } });
       return;
     }
-    const parsed = submissionInputSchema.safeParse({
+    // Teammates go as typed (emails welcome): the server turns them into
+    // accounts.
+    const parsed = checkSubmissionForm({
       ...form,
       chainId: Number(form.chainId),
       members: parseWallets(form.members),
     });
-    if (!parsed.success) {
-      const i = parsed.error.issues[0];
-      return setError(`${i.path.join(".")}: ${i.message}`);
-    }
+    if (!parsed.ok) return setError(parsed.error);
     setBusy(true);
     try {
       await hackathonAction({ action: "submit", id: e.id, submission: parsed.data });
