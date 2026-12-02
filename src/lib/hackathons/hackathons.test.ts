@@ -27,6 +27,8 @@ import {
   submissionInputSchema,
   submit,
   teamOf,
+  teamWallets,
+  linkWallet,
   toUnits,
   viewFor,
   withdraw,
@@ -108,6 +110,18 @@ function enter(e: HackEvent, entries: Entries, who: string, over = {}, at = open
   return { ...entries, [w]: next };
 }
 const subOf = (entries: Entries, who: string) => entries[who.toLowerCase()].submission!;
+
+describe("formatting", () => {
+  it("names the time zone and gives the UTC moment", async () => {
+    const { localZone, money, utc, when } = await import("./format");
+    expect(() => when(T0)).not.toThrow();
+    expect(when(T0)).toMatch(/\d/);
+    expect(utc(T0)).toBe("2027-01-15 08:00 UTC");
+    expect(localZone(T0)).toMatch(/\(UTC[+-]\d\d:\d\d\)$/);
+    expect(money("1234.000001", "QUSDC")).toBe("1,234.000001 QUSDC");
+    expect(money(5000, "USDT")).toBe("5,000 USDT");
+  });
+});
 
 describe("amounts", () => {
   it("keeps prize amounts exact, as decimal strings", () => {
@@ -668,7 +682,10 @@ describe("store", () => {
   const store = diskDocStore(mkdtempSync(join(tmpdir(), "hack-store-")));
 
   it("spreads entries over shards and reads them all back", async () => {
-    expect(shardOf(ALICE)).toBe(0x33 % SHARDS);
+    // Account ids and wallets both spread over the shards.
+    const used = new Set(Array.from({ length: 200 }, (_, i) => shardOf(`u_${i.toString(36)}`)));
+    expect(used.size).toBe(SHARDS);
+    expect(shardOf(ALICE.toUpperCase().replace("0X", "0x"))).toBe(shardOf(ALICE));
     const e = fresh();
     for (const w of [ALICE, BOB, CAROL]) {
       await updateEntry(store, e.id, w, e.maxEntries, (cur) =>
@@ -684,14 +701,16 @@ describe("store", () => {
     expect(shardCap(16)).toBe(10);
     const e = { ...fresh(), id: "cap-test-0001", maxEntries: 1 };
     const cap = shardCap(1);
-    // Wallets that all land in shard 0.
-    const wallets = Array.from(
-      { length: cap + 1 },
-      (_, i) => `0x${i.toString(16).padStart(36, "0")}00${"0".repeat(2)}`,
-    ).map((w) => w.slice(0, 40) + "00");
+    // Participants that all land in one shard.
+    const wallets: string[] = [];
+    for (let i = 0; wallets.length < cap + 1; i++) {
+      const id = `u_cap${i}`;
+      if (shardOf(id) === 0) wallets.push(id);
+    }
     for (const w of wallets.slice(0, cap)) {
       await updateEntry(store, e.id, w, e.maxEntries, () => ({
-        wallet: w,
+        id: w,
+        wallet: null,
         registeredAt: 1,
         team: { name: "", invited: [], accepted: [] },
         memberOf: null,
@@ -981,5 +1000,83 @@ describe("checkPayout", () => {
     expect(await msg(fake({ value: 1n }))).toContain("less than the prize");
     expect(await msg(fake(), { currency: "USDT" })).toContain("USDT");
     expect(await msg(fake(), { chainId: null })).toContain("Testnet or Mainnet");
+  });
+});
+
+// --- identity: accounts, not wallets ---------------------------------------------------
+
+describe("participants are opaque ids; wallets are linked for payouts and proofs", () => {
+  const U_ANN = "u_ann01";
+  const U_BEN = "u_ben02";
+
+  it("an account without a wallet registers, invites by account id, and submits", () => {
+    const e = fresh({ judges: [JUDGE, "u_judge9"], organisers: ["u_org77"] });
+    expect(e.judges).toContain("u_judge9");
+    expect(e.organisers).toContain("u_org77");
+    let entries = enter(e, {}, U_ANN, { members: [U_BEN] });
+    expect(entries[U_ANN]).toMatchObject({ id: U_ANN, wallet: null });
+    expect(subOf(entries, U_ANN).entrant).toBe(U_ANN);
+    const j = acceptInvite(e, null, entries[U_ANN], U_BEN, open, entryStats(entries));
+    entries = { ...entries, [U_BEN]: j.mine, [U_ANN]: j.captain };
+    expect(teamOf(entries[U_ANN])).toEqual([U_ANN, U_BEN]);
+    // No wallet linked anywhere: nothing on chain can be attributed to them.
+    expect(teamWallets(entries, entries[U_ANN])).toEqual([]);
+    entries[U_BEN] = linkWallet(entries[U_BEN], BOB.toUpperCase().replace("0X", "0x"));
+    expect(teamWallets(entries, entries[U_ANN])).toEqual([BOB]);
+    // A non-wallet is never linked.
+    expect(linkWallet(entries[U_ANN], "u_other").wallet).toBeNull();
+    const view = viewFor(e, entries, "u_judge9", open)!;
+    expect(view.role).toBe("judge");
+    expect(view.submissions[0]).toMatchObject({ entrant: U_ANN, wallet: null, members: [U_BEN] });
+  });
+
+  it("invitations from a team that was not accepted do not count toward proofs", () => {
+    const e = fresh();
+    let entries = enter(e, {}, ALICE, { members: [BOB] });
+    entries = { ...entries, [ALICE]: linkWallet(entries[ALICE], ALICE) };
+    entries = {
+      ...entries,
+      [BOB]: linkWallet(
+        register(e, null, BOB, { team: "", invite: [] }, open, entryStats(entries)),
+        BOB,
+      ),
+    };
+    expect(teamWallets(entries, entries[ALICE])).toEqual([ALICE]);
+  });
+});
+
+describe("external events", () => {
+  const external = {
+    organiser: "Devpost",
+    officialUrl: "https://qie.devpost.com",
+    registrationUrl: "https://qie.devpost.com/register",
+    winnersApi: "https://qie.devpost.com/api/winners",
+  };
+
+  it("are listed with their links, and registration and submission here are off", () => {
+    const e = fresh({ external });
+    expect(e.external).toEqual(external);
+    expect(() => register(e, null, ALICE, { team: "", invite: [] }, open, entryStats({}))).toThrow(
+      "runs on Devpost",
+    );
+    expect(() => submit(e, null, ALICE, entry(), open, ids, noCtx())).toThrow(
+      "https://qie.devpost.com/register",
+    );
+    const captain = { ...enter(fresh(), {}, ALICE, { members: [BOB] })[ALICE] };
+    expect(() => acceptInvite(e, null, captain, BOB, open, entryStats({}))).toThrow("runs on");
+    expect(viewFor(e, {}, null, open)!.external?.officialUrl).toBe(external.officialUrl);
+  });
+
+  it("need http(s) links, and an event with registrations here cannot move elsewhere", () => {
+    expect(() => input({ external: { ...external, officialUrl: "javascript:x" } })).toThrow();
+    expect(() =>
+      input({ external: { organiser: "", officialUrl: external.officialUrl } }),
+    ).toThrow();
+    const e = fresh();
+    const entries = enter(e, {}, ALICE);
+    expect(() => editEvent(e, input({ external }), ORG, open, entryStats(entries))).toThrow(
+      "cannot move elsewhere",
+    );
+    expect(editEvent(e, input({ external }), ORG, open, entryStats({})).external).toEqual(external);
   });
 });

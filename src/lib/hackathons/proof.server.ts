@@ -3,8 +3,9 @@
 // used. Read from QIE's RPC and explorer with short time limits; anything
 // that cannot be read is reported as unknown (null), never guessed.
 //
-// "Deployed by the team" counts only the entrant and teammates who accepted
-// their invitation while signed in (model.ts teamOf): a list the entrant typed
+// "Deployed by the team" counts only the linked wallets of the entrant and
+// teammates who accepted their invitation while signed in (model.ts
+// teamWallets): a list the entrant typed
 // in proves nothing.
 //
 // Judges ask for one entry at a time (api.hackathons.ts), and the API keeps

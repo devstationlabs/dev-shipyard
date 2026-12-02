@@ -176,7 +176,7 @@ function EntryRow({
           <div className="font-mono text-sm font-semibold text-foreground">{s.title}</div>
           <div className="font-mono text-[11px] text-meta">
             {s.team ? `${s.team} · ` : ""}
-            <WalletText address={s.wallet} />
+            <WalletText address={s.wallet ?? s.entrant} />
             {s.members.length > 0 && (
               <>
                 {" with "}
@@ -463,6 +463,7 @@ function Winners({ event: e, viewer }: { event: EventView; viewer: string | null
   const pay = async (w: Winner) => {
     const entry = e.submissions.find((s) => s.id === w.submissionId);
     if (!entry || !w.chainId) return;
+    if (!entry.wallet) return toast.error("The winner has not linked a wallet for payouts yet.");
     if (!isConnected) return toast.error("Connect the organiser wallet first.");
     if (mismatch) return toast.error("Sign in with this wallet first (see above).");
     const key = pendingKey(e.id, w.id);
@@ -630,7 +631,12 @@ function Winners({ event: e, viewer }: { event: EventView; viewer: string | null
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <span className="text-primary">{w.prize}</span> · {s?.title} ·{" "}
-                    {s && <WalletText address={s.wallet} className="text-muted-foreground" />}
+                    {s && (
+                      <WalletText
+                        address={s.wallet ?? s.entrant}
+                        className="text-muted-foreground"
+                      />
+                    )}
                   </span>
                   <span className="text-foreground">
                     {money(w.amount, w.currency)}

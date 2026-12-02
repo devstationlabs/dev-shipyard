@@ -6,7 +6,7 @@
 //   index                               ids plus a summary of each event, so
 //                                       listing reads one document
 //   events/<id>                         the event (organisers' writes)
-//   events/<id>/entries/<0..SHARDS-1>   entries, spread by wallet
+//   events/<id>/entries/<0..SHARDS-1>   entries, spread by participant
 //   events/<id>/contracts/<chain>-<a>   which entrant holds a contract
 //   events/<id>/proofs/<submissionId>   judges' on-chain checks, kept
 //   payout-tx/<chain>-<hash>            which prize a payment was recorded for,
@@ -17,6 +17,7 @@ import {
   EVENT_ID,
   RuleError,
   normaliseEvent,
+  pid,
   summarise,
   type Entries,
   type Entry,
@@ -47,10 +48,15 @@ export async function hackathonStore(): Promise<DocStore | null> {
   return docStore(STORE);
 }
 
-/** Which shard a wallet's entry lives in. Wallets are hashes, so their last
- *  byte spreads evenly. */
-export function shardOf(wallet: string): number {
-  return parseInt(wallet.slice(-2), 16) % SHARDS;
+/** Which shard a participant's entry lives in (FNV-1a of the id, so account
+ *  ids and wallets alike spread evenly). */
+export function shardOf(participant: string): number {
+  let h = 0x811c9dc5;
+  for (const ch of pid(participant)) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h % SHARDS;
 }
 
 /** The most entries one shard may hold: a hard ceiling under the event's
@@ -177,16 +183,16 @@ export async function readEntries(store: DocStore, id: string): Promise<Entries>
   return out;
 }
 
-/** Change one wallet's entry (null removes it). The change sees the current
- *  entry and may throw to refuse. */
+/** Change one participant's entry (null removes it). The change sees the
+ *  current entry and may throw to refuse. */
 export async function updateEntry(
   store: DocStore,
   id: string,
-  wallet: string,
+  participant: string,
   maxEntries: number,
   change: (current: Entry | null) => Entry | null,
 ): Promise<Entry | null> {
-  const w = wallet.toLowerCase();
+  const w = pid(participant);
   let result: Entry | null = null;
   await store.update<Shard>(shardKey(id, shardOf(w)), (cur) => {
     const entries = { ...(cur?.entries ?? {}) };
@@ -212,13 +218,13 @@ export async function holdContract(
   id: string,
   chainId: number,
   address: string,
-  wallet: string,
+  participant: string,
 ): Promise<void> {
-  const w = wallet.toLowerCase();
-  await store.update<{ wallet: string | null }>(contractKey(id, chainId, address), (cur) => {
-    if (cur?.wallet && cur.wallet !== w)
+  const w = pid(participant);
+  await store.update<{ holder: string | null }>(contractKey(id, chainId, address), (cur) => {
+    if (cur?.holder && cur.holder !== w)
       throw new RuleError(409, "That contract is already in another entry.");
-    return { wallet: w };
+    return { holder: w };
   });
 }
 
@@ -227,11 +233,11 @@ export async function releaseContract(
   id: string,
   chainId: number,
   address: string,
-  wallet: string,
+  participant: string,
 ): Promise<void> {
-  const w = wallet.toLowerCase();
-  await store.update<{ wallet: string | null }>(contractKey(id, chainId, address), (cur) =>
-    cur?.wallet === w ? { wallet: null } : (cur ?? { wallet: null }),
+  const w = pid(participant);
+  await store.update<{ holder: string | null }>(contractKey(id, chainId, address), (cur) =>
+    cur?.holder === w ? { holder: null } : (cur ?? { holder: null }),
   );
 }
 

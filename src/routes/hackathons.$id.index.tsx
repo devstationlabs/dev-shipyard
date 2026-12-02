@@ -229,7 +229,12 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                     <span>
                       <span className="text-primary">{w.prize}</span> ·{" "}
                       <span className="text-foreground">{s?.title ?? "entry"}</span>{" "}
-                      {s && <WalletText address={s.wallet} className="text-muted-foreground" />}
+                      {s && (
+                        <WalletText
+                          address={s.wallet ?? s.entrant}
+                          className="text-muted-foreground"
+                        />
+                      )}
                     </span>
                     <span className="text-muted-foreground">
                       {money(w.amount, w.currency)}
@@ -438,7 +443,7 @@ export function EntryCard({
         ))}
       </div>
       <div className="mt-0.5 font-mono text-[11px] text-meta">
-        {s.team || <WalletText address={s.wallet} />}
+        {s.team || <WalletText address={s.wallet ?? s.entrant} />}
         {s.members.length > 0 && ` · team of ${s.members.length + 1}`}
         {track ? ` · ${track.name}` : ""}
         {s.claim && (

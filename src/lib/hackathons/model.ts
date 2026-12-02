@@ -7,25 +7,32 @@
 //                               claim reviews)
 //   events/<id>/entries/<n>     one of SHARDS documents holding the entries
 //                               (registration, team, submission, judges'
-//                               scores) of the wallets that hash to it
+//                               scores) of the participants that hash to it
 // Everything here is pure: the API reads the pieces it needs, applies these
 // functions, and writes back with compare-and-swap. The tests exercise these
 // functions directly.
 //
+// Participants are opaque ids: an account id ("u_…") or, for a wallet
+// session, the wallet address (lower-case). Who someone is never depends on
+// holding a wallet; each entry carries an optional linked `wallet`, the one
+// prizes are paid to and on-chain proofs check.
+//
 // Who may do what:
-//   organisers   wallets on HACKATHON_ORGANISERS (server config) create events;
+//   organisers   ids on HACKATHON_ORGANISERS (server config) create events;
 //                an event's own organisers edit it, see every submission and
 //                score, review bounty claims, pick and publish winners, and
 //                record payouts
-//   judges       wallets an organiser names; they see every submission and
-//                score them
-//   builders     any wallet with a DevStation session: register, invite
-//                teammates, accept an invitation, submit (one entry per wallet
-//                per event, editable until the deadline)
-// Nothing here trusts a wallet named in a request body: the acting wallet is
-// always the one that signed in (lib/accounts.server.ts grantedOwner). A
-// teammate counts only once they have accepted the invitation while signed
-// in as that wallet.
+//   judges       participants an organiser names; they see every submission
+//                and score them
+//   builders     anyone signed in: register, invite teammates, accept an
+//                invitation, submit (one entry per participant per event,
+//                editable until the deadline)
+// Nothing here trusts an identity named in a request body: the acting
+// participant is always the one that signed in. A teammate counts only once
+// they have accepted the invitation while signed in.
+//
+// An event may be `external`: run on another platform, listed here with its
+// official links. Registration and submission on DevStation are off for it.
 
 import { z } from "zod";
 
@@ -47,6 +54,19 @@ const wallet = z
   .trim()
   .regex(/^0x[a-fA-F0-9]{40}$/, "Not a wallet address")
   .transform((w) => w.toLowerCase());
+/** A participant id as stored: wallet addresses lower-case, anything else
+ *  (account ids) exactly as given. */
+export function pid(id: string): string {
+  const t = id.trim();
+  return /^0x[0-9a-fA-F]{40}$/.test(t) ? t.toLowerCase() : t;
+}
+export const isWallet = (s: string | null | undefined): s is string =>
+  !!s && /^0x[0-9a-f]{40}$/.test(s);
+const participant = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_:.-]{3,80}$/, "Not a participant id or wallet")
+  .transform(pid);
 const httpUrl = z
   .string()
   .trim()
@@ -167,13 +187,23 @@ export const eventInputSchema = z
     /** When winners are expected, for display. */
     resultsBy: z.number().int().positive().optional(),
     chains: z.array(chain).min(1).default([1983, 1990]),
-    organisers: z.array(wallet).max(10).default([]),
-    judges: z.array(wallet).max(30).default([]),
+    organisers: z.array(participant).max(10).default([]),
+    judges: z.array(participant).max(30).default([]),
     published: z.boolean().default(false),
     /** Entries accepted before registration closes. */
     maxEntries: z.number().int().min(1).max(MAX_ENTRIES_LIMIT).default(DEFAULT_MAX_ENTRIES),
     /** Bounty: more than one accepted claim may be paid. */
     multipleWinners: z.boolean().default(false),
+    /** Run on another platform: listed here, entered there. */
+    external: z
+      .object({
+        organiser: text(80).min(1),
+        officialUrl: httpUrl,
+        registrationUrl: httpUrl.optional(),
+        /** Where winners can be read from, when the platform publishes them. */
+        winnersApi: httpUrl.optional(),
+      })
+      .optional(),
   })
   .refine((e) => e.deadline > e.startsAt, {
     message: "The deadline must be after the start",
@@ -192,9 +222,10 @@ export const eventInputSchema = z
   );
 export type EventInput = z.output<typeof eventInputSchema>;
 
-/** Invitations are by wallet; each invitee accepts while signed in. */
+/** Invitations are by participant id (or wallet); each invitee accepts while
+ *  signed in. */
 const inviteList = z
-  .array(wallet)
+  .array(participant)
   .max(MAX_TEAM, `Invite at most ${MAX_TEAM} teammates`)
   .default([]);
 
@@ -266,7 +297,8 @@ export interface Submission {
   appUrl?: string;
   repoUrl?: string;
   videoUrl?: string;
-  wallet: string;
+  /** The participant who entered. */
+  entrant: string;
   at: number;
   updatedAt: number;
 }
@@ -279,12 +311,15 @@ export interface Score {
   at: number;
 }
 
-/** One wallet's part in an event. */
+/** One participant's part in an event. */
 export interface Entry {
-  wallet: string;
+  /** The participant (opaque id). */
+  id: string;
+  /** Linked wallet for payouts and on-chain proofs; null until linked. */
+  wallet: string | null;
   registeredAt: number;
   team: Team;
-  /** The entrant whose team this wallet joined, if it did. */
+  /** The entrant whose team this participant joined, if any. */
   memberOf: string | null;
   submission: Submission | null;
   /** Judges' scores for the current submission; cleared when it changes. */
@@ -390,7 +425,7 @@ export const CREATE_KEY = /^[a-zA-Z0-9_-]{8,64}$/;
  *  same organiser always lands on the same id, so a retried create cannot
  *  make a second event. */
 export async function idForCreate(title: string, by: string, key: string): Promise<string> {
-  const data = new TextEncoder().encode(`${by.toLowerCase()}:${key}`);
+  const data = new TextEncoder().encode(`${pid(by)}:${key}`);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
   const suffix = Array.from(digest.slice(0, 4), (b) => b.toString(16).padStart(2, "0")).join("");
   return `${slugify(title)}-${suffix}`;
@@ -418,7 +453,7 @@ export function isOrganiser(
   who: string | null,
 ): boolean {
   if (!who) return false;
-  const w = who.toLowerCase();
+  const w = pid(who);
   return e.createdBy === w || e.organisers.includes(w);
 }
 
@@ -427,19 +462,19 @@ export function isJudge(
   who: string | null,
 ): boolean {
   if (!who) return false;
-  return isOrganiser(e, who) || e.judges.includes(who.toLowerCase());
+  return isOrganiser(e, who) || e.judges.includes(pid(who));
 }
 
-/** Whether a wallet is on the server's organiser list (may create events). */
+/** Whether a participant is on the server's organiser list (may create events). */
 export function mayCreate(who: string | null, allowList: string[]): boolean {
-  return !!who && allowList.map((w) => w.toLowerCase()).includes(who.toLowerCase());
+  return !!who && allowList.map(pid).includes(pid(who));
 }
 
 export function parseAllowList(raw: string | undefined): string[] {
   return (raw ?? "")
     .split(",")
-    .map((w) => w.trim().toLowerCase())
-    .filter((w) => /^0x[0-9a-f]{40}$/.test(w));
+    .map(pid)
+    .filter((w) => /^[A-Za-z0-9_:.-]{3,80}$/.test(w));
 }
 
 // --- reading entries -----------------------------------------------------------
@@ -464,12 +499,26 @@ export function entryStats(entries: Entries): EntryStats {
 
 /** The teammates that count for an entry: the entrant and those who accepted. */
 export function teamOf(entry: Entry): string[] {
-  return [entry.wallet, ...entry.team.accepted];
+  return [entry.id, ...entry.team.accepted];
+}
+
+/** The linked wallets of an entry's team (entrant and accepted teammates):
+ *  what "deployed by the team" is checked against. */
+export function teamWallets(entries: Entries, entry: Entry): string[] {
+  return [entry.wallet, ...entry.team.accepted.map((m) => entries[m]?.wallet ?? null)].filter(
+    isWallet,
+  );
+}
+
+/** Set the entry's payout wallet when the participant has one. */
+export function linkWallet(entry: Entry, wallet: string | null): Entry {
+  const w = wallet ? pid(wallet) : null;
+  return isWallet(w) && entry.wallet !== w ? { ...entry, wallet: w } : entry;
 }
 
 /** Whether `who` is an accepted member of another entrant's team. */
 export function memberOfAnother(entries: Entries, who: string): string | null {
-  const w = who.toLowerCase();
+  const w = pid(who);
   const captain = entries[w]?.memberOf;
   if (captain && entries[captain]?.team.accepted.includes(w)) return captain;
   return null;
@@ -508,7 +557,7 @@ export function createEvent(
   id: string,
   createKey?: string,
 ): HackEvent {
-  const creator = by.toLowerCase();
+  const creator = pid(by);
   return {
     ...input,
     prizes: withPrizeIds(input.prizes),
@@ -555,6 +604,8 @@ export function editEvent(
 ): HackEvent {
   if (!isOrganiser(e, by)) throw new RuleError(403, "Only this event's organisers can edit it.");
   if (e.winnersPublishedAt) throw new RuleError(409, "Winners are published; the event is closed.");
+  if (stats.registrations > 0 && input.external && !e.external)
+    throw new RuleError(409, "This event has registrations here, so it cannot move elsewhere.");
   if (stats.submissions > 0) {
     if (e.published && !input.published)
       throw new RuleError(409, "This event has entries, so it cannot go back to a draft.");
@@ -591,7 +642,8 @@ export function editEvent(
 
 function blankEntry(w: string, now: number): Entry {
   return {
-    wallet: w,
+    id: w,
+    wallet: null,
     registeredAt: now,
     team: { name: "", invited: [], accepted: [] },
     memberOf: null,
@@ -610,7 +662,16 @@ function withInvites(team: Team, name: string, invite: string[], self: string): 
   };
 }
 
+function notExternal(e: HackEvent) {
+  if (e.external)
+    throw new RuleError(
+      409,
+      `This event runs on ${e.external.organiser}. Register and submit at ${e.external.registrationUrl ?? e.external.officialUrl}.`,
+    );
+}
+
 function registrationOpen(e: HackEvent, now: number) {
+  notExternal(e);
   const phase = phaseOf(e, now);
   if (phase !== "upcoming" && phase !== "open") {
     throw new RuleError(
@@ -636,7 +697,7 @@ export function register(
 ): Entry {
   registrationOpen(e, now);
   roomFor(e, current, stats);
-  const w = by.toLowerCase();
+  const w = pid(by);
   if (current?.memberOf && input.invite.length)
     throw new RuleError(409, "You are on another entrant's team. Leave it to start your own.");
   const base = current ?? blankEntry(w, now);
@@ -659,6 +720,7 @@ export function submit(
   newSubmissionId: () => string,
   ctx: SubmitContext,
 ): Entry {
+  notExternal(e);
   const phase = phaseOf(e, now);
   if (phase !== "open") {
     throw new RuleError(
@@ -687,14 +749,14 @@ export function submit(
     if (taken) throw new RuleError(409, "This bounty has been claimed.");
   }
   roomFor(e, current, ctx.stats);
-  const w = by.toLowerCase();
+  const w = pid(by);
   const base = current ?? blankEntry(w, now);
   const prev = base.submission;
   const { team, members, ...fields } = input;
   const submission: Submission = {
     ...fields,
     id: prev?.id ?? newSubmissionId(),
-    wallet: w,
+    entrant: w,
     at: prev?.at ?? now,
     updatedAt: now,
   };
@@ -739,21 +801,21 @@ export function acceptInvite(
   stats: EntryStats,
 ): { mine: Entry; captain: Entry } {
   registrationOpen(e, now);
-  const w = by.toLowerCase();
+  const w = pid(by);
   if (!captainEntry || !captainEntry.team.invited.includes(w))
-    throw new RuleError(404, "There is no invitation for this wallet.");
-  if (captainEntry.wallet === w) throw new RuleError(400, "That is your own entry.");
+    throw new RuleError(404, "There is no invitation for you.");
+  if (captainEntry.id === w) throw new RuleError(400, "That is your own entry.");
   // Teams do not nest: an entrant who joined someone else's team leads none.
   if (captainEntry.memberOf)
     throw new RuleError(409, "That entrant has joined another team, so theirs is closed.");
   if (mine?.submission)
     throw new RuleError(409, "You have your own entry here. Withdraw it before joining a team.");
-  if (mine?.memberOf && mine.memberOf !== captainEntry.wallet)
+  if (mine?.memberOf && mine.memberOf !== captainEntry.id)
     throw new RuleError(409, "You are already on another team here. Leave it first.");
   if (mine?.team.accepted.length)
     throw new RuleError(409, "Teammates have joined you; you cannot join another team.");
   roomFor(e, mine, stats);
-  const me = { ...(mine ?? blankEntry(w, now)), memberOf: captainEntry.wallet };
+  const me = { ...(mine ?? blankEntry(w, now)), memberOf: captainEntry.id };
   const captain = {
     ...captainEntry,
     team: {
@@ -771,7 +833,7 @@ export function leaveTeam(
   captainEntry: Entry | null,
   by: string,
 ): { mine: Entry | null; captain: Entry | null } {
-  const w = by.toLowerCase();
+  const w = pid(by);
   const captain = captainEntry
     ? {
         ...captainEntry,
@@ -796,7 +858,7 @@ export function score(
   if (e.winnersPublishedAt) throw new RuleError(409, "Winners are published; scoring is closed.");
   if (!entry?.submission || entry.submission.id !== input.submissionId)
     throw new RuleError(404, "No such entry.");
-  const j = by.toLowerCase();
+  const j = pid(by);
   const others = entry.scores.filter((s) => s.judge !== j);
   return { ...entry, scores: [...others, { ...input, judge: j, at: now }] };
 }
@@ -837,7 +899,7 @@ export function reviewClaim(
   const review: ClaimReview = {
     status: input.status,
     note: input.note,
-    by: by.toLowerCase(),
+    by: pid(by),
     at: now,
     version: sub.updatedAt,
   };
@@ -1007,6 +1069,8 @@ export function listItem(s: EventSummary, now = Date.now()) {
 export type ListItem = ReturnType<typeof listItem>;
 
 export interface SubmissionView extends Submission {
+  /** The entrant's linked payout wallet, if any. */
+  wallet: string | null;
   team: string;
   /** Teammates who accepted. */
   members: string[];
@@ -1021,6 +1085,7 @@ function viewSubmission(e: HackEvent, entry: Entry, full: boolean): SubmissionVi
   const review = e.kind === "bounty" ? claimStatus(e, s) : null;
   return {
     ...s,
+    wallet: entry.wallet,
     team: entry.team.name,
     members: entry.team.accepted,
     ...(full
@@ -1050,13 +1115,13 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
   const organiser = isOrganiser(e, viewer);
   const judge = isJudge(e, viewer);
   if (phase === "draft" && !organiser) return null;
-  const me = viewer?.toLowerCase() ?? null;
+  const me = viewer ? pid(viewer) : null;
   const showAll = judge || phase === "judging" || phase === "ended";
   const list = Object.values(entries);
   const withSubs = list.filter((x) => x.submission);
   const myEntry = me ? (entries[me] ?? null) : null;
   const memberOf = me ? memberOfAnother(entries, me) : null;
-  const visible = withSubs.filter((x) => showAll || x.wallet === me || x.wallet === memberOf);
+  const visible = withSubs.filter((x) => showAll || x.id === me || x.id === memberOf);
   const live = new Set(withSubs.map((x) => x.submission!.id));
   const winners = (e.winnersPublishedAt || organiser ? e.winners : []).filter(
     (w) => live.has(w.submissionId) || w.payout,
@@ -1075,14 +1140,15 @@ export function viewFor(e: HackEvent, entries: Entries, viewer: string | null, n
     invites: me
       ? list
           .filter((x) => x.team.invited.includes(me) && !x.team.accepted.includes(me))
-          .map((x) => ({ from: x.wallet, team: x.team.name, title: x.submission?.title ?? "" }))
+          .map((x) => ({ from: x.id, team: x.team.name, title: x.submission?.title ?? "" }))
       : [],
     submissions: visible.map((x) =>
-      viewSubmission(e, x, judge || x.wallet === me || x.wallet === memberOf),
+      viewSubmission(e, x, judge || x.id === me || x.id === memberOf),
     ),
     entryCount: withSubs.length,
     registrations: organiser
       ? list.map((x) => ({
+          id: x.id,
           wallet: x.wallet,
           team: x.team.name,
           members: x.team.accepted,

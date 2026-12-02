@@ -33,7 +33,10 @@ import {
   slugify,
   submissionInputSchema,
   submit,
-  teamOf,
+  isWallet,
+  linkWallet,
+  pid,
+  teamWallets,
   viewFor,
   winnersInputSchema,
   withdraw,
@@ -72,7 +75,20 @@ import type { DocStore } from "@/lib/records/doc-store.server";
 // to wallets on HACKATHON_ORGANISERS.
 
 const HOUR = 60 * 60 * 1000;
-const wallet = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+const participant = z.string().regex(/^[A-Za-z0-9_:.-]{3,80}$/);
+
+/** Who is acting: an opaque participant id. Today that is the signed-in
+ *  wallet; account sessions plug in here. */
+function participantOf(request: Request): string | null {
+  const owner = grantedOwner(request);
+  return owner ? pid(owner) : null;
+}
+
+/** The wallet the acting participant pays and is paid with, if any. A wallet
+ *  session is its own wallet; an account's linked wallet plugs in here. */
+function walletOf(_request: Request, me: string): string | null {
+  return isWallet(me) ? me : null;
+}
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -85,8 +101,8 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("register"), id: z.string(), registration: z.unknown().optional() }),
   z.object({ action: z.literal("submit"), id: z.string(), submission: z.unknown() }),
   z.object({ action: z.literal("withdraw"), id: z.string() }),
-  z.object({ action: z.literal("join-team"), id: z.string(), captain: wallet }),
-  z.object({ action: z.literal("leave-team"), id: z.string(), captain: wallet.optional() }),
+  z.object({ action: z.literal("join-team"), id: z.string(), captain: participant }),
+  z.object({ action: z.literal("leave-team"), id: z.string(), captain: participant.optional() }),
   z.object({ action: z.literal("score"), id: z.string(), score: z.unknown() }),
   z.object({ action: z.literal("review"), id: z.string(), review: z.unknown() }),
   z.object({
@@ -130,8 +146,9 @@ async function mustRead(store: DocStore, id: string): Promise<HackEvent> {
   return e;
 }
 
-function walletOfSubmission(entries: Entries, submissionId: string): string | null {
-  for (const e of Object.values(entries)) if (e.submission?.id === submissionId) return e.wallet;
+/** The participant whose entry holds this submission. */
+function ownerOfSubmission(entries: Entries, submissionId: string): string | null {
+  for (const e of Object.values(entries)) if (e.submission?.id === submissionId) return e.id;
   return null;
 }
 
@@ -141,12 +158,13 @@ const countsOf = (entries: Entries) => {
 };
 
 async function proofFor(store: DocStore, event: HackEvent, entries: Entries, submissionId: string) {
-  const owner = walletOfSubmission(entries, submissionId);
+  const owner = ownerOfSubmission(entries, submissionId);
   const entry = owner ? entries[owner] : null;
   if (!entry?.submission) throw new RuleError(404, "No such entry.");
   const { entryProof, proofBasis, proofComplete, proofTtl } =
     await import("@/lib/hackathons/proof.server");
-  const team = teamOf(entry);
+  // Only linked wallets of the entrant and accepted teammates count.
+  const team = teamWallets(entries, entry);
   const basis = proofBasis(entry.submission.chainId, entry.submission.contract, team);
   const kept = await readProof(store, event.id, submissionId);
   const now = Date.now();
@@ -166,7 +184,7 @@ export const Route = createFileRoute("/api/hackathons")({
       GET: async ({ request }) => {
         const store = await hackathonStore();
         if (!store) return NO_STORE();
-        const viewer = grantedOwner(request)?.toLowerCase() ?? null;
+        const viewer = participantOf(request);
         const canCreate = mayCreate(viewer, allowList());
         const url = new URL(request.url);
         const id = url.searchParams.get("id");
@@ -209,7 +227,7 @@ export const Route = createFileRoute("/api/hackathons")({
       },
 
       POST: async ({ request }) => {
-        const me = grantedOwner(request)?.toLowerCase() ?? null;
+        const me = participantOf(request);
         if (!me)
           return fail(401, "Connect your wallet and sign once. It costs no gas.", "no_grant");
         if (
@@ -264,7 +282,7 @@ export const Route = createFileRoute("/api/hackathons")({
               put(
                 me,
                 await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
-                  register(event, cur, me, input, now, stats),
+                  linkWallet(register(event, cur, me, input, now, stats), walletOf(request, me)),
                 ),
               );
               return answer(event, entries);
@@ -283,7 +301,7 @@ export const Route = createFileRoute("/api/hackathons")({
               let saved: Entry | null;
               try {
                 saved = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
-                  submit(event, cur, me, input, now, ids, ctx),
+                  linkWallet(submit(event, cur, me, input, now, ids, ctx), walletOf(request, me)),
                 );
               } catch (error) {
                 if (!sameContract)
@@ -324,15 +342,14 @@ export const Route = createFileRoute("/api/hackathons")({
             }
 
             case "join-team": {
-              const captain = body.captain.toLowerCase();
+              const captain = pid(body.captain);
               const hadEntry = !!entries[me];
               acceptInvite(event, entries[me] ?? null, entries[captain] ?? null, me, now, stats);
-              const mine = await updateEntry(
-                store,
-                event.id,
-                me,
-                event.maxEntries,
-                (cur) => acceptInvite(event, cur, entries[captain] ?? null, me, now, stats).mine,
+              const mine = await updateEntry(store, event.id, me, event.maxEntries, (cur) =>
+                linkWallet(
+                  acceptInvite(event, cur, entries[captain] ?? null, me, now, stats).mine,
+                  walletOf(request, me),
+                ),
               );
               try {
                 const lead = await updateEntry(
@@ -355,7 +372,7 @@ export const Route = createFileRoute("/api/hackathons")({
             }
 
             case "leave-team": {
-              const captain = (body.captain ?? entries[me]?.memberOf ?? "").toLowerCase();
+              const captain = pid(body.captain ?? entries[me]?.memberOf ?? "");
               if (captain && entries[captain]) {
                 put(
                   captain,
@@ -377,7 +394,7 @@ export const Route = createFileRoute("/api/hackathons")({
 
             case "score": {
               const input = parse(scoreInputSchema, body.score);
-              const owner = walletOfSubmission(entries, input.submissionId);
+              const owner = ownerOfSubmission(entries, input.submissionId);
               if (!owner) throw new RuleError(404, "No such entry.");
               score(event, entries[owner], me, input, now);
               put(
@@ -411,8 +428,13 @@ export const Route = createFileRoute("/api/hackathons")({
               if (!event.winnersPublishedAt)
                 throw new RuleError(409, "Publish the winners before recording payouts.");
               const winner = event.winners.find((w) => w.id === body.winner);
-              const recipient = winner && walletOfSubmission(entries, winner.submissionId);
-              if (!winner || !recipient) throw new RuleError(404, "No such winner.");
+              const owner = winner && ownerOfSubmission(entries, winner.submissionId);
+              if (!winner || !owner) throw new RuleError(404, "No such winner.");
+              const recipient = entries[owner]?.wallet ?? null;
+              if (!isWallet(recipient))
+                throw new RuleError(409, "The winner has not linked a wallet for payouts yet.");
+              const payer = walletOf(request, me);
+              if (!payer) throw new RuleError(409, "Link a wallet to your account to pay prizes.");
               if (winner.payout)
                 throw new RuleError(409, "This prize is already recorded as paid.");
               // Check on chain first, outside the write: it reads the network.
@@ -420,7 +442,7 @@ export const Route = createFileRoute("/api/hackathons")({
               const check = await checkPayout({
                 chainId: winner.chainId,
                 txHash: body.txHash as Hex,
-                payer: me,
+                payer,
                 recipient,
                 currency: winner.currency,
                 amount: winner.amount,
