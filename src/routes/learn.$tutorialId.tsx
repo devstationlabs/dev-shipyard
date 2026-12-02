@@ -1,5 +1,14 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { ResizeHandle, useResizable } from "@/components/layout/ResizeHandle";
 import {
   ArrowLeft,
   ArrowRight,
@@ -140,6 +149,9 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
   }, [codeOk, quizOk, stepDone, store, tutorial.id, step.id, step.title, index]);
 
   const finished = tutorial.steps.every((s) => saved.done.includes(s.id));
+  // Both remembered per browser, like the tutorials workspace.
+  const lessonW = useResizable("devstation-lesson-w", 400, 280, 720);
+  const outH = useResizable("devstation-lesson-out-h", 220, 96, 640);
   const canOpen = (i: number) => i === 0 || saved.done.includes(tutorial.steps[i - 1].id);
 
   const diagnostics = useMemo(
@@ -148,9 +160,12 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
   );
 
   return (
-    <div className="flex min-h-screen flex-col lg:h-screen lg:flex-row">
+    <div
+      className="flex min-h-screen flex-col lg:h-screen lg:flex-row"
+      style={{ "--lesson-w": `${lessonW.size}px`, "--out-h": `${outH.size}px` } as CSSProperties}
+    >
       {/* ── Lesson ── */}
-      <aside className="flex flex-col border-b border-border bg-surface lg:h-full lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+      <aside className="flex flex-col border-b border-border bg-surface lg:h-full lg:w-[var(--lesson-w)] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="border-b border-border px-5 py-4">
           <Link
             to="/learn"
@@ -306,6 +321,15 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
           </button>
         </div>
       </aside>
+      <ResizeHandle
+        axis="x"
+        label="Resize the lesson panel"
+        size={lessonW.size}
+        onSize={lessonW.set}
+        onReset={lessonW.reset}
+        min={lessonW.min}
+        max={lessonW.max}
+      />
 
       {/* ── Editor ── */}
       <section className="flex min-h-[70vh] min-w-0 flex-1 flex-col lg:h-full">
@@ -364,7 +388,17 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
           />
         </div>
 
-        <div className="flex max-h-[42vh] min-h-[180px] flex-col border-t border-border bg-surface">
+        <ResizeHandle
+          axis="y"
+          invert
+          label="Resize the compiler panel"
+          size={outH.size}
+          onSize={outH.set}
+          onReset={outH.reset}
+          min={outH.min}
+          max={outH.max}
+        />
+        <div className="flex max-h-[42vh] min-h-[180px] flex-col border-t border-border bg-surface lg:h-[var(--out-h)] lg:max-h-[75vh] lg:min-h-[96px] lg:shrink-0">
           <div className="flex gap-1 border-b border-border px-3 pt-2">
             {(["check", "explain"] as const).map((t) => (
               <button
