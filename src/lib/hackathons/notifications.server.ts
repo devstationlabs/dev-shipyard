@@ -38,7 +38,8 @@ export interface NewNote {
   kind: NoteKind;
   text: string;
   link: NoteLink;
-  /** Who did it: never told about it themselves. */
+  /** Who did it: not told about it themselves, except for results
+   *  (RESULT_KINDS), which every member of the team gets. */
   actor?: string | null;
   key?: string;
 }
@@ -63,7 +64,12 @@ function build(n: NewNote, now: number): Note {
   };
 }
 
-/** Tell each recipient (except the actor). Never throws. */
+/** Results of judging: an organiser on the team still hears about them, since
+ *  the note is the team's record of the outcome, not news of their own act. */
+const RESULT_KINDS: ReadonlySet<NoteKind> = new Set<NoteKind>(["shortlisted", "won"]);
+
+/** Tell each recipient (except the actor, for anything but a result). Never
+ *  throws. */
 export async function notify(
   store: DocStore | null,
   recipients: Iterable<string | null | undefined>,
@@ -71,7 +77,7 @@ export async function notify(
   now = Date.now(),
 ): Promise<void> {
   if (!store) return;
-  const actor = note.actor ? pid(note.actor) : null;
+  const actor = note.actor && !RESULT_KINDS.has(note.kind) ? pid(note.actor) : null;
   const to = [...new Set([...recipients].filter((r): r is string => !!r).map(pid))].filter(
     (r) => r !== actor && ACCOUNT.test(r),
   );

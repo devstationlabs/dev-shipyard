@@ -529,6 +529,28 @@ describe("notifications from what happens", () => {
     expect(after.items[0].text).toBe(`Eve commented on ${projectTitle}`);
   });
 
+  it("tells an organiser on the team about their own build's result", async () => {
+    const { notify } = await import("./notifications.server");
+    const { hackathonStore } = await import("./store.server");
+    const store = await hackathonStore();
+    tick();
+    await notify(store, [ids.cai], {
+      kind: "comment",
+      text: "Own comment",
+      link: { to: "project", id: projectId },
+      actor: ids.cai,
+    });
+    expect((await inbox("cai")).items.some((n) => n.text === "Own comment")).toBe(false);
+    tick();
+    await notify(store, [ids.cai], {
+      kind: "shortlisted",
+      text: "Own build shortlisted",
+      link: { to: "event", id: "qie-hackathon-3" },
+      actor: ids.cai,
+    });
+    expect((await inbox("cai")).items[0].text).toBe("Own build shortlisted");
+  });
+
   it("keeps at most NOTES_MAX in a box", async () => {
     const { notify } = await import("./notifications.server");
     const { hackathonStore } = await import("./store.server");
