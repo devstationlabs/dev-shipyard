@@ -6,7 +6,9 @@
 // when it is published, and removed when it is taken down. DNS is already in
 // place: a "*" CNAME to the site, and Netlify DNS's wildcard certificate.
 //
-// Needs NETLIFY_AUTH_TOKEN (a token of the team that owns the site). The site
+// Needs a Netlify token of the team that owns the site: NETLIFY_SITE_TOKEN,
+// else NETLIFY_AUTH_TOKEN (which /api/apps-deploy also uses, and may belong to
+// another account). The site
 // is found by its id when Netlify provides one, else by its own domain:
 // Netlify's API takes either.
 
@@ -20,7 +22,7 @@ interface Config {
 }
 
 function config(env: NodeJS.ProcessEnv = process.env, domain = ""): Config | null {
-  const token = env.NETLIFY_AUTH_TOKEN ?? "";
+  const token = env.NETLIFY_SITE_TOKEN || env.NETLIFY_AUTH_TOKEN || "";
   const runtime = (globalThis as { Netlify?: { context?: { site?: { id?: string } } } }).Netlify;
   const siteId = env.NETLIFY_SITE_ID || env.SITE_ID || runtime?.context?.site?.id || domain || "";
   return token && siteId ? { token, siteId } : null;
@@ -105,7 +107,10 @@ export function removeAppHost(
 /** Only on a Netlify deployment: elsewhere (tests, local) there is no site
  *  to register with, and the app is served by host anyway. */
 export function registersHosts(env: NodeJS.ProcessEnv = process.env): boolean {
-  return !!(env.NETLIFY || env.SITE_ID || env.AWS_LAMBDA_FUNCTION_NAME) && !!env.NETLIFY_AUTH_TOKEN;
+  return (
+    !!(env.NETLIFY || env.SITE_ID || env.AWS_LAMBDA_FUNCTION_NAME) &&
+    !!(env.NETLIFY_SITE_TOKEN || env.NETLIFY_AUTH_TOKEN)
+  );
 }
 
 let checked: { at: number; value: AddressCheck } | null = null;
