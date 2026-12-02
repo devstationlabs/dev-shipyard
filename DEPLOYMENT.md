@@ -18,6 +18,7 @@ so far.
 - [Keys and on-chain roles](#keys-and-on-chain-roles)
 - [Sponsored deploys (QIE mainnet)](#sponsored-deploys-qie-mainnet)
 - [AI proxy setup](#ai-proxy-setup)
+- [Published apps](#published-apps)
 - [Running on another domain](#running-on-another-domain)
 
 ---
@@ -467,6 +468,71 @@ keep working. QIE Hackathon 3.0 is listed from QIE's site
 (`src/lib/hackathons/featured.ts`); its registration and submission stay on
 hackathon.qie.digital.
 
+## Published apps
+
+Apps published from the App Builder go live at `<name>.<apps domain>`
+(`devstation.online` unless `VITE_APPS_DOMAIN` says otherwise). Everything
+happens in this one Netlify site; no other server or Netlify site is involved.
+
+- **Files** are stored in Netlify Blobs (`src/lib/publish/sites.server.ts`)
+  and served by hostname from the server function
+  (`src/lib/publish/serve.server.ts`). A republish deletes the version it
+  replaced; unpublishing deletes the app's files and keeps only a tombstone
+  with the time it was removed.
+- **Addresses**: Netlify routes a hostname to the site only once the site
+  lists it, and a wildcard alias cannot be added. So each app's hostname is
+  added to the site's domain aliases through Netlify's API, which needs
+  **`NETLIFY_SITE_TOKEN`** (a token of the team that owns the site). The apps
+  that should have an address are kept in one document (`aliases/state` in the
+  published-sites store), and every publish or unpublish reconciles Netlify's
+  whole list against it, leaving non-app aliases (console, hackathon, ide...)
+  alone (`src/lib/publish/app-host.server.ts`). Without the token, apps are
+  stored but never open, and `/status` shows publishing as off.
+- **Capacity**: Netlify caps a site's domain aliases. The cap is not
+  published, so DevStation allows **`NETLIFY_MAX_ALIASES`** app addresses
+  (default 90). Past it, a new app is refused before any quota is spent
+  ("DevStation can host N live apps right now; it is full..."); unpublishing
+  frees a place. Ask Netlify support for the real cap before raising it.
+- **Static files**: Netlify serves `dist/` before the function on every host,
+  so the edge function `netlify/edge-functions/app-hosts.ts` sends every path
+  of an app's host to the server (and changes nothing for DevStation's own
+  hosts). It reads `VITE_APPS_DOMAIN` / `VITE_ROOT_DOMAIN` at run time: give
+  those variables the Functions scope (or "All") in Netlify.
+- **Retired**: `/api/apps-deploy`, which created a Netlify site per app on the
+  operator's account with `NETLIFY_AUTH_TOKEN`, is gone. Remove
+  `NETLIFY_AUTH_TOKEN` and `NETLIFY_ACCOUNT_SLUG` from the site, and delete the
+  sites it created from the Netlify team if they should not stay up.
+- **Reserved names**: DevStation's own hosts, sign-in, wallet and QIE product
+  names, `admin*`, `www*`, punycode (`xn--`) and anything containing
+  "devstation" cannot be published (`src/lib/publish/sites.ts`).
+
+### Owner action: a separate domain for published apps
+
+Published apps are arbitrary pages on a subdomain of DevStation's own domain.
+DevStation's cookies are `__Host-` cookies, so an app cannot read, set or
+replace them. But a page on `app.devstation.online` **can** set cookies for
+`.devstation.online`, and enough large ones make every request to the console
+too big to answer ("cookie bombing"): visitors who opened that app cannot
+reach DevStation until they clear their cookies. No response header prevents
+it; a `sandbox` Content-Security-Policy without `allow-same-origin` would, but
+it also takes `localStorage` and cookies away from every app, which breaks
+ordinary apps, so it is not set.
+
+The real fix is for the owner:
+
+1. Register a separate domain for apps only (e.g. `devstation-apps.net`).
+2. Point `*.<that domain>` at the Netlify site (DNS), and add the domain to
+   the site in Netlify.
+3. Set `VITE_APPS_DOMAIN=<that domain>` (build and Functions scope) and
+   redeploy. Apps are then published and served there, and the edge
+   function, the alias reconciler and the server all follow it. Apps already
+   published keep their names and move to `<name>.<that domain>`; their old
+   aliases under DevStation's domain are no longer app hosts, so remove them
+   in Netlify by hand, and tell the apps' owners.
+4. Submit the domain to the [Public Suffix List](https://publicsuffix.org/)
+   (a "PRIVATE" entry), so browsers treat each app as its own site and one
+   app cannot set cookies for another.
+
 ## Running on another domain
 
 Nothing in the code names a domain: every link, check and address comes from
@@ -488,8 +554,9 @@ Also outside the code:
   server is involved.
 - **GitHub sign-in**: the OAuth app's callback must be
   `https://<console host>/api/github/callback` (one OAuth app per host).
-- **Netlify**: add the domain under Domain management, and
-  `*.<apps domain>` as a domain alias; Netlify issues the certificates once
+- **Netlify**: add the domain under Domain management. Each published app's
+  hostname is added as a domain alias by the console itself (see
+  [Published apps](#published-apps)); Netlify issues the certificates once
   DNS points at it.
 
 ### Staging at devstation.qie.digital
