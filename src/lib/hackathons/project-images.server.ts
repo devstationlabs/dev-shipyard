@@ -1,5 +1,6 @@
-// Screenshots uploaded for projects (routes/api.project-images.ts serves
-// them). Each image is a small JSON record in the "project-images" store:
+// Screenshots uploaded for projects, and standing teams' logos (uploaded with
+// no project; routes/api.project-images.ts serves them). Each image is a
+// small JSON record in the "project-images" store:
 //
 //   <id>.json   { type, data (base64), by, project, at }
 //               or, once deleted, a tombstone { deletedAt, by, project }:
@@ -143,6 +144,27 @@ export async function deleteProjectImages(
     }
   }
   return done;
+}
+
+/**
+ * Delete a standing team's logo (teams.ts) that was replaced, removed or went
+ * with its team: only an uploaded image that names no project (logos are
+ * uploaded before a team may exist, and are not a project's) and only for
+ * whoever uploaded it. Anything else is left alone, since its address may be
+ * used elsewhere. Best-effort: never throws; true when it was deleted.
+ */
+export async function deleteTeamLogo(url: string, actor: string, now: number): Promise<boolean> {
+  const id = imageIdOf(url);
+  if (!id) return false;
+  try {
+    const img = await readImage(id);
+    if (!img || img.project || !mayDeleteImage(img, actor, null)) return false;
+    await tombstoneImage(id, img, now);
+    return true;
+  } catch (err) {
+    console.error("project-images: could not delete logo", id, err);
+    return false;
+  }
 }
 
 /** Read the project an image was uploaded for, if it still exists. */

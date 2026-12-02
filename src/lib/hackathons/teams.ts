@@ -1,8 +1,9 @@
 // Standing teams: a group of builders that belongs to an account and outlives
 // any one hackathon or project ("Orbit Labs", the same four people every
-// time). A team is a name, a short bio and an avatar colour, its owner, the
-// members who accepted an invitation while signed in, and the invitations
-// still open.
+// time). A team is a name, a short bio, an avatar colour and an optional logo
+// (an image uploaded to DevStation), its owner, the members who accepted an
+// invitation while signed in, the invitations still open, and each person's
+// role on the team ("Designer", "Smart contract engineer").
 //
 // A standing team only fills things in: registering for a hosted hackathon as
 // one of your teams pre-fills the event team's name and invites its members
@@ -11,17 +12,21 @@
 // and project teams keep their own teams exactly as before.
 //
 // Who may do what:
-//   owner     renames it, invites people (by email), removes members and
-//             cancels invitations, deletes the team
-//   members   see who is on it and who is invited; leave
-//   invitee   sees the team and their own invitation; joins or declines
-//   anyone    sees its name, bio and members (never the invitations)
+//   owner     renames it, sets its logo, invites people (by email, each with
+//             a role), changes anyone's role (their own too), removes
+//             members and cancels invitations, deletes the team
+//   members   see who is on it and who is invited, with their roles; leave
+//   invitee   sees the team and their own invitation (and its role); joins,
+//             keeping that role, or declines
+//   anyone    sees its name, bio, logo, members and their roles (never the
+//             invitations or theirs)
 //
 // Everything here is pure; teams.server.ts stores it and api/teams applies
 // these functions with compare-and-swap.
 
 import { z } from "zod";
 import { MAX_TEAM, RuleError, pid } from "./model";
+import { UPLOADED_IMAGE } from "./projects";
 
 /** People on a team besides its owner, members and invitations together: as
  *  many as one event team can invite, so a team always fits an event. */
@@ -52,18 +57,88 @@ export const teamInputSchema = z.object({
     .max(40, "Keep the name to 40 characters"),
   bio: z.string().trim().max(160, "Keep the bio to 160 characters").default(""),
   color: z.enum(TEAM_COLOR_NAMES as [TeamColor, ...TeamColor[]]).default("orange"),
+  /** An image uploaded to DevStation (api/project-images), or "" for none.
+   *  Left out, a change keeps the logo the team has. */
+  logo: z
+    .union([
+      z
+        .string()
+        .trim()
+        .regex(UPLOADED_IMAGE, "Upload the logo here: links to images elsewhere are not used"),
+      z.literal(""),
+    ])
+    .optional(),
 });
 export type TeamInput = z.output<typeof teamInputSchema>;
 
-export interface StandingTeam extends TeamInput {
+// --- roles ----------------------------------------------------------------------------
+
+export const TEAM_ROLE_MAX = 40;
+/** The roles the invite form offers; any other is typed in ("Other"). */
+export const TEAM_ROLES = [
+  "Developer",
+  "Smart contract engineer",
+  "Frontend",
+  "Designer",
+  "Product",
+  "Marketing",
+  "Community",
+] as const;
+/** The owner's role until they change it. */
+export const OWNER_ROLE = "Lead";
+/** Shown for someone with no role recorded (teams made before roles). */
+export const DEFAULT_ROLE = "Member";
+
+export const teamRoleSchema = z
+  .string()
+  .transform((r) => r.replace(/\s+/g, " ").trim())
+  .pipe(
+    z
+      .string()
+      .min(1, "Give each person a role")
+      .max(TEAM_ROLE_MAX, `Keep a role to ${TEAM_ROLE_MAX} characters`),
+  );
+
+export interface StandingTeam extends Omit<TeamInput, "logo"> {
   id: string;
+  /** An uploaded image's address, or "" (absent on teams made before logos). */
+  logo?: string;
   owner: string;
   /** Accepted while signed in (account ids), the owner not included. */
   members: string[];
   /** Invited and not answered yet (account ids). */
   invited: string[];
+  /** Each person's role by account id: the owner, members and invitations.
+   *  Absent on teams made before roles; a missing entry reads as
+   *  DEFAULT_ROLE (OWNER_ROLE for the owner). */
+  roles?: Record<string, string>;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Someone's role on the team, with the fallbacks for older teams. */
+export function roleOf(t: Pick<StandingTeam, "owner" | "roles">, who: string): string {
+  const p = pid(who);
+  return t.roles?.[p] || (p === t.owner ? OWNER_ROLE : DEFAULT_ROLE);
+}
+
+function checkRole(raw: string): string {
+  const r = teamRoleSchema.safeParse(raw);
+  if (!r.success) throw new RuleError(400, r.error.issues[0]?.message ?? "Give each person a role");
+  return r.data;
+}
+
+/** Take `who` off the team altogether: membership, invitation and role. */
+export function dropPerson(t: StandingTeam, who: string, now: number): StandingTeam {
+  const p = pid(who);
+  const out: StandingTeam = {
+    ...t,
+    members: t.members.filter((m) => m !== p),
+    invited: t.invited.filter((m) => m !== p),
+    updatedAt: now,
+  };
+  if (t.roles) out.roles = Object.fromEntries(Object.entries(t.roles).filter(([k]) => k !== p));
+  return out;
 }
 
 /** Names are unique per owner, whatever their case and spacing. */
@@ -87,13 +162,16 @@ export function newTeamId(name: string): string {
 }
 
 export function createTeam(input: TeamInput, by: string, id: string, now: number): StandingTeam {
+  const owner = pid(by);
   return {
     ...input,
     name: input.name.replace(/\s+/g, " "),
+    logo: input.logo ?? "",
     id,
-    owner: pid(by),
+    owner,
     members: [],
     invited: [],
+    roles: { [owner]: OWNER_ROLE },
     createdAt: now,
     updatedAt: now,
   };
@@ -103,31 +181,49 @@ const isOwner = (t: StandingTeam, by: string) => t.owner === pid(by);
 
 export function editTeam(t: StandingTeam, by: string, input: TeamInput, now: number): StandingTeam {
   if (!isOwner(t, by)) throw new RuleError(403, "Only the team's owner can change it.");
-  return { ...t, ...input, name: input.name.replace(/\s+/g, " "), updatedAt: now };
+  return {
+    ...t,
+    ...input,
+    name: input.name.replace(/\s+/g, " "),
+    logo: input.logo ?? t.logo ?? "",
+    updatedAt: now,
+  };
 }
 
-/** Invite more people (account ids). Those already on the team or invited are
- *  skipped; the owner cannot invite themselves. */
+/** Someone to invite: an account id and their role on the team. */
+export interface TeamInvite {
+  id: string;
+  role: string;
+}
+
+/** Invite more people (account ids), each with a role. Those already on the
+ *  team or invited are skipped (setTeamRole changes a role); the owner cannot
+ *  invite themselves. Someone named twice gets the first role. */
 export function inviteToTeam(
   t: StandingTeam,
   by: string,
-  people: string[],
+  invites: TeamInvite[],
   now: number,
 ): StandingTeam {
   if (!isOwner(t, by)) throw new RuleError(403, "Only the team's owner invites people.");
-  const fresh = [...new Set(people.map(pid))].filter(
-    (p) => p !== t.owner && !t.members.includes(p) && !t.invited.includes(p),
-  );
-  if (!fresh.length) return t;
-  const invited = [...t.invited, ...fresh];
+  const fresh = new Map<string, string>();
+  for (const { id, role } of invites) {
+    const p = pid(id);
+    const r = checkRole(role);
+    if (p === t.owner || t.members.includes(p) || t.invited.includes(p) || fresh.has(p)) continue;
+    fresh.set(p, r);
+  }
+  if (!fresh.size) return t;
+  const invited = [...t.invited, ...fresh.keys()];
   if (t.members.length + invited.length > TEAM_SIZE_MAX)
     throw new RuleError(
       400,
       `A team has at most ${TEAM_SIZE_MAX} people besides its owner, invitations included.`,
     );
-  return { ...t, invited, updatedAt: now };
+  return { ...t, invited, roles: { ...t.roles, ...Object.fromEntries(fresh) }, updatedAt: now };
 }
 
+/** Joining keeps the role the invitation gave. */
 export function joinTeam(t: StandingTeam, by: string, now: number): StandingTeam {
   const me = pid(by);
   if (t.members.includes(me)) return t;
@@ -143,14 +239,14 @@ export function joinTeam(t: StandingTeam, by: string, now: number): StandingTeam
 export function declineTeam(t: StandingTeam, by: string, now: number): StandingTeam {
   const me = pid(by);
   if (!t.invited.includes(me)) throw new RuleError(404, "There is no invitation for you.");
-  return { ...t, invited: t.invited.filter((m) => m !== me), updatedAt: now };
+  return dropPerson(t, me, now);
 }
 
 export function leaveStandingTeam(t: StandingTeam, by: string, now: number): StandingTeam {
   const me = pid(by);
   if (me === t.owner) throw new RuleError(409, "The owner cannot leave; delete the team instead.");
   if (!t.members.includes(me)) throw new RuleError(404, "You are not on this team.");
-  return { ...t, members: t.members.filter((m) => m !== me), updatedAt: now };
+  return dropPerson(t, me, now);
 }
 
 /** The owner takes someone off the team, or cancels their invitation. */
@@ -165,12 +261,24 @@ export function removeFromTeam(
   if (p === t.owner) throw new RuleError(409, "The owner cannot be removed; delete the team.");
   if (!t.members.includes(p) && !t.invited.includes(p))
     throw new RuleError(404, "They are not on this team.");
-  return {
-    ...t,
-    members: t.members.filter((m) => m !== p),
-    invited: t.invited.filter((m) => m !== p),
-    updatedAt: now,
-  };
+  return dropPerson(t, p, now);
+}
+
+/** The owner sets someone's role: their own, a member's or an invitation's. */
+export function setTeamRole(
+  t: StandingTeam,
+  by: string,
+  who: string,
+  role: string,
+  now: number,
+): StandingTeam {
+  if (!isOwner(t, by)) throw new RuleError(403, "Only the team's owner changes roles.");
+  const p = pid(who);
+  if (p !== t.owner && !t.members.includes(p) && !t.invited.includes(p))
+    throw new RuleError(404, "They are not on this team.");
+  const r = checkRole(role);
+  if (t.roles?.[p] === r) return t;
+  return { ...t, roles: { ...t.roles, [p]: r }, updatedAt: now };
 }
 
 export function mayDeleteTeam(t: StandingTeam, by: string) {
@@ -179,7 +287,10 @@ export function mayDeleteTeam(t: StandingTeam, by: string) {
 
 /** What a team's page shows to `viewer`. Invitations (and the emails of the
  *  people on it) are for the team only: an invitee sees their own, a stranger
- *  none. `emails` maps account ids to emails, for the team's eyes. */
+ *  none. `emails` maps account ids to emails, for the team's eyes. Roles go
+ *  with the people shown: the owner's and members' for anyone, an
+ *  invitation's only where that invitation is shown. (`role` is the viewer's
+ *  standing on the team; `roles` are the people's roles on it.) */
 export function viewTeam(
   t: StandingTeam,
   viewer: string | null,
@@ -190,14 +301,20 @@ export function viewTeam(
   const member = !!me && t.members.includes(me);
   const invitee = !!me && t.invited.includes(me);
   const inside = owner || member;
+  const invited = inside ? t.invited : invitee ? [me] : [];
+  const roles: Record<string, string> = Object.fromEntries(
+    [t.owner, ...t.members, ...invited].map((id) => [id, roleOf(t, id)]),
+  );
   return {
     id: t.id,
     name: t.name,
     bio: t.bio,
     color: t.color,
+    logo: t.logo ?? "",
     owner: t.owner,
     members: t.members,
-    invited: inside ? t.invited : invitee ? [me] : [],
+    invited,
+    roles,
     emails: inside
       ? Object.fromEntries(
           [t.owner, ...t.members, ...t.invited]
@@ -225,7 +342,8 @@ export const peopleOf = (t: Pick<StandingTeam, "owner" | "members">) => [t.owner
  * Registering for a hosted hackathon as one of your teams: the event team's
  * name, and everyone else on the standing team to invite (account ids; each
  * accepts the event's invitation themselves). Pending invitations to the
- * standing team are not carried over: only people who joined it.
+ * standing team are not carried over: only people who joined it. Roles stay
+ * with the standing team.
  */
 export function eventRegistrationFromTeam(
   t: Pick<StandingTeam, "name" | "owner" | "members">,

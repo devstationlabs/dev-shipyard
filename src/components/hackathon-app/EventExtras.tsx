@@ -278,7 +278,12 @@ export function RegisterDialog({
             </label>
             <div className="flex items-center gap-3">
               {chosen && (
-                <TeamAvatar name={chosen.name} color={chosen.color} className="h-10 w-10 text-xs" />
+                <TeamAvatar
+                  name={chosen.name}
+                  color={chosen.color}
+                  logo={chosen.logo}
+                  className="h-10 w-10 text-xs"
+                />
               )}
               <select
                 id="standing-team"

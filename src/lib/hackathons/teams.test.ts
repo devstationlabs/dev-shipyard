@@ -2,22 +2,29 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { NoteBox } from "./notifications";
 import {
   createTeam,
+  declineTeam,
+  editTeam,
   eventRegistrationFromTeam,
   inviteToTeam,
   joinTeam,
+  leaveStandingTeam,
+  removeFromTeam,
+  setTeamRole,
   teamInputSchema,
   viewTeam,
+  type StandingTeam,
 } from "./teams";
 
-// Standing teams (teams.ts): creating one, unique names per owner, inviting,
-// joining, declining, leaving and removing; who may do what and see what;
-// registering for a hosted hackathon as a team; and what deleting an account
-// does to teams.
+// Standing teams (teams.ts): creating one, unique names per owner, its logo,
+// inviting (with a role each), joining, declining, leaving and removing;
+// roles; who may do what and see what; registering for a hosted hackathon as
+// a team; and what deleting an account does to teams.
 
 type Handler = (ctx: { request: Request }) => Promise<Response>;
 let auth: Record<string, Handler>;
 let teams: Record<string, Handler>;
 let hacks: Record<string, Handler>;
+let images: Record<string, Handler>;
 const sessions: Record<string, string> = {};
 const ids: Record<string, string> = {};
 const T = Date.now();
@@ -58,6 +65,7 @@ beforeAll(async () => {
   auth = handlers((await import("@/routes/api.auth")).Route);
   teams = handlers((await import("@/routes/api.teams")).Route);
   hacks = handlers((await import("@/routes/api.hackathons")).Route);
+  images = handlers((await import("@/routes/api.project-images")).Route);
   for (const who of ["host", "ana", "ben", "cai", "dan", "zed"]) await account(who);
 });
 afterAll(() => {
@@ -95,6 +103,37 @@ async function notesOf(who: string): Promise<NoteBox | null> {
   const { hackathonStore } = await import("./store.server");
   return (await hackathonStore())!.get<NoteBox>(`notes/${ids[who]}`);
 }
+/** The team as stored (roles and all), whatever anyone may see. */
+async function stored(id: string): Promise<StandingTeam> {
+  const { hackathonStore } = await import("./store.server");
+  return (await (await hackathonStore())!.get<StandingTeam>(`teams/${id}`))!;
+}
+
+// A 1x1 PNG, uploaded as a team logo is: with no project.
+const PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  ),
+  (c) => c.charCodeAt(0),
+);
+async function uploadLogo(who: string): Promise<string> {
+  const form = new FormData();
+  form.set("file", new Blob([PNG as unknown as BlobPart]), "logo.png");
+  const res = await images.POST({
+    request: new Request("https://hackathon.example/api/project-images", {
+      method: "POST",
+      headers: { cookie: sessions[who], "x-forwarded-for": `10.89.0.${++ip % 250}` },
+      body: form,
+    }),
+  });
+  const body = (await res.json()) as { url: string };
+  expect(res.status).toBe(200);
+  return body.url;
+}
+const imageStatus = async (url: string) =>
+  (await images.GET({ request: new Request(`https://hackathon.example${url}`) })).status;
+
+const LOGO = "/api/project-images?id=img-abcdefghijklmnop";
 
 describe("the rules", () => {
   it("names are 2 to 40 characters; colour and bio have defaults", () => {
@@ -110,7 +149,16 @@ describe("the rules", () => {
 
   it("registering as a team names the event team and invites everyone else on it", () => {
     let t = createTeam(teamInputSchema.parse({ name: "Orbit" }), "u_owner1", "t-orbit-aaaa", 1);
-    t = inviteToTeam(t, "u_owner1", ["u_mem1", "u_mem2", "u_pending"], 2);
+    t = inviteToTeam(
+      t,
+      "u_owner1",
+      [
+        { id: "u_mem1", role: "Developer" },
+        { id: "u_mem2", role: "Designer" },
+        { id: "u_pending", role: "Marketing" },
+      ],
+      2,
+    );
     t = joinTeam(t, "u_mem1", 3);
     t = joinTeam(t, "u_mem2", 3);
     // Pending invitations to the team are not carried over.
@@ -123,6 +171,128 @@ describe("the rules", () => {
     // Strangers see no invitations.
     expect(viewTeam(t, "u_stranger").invited).toEqual([]);
     expect(viewTeam(t, null).emails).toEqual({});
+  });
+});
+
+describe("logos", () => {
+  it("takes only an image uploaded here, or nothing", () => {
+    expect(teamInputSchema.parse({ name: "Orbit", logo: LOGO }).logo).toBe(LOGO);
+    expect(teamInputSchema.parse({ name: "Orbit", logo: "" }).logo).toBe("");
+    for (const outside of [
+      "https://evil.example/logo.png",
+      "http://hackathon.example/api/project-images?id=img-abcdefghijklmnop",
+      "https://hackathon.example/api/project-images?id=img-abcdefghijklmnop",
+      "/api/project-images?id=img-abc",
+      "javascript:alert(1)",
+      "data:image/png;base64,AAAA",
+    ])
+      expect(teamInputSchema.safeParse({ name: "Orbit", logo: outside }).success).toBe(false);
+  });
+
+  it("is kept when a change leaves it out, and cleared by an empty one", () => {
+    const t = createTeam(teamInputSchema.parse({ name: "Orbit", logo: LOGO }), "u_o", "t-o-1", 1);
+    expect(t.logo).toBe(LOGO);
+    expect(viewTeam(t, null).logo).toBe(LOGO);
+    const kept = editTeam(t, "u_o", teamInputSchema.parse({ name: "Orbit Two" }), 2);
+    expect(kept.logo).toBe(LOGO);
+    const cleared = editTeam(kept, "u_o", teamInputSchema.parse({ name: "Orbit", logo: "" }), 3);
+    expect(cleared.logo).toBe("");
+    expect(createTeam(teamInputSchema.parse({ name: "Plain" }), "u_o", "t-p-1", 1).logo).toBe("");
+  });
+});
+
+describe("roles", () => {
+  const base = () => createTeam(teamInputSchema.parse({ name: "Orbit" }), "u_own", "t-r-1", 1);
+
+  it("are required on invite, up to 40 characters", () => {
+    for (const role of ["", "   ", "x".repeat(41)])
+      expect(() => inviteToTeam(base(), "u_own", [{ id: "u_a", role }], 2)).toThrow();
+    const t = inviteToTeam(base(), "u_own", [{ id: "u_a", role: " Smart  contract engineer " }], 2);
+    expect(t.roles).toEqual({ u_own: "Lead", u_a: "Smart contract engineer" });
+  });
+
+  it("carry over on join and go on remove, leave and decline", () => {
+    let t = inviteToTeam(
+      base(),
+      "u_own",
+      [
+        { id: "u_a", role: "Designer" },
+        { id: "u_b", role: "Frontend" },
+        { id: "u_c", role: "Community" },
+      ],
+      2,
+    );
+    t = joinTeam(t, "u_a", 3);
+    t = joinTeam(t, "u_b", 3);
+    expect(t.roles).toMatchObject({ u_a: "Designer", u_b: "Frontend", u_c: "Community" });
+    expect(Object.keys(declineTeam(t, "u_c", 4).roles!)).not.toContain("u_c");
+    expect(Object.keys(leaveStandingTeam(t, "u_a", 4).roles!)).not.toContain("u_a");
+    expect(Object.keys(removeFromTeam(t, "u_own", "u_b", 4).roles!)).not.toContain("u_b");
+    expect(Object.keys(removeFromTeam(t, "u_own", "u_c", 4).roles!)).not.toContain("u_c");
+  });
+
+  it("are changed by the owner only, for anyone on the team or invited", () => {
+    let t = inviteToTeam(base(), "u_own", [{ id: "u_a", role: "Designer" }], 2);
+    t = inviteToTeam(t, "u_own", [{ id: "u_b", role: "Product" }], 2);
+    t = joinTeam(t, "u_a", 3);
+    expect(setTeamRole(t, "u_own", "u_a", "Frontend", 4).roles!.u_a).toBe("Frontend");
+    expect(setTeamRole(t, "u_own", "u_b", "Marketing", 4).roles!.u_b).toBe("Marketing");
+    expect(setTeamRole(t, "u_own", "u_own", "Founder", 4).roles!.u_own).toBe("Founder");
+    expect(() => setTeamRole(t, "u_a", "u_a", "Lead", 4)).toThrow("Only the team's owner");
+    expect(() => setTeamRole(t, "u_own", "u_nobody", "Lead", 4)).toThrow("not on this team");
+    expect(() => setTeamRole(t, "u_own", "u_a", "", 4)).toThrow();
+  });
+
+  it("of invitations are hidden from strangers; members' are public", () => {
+    let t = inviteToTeam(
+      base(),
+      "u_own",
+      [
+        { id: "u_a", role: "Designer" },
+        { id: "u_b", role: "Secret project role" },
+      ],
+      2,
+    );
+    t = joinTeam(t, "u_a", 3);
+    for (const viewer of [null, "u_stranger"]) {
+      const v = viewTeam(t, viewer);
+      expect(v.roles).toEqual({ u_own: "Lead", u_a: "Designer" });
+      expect(JSON.stringify(v)).not.toContain("Secret project role");
+    }
+    // The invitee sees their own; the team sees everyone's.
+    expect(viewTeam(t, "u_b").roles).toEqual({
+      u_own: "Lead",
+      u_a: "Designer",
+      u_b: "Secret project role",
+    });
+    expect(viewTeam(t, "u_a").roles.u_b).toBe("Secret project role");
+  });
+
+  it("teams made before roles and logos still work", () => {
+    const legacy = {
+      id: "t-old-1",
+      name: "Old Crew",
+      bio: "",
+      color: "teal",
+      owner: "u_own",
+      members: ["u_a"],
+      invited: ["u_b"],
+      createdAt: 1,
+      updatedAt: 1,
+    } as StandingTeam;
+    const v = viewTeam(legacy, "u_own");
+    expect(v.logo).toBe("");
+    expect(v.roles).toEqual({ u_own: "Lead", u_a: "Member", u_b: "Member" });
+    const joined = joinTeam(legacy, "u_b", 2);
+    expect(viewTeam(joined, null).roles.u_b).toBe("Member");
+    expect(leaveStandingTeam(joined, "u_a", 3).roles).toBeUndefined();
+    const invited = inviteToTeam(legacy, "u_own", [{ id: "u_c", role: "Designer" }], 2);
+    expect(invited.roles).toEqual({ u_c: "Designer" });
+    expect(setTeamRole(legacy, "u_own", "u_a", "Frontend", 2).roles).toEqual({ u_a: "Frontend" });
+    expect(eventRegistrationFromTeam(legacy, "u_own")).toEqual({
+      team: "Old Crew",
+      invite: ["u_a"],
+    });
   });
 });
 
@@ -141,8 +311,10 @@ describe("/api/teams", () => {
       name: "Orbit",
       bio: "Payments on QIE",
       color: "violet",
+      logo: "",
       owner: ids.ana,
       members: [],
+      roles: { [ids.ana]: "Lead" },
       role: "owner",
     });
     orbit = r.body.team.id;
@@ -176,49 +348,109 @@ describe("/api/teams", () => {
     ).toBe(403);
   });
 
-  it("only the owner invites; invitees are told and see the invitation", async () => {
-    expect((await Tm("ben", { action: "invite", id: orbit, people: [email("cai")] })).status).toBe(
-      403,
-    );
+  it("only the owner invites, with a role each; invitees are told and see the invitation", async () => {
+    expect(
+      (
+        await Tm("ben", {
+          action: "invite",
+          id: orbit,
+          invites: [{ email: email("cai"), role: "Designer" }],
+        })
+      ).status,
+    ).toBe(403);
+    // A role is required, and kept to 40 characters.
+    for (const role of ["", "  ", "x".repeat(41)]) {
+      const bad = await Tm("ana", {
+        action: "invite",
+        id: orbit,
+        invites: [{ email: email("ben"), role }],
+      });
+      expect(bad.status).toBe(400);
+    }
+    expect(
+      (await Tm("ana", { action: "invite", id: orbit, invites: [{ email: email("ben") }] })).status,
+    ).toBe(400);
+    expect((await Tm("ana", { action: "invite", id: orbit, invites: [] })).status).toBe(400);
+    expect((await stored(orbit)).invited).toEqual([]);
+
     const r = await Tm("ana", {
       action: "invite",
       id: orbit,
-      people: [email("ben"), email("cai"), email("dan")],
+      invites: [
+        { email: email("ben"), role: "Designer" },
+        { email: email("cai"), role: "Smart contract engineer" },
+        { email: email("dan"), role: "Community" },
+      ],
     });
     expect(r.status).toBe(200);
     expect(r.body.team.invited).toEqual([ids.ben, ids.cai, ids.dan]);
+    expect(r.body.team.roles).toEqual({
+      [ids.ana]: "Lead",
+      [ids.ben]: "Designer",
+      [ids.cai]: "Smart contract engineer",
+      [ids.dan]: "Community",
+    });
     // Nobody unknown can be invited.
     expect(
-      (await Tm("ana", { action: "invite", id: orbit, people: ["nobody@example.com"] })).status,
+      (
+        await Tm("ana", {
+          action: "invite",
+          id: orbit,
+          invites: [{ email: "nobody@example.com", role: "Designer" }],
+        })
+      ).status,
     ).toBe(400);
     const mine = (await Tm("ben", undefined, "?mine=1")).body;
     expect(mine.invites.map((t: { id: string }) => t.id)).toEqual([orbit]);
+    // The invitation card knows the role.
+    expect(mine.invites[0].roles[ids.ben]).toBe("Designer");
     const note = (await notesOf("ben"))!.items[0];
     expect(note).toMatchObject({ kind: "team-invite", link: { to: "team", id: orbit } });
-    expect(note.text).toContain("Orbit");
+    expect(note.text).toBe("Ana invited you to join the team Orbit as Designer");
+    expect((await notesOf("cai"))!.items[0].text).toBe(
+      "Ana invited you to join the team Orbit as Smart contract engineer",
+    );
     // The owner is never told about their own invitation.
     expect((await notesOf("ana"))?.items ?? []).toHaveLength(0);
   });
 
-  it("strangers cannot read the invitations or anyone's email", async () => {
+  it("still takes the older list of emails, each as a Member", async () => {
+    const old = (await Tm("ben", { action: "create", team: { name: "Old Style" } })).body.team
+      .id as string;
+    const r = await Tm("ben", { action: "invite", id: old, people: [email("zed")] });
+    expect(r.status).toBe(200);
+    expect(r.body.team.roles[ids.zed]).toBe("Member");
+    expect((await notesOf("zed"))!.items[0].text).toBe(
+      "Ben invited you to join the team Old Style as Member",
+    );
+    expect((await Tm("zed", { action: "decline", id: old })).status).toBe(200);
+    expect((await Tm("ben", { action: "delete", id: old })).status).toBe(200);
+  });
+
+  it("strangers cannot read the invitations, their roles or anyone's email", async () => {
     for (const who of [null, "zed"]) {
       const t = (await Tm(who, undefined, `?id=${orbit}`)).body.team;
       expect(t.name).toBe("Orbit");
       expect(t.invited).toEqual([]);
       expect(t.emails).toEqual({});
       expect(JSON.stringify(t)).not.toContain("@example.com");
+      // Only the owner's role, as nobody has joined yet.
+      expect(t.roles).toEqual({ [ids.ana]: "Lead" });
+      expect(JSON.stringify(t)).not.toContain("Designer");
     }
-    // An invitee sees their own invitation only.
+    // An invitee sees their own invitation only, with its role.
     const asCai = (await Tm("cai", undefined, `?id=${orbit}`)).body.team;
     expect(asCai.role).toBe("invited");
     expect(asCai.invited).toEqual([ids.cai]);
     expect(asCai.emails).toEqual({});
+    expect(asCai.roles).toEqual({ [ids.ana]: "Lead", [ids.cai]: "Smart contract engineer" });
     // The owner sees everyone's.
     const asAna = (await Tm("ana", undefined, `?id=${orbit}`)).body.team;
     expect(asAna.emails[ids.dan]).toBe(email("dan"));
+    expect(asAna.roles[ids.dan]).toBe("Community");
   });
 
-  it("joins (telling the owner), declines, and refuses the uninvited", async () => {
+  it("joins (telling the owner) with the invitation's role, declines, and refuses the uninvited", async () => {
     expect((await Tm("zed", { action: "join", id: orbit })).status).toBe(403);
     const joined = await Tm("ben", { action: "join", id: orbit });
     expect(joined.status).toBe(200);
@@ -234,12 +466,47 @@ describe("/api/teams", () => {
     // Cai joins too; the existing member hears about it.
     expect((await Tm("cai", { action: "join", id: orbit })).status).toBe(200);
     expect((await notesOf("ben"))!.items[0].text).toBe("Cai joined Orbit");
+    // Roles carried over from the invitations, and now public.
+    const seen = (await Tm(null, undefined, `?id=${orbit}`)).body.team;
+    expect(seen.roles[ids.ben]).toBe("Designer");
+    expect(seen.roles[ids.cai]).toBe("Smart contract engineer");
 
     expect((await Tm("dan", { action: "decline", id: orbit })).status).toBe(200);
     const after = (await Tm("ana", undefined, `?id=${orbit}`)).body.team;
     expect(after.invited).toEqual([]);
+    expect(Object.keys((await stored(orbit)).roles!)).not.toContain(ids.dan);
     expect((await Tm("dan", undefined, "?mine=1")).body.invites).toEqual([]);
     expect((await Tm("dan", { action: "decline", id: orbit })).status).toBe(404);
+  });
+
+  it("only the owner changes roles, theirs included", async () => {
+    const r = await Tm("ana", { action: "set-role", id: orbit, member: ids.ben, role: "Product" });
+    expect(r.status).toBe(200);
+    expect(r.body.team.roles[ids.ben]).toBe("Product");
+    const own = await Tm("ana", {
+      action: "set-role",
+      id: orbit,
+      member: ids.ana,
+      role: "Founder",
+    });
+    expect(own.body.team.roles[ids.ana]).toBe("Founder");
+    expect(
+      (await Tm("ben", { action: "set-role", id: orbit, member: ids.ben, role: "Lead" })).status,
+    ).toBe(403);
+    expect(
+      (await Tm("ben", { action: "set-role", id: orbit, member: ids.cai, role: "Lead" })).status,
+    ).toBe(403);
+    expect(
+      (await Tm(null, { action: "set-role", id: orbit, member: ids.cai, role: "Lead" })).status,
+    ).toBe(401);
+    expect(
+      (await Tm("ana", { action: "set-role", id: orbit, member: ids.zed, role: "Lead" })).status,
+    ).toBe(404);
+    for (const role of ["", "x".repeat(41)])
+      expect(
+        (await Tm("ana", { action: "set-role", id: orbit, member: ids.ben, role })).status,
+      ).toBe(400);
+    expect((await stored(orbit)).roles![ids.ben]).toBe("Product");
   });
 
   it("lists the team for its owner and members", async () => {
@@ -297,7 +564,7 @@ describe("/api/teams", () => {
     ]);
   });
 
-  it("members leave; the owner cannot; only the owner removes people", async () => {
+  it("members leave; the owner cannot; only the owner removes people; roles go with them", async () => {
     expect((await Tm("ana", { action: "leave", id: orbit })).status).toBe(409);
     expect((await Tm("ben", { action: "remove-member", id: orbit, member: ids.cai })).status).toBe(
       403,
@@ -305,20 +572,117 @@ describe("/api/teams", () => {
     const left = await Tm("cai", { action: "leave", id: orbit });
     expect(left.status).toBe(200);
     expect(left.body.team.members).toEqual([ids.ben]);
+    expect(Object.keys((await stored(orbit)).roles!)).not.toContain(ids.cai);
     expect(
       (await Tm("cai", undefined, "?mine=1")).body.teams.map((t: { id: string }) => t.id),
     ).not.toContain(orbit);
     const removed = await Tm("ana", { action: "remove-member", id: orbit, member: ids.ben });
     expect(removed.status).toBe(200);
     expect(removed.body.team.members).toEqual([]);
+    expect(Object.keys((await stored(orbit)).roles!)).toEqual([ids.ana]);
     expect((await Tm("ana", { action: "remove-member", id: orbit, member: ids.ana })).status).toBe(
       409,
     );
-    // Removing also cancels an invitation.
-    await Tm("ana", { action: "invite", id: orbit, people: [email("dan")] });
+    // Removing also cancels an invitation, and its role.
+    await Tm("ana", {
+      action: "invite",
+      id: orbit,
+      invites: [{ email: email("dan"), role: "Marketing" }],
+    });
     const cancelled = await Tm("ana", { action: "remove-member", id: orbit, member: ids.dan });
     expect(cancelled.body.team.invited).toEqual([]);
+    expect(Object.keys((await stored(orbit)).roles!)).toEqual([ids.ana]);
     expect((await Tm("dan", undefined, "?mine=1")).body.invites).toEqual([]);
+  });
+
+  it("a team made before roles and logos is read and changed as before", async () => {
+    const { hackathonStore } = await import("./store.server");
+    const store = (await hackathonStore())!;
+    const legacyId = `t-legacy-${T}`;
+    await store.update<StandingTeam>(`teams/${legacyId}`, () => ({
+      id: legacyId,
+      name: "Legacy",
+      bio: "",
+      color: "slate",
+      owner: ids.ana,
+      members: [],
+      invited: [ids.dan],
+      createdAt: 1,
+      updatedAt: 1,
+    }));
+    const seen = (await Tm(null, undefined, `?id=${legacyId}`)).body.team;
+    expect(seen).toMatchObject({ logo: "", roles: { [ids.ana]: "Lead" } });
+    expect((await Tm("dan", { action: "join", id: legacyId })).body.team.roles[ids.dan]).toBe(
+      "Member",
+    );
+    const set = await Tm("ana", {
+      action: "set-role",
+      id: legacyId,
+      member: ids.dan,
+      role: "Designer",
+    });
+    expect(set.body.team.roles).toEqual({ [ids.ana]: "Lead", [ids.dan]: "Designer" });
+    expect((await Tm("dan", { action: "leave", id: legacyId })).status).toBe(200);
+    expect((await stored(legacyId)).roles).toEqual({});
+  });
+
+  it("takes a logo uploaded here only, and deletes the old one when it changes", async () => {
+    const outside = await Tm("ana", {
+      action: "update",
+      id: orbit,
+      team: { name: "Orbit", logo: "https://evil.example/logo.png" },
+    });
+    expect(outside.status).toBe(400);
+    expect(outside.body.message).toContain("logo");
+    const elsewhere = await Tm("ana", {
+      action: "create",
+      team: { name: "Elsewhere", logo: "https://evil.example/a.png" },
+    });
+    expect(elsewhere.status).toBe(400);
+
+    const first = await uploadLogo("ana");
+    const r = await Tm("ana", {
+      action: "update",
+      id: orbit,
+      team: { name: "Orbit", color: "violet", logo: first },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.team.logo).toBe(first);
+    expect((await Tm(null, undefined, `?id=${orbit}`)).body.team.logo).toBe(first);
+    // A change that leaves the logo out keeps it.
+    const kept = await Tm("ana", { action: "update", id: orbit, team: { name: "Orbit" } });
+    expect(kept.body.team.logo).toBe(first);
+    expect(await imageStatus(first)).toBe(200);
+
+    // Replaced: the old one is deleted.
+    const second = await uploadLogo("ana");
+    await Tm("ana", { action: "update", id: orbit, team: { name: "Orbit", logo: second } });
+    expect(await imageStatus(first)).toBe(404);
+    expect(await imageStatus(second)).toBe(200);
+
+    // Cleared: gone too.
+    const cleared = await Tm("ana", {
+      action: "update",
+      id: orbit,
+      team: { name: "Orbit", logo: "" },
+    });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.team.logo).toBe("");
+    expect(await imageStatus(second)).toBe(404);
+
+    // Someone else's upload may be shown, but the team never deletes it.
+    const bens = await uploadLogo("ben");
+    await Tm("ana", { action: "update", id: orbit, team: { name: "Orbit", logo: bens } });
+    await Tm("ana", { action: "update", id: orbit, team: { name: "Orbit", logo: "" } });
+    expect(await imageStatus(bens)).toBe(200);
+
+    // Created with one: the logo goes when the team is deleted.
+    const third = await uploadLogo("ana");
+    const made = await Tm("ana", { action: "create", team: { name: "Logo Team", logo: third } });
+    expect(made.status).toBe(200);
+    expect(made.body.team.logo).toBe(third);
+    expect((await Tm("ana", { action: "delete", id: made.body.team.id })).status).toBe(200);
+    expect(await imageStatus(third)).toBe(404);
   });
 
   it("only the owner deletes; the name is free again afterwards", async () => {
@@ -341,30 +705,42 @@ describe("deleting an account", () => {
   let theirs = "";
   let invitedTo = "";
 
-  it("deletes the teams it owns, takes it off others' and drops its invitations", async () => {
+  it("deletes the teams it owns (and their logos), takes it off others' and drops its invitations", async () => {
     // Zed owns a team Cai is on; Zed is on Dan's team and invited to another.
-    owned = (await Tm("zed", { action: "create", team: { name: "Zed Squad" } })).body.team.id;
+    const logo = await uploadLogo("zed");
+    owned = (await Tm("zed", { action: "create", team: { name: "Zed Squad", logo } })).body.team.id;
     await Tm("zed", { action: "invite", id: owned, people: [email("cai")] });
     await Tm("cai", { action: "join", id: owned });
     theirs = (await Tm("dan", { action: "create", team: { name: "Dan Crew" } })).body.team.id;
     invitedTo = (await Tm("dan", { action: "create", team: { name: "Dan Two" } })).body.team.id;
-    await Tm("dan", { action: "invite", id: theirs, people: [email("zed")] });
+    await Tm("dan", {
+      action: "invite",
+      id: theirs,
+      invites: [{ email: email("zed"), role: "Designer" }],
+    });
     await Tm("zed", { action: "join", id: theirs });
-    await Tm("dan", { action: "invite", id: invitedTo, people: [email("zed")] });
+    await Tm("dan", {
+      action: "invite",
+      id: invitedTo,
+      invites: [{ email: email("zed"), role: "Frontend" }],
+    });
 
     const r = await A("zed", { action: "delete-account", password: PASSWORD, confirm: "DELETE" });
     expect(r.status).toBe(200);
 
-    // Owned: gone, and gone from its member's list.
+    // Owned: gone, its logo too, and gone from its member's list.
     expect((await Tm(null, undefined, `?id=${owned}`)).status).toBe(404);
+    expect(await imageStatus(logo)).toBe(404);
     expect(
       (await Tm("cai", undefined, "?mine=1")).body.teams.map((t: { id: string }) => t.id),
     ).not.toContain(owned);
-    // On someone else's team: removed, the team stays.
+    // On someone else's team: removed with its role, the team stays.
     const crew = (await Tm("dan", undefined, `?id=${theirs}`)).body.team;
     expect(crew.members).toEqual([]);
-    // Invited: the invitation is dropped.
+    expect(Object.keys((await stored(theirs)).roles!)).not.toContain(ids.zed);
+    // Invited: the invitation is dropped, with its role.
     expect((await Tm("dan", undefined, `?id=${invitedTo}`)).body.team.invited).toEqual([]);
+    expect(Object.keys((await stored(invitedTo)).roles!)).not.toContain(ids.zed);
     // Its own lists are empty.
     const { hackathonStore } = await import("./store.server");
     const store = (await hackathonStore())!;

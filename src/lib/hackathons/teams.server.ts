@@ -9,7 +9,7 @@
 
 import type { DocStore } from "@/lib/records/doc-store.server";
 import { RuleError, pid } from "./model";
-import { TEAMS_PER_OWNER, TEAM_ID, nameKey, type StandingTeam } from "./teams";
+import { TEAMS_PER_OWNER, TEAM_ID, dropPerson, nameKey, type StandingTeam } from "./teams";
 
 const key = (id: string) => `teams/${id}`;
 const byKey = (account: string) => `teams-by/${pid(account)}`;
@@ -163,28 +163,20 @@ export async function teamInvitesOf(store: DocStore, account: string): Promise<S
 /**
  * An account is being deleted (account-deletion.server.ts): the teams it owns
  * are deleted (their members simply lose them), it leaves the teams it is on,
- * its open invitations are dropped, and its lists are emptied. Idempotent.
+ * its open invitations are dropped (with its roles on them), and its lists are
+ * emptied. Logos it uploaded are deleted with its other uploads. Idempotent.
  */
 export async function forgetTeams(store: DocStore, account: string, now = Date.now()) {
   const me = pid(account);
   for (const t of await teamsOf(store, me)) {
     if (t.owner === me) await deleteTeam(store, t, now);
     else
-      await changeTeam(store, t.id, (cur) => ({
-        ...cur,
-        members: cur.members.filter((m) => m !== me),
-        invited: cur.invited.filter((m) => m !== me),
-        updatedAt: now,
-      })).catch((err) => {
+      await changeTeam(store, t.id, (cur) => dropPerson(cur, me, now)).catch((err) => {
         if (!(err instanceof RuleError && err.status === 404)) throw err;
       });
   }
   for (const t of await teamInvitesOf(store, me))
-    await changeTeam(store, t.id, (cur) => ({
-      ...cur,
-      invited: cur.invited.filter((m) => m !== me),
-      updatedAt: now,
-    })).catch((err) => {
+    await changeTeam(store, t.id, (cur) => dropPerson(cur, me, now)).catch((err) => {
       if (!(err instanceof RuleError && err.status === 404)) throw err;
     });
   await store.update<TeamsBy>(byKey(me), () => ({ ids: [], names: {} }));
