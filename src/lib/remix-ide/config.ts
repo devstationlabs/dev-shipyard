@@ -36,8 +36,8 @@ export const REMIX_UPSTREAM = "https://app.remix.live";
  */
 export const PRODUCTION_REMIX_ORIGIN = "https://ide.devstation.online";
 
-/** Netlify rewrites every path on the Remix host to this prefix + path
- *  (netlify.toml), so no static file of the console can answer there. */
+/** Paths under this prefix on the Remix host are served as the path without
+ *  it (an earlier form of the Netlify rule; see public/_redirects). */
 export const REMIX_HOST_PREFIX = "/__remix-host";
 
 /** Answered by the Remix host itself, so the console can check it is up. */

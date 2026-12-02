@@ -100,9 +100,9 @@ export async function serveRemixHost(
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   }
   const url = new URL(request.url);
-  // On Netlify every path on this host is rewritten to REMIX_HOST_PREFIX + path
-  // (netlify.toml), so the console's own static files can never answer for a
-  // Remix path on this origin. Elsewhere the path arrives as it is.
+  // On Netlify every path on this host is forced to the server
+  // (public/_redirects), so the console's static files never answer here. A
+  // path under REMIX_HOST_PREFIX (an earlier form of that rule) is accepted too.
   if (url.pathname === REMIX_HOST_PREFIX || url.pathname.startsWith(`${REMIX_HOST_PREFIX}/`)) {
     url.pathname = url.pathname.slice(REMIX_HOST_PREFIX.length) || "/";
   }

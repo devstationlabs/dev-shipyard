@@ -67,13 +67,6 @@
     x-content-type-options = "nosniff"
     content-security-policy-report-only = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://binaries.soliditylang.org https://esm.sh https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' https: wss:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' https: blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri /api/csp-report"
 
-# The Remix IDE's host (ide.devstation.online, a domain alias of this site;
-# see src/lib/remix-ide/config.ts). Every path there goes to the server, which
-# proxies Remix: rewritten under /__remix-host so that none of the console's
-# own static files (sw.js, /assets/*, favicons) can ever answer on Remix's
-# origin. The server strips the prefix again (host.server.ts).
-[[redirects]]
-  from = "https://ide.devstation.online/*"
-  to = "/__remix-host/:splat"
-  status = 200
-  force = true
+# The Remix IDE's host rule (every path on ide.devstation.online to the
+# server) is in public/_redirects: Netlify reads that file before the rules
+# here, and its catch-all would otherwise let static files answer first.
