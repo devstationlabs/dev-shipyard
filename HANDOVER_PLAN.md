@@ -381,16 +381,33 @@ drips 1 test QIE per new wallet; QIE's own faucet gives 2 a day), and a Sign in
 with QIE ID sandbox (Partner Portal keys). QIE ID on testnet is not coming:
 names stay on mainnet. Any delay extends the timeline.
 
-## Owner action: redeploy the testnet ProjectRegistry
+## Owner action: redeploy the testnet ProjectRegistry and ContractLabelRegistry
 
-The testnet ProjectRegistry (0x75d7…a27b) was compiled for an EVM with MCOPY,
-which QIE does not have: `getDeployments` always reverts with "invalid opcode
-0x5e" (its bytecode holds one MCOPY; checked 2 Dec). Recording still works.
-The app now rebuilds each wallet's list from its recordDeployment
-transactions, so Projects, profiles and the leaderboard work, but that leans on
-the explorer. The owner should redeploy the registry for shanghai (the compile
-script already targets it, and a test fails if any artifact contains MCOPY),
-then set `VITE_PROJECT_REGISTRY_ADDRESS_TESTNET`. Mainnet's registry is fine.
+Both testnet registries, the ProjectRegistry (0x75d7…a27b) and the
+ContractLabelRegistry (0x1772…4748), were compiled for an EVM with MCOPY,
+which QIE does not have. Each one's bytecode holds one MCOPY (checked 2 Dec,
+skipping PUSH data). Any call that reaches it reverts with "invalid opcode
+0x5e": the ProjectRegistry's `getDeployments`, and the LabelRegistry's
+string-returning label views. Writes still work.
+
+The app works around this. It rebuilds each wallet's deployments, and testnet's
+labels, from their transactions, so Projects, profiles, the leaderboard and
+Routebook keep working. That leans on the explorer.
+
+The owner should redeploy both for shanghai. The compile script already
+targets it, and a test fails if any artifact contains MCOPY. Then set
+`VITE_PROJECT_REGISTRY_ADDRESS_TESTNET` and
+`VITE_LABEL_REGISTRY_ADDRESS_TESTNET`.
+
+The testnet marketplace and every Mainnet contract have no MCOPY. The exact
+commands, and the other owner actions from the 2 December on-chain audit, are
+in [docs/OWNER_ACTIONS.md](docs/OWNER_ACTIONS.md):
+
+- testnet listings #1 and #2;
+- Mainnet listings #9 and #10;
+- per-deploy pricing;
+- label overwrites;
+- `autoLabeler`.
 
 ## Timeline
 

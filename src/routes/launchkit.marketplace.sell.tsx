@@ -556,7 +556,11 @@ function SellPage() {
                     {(
                       [
                         ["one-time", "Once", "Unlimited deploys"],
-                        ["per-deploy", "Per deploy", "Paid on each deploy"],
+                        [
+                          "per-deploy",
+                          "Per deploy",
+                          "One payment unlocks the files; DevStation asks again on each deploy it starts",
+                        ],
                       ] as const
                     ).map(([key, title, body]) => (
                       <button

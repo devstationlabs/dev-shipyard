@@ -34,6 +34,13 @@ describe("prices", () => {
     expect(formatPrice(10n ** 18n * 1500n, "QIE")).toBe("1,500 QIE");
   });
 
+  it("never shows a non-zero price as 0", () => {
+    expect(formatPrice(1n, "QIE")).toBe("<0.0001 QIE");
+    expect(formatPrice(99n, "QUSDC")).toBe("<0.0001 QUSDC");
+    expect(formatPrice(100n, "QUSDC")).toBe("0.0001 QUSDC");
+    expect(formatPrice(10n ** 18n + 1n, "QIE")).toBe("1 QIE");
+  });
+
   it("splits a sale 95/5 the way the contract does", () => {
     expect(splitSale(1_000_000n)).toEqual({ fee: 50_000n, creator: 950_000n });
     // The fee rounds down, never the creator's share.

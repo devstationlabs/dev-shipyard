@@ -32,7 +32,11 @@ import { useNetworkPref } from "@/lib/active-chain";
 import { useEditorIntake } from "@/lib/editor-intake";
 import { useProjects } from "@/lib/appgen/projects";
 import { useMarketplace, type MarketListing } from "@/hooks/useMarketplace";
-import { useMarketplaceStats, useRecordActivity } from "@/hooks/useMarketplaceStats";
+import {
+  useMainnetOnlyListings,
+  useMarketplaceStats,
+  useRecordActivity,
+} from "@/hooks/useMarketplaceStats";
 import { useTemplateRegistry } from "@/hooks/useTemplateRegistry";
 import { useTemplateDeploys } from "@/hooks/useTemplateDeploys";
 import type { Bundle } from "@/lib/marketplace/bundle";
@@ -52,6 +56,12 @@ import { officialFiles } from "@/lib/data/marketplace/official-files";
 import { downloadZip } from "@/lib/appgen/zip";
 import { txErrorMessage } from "@/lib/web3/tx-error";
 import { networkFullName, switchLabel } from "@/lib/marketplace/networks";
+import {
+  PER_DEPLOY_NOTE,
+  perDeployCompileProblem,
+  solcVersionForPragma,
+} from "@/lib/marketplace/per-deploy";
+import { compile, DEFAULT_SOLC_VERSION } from "@/lib/compiler";
 
 export const Route = createFileRoute("/launchkit/marketplace/$listingId")({
   head: () => ({ meta: [{ title: "Listing: DevStation Marketplace" }] }),
@@ -548,6 +558,13 @@ function MarketListingPage({ id, chainId }: { id: number; chainId: number }) {
     enabled: market.configured,
     queryFn: () => market.fetchListing(id),
   });
+  // A hidden listing is still shown to whoever bought it (or created it):
+  // the files stay theirs. Same query as the view's own access check.
+  const { data: owned, isLoading: checkingAccess } = useQuery({
+    queryKey: ["marketplace", "access", market.chainId, id, market.address],
+    enabled: !!listing?.hidden && !!market.address,
+    queryFn: () => market.hasAccess(id),
+  });
 
   if (!market.configured) {
     return (
@@ -560,13 +577,13 @@ function MarketListingPage({ id, chainId }: { id: number; chainId: number }) {
       </Shell>
     );
   }
-  if (isLoading)
+  if (isLoading || (listing?.hidden && !!market.address && checkingAccess))
     return (
       <Shell title="Loading…">
         <div className="h-64 animate-pulse rounded-lg border border-border bg-surface" />
       </Shell>
     );
-  if (!listing || listing.hidden) {
+  if (!listing || (listing.hidden && !owned)) {
     return (
       <Shell title="Listing">
         <EmptyState icon={Store} title="This listing is not available" action={<BackLink />} />
@@ -599,6 +616,9 @@ function MarketListingView({
   const record = useRecordActivity();
   const statId = listingId("market", listing.id, listing.chainId);
   const networkName = networkFullName(listing.chainId);
+  // A testnet copy of a template sold on Mainnet: test QIE does not unlock
+  // it (the file server refuses), so it is not offered here.
+  const mainnetListing = useMainnetOnlyListings().get(statId) ?? null;
   /** "Buy for 5 QUSDC", or "Switch to QIE Mainnet to buy" while the wallet
    *  is on another network. The click does both: switch, then send. */
   const payLabel = (action: string, normal: string) =>
@@ -611,7 +631,8 @@ function MarketListingView({
     enabled: !!market.address,
     queryFn: () => market.hasAccess(listing.id),
   });
-  const unlocked = listing.price === 0n || isCreator || !!bought;
+  const mainnetOnly = !!mainnetListing && !isCreator;
+  const unlocked = !mainnetOnly && (listing.price === 0n || isCreator || !!bought);
   // Files this browser kept because the upload after publishing failed.
   const { data: pending, refetch: refetchPending } = useQuery({
     queryKey: ["marketplace", "pending-upload", market.chainId, listing.contentHash],
@@ -619,6 +640,9 @@ function MarketListingView({
     queryFn: () => market.pendingFiles(listing),
   });
   const perDeploy = listing.model === "per-deploy";
+  // Deactivated by its creator or hidden by moderation: not for sale, but
+  // whoever bought it keeps it (the library lists it, the files download).
+  const delisted = !listing.active || listing.hidden;
   const { creator: creatorShare } = splitSale(listing.price);
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
@@ -657,11 +681,37 @@ function MarketListingView({
       await loadFiles();
     });
 
+  /** Compiles the template here, before any payment: a template that does
+   *  not compile is not charged for. */
+  const checkCompiles = async (bundle: Bundle) => {
+    const { path, source } = solidityOf(bundle);
+    const out = await compile({
+      sources: { [path]: source },
+      version: solcVersionForPragma(source) ?? DEFAULT_SOLC_VERSION,
+      mainFile: path,
+    });
+    const problem = perDeployCompileProblem(out);
+    if (problem) throw new Error(problem);
+    return { path, source };
+  };
+
+  // Per deploy. A wallet that already has the files (it paid before) gets the
+  // template compiled first and is charged only when it compiles, right
+  // before it goes to the Editor to deploy. A first-time buyer's files unlock
+  // only on payment, so they cannot be checked first: the button says so.
   const deployPerUse = () =>
     run("deploy", async () => {
-      await market.recordDeploy(listing);
-      const { path, source } = solidityOf(await loadFiles());
-      setPending(path.split("/").pop() ?? path, source);
+      let ready: { path: string; source: string };
+      if (bought) {
+        ready = await checkCompiles(await loadFiles());
+        await market.recordDeploy(listing);
+      } else {
+        await market.recordDeploy(listing);
+        await refetchAccess();
+        void market.refetchPurchases();
+        ready = solidityOf(await loadFiles());
+      }
+      setPending(ready.path.split("/").pop() ?? ready.path, ready.source);
       onChange();
       void navigate({ to: "/launchkit/editor" });
     });
@@ -706,7 +756,16 @@ function MarketListingView({
         title={listing.name}
         subtitle={listing.description}
       />
-      {market.needsSwitch && listing.price > 0n && (
+      {delisted && (
+        <p
+          role="status"
+          className="mx-5 mt-4 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-muted-foreground sm:mx-8 lg:mx-12"
+        >
+          No longer listed: this is not for sale any more.
+          {unlocked ? " You have it, so its files are still yours to open and download." : ""}
+        </p>
+      )}
+      {market.needsSwitch && listing.price > 0n && !delisted && (
         <p
           role="status"
           className="mx-5 mt-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning sm:mx-8 lg:mx-12"
@@ -880,7 +939,7 @@ function MarketListingView({
             <PriceTag item={listing} className="text-lg" />
             {listing.price > 0n && (
               <p className="mt-2 text-xs text-muted-foreground">
-                {perDeploy ? "Per deploy" : "Pay once, keep forever"}
+                {perDeploy ? PER_DEPLOY_NOTE : "Pay once, keep forever"}
               </p>
             )}
 
@@ -917,15 +976,38 @@ function MarketListingView({
                 </Link>
               )}
 
-              {!market.address ? (
+              {mainnetOnly && mainnetListing ? (
+                <div className="rounded border border-warning/50 bg-warning/10 p-2.5">
+                  <p className="font-mono text-[10.5px] font-bold uppercase text-warning">
+                    Mainnet only
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-foreground">
+                    This template is sold on QIE Mainnet. Buying this testnet copy with test QIE
+                    does not unlock its files.
+                  </p>
+                  <Link
+                    to="/launchkit/marketplace/$listingId"
+                    params={{ listingId: mainnetListing }}
+                    className="mt-2 inline-flex items-center gap-1.5 font-mono text-xs text-primary hover:underline"
+                  >
+                    Open the Mainnet listing
+                  </Link>
+                </div>
+              ) : !market.address ? (
                 <p className="rounded border border-border bg-surface-2 p-2 text-center font-mono text-[10.5px] text-muted-foreground">
                   Connect a wallet to {listing.price === 0n ? "open" : "buy"}
                 </p>
-              ) : perDeploy && !isCreator ? (
+              ) : delisted && !unlocked ? (
+                <p className="rounded border border-border bg-surface-2 p-2 text-center font-mono text-[10.5px] text-muted-foreground">
+                  No longer for sale
+                </p>
+              ) : perDeploy && !isCreator && !delisted ? (
                 <ActionButton primary busy={busy === "deploy"} onClick={deployPerUse} icon={Rocket}>
                   {payLabel(
                     "pay and deploy",
-                    `Pay ${formatPrice(listing.price, listing.currency)} and deploy`,
+                    bought
+                      ? `Check, pay ${formatPrice(listing.price, listing.currency)} and deploy`
+                      : `Pay ${formatPrice(listing.price, listing.currency)} to unlock and deploy`,
                   )}
                 </ActionButton>
               ) : !unlocked ? (
