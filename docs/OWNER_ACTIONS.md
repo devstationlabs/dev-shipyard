@@ -210,3 +210,34 @@ Then:
   with `autoLabeler`, a page read, and string views that work.
 
 Testnet history in the old registries is not carried over.
+
+---
+
+# Server audit (3 December)
+
+Settings and steps from the server-side audit that only the site's owner can
+do: in the Netlify dashboard, at the AI provider or at GitHub. The code side of
+each finding is already in the repository.
+
+## 7. A spend cap at the AI provider (S3)
+
+**Owner action.**
+
+The AI proxy (`/api/ai`) now meters tokens and refuses a wallet, a network or
+everyone once the day's budget is spent. Those counters fail open when Netlify
+Blobs is unavailable, so the provider must be the last line:
+
+- At Fortytwo (the provider `FORTYTWO_API_KEY` belongs to), set a monthly
+  spend limit or a prepaid balance with auto-recharge off. If the key is ever
+  moved to OpenRouter, set the key's credit limit there (Keys, then Edit, then
+  Credit limit).
+- Optional, in Netlify (Site configuration, Environment variables):
+  - `AI_MAX_TOKENS`: output ceiling per reply, default 16384. Raise it only if
+    the App Builder reports replies cut off mid-file; the provider allows up
+    to 235929.
+  - `AI_MAX_INPUT_CHARS`: system prompt plus messages, default 200000.
+  - `AI_TOKENS_PER_WALLET_DAY`: default 400000.
+  - `AI_TOKENS_GLOBAL_DAY`: default 20000000. Set it below what the provider
+    cap allows for a day.
+  - `USAGE_CAP_TOKENS_IP`: tokens for one network (an IPv6 /64), default
+    4000000, sized for a venue behind one address.

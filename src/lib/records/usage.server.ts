@@ -11,6 +11,12 @@
 // Caps can be changed without a deploy through environment variables:
 // USAGE_CAP_<SERVICE>_<GLOBAL|WALLET|IP>, e.g. USAGE_CAP_AI_GLOBAL=5000.
 //
+// "tokens" counts the AI's tokens rather than requests: input plus output,
+// as the provider reports them (api.ai.ts). A request reserves what it could
+// cost before the provider is called and settles to the real figure when the
+// reply ends (takeAmount / adjustUsage). Its caps are AI_TOKENS_GLOBAL_DAY
+// and AI_TOKENS_PER_WALLET_DAY (USAGE_CAP_TOKENS_IP for one network).
+//
 // IP addresses are stored hashed. So are email addresses: "mail" counts each
 // recipient under the hash of its address, in the per-address slot
 // (takeMailQuota), and its per-recipient cap is USAGE_CAP_MAIL_RECIPIENT.
@@ -29,9 +35,11 @@
 // their volume is low and their caps must be exact.
 
 import { docStore, UNCHANGED, utcDay, type DocStore } from "./doc-store.server";
+import { ipBucket } from "../rateLimit.server";
 
 export type Service =
   | "ai"
+  | "tokens"
   | "drip"
   | "sponsor"
   | "publish"
@@ -41,6 +49,7 @@ export type Service =
   | "mail";
 export const SERVICES: readonly Service[] = [
   "ai",
+  "tokens",
   "drip",
   "sponsor",
   "publish",
@@ -58,6 +67,7 @@ export const FAIL_CLOSED: ReadonlySet<Service> = new Set(["drip", "sponsor", "qi
  *  shards, and a per-address cap applies within a shard. */
 export const SHARDS: Record<Service, number> = {
   ai: 4,
+  tokens: 4,
   publish: 2,
   drip: 1,
   sponsor: 1,
@@ -77,6 +87,10 @@ export interface Caps {
 /** Sized for a hackathon: thousands of builders, a few heavy ones. */
 export const DEFAULT_CAPS: Record<Service, Caps> = {
   ai: { global: 4000, perWallet: 150, perIp: 300 },
+  // AI tokens (input + output). A heavy App Builder session is a few hundred
+  // thousand; one network gets ten wallets' worth, since a hackathon venue
+  // shares one address.
+  tokens: { global: 20_000_000, perWallet: 400_000, perIp: 4_000_000 },
   drip: { global: 300, perWallet: 2, perIp: 6 },
   sponsor: { global: 200, perWallet: 4, perIp: 8 },
   publish: { global: 200, perWallet: 15, perIp: 30 },
@@ -95,11 +109,21 @@ export const DEFAULT_CAPS: Record<Service, Caps> = {
   mail: { global: 2000, perWallet: 25, perIp: 25 },
 };
 
+/** The token budgets' own names, documented for the operator. The
+ *  USAGE_CAP_TOKENS_* forms are honoured too. */
+const TOKEN_CAP_ENV = {
+  GLOBAL: "AI_TOKENS_GLOBAL_DAY",
+  WALLET: "AI_TOKENS_PER_WALLET_DAY",
+} as const;
+
 export function capsFor(service: Service, env: NodeJS.ProcessEnv = process.env): Caps {
   const d = DEFAULT_CAPS[service];
-  const read = (name: string, fallback: number) => {
-    const raw = env[`USAGE_CAP_${service.toUpperCase()}_${name}`];
-    const n = raw === undefined ? NaN : Number(raw);
+  const read = (name: "GLOBAL" | "WALLET" | "IP" | "RECIPIENT", fallback: number) => {
+    const raw =
+      service === "tokens" && (name === "GLOBAL" || name === "WALLET")
+        ? (env[TOKEN_CAP_ENV[name]] ?? env[`USAGE_CAP_TOKENS_${name}`])
+        : env[`USAGE_CAP_${service.toUpperCase()}_${name}`];
+    const n = raw === undefined || raw === "" ? NaN : Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : fallback;
   };
   return {
@@ -121,11 +145,16 @@ export type QuotaResult =
   | { ok: true; enforced: boolean }
   | { ok: false; reason: "global" | "wallet" | "ip" | "unavailable"; message: string };
 
-/** IP addresses are kept only as a short hash (sha256, 16 hex). Node's
+/** IP addresses are kept only as a short hash (sha256, 16 hex). An IPv6
+ *  address counts as its /64 (ipBucket), whichever of its addresses called:
+ *  otherwise one subscriber could be a new "address" every request. Node's
  *  crypto is loaded on use: see doc-store.server.ts. */
 export async function hashIp(ip: string): Promise<string> {
   const { createHash } = await import("node:crypto");
-  return createHash("sha256").update(`devstation:${ip}`).digest("hex").slice(0, 16);
+  return createHash("sha256")
+    .update(`devstation:${ipBucket(ip)}`)
+    .digest("hex")
+    .slice(0, 16);
 }
 
 const MESSAGES: Record<Service, Record<"global" | "wallet" | "ip", string>> = {
@@ -133,6 +162,12 @@ const MESSAGES: Record<Service, Record<"global" | "wallet" | "ip", string>> = {
     global: "DevStation's AI has reached today's capacity. It resets at 00:00 UTC.",
     wallet: "This wallet has used today's AI allowance. It resets at 00:00 UTC.",
     ip: "This connection has used today's AI allowance. It resets at 00:00 UTC.",
+  },
+  tokens: {
+    global: "DevStation's AI has used today's token budget. It resets at 00:00 UTC.",
+    wallet:
+      "This wallet has used today's AI token allowance. It resets at 00:00 UTC. Shorter prompts and smaller changes use less of it.",
+    ip: "This connection has used today's AI token allowance. It resets at 00:00 UTC.",
   },
   drip: {
     global: "Today's free test QIE is used up. Try QIE's faucet, or come back after 00:00 UTC.",
@@ -175,12 +210,16 @@ const MESSAGES: Record<Service, Record<"global" | "wallet" | "ip", string>> = {
 const UNAVAILABLE =
   "DevStation cannot check today's limit right now, so nothing was sent. Try again shortly.";
 
-/** Pure: decide and record one use against a day's document. `who.ip` is
- *  the address's hash (hashIp), never the address. */
+/** Pure: decide and record a use of `amount` (one request, or a number of
+ *  tokens) against a day's document. Refused only when a cap is already
+ *  reached: a reservation may take the count past it, and then nothing more
+ *  is let through that day. `who.ip` is the address's hash (hashIp), never
+ *  the address. */
 export function applyUse(
   doc: UsageDoc | null,
   caps: Caps,
   who: { wallet?: string | null; ip?: string | null },
+  amount = 1,
 ): { doc: UsageDoc; refused: "global" | "wallet" | "ip" | null } {
   const d: UsageDoc = doc
     ? {
@@ -200,10 +239,29 @@ export function applyUse(
     d.refused = { ...d.refused, [refused]: (d.refused?.[refused] ?? 0) + 1 };
     return { doc: d, refused };
   }
-  d.total += 1;
-  if (w) d.wallet[w] = (d.wallet[w] ?? 0) + 1;
-  if (i) d.ip[i] = (d.ip[i] ?? 0) + 1;
+  d.total += amount;
+  if (w) d.wallet[w] = (d.wallet[w] ?? 0) + amount;
+  if (i) d.ip[i] = (d.ip[i] ?? 0) + amount;
   return { doc: d, refused: null };
+}
+
+/** Pure: change a recorded use by `delta`, with no cap check: a refund
+ *  (negative; the upstream failed, so nothing was spent) or a reservation
+ *  settled to what was really used (either sign). Never below zero. */
+export function applyAdjust(
+  doc: UsageDoc | null,
+  who: { wallet?: string | null; ip?: string | null },
+  delta: number,
+): UsageDoc {
+  const d: UsageDoc = doc
+    ? { ...doc, wallet: { ...doc.wallet }, ip: { ...doc.ip } }
+    : { total: 0, wallet: {}, ip: {}, refused: {} };
+  const w = who.wallet?.toLowerCase();
+  const i = who.ip ?? undefined;
+  d.total = Math.max(0, d.total + delta);
+  if (w && (delta > 0 || d.wallet[w])) d.wallet[w] = Math.max(0, (d.wallet[w] ?? 0) + delta);
+  if (i && (delta > 0 || d.ip[i])) d.ip[i] = Math.max(0, (d.ip[i] ?? 0) + delta);
+  return d;
 }
 
 /** Pure: give one use back (the upstream failed, so nothing was spent). */
@@ -211,14 +269,7 @@ export function applyRefund(
   doc: UsageDoc | null,
   who: { wallet?: string | null; ip?: string | null },
 ): UsageDoc {
-  if (!doc) return { total: 0, wallet: {}, ip: {}, refused: {} };
-  const d: UsageDoc = { ...doc, wallet: { ...doc.wallet }, ip: { ...doc.ip } };
-  d.total = Math.max(0, d.total - 1);
-  const w = who.wallet?.toLowerCase();
-  const i = who.ip ?? undefined;
-  if (w && d.wallet[w]) d.wallet[w] -= 1;
-  if (i && d.ip[i]) d.ip[i] -= 1;
-  return d;
+  return applyAdjust(doc, who, -1);
 }
 
 /** The shard a request counts in: by wallet, else by address hash. */
@@ -247,12 +298,28 @@ const refusedKey = (service: Service, day: string) => `usage/${day}/${service}-r
  * it fails, value-moving services refuse (reason "unavailable"); the others
  * are allowed (enforced: false) with their other limits still applying.
  */
-export async function takeQuota(
+export function takeQuota(
   service: Service,
   who: { wallet?: string | null; ip?: string | null },
   /** The counters' store; looked up when left out (tests pass their own). */
   usage?: DocStore | null,
 ): Promise<QuotaResult> {
+  return takeAmount(service, who, 1, usage);
+}
+
+/**
+ * As takeQuota, for `amount` units at once: the AI's token reservation.
+ * Refused when a cap is already reached; a reservation that takes the count
+ * past a cap is allowed, and settled later with adjustUsage.
+ */
+export async function takeAmount(
+  service: Service,
+  who: { wallet?: string | null; ip?: string | null },
+  amount: number,
+  usage?: DocStore | null,
+  day: string = utcDay(),
+): Promise<QuotaResult> {
+  const units = Math.max(0, Math.ceil(amount));
   const failClosed = FAIL_CLOSED.has(service);
   const store = usage === undefined ? await docStore("usage") : usage;
   if (!store) {
@@ -263,12 +330,11 @@ export async function takeQuota(
     return { ok: true, enforced: false };
   }
   const caps = shardCaps(service, capsFor(service));
-  const day = utcDay();
   let refused: "global" | "wallet" | "ip" | null = null;
   try {
     const hashed = { wallet: who.wallet, ip: who.ip ? await hashIp(who.ip) : null };
     await store.updateIf<UsageDoc>(usageKey(service, day, shardOf(service, hashed)), (doc) => {
-      const r = applyUse(doc, caps, hashed);
+      const r = applyUse(doc, caps, hashed, units);
       refused = r.refused;
       // A refusal writes nothing to the shared counter.
       return r.refused ? UNCHANGED : r.doc;
@@ -292,20 +358,38 @@ export async function takeQuota(
   return { ok: true, enforced: true };
 }
 
-export async function refundQuota(
+export function refundQuota(
   service: Service,
   who: { wallet?: string | null; ip?: string | null },
   usage?: DocStore | null,
 ): Promise<void> {
+  return adjustUsage(service, who, -1, usage);
+}
+
+/**
+ * Change a day's recorded use by `delta`, with no cap check: a refund
+ * (negative), or a reservation settled to what was really used. `day` is the
+ * day the use was taken on, so a reply that ends after midnight UTC settles
+ * the reservation it made rather than the new day. Errors are logged.
+ */
+export async function adjustUsage(
+  service: Service,
+  who: { wallet?: string | null; ip?: string | null },
+  delta: number,
+  usage?: DocStore | null,
+  day: string = utcDay(),
+): Promise<void> {
+  const change = Math.round(delta);
+  if (!change) return;
   const store = usage === undefined ? await docStore("usage") : usage;
   if (!store) return;
   try {
     const hashed = { wallet: who.wallet, ip: who.ip ? await hashIp(who.ip) : null };
-    await store.update<UsageDoc>(usageKey(service, utcDay(), shardOf(service, hashed)), (doc) =>
-      applyRefund(doc, hashed),
+    await store.update<UsageDoc>(usageKey(service, day, shardOf(service, hashed)), (doc) =>
+      applyAdjust(doc, hashed, change),
     );
   } catch (err) {
-    console.error(`[devstation] usage refund for ${service} failed:`, err);
+    console.error(`[devstation] usage adjustment for ${service} failed:`, err);
   }
 }
 

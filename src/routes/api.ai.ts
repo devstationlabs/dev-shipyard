@@ -1,7 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
-import { refundQuota, takeQuota } from "@/lib/records/usage.server";
+import { adjustUsage, refundQuota, takeAmount, takeQuota } from "@/lib/records/usage.server";
+import { utcDay } from "@/lib/records/doc-store.server";
 import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import {
+  aiLimits,
+  checkChatBody,
+  estimateTokens,
+  maxBodyBytes,
+  meterStream,
+  tokensUsed,
+  type ChatMessage,
+} from "@/lib/ai-budget.server";
 
 // Server-side AI proxy, the only way the web app reaches a model.
 //
@@ -21,12 +31,18 @@ import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-acces
 // would let anyone burn that key's entire budget. Both a per-IP and a global
 // cap apply; neither is a hard distributed guarantee (see that module's
 // header comment), but it closes the "loop a curl command forever" case.
+//
+// What a request may cost is bounded too (ai-budget.server.ts): the input
+// (AI_MAX_INPUT_CHARS, and a smaller ceiling on the system prompt), the
+// output (AI_MAX_TOKENS), and the day's tokens, per wallet and for everyone
+// (AI_TOKENS_PER_WALLET_DAY, AI_TOKENS_GLOBAL_DAY): a request reserves its
+// most possible cost before the provider is called, is refused when the
+// budget is already spent, and settles to the provider's reported usage when
+// the reply ends.
 const PER_IP_LIMIT = 20;
 const PER_WALLET_LIMIT = 20;
 const GLOBAL_LIMIT = 300;
 const WINDOW_MS = 5 * 60 * 1000;
-/** The App Builder's largest prompts are a few hundred KB of project files. */
-const MAX_BODY_BYTES = 1_000_000;
 
 interface ServerConfig {
   endpoint: string;
@@ -64,37 +80,20 @@ function configProblem(c: ServerConfig): string | null {
   return null;
 }
 
-// The App Builder must return the COMPLETE contents of every file it changes,
-// and a generated app.js alone is ~2800 tokens. At 4096 a reply rewriting two
-// or three files was cut off mid-function, saved as a broken file, and
-// surfaced to the user as "needs another pass" with nothing they could do
-// about it. Sized for a few complete files rather than one.
-// A real app is 15+ complete files: measured: a swap app truncated mid-run at
-// 16000 and surfaced as "needs another pass", so the ceiling is well above
-// what one app costs.
-//
-// It is a ceiling, not a target: a reply ends when the answer does. Fortytwo
-// rejects any max_tokens above 235,929 for qwen/qwen3.8-27b ("must be an
-// integer from 1 to 235929", checked live), and the model's whole window is
-// about 262k tokens, so that is the most one reply can ever be. A larger
-// AI_MAX_TOKENS is clamped to it rather than failing every request.
-const FORTYTWO_MAX_OUTPUT_TOKENS = 235_929;
-function maxTokens(): number {
-  const configured = Number(process.env.AI_MAX_TOKENS ?? FORTYTWO_MAX_OUTPUT_TOKENS);
-  if (!Number.isFinite(configured) || configured < 1) return FORTYTWO_MAX_OUTPUT_TOKENS;
-  return Math.min(Math.floor(configured), FORTYTWO_MAX_OUTPUT_TOKENS);
-}
+// The output ceiling (AI_MAX_TOKENS) is 16384 by default: the App Builder
+// returns complete files, and a reply rewriting a few of them fits. A whole
+// 15-file app in one reply can need more (one truncated at 16000 and
+// surfaced as "needs another pass"); an operator who wants that raises
+// AI_MAX_TOKENS, up to the provider's own maximum (see ai-budget.server.ts).
+// It is a ceiling, not a target: a reply ends when the answer does. Every
+// token is charged against the daily token budgets either way.
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-interface ChatBody {
-  system?: unknown;
-  messages?: unknown;
-}
 
 async function upstreamRequest(
   c: ServerConfig,
   system: string,
-  messages: unknown[],
+  messages: ChatMessage[],
+  maxTokens: number,
   signal: AbortSignal,
 ) {
   const body = JSON.stringify({
@@ -103,7 +102,7 @@ async function upstreamRequest(
     temperature: 0.2,
     stream: true,
     stream_options: { include_usage: true },
-    max_tokens: maxTokens(),
+    max_tokens: maxTokens,
     // Qwen reasons before it answers, and reasoning streams as deltas with no
     // content. On a large prompt that is minutes of silence, which a
     // serverless host kills before the first visible token (seen with an
@@ -166,8 +165,10 @@ export const Route = createFileRoute("/api/ai")({
             { status: 401 },
           );
         }
+        const limits = aiLimits();
+        const bodyCap = maxBodyBytes(limits);
         const declared = Number(request.headers.get("content-length") ?? 0);
-        if (declared > MAX_BODY_BYTES) {
+        if (declared > bodyCap) {
           return Response.json(
             { error: { message: "That request is too large." } },
             { status: 413 },
@@ -211,25 +212,52 @@ export const Route = createFileRoute("/api/ai")({
         }
 
         const raw = await request.text().catch(() => "");
-        if (raw.length > MAX_BODY_BYTES) {
+        if (Buffer.byteLength(raw) > bodyCap) {
           return Response.json(
             { error: { message: "That request is too large." } },
             { status: 413 },
           );
         }
-        let body: ChatBody | null = null;
+        let body: unknown = null;
         try {
-          body = JSON.parse(raw) as ChatBody;
+          body = JSON.parse(raw);
         } catch {
           body = null;
         }
-        const system = typeof body?.system === "string" ? body.system : "";
-        const messages = Array.isArray(body?.messages) ? body.messages : [];
+        const chat = checkChatBody(body, limits);
+        if (!chat.ok) {
+          return Response.json(
+            { ok: false, reason: "invalid_body", error: { message: chat.message } },
+            { status: chat.status },
+          );
+        }
+
+        // Today's token budget, before anything is sent: the most this
+        // request can cost (its input, estimated, plus its output ceiling) is
+        // reserved, and refused when the wallet's, the network's or everyone's
+        // budget is already spent. Settled to the real figure below.
+        const who = { wallet: owner, ip };
+        const day = utcDay();
+        const reserved = estimateTokens(chat.inputChars) + chat.maxTokens;
+        const budget = await takeAmount("tokens", who, reserved, undefined, day);
+        if (!budget.ok) {
+          return Response.json(
+            {
+              ok: false,
+              reason: `quota_tokens_${budget.reason}`,
+              error: { message: budget.message },
+            },
+            { status: 429 },
+          );
+        }
+        // What was written against the budget, to settle or give back.
+        const held = budget.enforced ? reserved : 0;
+        const releaseTokens = () => adjustUsage("tokens", who, -held, undefined, day);
 
         // Today's capacity, the same on every instance (records/usage.server).
-        const who = { wallet: owner, ip };
         const quota = await takeQuota("ai", who);
         if (!quota.ok) {
+          await releaseTokens();
           return Response.json(
             { ok: false, reason: `quota_${quota.reason}`, error: { message: quota.message } },
             { status: 429 },
@@ -238,10 +266,16 @@ export const Route = createFileRoute("/api/ai")({
 
         let upstream: Response;
         try {
-          upstream = await upstreamRequest(c, system, messages, request.signal);
+          upstream = await upstreamRequest(
+            c,
+            chat.system,
+            chat.messages,
+            chat.maxTokens,
+            request.signal,
+          );
         } catch (err) {
           // Nothing was spent upstream: give the use back.
-          await refundQuota("ai", who);
+          await Promise.all([refundQuota("ai", who), releaseTokens()]);
           // The provider's or the network's own error stays in the log: it
           // can name hosts, models and account details.
           console.error("[devstation] AI upstream request failed:", err);
@@ -252,7 +286,7 @@ export const Route = createFileRoute("/api/ai")({
         }
 
         if (!upstream.ok || !upstream.body) {
-          await refundQuota("ai", who);
+          await Promise.all([refundQuota("ai", who), releaseTokens()]);
           const text = await upstream.text().catch(() => "");
           console.error(
             `[devstation] AI upstream answered ${upstream.status}: ${text.slice(0, 500)}`,
@@ -266,8 +300,13 @@ export const Route = createFileRoute("/api/ai")({
         }
 
         // Stream the provider's SSE straight through; the client parses it by
-        // its OpenAI-format deltas.
-        return new Response(upstream.body, {
+        // its OpenAI-format deltas. The usage chunk the provider sends last
+        // (stream_options.include_usage) settles the reservation; without
+        // one, the input and the streamed text are estimated (chars / 4).
+        const metered = meterStream(upstream.body, (usage) =>
+          adjustUsage("tokens", who, tokensUsed(usage, chat.inputChars) - held, undefined, day),
+        );
+        return new Response(metered, {
           status: 200,
           headers: {
             "content-type": "text/event-stream; charset=utf-8",

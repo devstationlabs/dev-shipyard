@@ -85,9 +85,9 @@ describe("reply length", () => {
     return body.max_tokens;
   }
 
-  test("defaults to Fortytwo's maximum for Qwen", async () => {
+  test("defaults to 16384, not the model's whole output window", async () => {
     delete process.env.AI_MAX_TOKENS;
-    expect(await sentMaxTokens()).toBe(235_929);
+    expect(await sentMaxTokens()).toBe(16_384);
   });
 
   test("a larger setting is clamped rather than rejected upstream", async () => {
