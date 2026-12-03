@@ -121,8 +121,8 @@ owner's full checklist.
   `GITHUB_CLIENT_SECRET`) the **Production** deploy context only, not "All",
   so deploy previews and branch deploys, which build code from pull
   requests, never hold them. See `docs/OWNER_ACTIONS.md`.
-- **`RESEND_API_KEY` and `MAIL_FROM`**, or nobody can register for the
-  hackathon site (see [Remix IDE and hackathons](#remix-ide-and-hackathons)).
+- **`RESEND_API_KEY`** (and `MAIL_FROM` if the default sender is not
+  yours), or nobody can register for the hackathon site (see [Remix IDE and hackathons](#remix-ide-and-hackathons)).
 - **`NETLIFY_SITE_TOKEN`**, or published apps are stored but never open (see
   [Published apps](#published-apps)).
 
