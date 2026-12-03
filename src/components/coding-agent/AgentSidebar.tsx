@@ -109,18 +109,15 @@ export function AgentSidebar({
     <aside
       aria-label="Coding Agent"
       className={cn(
-        "flex h-full shrink-0 flex-col bg-[color-mix(in_oklab,var(--surface)_55%,var(--background))]",
+        "flex h-full shrink-0 flex-col bg-background",
         wide ? "w-full" : "w-[264px] border-r border-border",
       )}
     >
       <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
         <a href={AGENT_PATH} className="flex min-w-0 flex-1 items-center gap-2.5">
-          <LogoMark className="h-7 w-7 shrink-0" />
-          <span className="min-w-0">
-            <span className="block truncate text-[14.5px] font-semibold tracking-tight text-foreground">
-              Dev<span className="text-primary">Station</span>
-            </span>
-            <span className="agent-label block !text-[9.5px]">Coding Agent</span>
+          <LogoMark className="h-6 w-6 shrink-0" />
+          <span className="min-w-0 truncate text-[16px] font-medium text-foreground">
+            Coding Agent
           </span>
         </a>
         {onFold && (
@@ -128,7 +125,7 @@ export function AgentSidebar({
             onClick={onFold}
             aria-label={wide ? "Close menu" : "Hide the sidebar"}
             title={wide ? "Close menu" : "Hide the sidebar"}
-            className="rounded-lg p-1.5 text-meta transition hover:bg-surface-2 hover:text-foreground"
+            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
           >
             <PanelLeftClose className="h-4 w-4" />
           </button>
@@ -138,21 +135,21 @@ export function AgentSidebar({
       <div className="space-y-1.5 px-3">
         {onNew ? (
           <button onClick={onNew} className={newButton}>
-            <NewIcon /> New project
+            <Plus className="h-4 w-4" /> New project
           </button>
         ) : (
           <a href={AGENT_PATH} className={newButton}>
-            <NewIcon /> New project
+            <Plus className="h-4 w-4" /> New project
           </a>
         )}
-        <label className="flex h-9 items-center gap-2 rounded-xl px-3 text-meta transition focus-within:bg-surface-2 hover:bg-surface-2/60">
+        <label className="flex h-9 items-center gap-2 rounded-[10px] border border-border bg-surface px-3 text-meta transition focus-within:border-foreground/30">
           <Search className="h-4 w-4 shrink-0" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search projects"
             aria-label="Search projects"
-            className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-meta focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground placeholder:text-meta focus:outline-none"
           />
         </label>
         <NavItem
@@ -166,7 +163,7 @@ export function AgentSidebar({
 
       <div className="mt-4 flex items-center justify-between px-5 pb-1.5">
         <span className="agent-label">Projects</span>
-        <span className="font-mono text-[10.5px] text-meta">{projects.length}</span>
+        <span className="font-mono text-[11px] text-meta">{projects.length}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {projects.length === 0 ? (
@@ -191,7 +188,9 @@ export function AgentSidebar({
           <>
             <NavItem icon={CreditCard} href={agentPath("credits")} active={current === "credits"}>
               Credits
-              <span className="ml-auto truncate font-mono text-[10.5px] text-meta">{plan}</span>
+              <span className="ml-auto truncate font-mono text-[11px] font-normal text-meta">
+                {plan}
+              </span>
             </NavItem>
             <NavItem icon={Plug} href={agentPath("connections")} active={current === "connections"}>
               Connected accounts
@@ -233,11 +232,11 @@ export function AgentSidebar({
           <a
             href={agentPath("account")}
             className={cn(
-              "flex items-center gap-2.5 rounded-xl p-1.5 transition hover:bg-surface-2",
+              "flex items-center gap-2.5 rounded-[10px] p-1.5 transition hover:bg-surface-2",
               current === "account" && "bg-surface-2",
             )}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary/80 to-primary-hover text-[12px] font-semibold text-primary-foreground">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-foreground text-[12px] font-medium text-background">
               {initials(account)}
             </span>
             <span className="min-w-0 flex-1">
@@ -250,7 +249,7 @@ export function AgentSidebar({
         ) : (
           <button
             onClick={onSignIn}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-foreground px-4 py-2 text-[13px] font-medium text-background transition hover:opacity-90"
+            className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-foreground px-4 py-2 text-[13.5px] font-medium text-background transition hover:opacity-90"
           >
             <LogIn className="h-4 w-4" /> Sign in
           </button>
@@ -266,16 +265,9 @@ export function AgentSidebar({
   );
 }
 
+/** The template's primary button, full width. */
 const newButton =
-  "flex h-10 w-full items-center gap-2.5 rounded-xl border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground shadow-sm shadow-black/20 transition hover:border-primary/40 hover:bg-surface-2";
-
-function NewIcon() {
-  return (
-    <span className="flex h-5 w-5 items-center justify-center rounded-md bg-primary text-primary-foreground">
-      <Plus className="h-3.5 w-3.5" />
-    </span>
-  );
-}
+  "flex h-10 w-full items-center gap-2 rounded-[10px] bg-foreground px-3 text-[13.5px] font-medium text-background transition hover:bg-foreground/90";
 
 function ProjectRow({
   project: p,
@@ -295,16 +287,16 @@ function ProjectRow({
           p.liveUrl ? "bg-success" : active ? "bg-primary" : "bg-border",
         )}
       />
-      <span className="min-w-0 flex-1 truncate text-[13px]">{p.name}</span>
+      <span className="min-w-0 flex-1 truncate text-[13.5px]">{p.name}</span>
       {p.liveUrl && <Globe className="h-3 w-3 shrink-0 text-meta" aria-label="Published" />}
-      <span className="shrink-0 font-mono text-[10.5px] text-meta">{ago(p.updatedAt)}</span>
+      <span className="shrink-0 font-mono text-[11px] text-meta">{ago(p.updatedAt)}</span>
     </>
   );
   const cls = cn(
-    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition",
+    "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition",
     active
       ? "bg-surface-2 text-foreground"
-      : "text-foreground/80 hover:bg-surface-2/60 hover:text-foreground",
+      : "text-muted-foreground hover:bg-surface hover:text-foreground",
   );
   return onOpen ? (
     <button onClick={() => onOpen(p.id)} className={cls} aria-current={active ? "page" : undefined}>
@@ -333,10 +325,10 @@ function NavItem({
   dot?: boolean;
 }) {
   const cls = cn(
-    "relative flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition",
+    "relative flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] font-medium transition",
     active
       ? "bg-surface-2 text-foreground"
-      : "text-muted-foreground hover:bg-surface-2/60 hover:text-foreground",
+      : "text-muted-foreground hover:bg-surface hover:text-foreground",
   );
   const inner = (
     <>

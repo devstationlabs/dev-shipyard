@@ -160,7 +160,7 @@ export function BuildersDialog({
                 .writeText(link)
                 .then(done, () => toast.error("Copy the link above by hand."));
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 text-[14.5px] font-medium text-primary-foreground transition hover:bg-primary-hover"
+            className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-foreground py-3 text-[14.5px] font-medium text-background transition hover:bg-foreground/90"
           >
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             {copied ? "Copied" : "Copy invite link"}

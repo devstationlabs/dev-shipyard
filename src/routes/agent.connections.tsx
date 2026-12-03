@@ -50,7 +50,7 @@ function ConnectionsPage() {
           <p className="text-[14.5px]">Sign in with your email to connect your accounts.</p>
           <button
             onClick={() => setSigningIn(true)}
-            className="mt-4 rounded-full bg-primary px-5 py-2 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover"
+            className="mt-4 rounded-[10px] bg-foreground px-5 py-2 text-[14px] font-medium text-background hover:bg-foreground/90"
           >
             Sign in
           </button>

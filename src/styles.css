@@ -723,74 +723,99 @@ html {
 }
 
 /*
- * The Coding Agent (/agent) is an app of its own inside the console: an agent
- * workspace with a sidebar of projects, the conversation and the live app.
- * Near-black surfaces lifted by translucent white, hairline borders, softer
- * 10-14px corners and pill buttons, DevStation's orange as the one accent.
+ * The Coding Agent (/agent, "Roots") is an app of its own inside DevStation,
+ * styled after the Agent Kit template: flat layered near-blacks, hairline
+ * borders, Geist with Geist Mono for bracketed taglines, white primary
+ * buttons with a chevron, 10-16px corners, and one accent used sparingly
+ * (Agent Kit's sky blue is DevStation's orange here). Agent Kit's layers sit
+ * on #090909; here they sit on DevStation's #191919, each one lifted by the
+ * same step as in the template.
+ *
  * The root layout puts `agent-app` on <html> while an /agent page is open, so
- * menus and dialogs rendered in portals pick it up too. Dark only: the light
- * theme keeps its own tokens.
+ * menus and dialogs rendered in portals pick it up too, and nothing outside
+ * /agent changes. Dark only: the light theme keeps its own tokens.
  */
 html.agent-app {
-  --ds-radius-lg: 8px;
-  --ds-radius-xl: 11px;
-  --ds-radius-2xl: 14px;
+  --ds-radius-lg: 10px;
+  --ds-radius-xl: 12px;
+  --ds-radius-2xl: 16px;
+  --font-sans: "Geist", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
+}
+html.agent-app body {
+  font-family: var(--font-sans);
+  letter-spacing: 0.008em;
 }
 html.agent-app:not(.light) {
+  /* bg/primary, bg/secondary, bg/tertiary, bg/quaternary */
   --background: #191919;
-  --surface: #1f1f1e;
-  --surface-2: #2a2a28;
-  --border: #2f2f2d;
-  --input: #1f1f1e;
-  --card: #1f1f1e;
-  --popover: #222221;
-  --foreground: #ecece7;
-  --card-foreground: #ecece7;
-  --popover-foreground: #ecece7;
-  --muted: #2a2a28;
-  --muted-foreground: #a6a69e;
-  --meta: #76766f;
+  --surface: #202020;
+  --surface-2: #282828;
+  --surface-3: #303030;
+  --border: #282828;
+  --input: #202020;
+  --card: #202020;
+  --popover: #202020;
+  /* text/primary, text/secondary, text/tertiary */
+  --foreground: #fafafa;
+  --card-foreground: #fafafa;
+  --popover-foreground: #fafafa;
+  --muted: #282828;
+  --muted-foreground: #939393;
+  --meta: #6c6c6c;
 }
 
-/* The glow behind the agent's first prompt: a soft orange ring. */
-.agent-glow {
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 520px;
-  pointer-events: none;
-  background:
-    radial-gradient(closest-side, transparent 62%, rgb(230 126 34 / 0.14) 72%, transparent 80%),
-    radial-gradient(closest-side, rgb(230 126 34 / 0.08), transparent 70%);
-  filter: blur(6px);
-  mask-image: linear-gradient(to bottom, transparent, black 30%, black 70%, transparent);
+/* "[ CODING AGENT ]": Geist Mono, uppercase, in brackets, the template's
+   tagline above a heading. */
+.agent-tagline {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
 }
-/* A faint grid under the hero, fading out at the edges. */
-.agent-grid {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black, transparent 75%);
+.agent-tagline::before {
+  content: "[ ";
 }
-html.light .agent-grid {
-  background-image:
-    linear-gradient(to right, rgb(0 0 0 / 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(0 0 0 / 0.04) 1px, transparent 1px);
+.agent-tagline::after {
+  content: " ]";
 }
-/* Mono labels in brackets, the agent's section headings. */
+/* A small mono label without brackets (list headings in the sidebar). */
 .agent-label {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--meta);
 }
-/* A glass panel: translucent white over the page, blurred. */
+/* Headings: Geist at regular weight, tight. */
+.agent-display {
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  color: var(--foreground);
+}
+/* A chip in the accent at 8%, as the template's skill chips. */
+.agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 5px;
+  border: 1px solid color-mix(in oklab, var(--primary) 22%, transparent);
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+  color: var(--primary);
+  padding: 2px 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+.agent-chip:hover {
+  background: color-mix(in oklab, var(--primary) 16%, transparent);
+}
+/* Kept for older markup: a solid surface (the template has no glass). */
 .agent-glass {
-  background: color-mix(in oklab, var(--surface) 72%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--surface);
 }

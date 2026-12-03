@@ -178,14 +178,13 @@ export function ModelButton({
       onClick={onClick}
       title="Select model"
       className={cn(
-        "inline-flex shrink-0 items-center gap-2 border border-border text-foreground/90 transition hover:border-primary/40 hover:text-foreground",
-        compact
-          ? "h-8 rounded-full px-3 text-[12px]"
-          : "h-8 rounded-full bg-surface-2/50 px-3 text-[12.5px]",
+        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-muted-foreground transition hover:bg-surface-2 hover:text-foreground",
+        compact ? "text-[12.5px]" : "text-[13px]",
       )}
     >
-      <ModelLogo id={value} className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+      <ModelLogo id={value} className="h-3.5 w-3.5" />
       {modelLabel(value)}
+      <ChevronDown className="h-3.5 w-3.5 opacity-70" />
     </button>
   );
 }
@@ -206,15 +205,13 @@ export function ModeButton({
       onClick={onClick}
       title="Build or plan first"
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 border border-border text-foreground/90 transition hover:border-primary/40 hover:text-foreground",
-        compact
-          ? "h-8 rounded-full px-3 text-[12px]"
-          : "h-8 rounded-full bg-surface-2/50 px-3 text-[12.5px]",
-        value === "plan" && "border-primary/50 text-primary",
+        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-muted-foreground transition hover:bg-surface-2 hover:text-foreground",
+        compact ? "text-[12.5px]" : "text-[13px]",
+        value === "plan" && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
       )}
     >
       {value === "plan" ? "Plan" : "Build"}
-      <ChevronDown className="h-3.5 w-3.5" />
+      <ChevronDown className="h-3.5 w-3.5 opacity-70" />
     </button>
   );
 }

@@ -118,7 +118,7 @@ function CookiePolicy() {
         </p>
         <button
           onClick={() => manage(true)}
-          className="mt-4 rounded-full bg-primary px-5 py-2.5 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover"
+          className="mt-4 rounded-[10px] bg-foreground px-5 py-2.5 text-[13.5px] font-medium text-background hover:bg-foreground/90"
         >
           Cookie preferences
         </button>

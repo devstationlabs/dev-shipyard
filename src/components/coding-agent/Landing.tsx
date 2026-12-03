@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  ArrowRight,
-  ArrowUpRight,
   Bell,
+  ChevronRight,
   Coins,
   Ellipsis,
   Globe,
@@ -18,7 +17,7 @@ import { APP_TEMPLATES, type AppTemplate } from "@/lib/coding-agent/app-template
 import { ago } from "@/lib/coding-agent/steps";
 import { greeting } from "@/lib/coding-agent/greeting";
 import { cn } from "@/lib/utils";
-import { Dropdown, MenuItem, RoundButton } from "./primitives";
+import { Dropdown, MenuItem, RoundButton, primaryButton, secondaryButton } from "./primitives";
 import { ProjectThumb, RemoteThumb, TemplateThumb } from "./ProjectThumb";
 import {
   templateSnapshot,
@@ -26,10 +25,11 @@ import {
   type CommunityTemplate,
 } from "@/lib/coding-agent/community-templates";
 
-// The first screen, laid out the way Base44 opens: a greeting, one big prompt,
-// and underneath it your work as large cards with a picture of each app, with
-// a Templates tab beside it. The menu, the bell and your workspace sit in the
-// bar along the top.
+// The first screen, after the Agent Kit template: a bracketed tagline, a large
+// two-tone heading (the greeting, then the question in grey), one prompt in a
+// framed card with ready-made asks as chips, the three steps for a first
+// visit, and your work as large cards with a picture of each app, with the
+// templates beside it.
 
 export type HomeTab = "recent" | "templates";
 
@@ -65,15 +65,15 @@ const SUGGESTIONS: { label: string; prompt: string; icon: typeof Coins }[] = [
 const STEPS = [
   {
     title: "Describe it",
-    body: "Say what the app should do, in plain words, or start from a template.",
+    body: "You set the direction, in plain words, or start from a template.",
   },
   {
-    title: "Watch it build",
-    body: "The agent writes, runs and tests the code in its own sandbox, and shows the live preview.",
+    title: "Let your agent build",
+    body: "It writes, runs and tests the code in its own sandbox, with the live preview beside it.",
   },
   {
     title: "Publish",
-    body: "Put it at its own address on DevStation, push it to GitHub, or list it on the showcase.",
+    body: "Live at its own address on DevStation, pushed to GitHub, or listed on the showcase.",
   },
 ];
 
@@ -134,194 +134,273 @@ export function Landing({
   );
   const community = useCommunityTemplates();
 
+  const goTemplates = () => {
+    onTab("templates");
+    document.getElementById("agent-work")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <div data-agent-home className="relative h-full overflow-y-auto">
-      <header className="sticky top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-background/70 px-3 py-2.5 backdrop-blur-md sm:px-5">
-        <div>
+      <header className="sticky top-0 z-20 border-b border-border bg-background">
+        <div className="flex h-[60px] items-center gap-3 px-4 sm:px-6">
           <RoundButton
             onClick={onMenu}
             label="Menu"
             icon={Menu}
-            className={cn("bg-transparent", sidebarShown && "lg:hidden")}
+            className={cn(sidebarShown && "lg:hidden")}
           />
-        </div>
-        <a
-          href="/agent"
-          className={cn("flex items-center gap-2", sidebarShown && "lg:invisible")}
-          aria-label="DevStation Coding Agent"
-        >
-          <LogoMark className="h-7 w-7 sm:h-8 sm:w-8" />
-          <span className="text-[18.5px] font-semibold tracking-tight text-foreground sm:text-[20.5px]">
-            Dev<span className="text-primary">Station</span>
-          </span>
-        </a>
-        <div className="flex items-center justify-end gap-2">
-          <RoundButton
-            onClick={onNews}
-            label="Updates"
-            icon={Bell}
-            dot={newsDot}
-            className="bg-transparent"
-          />
-          {account ? (
-            <button
-              onClick={onAccount}
-              aria-label="Your account"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-primary/80 to-primary-hover text-[12.5px] font-semibold text-primary-foreground"
-            >
-              {initials(account)}
-            </button>
-          ) : (
-            <button
-              onClick={onSignIn}
-              className="h-9 whitespace-nowrap rounded-full bg-foreground px-4 text-[13px] font-medium text-background hover:opacity-85"
-            >
-              Sign in
-            </button>
-          )}
+          <a
+            href="/agent"
+            className={cn("flex items-center gap-2.5", sidebarShown && "lg:hidden")}
+            aria-label="DevStation Coding Agent"
+          >
+            <LogoMark className="h-6 w-6" />
+            <span className="text-[16px] font-medium text-foreground">Coding Agent</span>
+          </a>
+          <div className="ml-auto flex items-center gap-2">
+            <RoundButton onClick={onNews} label="Updates" icon={Bell} dot={newsDot} />
+            {account ? (
+              <button
+                onClick={onAccount}
+                aria-label="Your account"
+                className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-foreground text-[12.5px] font-medium text-background"
+              >
+                {initials(account)}
+              </button>
+            ) : (
+              <button onClick={onSignIn} className={cn(primaryButton, "h-9 px-4")}>
+                Sign in <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      <section className="relative isolate">
-        <div className="agent-grid -z-10" aria-hidden />
-        <div className="agent-glow -z-10" aria-hidden />
-        <div className="mx-auto w-full max-w-3xl px-4 pb-12 pt-[5vh] sm:px-6">
-          <div className="flex justify-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/60 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground backdrop-blur">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_8px_rgb(230_126_34/0.9)]" />
-              Coding Agent
-              <span className="text-meta">·</span>
-              <span className="text-meta">apps and contracts on QIE</span>
-            </span>
-          </div>
-          <h1
-            className={cn(
-              "mt-6 text-center text-[34px] font-semibold leading-[1.08] tracking-[-0.03em] text-foreground transition-opacity duration-500 sm:text-[50px]",
-              hello ? "opacity-100" : "opacity-0",
-            )}
-          >
-            {hello?.hello ?? "Hi there"}
-            <span className="text-primary">{hello?.mark ?? "."}</span>
-            <br />
-            <span className="bg-gradient-to-b from-foreground to-foreground/55 bg-clip-text text-transparent">
-              {hello?.ask ?? "What will you build next?"}
-            </span>
-          </h1>
-          <p className="mx-auto mt-4 max-w-lg text-center text-[14px] leading-6 text-muted-foreground">
-            Describe it. The agent writes the code in a sandbox of its own, runs it, and shows you
-            the live app. Publish it to its own address when it is ready.
+      <section className="mx-auto w-full max-w-[1180px] px-4 pb-16 pt-12 sm:px-6 sm:pt-20 lg:px-10">
+        <p className="agent-tagline">Coding Agent, built on QIE</p>
+        <h1
+          className={cn(
+            "agent-display mt-5 max-w-4xl text-[40px] transition-opacity duration-500 sm:text-[56px] lg:text-[68px]",
+            hello ? "opacity-100" : "opacity-0",
+          )}
+        >
+          {hello?.hello ?? "Hi there"}
+          {hello?.mark ?? "."}{" "}
+          <span className="text-meta">{hello?.ask ?? "What will you build next?"}</span>
+        </h1>
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
+          <p className="max-w-xl text-[15.5px] leading-[1.6] text-muted-foreground sm:text-[16px]">
+            Describe it, and the agent writes the code in a sandbox of its own, runs it and shows
+            you the live app. Publish it to its own address when it is ready.
           </p>
-          <div className="mt-8">{composer}</div>
-          {below && <div className="mt-2">{below}</div>}
+          <button
+            onClick={goTemplates}
+            className="inline-flex items-center gap-1 text-[15px] font-medium text-muted-foreground transition hover:text-foreground"
+          >
+            Start from a template <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-10 rounded-[24px] border border-border bg-surface p-2 sm:p-3">
+          {composer}
           {onSuggest && (
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
+            <div className="flex flex-wrap items-center gap-2 px-2 pb-1 pt-3">
+              <span className="agent-label mr-1">Try</span>
+              {SUGGESTIONS.map((sg) => (
                 <button
-                  key={s.label}
+                  key={sg.label}
                   type="button"
-                  onClick={() => onSuggest(s.prompt)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/50 px-3 py-1.5 text-[12.5px] text-muted-foreground backdrop-blur transition hover:border-primary/40 hover:text-foreground"
+                  onClick={() => onSuggest(sg.prompt)}
+                  className="agent-chip"
                 >
-                  <s.icon className="h-3.5 w-3.5 text-primary/90" />
-                  {s.label}
+                  <sg.icon className="h-3.5 w-3.5" />
+                  {sg.label}
                 </button>
               ))}
             </div>
           )}
-          {recent.length === 0 && (
-            <ol className="mt-12 grid gap-3 sm:grid-cols-3">
+        </div>
+        {below && <div className="mt-3">{below}</div>}
+      </section>
+
+      {recent.length === 0 && (
+        <section className="border-t border-border">
+          <div className="mx-auto w-full max-w-[1180px] px-4 py-16 sm:px-6 lg:px-10">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <h2 className="agent-display max-w-2xl text-[32px] sm:text-[44px]">
+                You bring the idea &amp; let your agent build
+              </h2>
+              <p className="max-w-sm text-[15px] leading-[1.6] text-muted-foreground">
+                Say what you want. The agent writes it, runs it and tests it, then puts it live for
+                you.
+              </p>
+            </div>
+            <ol className="mt-10 grid gap-2 md:grid-cols-3">
               {STEPS.map((step, i) => (
-                <li
-                  key={step.title}
-                  className="rounded-2xl border border-border bg-surface/50 p-4 backdrop-blur"
-                >
-                  <span className="font-mono text-[10.5px] text-primary">0{i + 1}</span>
-                  <p className="mt-1.5 text-[13.5px] font-medium text-foreground">{step.title}</p>
-                  <p className="mt-1 text-[12.5px] leading-5 text-muted-foreground">{step.body}</p>
+                <li key={step.title} className="flex flex-col rounded-2xl bg-surface p-5 sm:p-6">
+                  <p className="text-[14px] text-foreground">
+                    0{i + 1} / {step.title}
+                  </p>
+                  <div className="mt-5 flex-1 rounded-xl bg-background p-3 sm:p-4">
+                    <StepArt step={i} />
+                  </div>
+                  <p className="mt-5 text-[14px] leading-6 text-muted-foreground">{step.body}</p>
                 </li>
               ))}
             </ol>
-          )}
+          </div>
+        </section>
+      )}
+
+      <section id="agent-work" className="scroll-mt-[60px] border-t border-border">
+        <div className="mx-auto w-full max-w-[1180px] px-4 pb-20 pt-14 sm:px-6 lg:px-10">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="agent-tagline">Your work</p>
+              <h2 className="agent-display mt-3 text-[30px] sm:text-[40px]">
+                {tab === "recent" ? "Projects" : "Templates"}
+              </h2>
+            </div>
+            <div className="inline-flex items-center gap-0.5 rounded-[10px] border border-border bg-surface p-0.5">
+              <TabButton active={tab === "recent"} onClick={() => onTab("recent")}>
+                Projects
+                {recent.length > 0 && (
+                  <span className="ml-1.5 font-mono text-[11px] text-meta">{recent.length}</span>
+                )}
+              </TabButton>
+              <TabButton active={tab === "templates"} onClick={() => onTab("templates")}>
+                Templates
+              </TabButton>
+            </div>
+          </div>
+
+          <div className="mt-8">
+            {tab === "recent" ? (
+              recent.length === 0 ? (
+                <div className="rounded-[24px] border border-border bg-surface px-6 py-14 text-center">
+                  <p className="agent-display text-[24px]">Nothing here yet</p>
+                  <p className="mx-auto mt-2 max-w-sm text-[14.5px] leading-6 text-muted-foreground">
+                    Describe something above, or start from a template. Every project you start
+                    shows up here with a picture of the app.
+                  </p>
+                  <button
+                    onClick={() => onTab("templates")}
+                    className={cn(primaryButton, "mt-6 h-10 px-4")}
+                  >
+                    Browse templates <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {recent.map((p) => (
+                    <ProjectCard
+                      key={p.id}
+                      project={p}
+                      onOpen={() => onOpen(p.id)}
+                      onRemix={() => onRemix(p.id)}
+                      onDelete={() => onDelete(p.id)}
+                    />
+                  ))}
+                </div>
+              )
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {community.map((t) => (
+                  <TemplateCard
+                    key={t.id}
+                    name={t.name}
+                    blurb={t.blurb}
+                    badge="Community"
+                    onOpen={() => onCommunityTemplate(t)}
+                    picture={
+                      <RemoteThumb
+                        name={t.name}
+                        cacheKey={`${t.id}:${t.version}`}
+                        load={() => templateSnapshot(t)}
+                      />
+                    }
+                  />
+                ))}
+                {APP_TEMPLATES.map((t) => (
+                  <TemplateCard
+                    key={t.id}
+                    name={t.name}
+                    blurb={t.blurb}
+                    onOpen={() => onTemplate(t)}
+                    picture={<TemplateThumb template={t} />}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+          {footer && <div className="mt-12 flex justify-center">{footer}</div>}
         </div>
       </section>
+    </div>
+  );
+}
 
-      <div className="sticky top-[60px] z-10 border-y border-border bg-background/80 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-2.5 sm:px-6">
-          <span className="agent-label hidden sm:inline">Your work</span>
-          <div className="inline-flex items-center rounded-full border border-border bg-surface/70 p-0.5">
-            <TabButton active={tab === "recent"} onClick={() => onTab("recent")}>
-              Recent
-              {recent.length > 0 && (
-                <span className="ml-1.5 font-mono text-[10.5px] text-meta">{recent.length}</span>
-              )}
-            </TabButton>
-            <TabButton active={tab === "templates"} onClick={() => onTab("templates")}>
-              Templates
-            </TabButton>
+/** The small picture in each "how it works" card, drawn from the app's own
+ *  parts: the brief, the agent's work, the published address. */
+function StepArt({ step }: { step: number }) {
+  if (step === 0) {
+    return (
+      <div className="space-y-1.5">
+        {[
+          ["Build", "A staking app"],
+          ["For", "QIE holders"],
+          ["Feel", "Clean, dark"],
+        ].map(([k, v]) => (
+          <div
+            key={k}
+            className="flex items-center justify-between rounded-lg bg-surface px-3 py-2.5 text-[13px]"
+          >
+            <span className="text-muted-foreground">{k}</span>
+            <span className="text-foreground">{v}</span>
           </div>
+        ))}
+      </div>
+    );
+  }
+  if (step === 1) {
+    return (
+      <div className="space-y-2 font-mono text-[12px]">
+        {[
+          ["contracts/Staking.sol", "written"],
+          ["test/Staking.t.sol", "4 passed"],
+          ["src/App.tsx", "written"],
+        ].map(([f, st]) => (
+          <div key={f} className="flex items-center justify-between gap-2">
+            <span className="truncate text-muted-foreground">{f}</span>
+            <span className="shrink-0 text-foreground">{st}</span>
+          </div>
+        ))}
+        <div className="flex items-center gap-2 pt-1 text-primary">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> Building the
+          preview
         </div>
       </div>
-
-      <section className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6">
-        {tab === "recent" ? (
-          recent.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-14 text-center">
-              <p className="text-[15.5px] font-medium text-foreground">Nothing here yet</p>
-              <p className="mx-auto mt-1 max-w-sm text-[13.5px] leading-6 text-muted-foreground">
-                Describe something above, or start from a template. Every project you start shows up
-                here with a picture of the app.
-              </p>
-              <button
-                onClick={() => onTab("templates")}
-                className="mt-4 rounded-full border border-border px-4 py-2 text-[13.5px] text-foreground hover:border-primary/50"
-              >
-                Browse templates
-              </button>
-            </div>
-          ) : (
-            <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-              {recent.map((p) => (
-                <ProjectCard
-                  key={p.id}
-                  project={p}
-                  onOpen={() => onOpen(p.id)}
-                  onRemix={() => onRemix(p.id)}
-                  onDelete={() => onDelete(p.id)}
-                />
-              ))}
-            </div>
-          )
-        ) : (
-          <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-            {community.map((t) => (
-              <TemplateCard
-                key={t.id}
-                name={t.name}
-                blurb={t.blurb}
-                badge="Community"
-                onOpen={() => onCommunityTemplate(t)}
-                picture={
-                  <RemoteThumb
-                    name={t.name}
-                    cacheKey={`${t.id}:${t.version}`}
-                    load={() => templateSnapshot(t)}
-                  />
-                }
-              />
-            ))}
-            {APP_TEMPLATES.map((t) => (
-              <TemplateCard
-                key={t.id}
-                name={t.name}
-                blurb={t.blurb}
-                onOpen={() => onTemplate(t)}
-                picture={<TemplateThumb template={t} />}
-              />
-            ))}
-          </div>
-        )}
-        {footer && <div className="mt-12 flex justify-center">{footer}</div>}
-      </section>
+    );
+  }
+  return (
+    <div>
+      <div className="flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-meta" />
+        <span className="h-1.5 w-1.5 rounded-full bg-meta" />
+        <span className="h-1.5 w-1.5 rounded-full bg-meta" />
+        <span className="ml-2 truncate font-mono text-[11.5px] text-muted-foreground">
+          staking.devstation.online
+        </span>
+      </div>
+      <div className="mt-3 h-2.5 w-3/4 rounded-full bg-foreground" />
+      <div className="mt-2 h-1.5 w-1/2 rounded-full bg-surface-2" />
+      <div className="mt-3 flex gap-2">
+        <div className="h-14 flex-1 rounded-md bg-surface" />
+        <div className="flex flex-1 flex-col justify-end gap-1.5">
+          <div className="h-1.5 rounded-full bg-surface-2" />
+          <div className="h-4 w-14 rounded bg-foreground" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -352,25 +431,40 @@ function TemplateCard({
           onOpen();
         }
       }}
-      className="group cursor-pointer rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className={cn(
+        card,
+        "group cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-foreground/40",
+      )}
       aria-label={`Open the ${name} template`}
     >
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-surface shadow-lg shadow-black/20 transition group-hover:-translate-y-0.5 group-hover:border-primary/40">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-background">
         {picture}
         {badge && (
-          <span className="absolute left-2.5 top-2.5 rounded-full bg-background/90 px-2 py-0.5 text-[11.5px] font-medium text-foreground shadow-sm backdrop-blur">
+          <span className="absolute left-2.5 top-2.5 rounded-md bg-background/90 px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.02em] text-foreground">
             {badge}
           </span>
         )}
-        <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-full bg-background/90 px-2.5 py-1 text-[12px] font-medium text-foreground opacity-0 shadow-sm backdrop-blur transition group-hover:opacity-100">
-          Open <ArrowUpRight className="h-3 w-3" />
+      </div>
+      <div className="flex items-end gap-3 px-2 pb-1 pt-4">
+        <div className="min-w-0 flex-1">
+          <p className="agent-display truncate text-[22px]">{name}</p>
+          {blurb && (
+            <p className="mt-1 line-clamp-2 text-[13.5px] leading-5 text-muted-foreground">
+              {blurb}
+            </p>
+          )}
+        </div>
+        <span className={cn(secondaryButton, "h-10 shrink-0 px-3.5")}>
+          Use <ChevronRight className="h-3.5 w-3.5" />
         </span>
       </div>
-      <p className="mt-3 text-[14.5px] font-semibold text-foreground">{name}</p>
-      {blurb && <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{blurb}</p>}
     </div>
   );
 }
+
+/** The template's large card: a filled surface with 24px corners. */
+const card =
+  "rounded-[24px] border border-border bg-surface p-2.5 transition hover:border-[var(--surface-3)]";
 
 function TabButton({
   active,
@@ -386,10 +480,8 @@ function TabButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] transition",
-        active
-          ? "bg-surface-2 font-medium text-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.06)_inset]"
-          : "text-muted-foreground hover:text-foreground",
+        "inline-flex items-center rounded-lg px-3.5 py-1.5 text-[13px] transition",
+        active ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >
       {children}
@@ -410,31 +502,37 @@ function ProjectCard({
 }) {
   const [confirm, setConfirm] = useState(false);
   return (
-    <div>
+    <div className={card}>
       <button
         onClick={onOpen}
-        className="block w-full overflow-hidden rounded-2xl border border-border bg-surface shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:border-primary/40"
+        aria-label={`Open ${project.name}`}
+        className="block w-full overflow-hidden rounded-2xl border border-border bg-background"
       >
         <ProjectThumb project={project} />
       </button>
-      <div className="mt-3 flex items-start gap-2">
+      <div className="flex items-end gap-2 px-2 pb-1 pt-4">
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
+          <p className="agent-display flex items-center gap-2 text-[22px]">
             <span className="truncate">{project.name}</span>
             {project.liveUrl && <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />}
           </p>
-          <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
+          <p className="mt-1.5 truncate font-mono text-[11.5px] text-meta">
+            {project.liveUrl ? <span className="text-success">LIVE</span> : <span>DRAFT</span>}
+            <span className="mx-1.5">·</span>
+            {ago(project.updatedAt)}
+            <span className="mx-1.5">·</span>
             {project.role === "builder" || project.shared
-              ? "Shared with you"
+              ? "shared with you"
               : project.source?.repo
-                ? `from ${project.source.repo}`
+                ? project.source.repo
                 : "by you"}
           </p>
         </div>
         <Dropdown
           label="Project options"
           align="right"
-          triggerClassName="rounded-full p-2 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+          up
+          triggerClassName="flex h-10 w-10 items-center justify-center rounded-[10px] text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
           trigger={() => <Ellipsis className="h-5 w-5" />}
         >
           {(close) => (
@@ -468,19 +566,8 @@ function ProjectCard({
             </>
           )}
         </Dropdown>
-      </div>
-      <div className="mt-2 flex items-center justify-between">
-        <p className="font-mono text-[11px] text-meta">
-          {project.liveUrl ? <span className="text-success">● live</span> : <span>○ draft</span>}
-          <span className="mx-1.5">·</span>
-          {ago(project.updatedAt)}
-        </p>
-        <button
-          onClick={onOpen}
-          aria-label={`Open ${project.name}`}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground transition hover:border-primary/40 hover:bg-surface-2"
-        >
-          Open <ArrowRight className="h-3.5 w-3.5" />
+        <button onClick={onOpen} className={cn(secondaryButton, "h-10 shrink-0 px-3.5")}>
+          Open <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

@@ -970,20 +970,20 @@ export function Shell({
       )}
     >
       <style>{VIZ_TOKENS}</style>
-      <header className="agent-glass sticky top-0 z-20 border-b border-border">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6">
+      <header className="sticky top-0 z-20 border-b border-border bg-background">
+        <div className="mx-auto flex min-h-[60px] max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6">
           <a href="/agent" className={cn("flex items-center gap-2.5", sidebarShown && "lg:hidden")}>
-            <LogoMark className="h-7 w-7" />
-            <span className="text-[14.5px] font-semibold">DevStation</span>
+            <LogoMark className="h-6 w-6" />
+            <span className="text-[15px] font-medium">Coding Agent</span>
           </a>
-          <span className="agent-label rounded-full border border-border px-2.5 py-1">{label}</span>
+          <span className="agent-tagline">{label}</span>
           <div className="ml-auto flex items-center gap-2">
             {controls}
             {back && (
               <a
                 href="/agent"
                 className={cn(
-                  "hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-surface-2 hover:text-foreground sm:inline-flex",
+                  "hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground sm:inline-flex",
                   sidebarShown && "lg:hidden",
                 )}
               >
@@ -1041,7 +1041,7 @@ export function Unavailable({
         <>
           <button
             onClick={() => setOpen(true)}
-            className="mt-5 rounded-full bg-primary px-5 py-2 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover"
+            className="mt-5 rounded-[10px] bg-foreground px-5 py-2 text-[14px] font-medium text-background hover:bg-foreground/90"
           >
             Sign in
           </button>
@@ -1071,8 +1071,8 @@ export function Overview({
     <div className={cn("space-y-6 transition-opacity", loading && "opacity-60")}>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-[20.5px] font-semibold tracking-tight">Overview</h1>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">
+          <h1 className="agent-display text-[32px]">Overview</h1>
+          <p className="mt-1.5 text-[13.5px] text-muted-foreground">
             {shortDay(d.range.start)} – {shortDay(d.range.end)} (UTC), compared with the{" "}
             {d.range.days} days before
           </p>

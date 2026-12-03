@@ -293,7 +293,7 @@ export function FeedbackPopup({
                 <button
                   type="submit"
                   disabled={sending}
-                  className="inline-flex h-9 items-center gap-2 rounded-full bg-primary px-4 text-[13.5px] font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-60"
+                  className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition hover:bg-foreground/90 disabled:opacity-60"
                 >
                   {sending && <LoaderCircle className="h-4 w-4 animate-spin" />} Send
                 </button>

@@ -85,7 +85,7 @@ function MessageMenu({
       <Dropdown
         label="Message options"
         align={align}
-        triggerClassName="rounded-full px-1.5 py-0.5 text-meta transition hover:bg-surface-2 hover:text-foreground"
+        triggerClassName="rounded-md px-1.5 py-0.5 text-meta transition hover:bg-surface-2 hover:text-foreground"
         trigger={() => <Ellipsis className="h-4 w-4" />}
       >
         {children}
@@ -126,7 +126,7 @@ export function UserMessage({
         </div>
       )}
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-[18px] rounded-br-md border border-border bg-surface-2 px-4 py-2.5 text-[14.5px] leading-[1.6] text-foreground">
+        <div className="max-w-[85%] rounded-xl bg-surface-2 px-3.5 py-2.5 text-[14.5px] leading-[1.6] text-foreground">
           <p className={cn("whitespace-pre-wrap break-words", long && !open && "line-clamp-6")}>
             {text}
           </p>
@@ -210,7 +210,7 @@ export function AssistantMessage({
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
             <button
               onClick={onBuildPlan}
-              className="rounded-full bg-primary px-4 py-2 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover"
+              className="rounded-[10px] bg-foreground px-4 py-2 text-[14px] font-medium text-background hover:bg-foreground/90"
             >
               Build this plan
             </button>
@@ -260,7 +260,7 @@ export function ChangedFiles({
   const [all, setAll] = useState(false);
   const shown = all ? paths : paths.slice(0, 5);
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface/60">
+    <div className="overflow-hidden rounded-xl border border-border bg-surface">
       <p className="flex items-center gap-2 border-b border-border px-3 py-2 text-[12.5px] text-muted-foreground">
         <FileCode2 className="h-3.5 w-3.5 text-primary" />
         <span className="flex-1">
@@ -357,7 +357,7 @@ function WorkRow({ groups, current }: { groups: WorkGroup[]; current?: boolean }
   const shared = steps.filter((s) => s.media);
   return (
     <div>
-      <div className="overflow-hidden rounded-xl border border-border bg-surface/60">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface">
         <button
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}

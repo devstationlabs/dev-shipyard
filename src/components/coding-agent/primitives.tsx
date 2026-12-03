@@ -59,7 +59,7 @@ export function Dropdown({
         <div
           role="menu"
           className={cn(
-            "absolute z-50 min-w-[13rem] overflow-hidden rounded-xl border border-border bg-popover p-1 shadow-xl shadow-black/30",
+            "absolute z-50 min-w-[13rem] overflow-hidden rounded-xl border border-border bg-popover p-1 shadow-2xl shadow-black/40",
             up ? "bottom-full mb-2" : "top-full mt-1.5",
             align === "right" ? "right-0" : "left-0",
             className,
@@ -94,7 +94,7 @@ export function MenuItem({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition disabled:pointer-events-none disabled:opacity-40",
+        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition disabled:pointer-events-none disabled:opacity-40",
         danger ? "text-danger hover:bg-danger/10" : "text-foreground hover:bg-surface-2",
       )}
     >
@@ -107,7 +107,7 @@ export function MenuItem({
 
 export function MenuLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="px-2.5 pb-1 pt-2 font-mono text-[9.5px] uppercase tracking-wider text-meta">
+    <p className="px-2.5 pb-1 pt-2 font-mono text-[10.5px] uppercase tracking-[0.02em] text-meta">
       {children}
     </p>
   );
@@ -193,7 +193,7 @@ export function Modal({
         aria-label={title ? undefined : "Dialog"}
         tabIndex={-1}
         className={cn(
-          "ds-sheet max-h-[88dvh] w-full overflow-y-auto rounded-t-[28px] border border-b-0 border-border bg-surface shadow-2xl shadow-black/50 outline-none sm:max-h-none sm:rounded-3xl sm:border-b",
+          "ds-sheet max-h-[88dvh] w-full overflow-y-auto rounded-t-[24px] border border-b-0 border-border bg-surface shadow-2xl shadow-black/50 outline-none sm:max-h-none sm:rounded-[20px] sm:border-b",
           wide ? "sm:max-w-xl" : "sm:max-w-md",
         )}
       >
@@ -206,13 +206,13 @@ export function Modal({
             {Icon && <Icon className="h-4 w-4 text-primary" />}
             <p
               id={titleId}
-              className="min-w-0 flex-1 truncate text-[14.5px] font-semibold text-foreground"
+              className="min-w-0 flex-1 truncate text-[15px] font-medium text-foreground"
             >
               {title}
             </p>
             <button
               onClick={onClose}
-              className="rounded-full p-1.5 text-meta hover:bg-surface-2 hover:text-foreground"
+              className="rounded-lg p-1.5 text-meta hover:bg-surface-2 hover:text-foreground"
               aria-label="Close"
             >
               <X className="h-4 w-4" />
@@ -324,13 +324,13 @@ export function RoundButton({
       title={label}
       aria-label={label}
       className={cn(
-        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface/70 text-foreground/85 transition hover:border-primary/30 hover:bg-surface-2 hover:text-foreground",
+        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-border bg-surface text-foreground/85 transition hover:bg-surface-2 hover:text-foreground",
         className,
       )}
     >
       <Icon className="h-[18px] w-[18px]" />
       {dot && (
-        <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary ring-2 ring-surface-2" />
+        <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary ring-2 ring-surface" />
       )}
     </button>
   );
@@ -349,7 +349,7 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   return (
-    <div className="inline-flex items-center rounded-full border border-border bg-surface/70 p-0.5">
+    <div className="inline-flex items-center gap-0.5 rounded-[10px] border border-border bg-surface p-0.5">
       {options.map((o) => {
         const active = o.value === value;
         const Icon = o.icon;
@@ -361,16 +361,16 @@ export function Segmented<T extends string>({
             title={o.label}
             aria-pressed={active}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full transition",
+              "inline-flex items-center gap-1.5 rounded-lg transition",
               size === "sm" ? "px-2 py-1" : "px-3 py-1.5",
               active
-                ? "bg-surface-2 text-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.06)_inset]"
+                ? "bg-surface-2 text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             {Icon && <Icon className="h-3.5 w-3.5" />}
             {!o.hideLabel && (
-              <span className={cn("text-[12px]", Icon && "hidden sm:inline")}>{o.label}</span>
+              <span className={cn("text-[12.5px]", Icon && "hidden sm:inline")}>{o.label}</span>
             )}
             {o.badge}
           </button>
@@ -383,7 +383,7 @@ export function Segmented<T extends string>({
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block font-mono text-[9.5px] uppercase tracking-wider text-meta">
+      <span className="mb-1.5 block font-mono text-[10.5px] uppercase tracking-[0.02em] text-meta">
         {label}
       </span>
       {children}
@@ -392,10 +392,19 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 }
 
 export const inputClass =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] text-foreground placeholder:text-meta transition focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/15";
+  "w-full rounded-[10px] border border-border bg-background px-3 py-2 text-[13.5px] text-foreground placeholder:text-meta transition focus:border-foreground/40 focus:outline-none";
 
+/** The template's primary button: white, near-black text, 10px corners. */
 export const primaryButton =
-  "inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[12.5px] font-medium text-primary-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.08)_inset,0_6px_20px_-8px_rgb(230_126_34/0.6)] transition hover:bg-primary-hover disabled:opacity-40 disabled:shadow-none";
+  "inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-foreground px-3.5 py-1.5 text-[13px] font-medium text-background transition hover:bg-foreground/90 disabled:opacity-40";
+
+/** The one accent button (Publish), small, as the template's. */
+export const accentButton =
+  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-40";
+
+/** The template's secondary button: a filled dark surface. */
+export const secondaryButton =
+  "inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-surface-2 px-3.5 py-1.5 text-[13px] font-medium text-foreground transition hover:bg-[var(--surface-3)] disabled:opacity-40";
 
 export const ghostButton =
-  "inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12.5px] text-muted-foreground transition hover:bg-surface-2 hover:text-foreground disabled:opacity-40";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] text-muted-foreground transition hover:bg-surface-2 hover:text-foreground disabled:opacity-40";

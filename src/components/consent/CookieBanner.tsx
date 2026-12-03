@@ -24,14 +24,14 @@ export function CookieBanner() {
       aria-label="Cookie preferences"
       className="fixed inset-x-0 bottom-0 z-[70] sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-md"
     >
-      <div className="ds-sheet agent-glass rounded-t-[20px] border border-border px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 text-muted-foreground shadow-2xl shadow-black/50 sm:rounded-[20px] sm:pb-5">
-        <p className="text-[13.5px] leading-6">
+      <div className="ds-sheet rounded-t-[24px] border border-black/10 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 text-[#3f3f46] shadow-2xl shadow-black/40 sm:rounded-[24px] sm:pb-6">
+        <p className="text-[14.5px] leading-6">
           DevStation uses the cookies it needs to work, and with your consent a few that remember
           your preferences, like your theme. No analytics, advertising or tracking. Learn more in
           our{" "}
           <a
             href="/agent/cookies"
-            className="font-medium text-primary underline underline-offset-2"
+            className="font-medium text-[#b45309] underline underline-offset-2"
           >
             cookie policy
           </a>
@@ -39,7 +39,7 @@ export function CookieBanner() {
         </p>
 
         {managing && (
-          <div className="mt-4 space-y-3 rounded-xl border border-border bg-background/60 p-4">
+          <div className="mt-4 space-y-3 rounded-2xl bg-[#f4f4f5] p-4">
             <Toggle
               title="Essential"
               text="Keeps you signed in, keeps your projects in this browser and remembers this choice. Always on."
@@ -52,7 +52,7 @@ export function CookieBanner() {
               checked={prefs}
               onChange={setPrefs}
             />
-            <p className="text-[12px] leading-5 text-meta">
+            <p className="text-[12px] leading-5 text-[#71717a]">
               DevStation uses no analytics, advertising or tracking cookies.
             </p>
           </div>
@@ -63,13 +63,13 @@ export function CookieBanner() {
             <>
               <button
                 onClick={() => manage(false)}
-                className="rounded-full border border-border py-2 text-[13.5px] font-medium text-foreground hover:bg-surface-2"
+                className="rounded-lg border border-[#d4d4d8] py-2.5 text-[14.5px] font-semibold text-[#18181b] hover:bg-[#f4f4f5]"
               >
                 Cancel
               </button>
               <button
                 onClick={() => decide(prefs)}
-                className="rounded-full bg-foreground py-2 text-[13.5px] font-medium text-background hover:opacity-90"
+                className="rounded-lg bg-[#18181b] py-2.5 text-[14.5px] font-semibold text-white hover:bg-black"
               >
                 Save choices
               </button>
@@ -78,13 +78,13 @@ export function CookieBanner() {
             <>
               <button
                 onClick={() => decide(true)}
-                className="rounded-full bg-foreground py-2 text-[13.5px] font-medium text-background hover:opacity-90"
+                className="rounded-lg bg-[#18181b] py-2.5 text-[14.5px] font-semibold text-white hover:bg-black"
               >
                 Accept all
               </button>
               <button
                 onClick={() => decide(false)}
-                className="rounded-full bg-foreground py-2 text-[13.5px] font-medium text-background hover:opacity-90"
+                className="rounded-lg bg-[#18181b] py-2.5 text-[14.5px] font-semibold text-white hover:bg-black"
               >
                 Reject all
               </button>
@@ -94,7 +94,7 @@ export function CookieBanner() {
         {!managing && (
           <button
             onClick={() => manage(true)}
-            className="mx-auto mt-3 block text-[13px] font-medium text-muted-foreground hover:text-foreground"
+            className="mx-auto mt-3 block text-[14.5px] font-semibold text-[#52525b] hover:text-[#18181b]"
           >
             Manage preferences
           </button>
@@ -120,8 +120,8 @@ function Toggle({
   return (
     <label className={cn("flex items-start gap-3", disabled ? "cursor-default" : "cursor-pointer")}>
       <span className="min-w-0 flex-1">
-        <span className="block text-[13.5px] font-medium text-foreground">{title}</span>
-        <span className="block text-[12.5px] leading-5 text-muted-foreground">{text}</span>
+        <span className="block text-[14px] font-semibold text-[#18181b]">{title}</span>
+        <span className="block text-[12.5px] leading-5 text-[#52525b]">{text}</span>
       </span>
       <button
         type="button"
@@ -132,7 +132,7 @@ function Toggle({
         onClick={() => onChange?.(!checked)}
         className={cn(
           "mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition",
-          checked ? "bg-primary" : "bg-surface-2 ring-1 ring-inset ring-border",
+          checked ? "bg-[#18181b]" : "bg-[#d4d4d8]",
           disabled && "opacity-50",
         )}
       >

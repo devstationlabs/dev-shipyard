@@ -5,14 +5,14 @@ import {
   Eye,
   LoaderCircle,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Rocket,
   Users,
 } from "lucide-react";
 import type { AppProject } from "@/lib/coding-agent/projects";
 import { cn } from "@/lib/utils";
-import { RoundButton, Segmented, ghostButton, primaryButton } from "./primitives";
+import { RoundButton, Segmented, accentButton, ghostButton } from "./primitives";
 
 export type View = "preview" | "code" | "activity";
 
@@ -23,7 +23,7 @@ export function PreviewButton({ onClick, building }: { onClick: () => void; buil
       type="button"
       onClick={onClick}
       title="Open the preview"
-      className="relative ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] text-foreground/90 transition hover:border-primary/40 hover:text-foreground"
+      className="relative ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-[12.5px] text-foreground/90 transition hover:bg-surface-2 hover:text-foreground"
     >
       <Eye className="h-3.5 w-3.5" />
       Preview
@@ -42,7 +42,7 @@ export function BackToChatButton({ onClick, title }: { onClick: () => void; titl
       <button
         type="button"
         onClick={onClick}
-        className="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-[13.5px] font-medium text-background transition hover:opacity-90"
+        className="inline-flex items-center gap-2 rounded-[10px] bg-foreground px-4 py-2 text-[13.5px] font-medium text-background transition hover:opacity-90"
       >
         <MessageIcon className="h-4 w-4 [&_path]:fill-current" />
         Edit with chat
@@ -52,10 +52,10 @@ export function BackToChatButton({ onClick, title }: { onClick: () => void; titl
   );
 }
 
-// The bar across a project. Round buttons at either end, as in both apps: the
-// menu on the left, the project's options on the right, Publish beside them.
-// On a larger screen it also carries Base44's Preview / Code switch; on a
-// phone that job moves to the tab bar at the bottom.
+// The bar across a project, after the Agent Kit template's app frame: the
+// project on the left, Preview / Code / Activity in the middle, and on the
+// right sharing, the project's options, the agent panel's toggle and Publish,
+// the one accent button. On a phone the switch moves to the tab bar.
 
 export function TopBar({
   project,
@@ -119,7 +119,7 @@ export function TopBar({
           onClick={onPublish}
           disabled={!canPublish || running}
           aria-label={project.liveUrl ? "Update the live app" : "Publish"}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-primary text-primary-foreground disabled:opacity-40"
         >
           <Rocket className="h-[18px] w-[18px]" />
         </button>
@@ -128,40 +128,28 @@ export function TopBar({
   }
 
   return (
-    <div className="agent-glass relative z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
+    <div className="relative z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-3">
       <RoundButton
         onClick={onMenu}
         label="Menu"
         icon={Menu}
         className={cn(sidebarShown && "lg:hidden")}
       />
-      <button
-        onClick={onToggleChat}
-        title={chatOpen ? "Hide the chat" : "Show the chat"}
-        aria-label={chatOpen ? "Hide the chat" : "Show the chat"}
-        className={cn(ghostButton, "h-9 w-9 px-0")}
-      >
-        {chatOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-      </button>
-      <div className="flex min-w-0 max-w-[20rem] items-center gap-2.5">
+      <div className="flex min-w-0 max-w-[22rem] items-center gap-2.5 pl-1">
         <span
           aria-hidden
           className={cn(
             "h-2 w-2 shrink-0 rounded-full",
-            running
-              ? "animate-pulse bg-primary shadow-[0_0_10px_rgb(230_126_34/0.8)]"
-              : project.liveUrl
-                ? "bg-success"
-                : "bg-meta/60",
+            running ? "animate-pulse bg-primary" : project.liveUrl ? "bg-success" : "bg-meta/60",
           )}
         />
         <div className="min-w-0">
-          <p className="truncate text-[13.5px] font-semibold leading-5 text-foreground">
+          <p className="truncate text-[14px] font-medium leading-5 text-foreground">
             {project.name}
           </p>
           <p
             className={cn(
-              "truncate font-mono text-[10.5px] leading-4",
+              "truncate font-mono text-[11px] leading-4",
               running ? "text-primary" : "text-meta",
             )}
           >
@@ -202,9 +190,21 @@ export function TopBar({
       </button>
       <RoundButton onClick={onMore} label="Project options" icon={Ellipsis} />
       <button
+        onClick={onToggleChat}
+        title={chatOpen ? "Hide the agent" : "Show the agent"}
+        aria-label={chatOpen ? "Hide the agent" : "Show the agent"}
+        className={cn(ghostButton, "h-9 w-9 px-0")}
+      >
+        {chatOpen ? (
+          <PanelRightClose className="h-4 w-4" />
+        ) : (
+          <PanelRightOpen className="h-4 w-4" />
+        )}
+      </button>
+      <button
         onClick={onPublish}
         disabled={!canPublish || running}
-        className={cn(primaryButton, "ml-1 h-9 px-4 text-[13px]")}
+        className={cn(accentButton, "ml-1 h-9 px-4 text-[13px]")}
         title={canPublish ? "Publish" : "There is no built web page to publish yet"}
       >
         <Rocket className="h-3.5 w-3.5" />

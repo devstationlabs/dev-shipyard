@@ -117,7 +117,7 @@ export function QuestionPanel({
             <button
               onClick={() => onAnswer(picked.map((i) => question.options[i].label).join(", "))}
               disabled={!picked.length}
-              className="ml-auto flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[13px] font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-40"
+              className="ml-auto flex items-center gap-1.5 rounded-[10px] bg-foreground px-3.5 py-1.5 text-[13px] font-medium text-background transition hover:bg-foreground/90 disabled:opacity-40"
             >
               Send <ArrowUp className="h-3.5 w-3.5" />
             </button>

@@ -79,11 +79,21 @@ interface Props {
   /** Desktop: hide the chat from outside (a toggle in the caller's own bar).
    *  When given, the floating toggle in the preview's corner is left out. */
   chatCollapsed?: boolean;
+  /** Desktop: which side the chat is on. "right" is the Coding Agent's
+   *  layout (the app being built on the left, the agent beside it, as in
+   *  the Agent Kit template); a phone is unaffected. */
+  chatSide?: "left" | "right";
 }
 
 const DEFAULT_HEIGHT = "h-[calc(100vh-3.5rem)]";
 
-export function SplitLayout({ chat, preview, className = DEFAULT_HEIGHT, chatCollapsed }: Props) {
+export function SplitLayout({
+  chat,
+  preview,
+  className = DEFAULT_HEIGHT,
+  chatCollapsed,
+  chatSide = "left",
+}: Props) {
   const [ownCollapsed, setCollapsed] = useState(false);
   const controlled = chatCollapsed !== undefined;
   const collapsed = controlled ? chatCollapsed : ownCollapsed;
@@ -136,7 +146,9 @@ export function SplitLayout({ chat, preview, className = DEFAULT_HEIGHT, chatCol
   });
 
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({
-    id: GROUP_ID,
+    // Its own saved split: a width saved with the chat on the left would be
+    // applied to the wrong pane on the right.
+    id: chatSide === "right" ? `${GROUP_ID}-right` : GROUP_ID,
     // Listed so a collapsed-then-expanded chat comes back at its saved width.
     panelIds: [CHAT, PREVIEW],
     storage: typeof localStorage === "undefined" ? NO_STORAGE : PREFERENCE_STORAGE,
@@ -213,6 +225,50 @@ export function SplitLayout({ chat, preview, className = DEFAULT_HEIGHT, chatCol
     );
   }
 
+  const chatPane = !collapsed && (
+    <Panel
+      id={CHAT}
+      defaultSize={chatSide === "right" ? "30%" : "32%"}
+      minSize="20%"
+      maxSize="60%"
+      className="flex min-w-0 flex-col"
+    >
+      {chat}
+    </Panel>
+  );
+  const separator = !collapsed && (
+    // z-10 is load-bearing. The divider is one pixel wide and widens its
+    // grab area with an ::after reaching into the panels either side. Any
+    // positioned element inside a panel paints over that, and the drag
+    // silently stops working: pointer events land on the panel instead,
+    // with no error and nothing in the DOM to suggest why.
+    <Separator className="relative z-10 flex w-px cursor-col-resize items-center justify-center bg-border transition-colors after:absolute after:inset-y-0 after:left-1/2 after:w-2 after:-translate-x-1/2 hover:bg-primary/60" />
+  );
+  const previewPane = (
+    <Panel id={PREVIEW} minSize="30%" className="flex min-w-0 flex-col">
+      {/* The toggle lives here, at the preview's bottom-left corner, rather
+              than the window's. Anchored to the window it sat on top of the
+              chat composer whenever the chat was open: visible in any
+              screenshot, invisible in the code. */}
+      <div className="relative flex h-full min-h-0 flex-col">
+        {preview}
+        {!controlled && (
+          <button
+            onClick={() => setCollapsed((v) => !v)}
+            title={collapsed ? "Show chat" : "Hide chat"}
+            className="absolute bottom-3 left-3 z-20 rounded border border-border bg-surface p-1.5 text-meta shadow-sm transition hover:text-foreground"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-3.5 w-3.5" />
+            ) : (
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
+      </div>
+    </Panel>
+  );
+
   return (
     <div className={`relative flex flex-col ${className}`}>
       <Group
@@ -222,49 +278,19 @@ export function SplitLayout({ chat, preview, className = DEFAULT_HEIGHT, chatCol
         onLayoutChanged={onLayoutChanged}
         className="flex h-full w-full"
       >
-        {!collapsed && (
-          <Panel
-            id={CHAT}
-            defaultSize="32%"
-            minSize="20%"
-            maxSize="60%"
-            className="flex min-w-0 flex-col"
-          >
-            {chat}
-          </Panel>
+        {chatSide === "left" ? (
+          <>
+            {chatPane}
+            {separator}
+            {previewPane}
+          </>
+        ) : (
+          <>
+            {previewPane}
+            {separator}
+            {chatPane}
+          </>
         )}
-
-        {!collapsed && (
-          // z-10 is load-bearing. The divider is one pixel wide and widens its
-          // grab area with an ::after reaching into the panels either side. Any
-          // positioned element inside a panel paints over that, and the drag
-          // silently stops working: pointer events land on the panel instead,
-          // with no error and nothing in the DOM to suggest why.
-          <Separator className="relative z-10 flex w-px cursor-col-resize items-center justify-center bg-border transition-colors after:absolute after:inset-y-0 after:left-1/2 after:w-2 after:-translate-x-1/2 hover:bg-primary/60" />
-        )}
-
-        <Panel id={PREVIEW} minSize="30%" className="flex min-w-0 flex-col">
-          {/* The toggle lives here, at the preview's bottom-left corner, rather
-              than the window's. Anchored to the window it sat on top of the
-              chat composer whenever the chat was open: visible in any
-              screenshot, invisible in the code. */}
-          <div className="relative flex h-full min-h-0 flex-col">
-            {preview}
-            {!controlled && (
-              <button
-                onClick={() => setCollapsed((v) => !v)}
-                title={collapsed ? "Show chat" : "Hide chat"}
-                className="absolute bottom-3 left-3 z-20 rounded border border-border bg-surface p-1.5 text-meta shadow-sm transition hover:text-foreground"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="h-3.5 w-3.5" />
-                ) : (
-                  <PanelLeftClose className="h-3.5 w-3.5" />
-                )}
-              </button>
-            )}
-          </div>
-        </Panel>
       </Group>
     </div>
   );

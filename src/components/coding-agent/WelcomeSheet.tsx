@@ -92,7 +92,7 @@ export function WelcomeSheet({
           <button
             type="submit"
             disabled={busy || !name.trim()}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 text-[14.5px] font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-foreground py-3 text-[14.5px] font-medium text-background transition hover:bg-foreground/90 disabled:opacity-50"
           >
             {busy && <LoaderCircle className="h-4 w-4 animate-spin" />}
             {only ? "Save" : "Continue"}
@@ -148,7 +148,7 @@ export function WelcomeSheet({
           <button
             onClick={() => void finish()}
             disabled={busy}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 text-[14.5px] font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-[10px] bg-foreground py-3 text-[14.5px] font-medium text-background transition hover:bg-foreground/90 disabled:opacity-50"
           >
             {busy && <LoaderCircle className="h-4 w-4 animate-spin" />}
             {only ? "Save" : "Start building"}

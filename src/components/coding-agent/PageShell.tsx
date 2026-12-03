@@ -57,11 +57,11 @@ export function PageShell({
     >
       {(menu) => (
         <div className="h-full overflow-y-auto">
-          <header className="agent-glass sticky top-0 z-20 border-b border-border pt-[env(safe-area-inset-top)]">
-            <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-2.5 sm:px-6">
+          <header className="sticky top-0 z-20 border-b border-border bg-background pt-[env(safe-area-inset-top)]">
+            <div className="mx-auto flex h-[60px] max-w-3xl items-center gap-3 px-4 sm:px-6">
               <a
                 href={back}
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
               >
                 <ArrowLeft className="h-4 w-4" /> Back
               </a>
@@ -71,24 +71,24 @@ export function PageShell({
                 aria-label="DevStation Coding Agent"
               >
                 <LogoMark className="h-6 w-6" />
-                <span className="text-[13.5px] font-semibold">Coding Agent</span>
+                <span className="text-[15px] font-medium">Coding Agent</span>
               </a>
             </div>
           </header>
-          <main className="relative isolate mx-auto max-w-3xl px-4 pb-16 pt-8 sm:px-6">
+          <main className="relative isolate mx-auto max-w-3xl px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <span className="agent-label">Coding Agent</span>
-                <h1 className="mt-1 text-[24px] font-semibold tracking-[-0.02em]">{title}</h1>
+                <p className="agent-tagline">Coding Agent</p>
+                <h1 className="agent-display mt-3 text-[32px] sm:text-[40px]">{title}</h1>
                 {description && (
-                  <p className="mt-1 max-w-xl text-[13.5px] leading-5 text-muted-foreground">
+                  <p className="mt-3 max-w-xl text-[15px] leading-6 text-muted-foreground">
                     {description}
                   </p>
                 )}
               </div>
               {actions}
             </div>
-            <div className="mt-6">{children}</div>
+            <div className="mt-8">{children}</div>
           </main>
         </div>
       )}

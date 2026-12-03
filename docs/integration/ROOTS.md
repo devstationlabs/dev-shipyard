@@ -45,28 +45,32 @@ was only read during the merge and was not changed.
 
 ## The interface
 
-/agent is an app of its own inside the console, laid out as an agent
-workspace. The design direction came from the "Coderia" template on the Framer
-marketplace (an AI coding agent layout), rebuilt in DevStation's colours and
-type, not copied:
+/agent is an app of its own inside DevStation, styled after the "Agent Kit"
+template on the Framer marketplace (agent-kit.framer.ai): flat layered
+near-blacks, hairline borders, Geist with Geist Mono for bracketed taglines,
+white primary buttons, 10-16px corners, and one accent used sparingly
+(DevStation's orange where Agent Kit uses sky blue). Agent Kit's layers sit
+on #090909; here they sit on DevStation's #191919, each lifted by the same
+step.
 
 - **Sidebar** (`src/components/coding-agent/AgentSidebar.tsx`): new project,
-  search, templates, the projects as threads, credits, connected accounts,
-  updates, feedback, docs and the way back to the DevStation console. It stays
-  beside the page on a wide screen, can be folded away, and is the phone's
-  menu.
-- **Home:** a prompt-first hero (greeting, the message box, ready-made asks,
-  three steps for a first visit) over a faint grid with an orange glow, then
-  your projects and templates.
-- **Workspace:** the conversation on the left, with each batch of work and the
-  changed files shown as cards. The live preview, the code and the activity
-  sit on the right, switched from the top bar, with Publish beside them.
-- **Pages** (credits, account, publish, connections, updates, admin) sit in
-  the same frame.
+  search, templates, the projects, credits, connected accounts, updates,
+  feedback, docs and the way back to the DevStation console. Beside the page
+  on a wide screen, foldable, and the phone's menu.
+- **Home:** a tagline, a large two-tone greeting, the message box in a framed
+  card with ready-made asks as chips, the three steps ("01 / Describe it")
+  for a first visit, then your projects and the templates as large cards.
+- **Workspace:** Agent Kit's app frame. The top bar has Preview / Code /
+  Activity and Publish; the app being built sits as a card on a lighter
+  canvas on the left, and the agent panel is on the right: a project
+  switcher and "+" at its head, the conversation, and the message box with
+  the mode and model pickers and a round white send button.
+- **Pages** (credits, account, publish, connections, updates, admin) share
+  the same frame and heading style.
 
-The look is scoped to the agent: the root layout puts `agent-app` on `<html>`
-while an /agent page is open (`src/styles.css`), so the rest of the console
-is unchanged.
+All of it is scoped to /agent: the root layout puts `agent-app` on `<html>`
+while an /agent page is open (`src/styles.css`), so the console, marketplace,
+hackathon and showcase are unchanged.
 
 ## Netlify limits, and the model relay
 

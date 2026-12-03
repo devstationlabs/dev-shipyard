@@ -4,14 +4,12 @@ import { toast } from "sonner";
 import { imagesFrom } from "@/lib/coding-agent/images";
 import { cn } from "@/lib/utils";
 
-// The message box, in two shapes.
+// The message box, after the Agent Kit template's: a card with the text on
+// top, a hairline, and a toolbar underneath (what to start from, the mode and
+// model, the microphone) ending in a round white send button.
 //
-// "hero" is Base44's: a large card on the first screen with the text on top
-// and a toolbar underneath (what to start from, the model, the microphone,
-// a square send button).
-//
-// "dock" is Muse's: a rounded bar floating at the foot of the conversation,
-// "+" on the left for quick asks, the send button a circle on the right.
+// "hero" is the large one on the first screen; "dock" sits at the foot of the
+// agent panel, "+" on the left of its toolbar for quick asks.
 //
 // Both grow with what you type, send on Enter, and take dictation where the
 // browser can do it.
@@ -275,8 +273,8 @@ export function Composer({
       className={cn(
         "ds-composer-input block w-full resize-none bg-transparent text-foreground placeholder:text-meta focus:outline-none",
         hero
-          ? "min-h-[6rem] px-5 pt-5 text-[15.5px] leading-7"
-          : "max-h-[200px] py-2.5 text-[14.5px] leading-6",
+          ? "min-h-[6rem] px-5 pt-4 text-[16px] leading-7"
+          : "max-h-[200px] py-2 text-[14.5px] leading-6",
       )}
     />
   );
@@ -288,14 +286,13 @@ export function Composer({
       aria-label={dictation.listening ? "Stop dictation" : "Dictate"}
       aria-pressed={dictation.listening}
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full transition",
-        hero ? "h-8 w-8" : "h-10 w-10",
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition",
         dictation.listening
           ? "bg-danger/15 text-danger"
           : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
       )}
     >
-      <Mic className={hero ? "h-4 w-4" : "h-5 w-5"} />
+      <Mic className="h-4 w-4" />
     </button>
   ) : null;
 
@@ -329,21 +326,17 @@ export function Composer({
 
   if (hero) {
     return (
-      <div className="agent-glass rounded-[22px] border border-border shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6),0_0_0_1px_rgb(255_255_255/0.03)_inset] transition focus-within:border-primary/45 focus-within:shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6),0_0_0_4px_rgb(230_126_34/0.08)]">
+      <div className="rounded-2xl border border-border bg-background transition focus-within:border-foreground/25">
         {notice && <div className="border-b border-border px-5 py-2">{notice}</div>}
         {listeningBar && <div className="px-5 pt-3">{listeningBar}</div>}
         {pictures && <div className="px-4 pt-3">{pictures}</div>}
         {textarea}
-        <div className="flex items-center gap-1.5 px-3 pb-2.5 pt-1.5">
+        <div className="mx-4 border-t border-border" />
+        <div className="flex items-center gap-1.5 px-3 py-2.5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{tools}</div>
           {trailing}
           {mic}
-          <button
-            onClick={send}
-            disabled={disabled}
-            title="Send (Enter)"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_18px_-6px_rgb(230_126_34/0.8)] transition hover:bg-primary-hover disabled:bg-surface-2 disabled:text-meta disabled:shadow-none"
-          >
+          <button onClick={send} disabled={disabled} title="Send (Enter)" className={sendButton}>
             {sending ? (
               <LoaderCircle className="h-4 w-4 animate-spin" />
             ) : (
@@ -356,53 +349,53 @@ export function Composer({
   }
 
   return (
-    <div>
-      {notice && <div className="mb-2 px-2">{notice}</div>}
-      {listeningBar && <div className="mb-2 px-3">{listeningBar}</div>}
-      {pictures && <div className="mb-2 px-2">{pictures}</div>}
-      <div className="agent-glass flex items-end gap-1 rounded-[26px] border border-border py-1.5 pl-1.5 pr-1.5 shadow-[0_18px_44px_-18px_rgb(0_0_0/0.65)] transition focus-within:border-primary/45">
+    <div className="rounded-2xl border border-border bg-surface transition focus-within:border-foreground/25">
+      {notice && <div className="border-b border-border px-3.5 py-2">{notice}</div>}
+      {listeningBar && <div className="px-3.5 pt-2.5">{listeningBar}</div>}
+      {pictures && <div className="px-3 pt-3">{pictures}</div>}
+      <div className="px-3.5 pt-1.5">{textarea}</div>
+      <div className="mx-3 border-t border-border" />
+      <div className="flex items-center gap-1 px-2 py-2">
         {plus}
-        <div className="min-w-0 flex-1 px-1">{textarea}</div>
-        {/* While listening the microphone stays, as the way to stop. */}
-        {(dictation.listening || (!running && !value.trim())) && mic}
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">{tools}</div>
+        {mic}
         {running && (value.trim() || hasPictures) && (
           <button
             onClick={send}
             disabled={disabled}
             title="Queue this message: it is sent when the agent finishes"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
+            className={sendButton}
           >
-            <ArrowUp className="h-5 w-5" />
+            <ArrowUp className="h-4 w-4" />
           </button>
         )}
         {running ? (
           <button
             onClick={onStop}
             title="Stop"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition hover:opacity-80"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-foreground transition hover:bg-[var(--surface-3)]"
           >
-            <Square className="h-3.5 w-3.5 fill-current" />
+            <Square className="h-3 w-3 fill-current" />
           </button>
-        ) : value.trim() || hasPictures || sending ? (
-          <button
-            onClick={send}
-            disabled={disabled}
-            title="Send (Enter)"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
-          >
+        ) : (
+          <button onClick={send} disabled={disabled} title="Send (Enter)" className={sendButton}>
             {sending ? (
               <LoaderCircle className="h-4 w-4 animate-spin" />
             ) : (
-              <ArrowUp className="h-5 w-5" />
+              <ArrowUp className="h-4 w-4" />
             )}
           </button>
-        ) : null}
+        )}
       </div>
     </div>
   );
 }
 
-/** A pill in the hero composer's toolbar. */
+/** The template's send button: a white circle with an arrow. */
+const sendButton =
+  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition hover:bg-foreground/85 disabled:bg-surface-2 disabled:text-meta";
+
+/** A button in the hero composer's toolbar. */
 export function ToolChip({
   active,
   onClick,
@@ -422,11 +415,11 @@ export function ToolChip({
       onClick={onClick}
       title={title}
       className={cn(
-        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] transition",
+        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] transition",
         !children && "w-8 justify-center px-0",
         active
-          ? "border-primary/50 bg-primary/10 text-primary"
-          : "border-border text-foreground/85 hover:border-primary/40 hover:text-foreground",
+          ? "border-primary/25 bg-primary/10 text-primary"
+          : "border-transparent text-muted-foreground hover:bg-surface-2 hover:text-foreground",
       )}
     >
       <Icon className="h-3.5 w-3.5" />

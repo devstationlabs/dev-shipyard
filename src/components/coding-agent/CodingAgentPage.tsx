@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   Box,
   Bug,
+  ChevronDown,
   Eye,
   FlaskConical,
   FolderUp,
@@ -1372,7 +1373,7 @@ export function CodingAgentPage() {
                     <>
                       <Dropdown
                         label="Start from"
-                        triggerClassName="flex h-8 w-8 items-center justify-center rounded-full border border-border text-foreground/85 transition hover:border-primary/40 hover:text-foreground"
+                        triggerClassName="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
                         trigger={() => <Plus className="h-4 w-4" />}
                       >
                         {(close) => (
@@ -1437,7 +1438,7 @@ export function CodingAgentPage() {
                         setStarter({ kind: "github", repo: e.target.value });
                       }}
                       placeholder="owner/name or https://github.com/owner/name"
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-[12.5px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
+                      className="w-full rounded-[10px] border border-border bg-background px-3 py-2 font-mono text-[12.5px] text-foreground placeholder:text-meta focus:border-foreground/40 focus:outline-none"
                     />
                     <p className="mt-2 text-[11.5px] text-meta">
                       Public repositories need no sign-in. For a private one, connect GitHub from
@@ -1517,6 +1518,53 @@ export function CodingAgentPage() {
   const chat = (
     <ShotSource.Provider value={workspaceId}>
       <div className="flex h-full min-h-0 flex-col bg-background">
+        {!mobile && (
+          // The agent panel's head, as in the Agent Kit template: which
+          // conversation this is (each project is one), and a new one.
+          <div className="flex shrink-0 items-center gap-1.5 border-b border-border px-3 py-2.5">
+            <Dropdown
+              label="Switch project"
+              className="max-h-[60vh] w-[min(18rem,80vw)] overflow-y-auto"
+              triggerClassName="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] bg-surface px-3 text-left text-[13px] text-foreground transition hover:bg-surface-2"
+              trigger={() => (
+                <>
+                  <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                </>
+              )}
+            >
+              {(close) => (
+                <>
+                  <MenuLabel>Projects</MenuLabel>
+                  {[...projects]
+                    .sort((a, b) => b.updatedAt - a.updatedAt)
+                    .slice(0, 12)
+                    .map((p) => (
+                      <MenuItem
+                        key={p.id}
+                        hint={p.id === project.id ? "open" : p.liveUrl ? "live" : undefined}
+                        onClick={() => {
+                          close();
+                          if (p.id !== project.id) openProject(p.id);
+                        }}
+                      >
+                        {p.name}
+                      </MenuItem>
+                    ))}
+                </>
+              )}
+            </Dropdown>
+            <button
+              type="button"
+              onClick={newProject}
+              title="New project"
+              aria-label="New project"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         <div
           ref={scrollRef}
           onScroll={(e) => {
@@ -1617,7 +1665,7 @@ export function CodingAgentPage() {
                           ? openPublish()
                           : void openDialog(h.tool === "push_to_github" ? "push" : "pr")
                       }
-                      className="rounded-full bg-primary px-3.5 py-1.5 text-[12.5px] font-medium text-primary-foreground hover:bg-primary-hover"
+                      className="rounded-lg bg-primary px-3.5 py-1.5 text-[12.5px] font-medium text-primary-foreground hover:bg-primary-hover"
                     >
                       {h.tool === "publish_app"
                         ? "Publish"
@@ -1684,11 +1732,11 @@ export function CodingAgentPage() {
               ))}
             </div>
           )}
-          <div className="mb-2 flex items-center gap-2 px-1">
-            <ModeButton compact value={mode} onClick={() => setSheet("mode")} />
-            <ModelButton compact value={model} onClick={() => setSheet("model")} />
-            {mobile && <PreviewButton onClick={() => setPane("preview")} building={!!building} />}
-          </div>
+          {mobile && (
+            <div className="mb-2 flex justify-end px-1">
+              <PreviewButton onClick={() => setPane("preview")} building={!!building} />
+            </div>
+          )}
           <Composer
             value={input}
             onChange={setInput}
@@ -1701,12 +1749,18 @@ export function CodingAgentPage() {
             attachments={pictures.map((p) => p.thumb)}
             onAttach={(files) => void addPictures(files)}
             onRemoveAttachment={(i) => setPictures((p) => p.filter((_, j) => j !== i))}
+            tools={
+              <>
+                <ModeButton compact value={mode} onClick={() => setSheet("mode")} />
+                <ModelButton compact value={model} onClick={() => setSheet("model")} />
+              </>
+            }
             plus={
               <Dropdown
                 label="Quick asks"
                 up
-                triggerClassName="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground/85 transition hover:bg-border/60"
-                trigger={() => <Plus className="h-5 w-5" />}
+                triggerClassName="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
+                trigger={() => <Plus className="h-4 w-4" />}
               >
                 {(close) => (
                   <>
@@ -2031,8 +2085,17 @@ export function CodingAgentPage() {
           <SplitLayout
             className="min-h-0 flex-1"
             chat={chat}
-            preview={workbench}
+            preview={
+              // The canvas, as in the Agent Kit template: the app being built
+              // sits as a card on a lighter surface beside the agent.
+              <div className="flex h-full min-h-0 flex-col bg-surface p-3">
+                <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-border bg-background shadow-[0_8px_30px_-12px_rgb(0_0_0/0.5)]">
+                  {workbench}
+                </div>
+              </div>
+            }
             chatCollapsed={!chatOpen}
+            chatSide="right"
           />
           {dialogs}
           {picturePicker}
