@@ -170,7 +170,7 @@ export const Route = createFileRoute("/api/sponsor-topup")({
         // nothing, so the session is not identity either, but it is one more
         // signature-backed step per wallet and ties the top-up to the account
         // whose 30-day allowance it uses.
-        const owner = grantedOwner(request);
+        const owner = await grantedOwner(request);
         if (!owner) {
           return fail("no_grant", "Sign in with this wallet to use gas sponsorship.", 401);
         }

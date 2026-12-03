@@ -529,9 +529,7 @@ export const getBuilderOverview = createServerFn({ method: "GET" })
       import("@/lib/rateLimit.server"),
       import("@/lib/agent-access/claims.server"),
     ]);
-    const viewer = claims.ownerOf(
-      claims.openClaims(claims.readCookie(server.getRequestHeader("cookie"), claims.CLAIM_COOKIE)),
-    );
+    const viewer = await claims.grantOwner(server.getRequestHeader("cookie"));
     const caller = limits.clientKeyFromRequest(server.getRequest());
     return readBuilderOverview(data.address, viewer, caller);
   });

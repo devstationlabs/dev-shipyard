@@ -18,6 +18,7 @@
 
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { UNCHANGED, docStore, type DocStore } from "@/lib/records/doc-store.server";
+import { sessionSecret } from "@/lib/session-secret.server";
 import {
   CODES_PER_DAY,
   CODE_RESEND_MS,
@@ -66,17 +67,11 @@ export interface Session {
 
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 
-let processKey: string | null = null;
+/** SESSION_SECRET. On a deployment without it this throws (and logs) rather
+ *  than key codes per instance, where a code sent by one instance would
+ *  never verify on another; api.auth.ts checks first and refuses cleanly. */
 function codeKey(): string {
-  const configured = process.env.SESSION_SECRET;
-  if (configured) return configured;
-  if (!processKey) {
-    processKey = randomBytes(32).toString("hex");
-    console.warn(
-      "[devstation] No SESSION_SECRET is set: hackathon sign-in codes use a per-process key.",
-    );
-  }
-  return processKey;
+  return sessionSecret();
 }
 
 export function hashCode(purpose: CodePurpose, email: string, code: string): string {

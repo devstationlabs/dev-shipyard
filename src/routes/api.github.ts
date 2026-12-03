@@ -75,7 +75,7 @@ export const Route = createFileRoute("/api/github")({
 
         // A GitHub session alone is not a connection any more: it counts when
         // the connected wallet is the one that linked this account.
-        const owner = grantedOwner(request);
+        const owner = await grantedOwner(request);
         const account = owner ? await accountOf(owner) : null;
         const linked = account?.github ?? null;
         return Response.json({

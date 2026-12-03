@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { adjustUsage, refundQuota, takeAmount, takeQuota } from "@/lib/records/usage.server";
 import { utcDay } from "@/lib/records/doc-store.server";
-import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import { grantOwner } from "@/lib/agent-access/claims.server";
 import {
   aiLimits,
   checkChatBody,
@@ -152,7 +152,7 @@ export const Route = createFileRoute("/api/ai")({
         // A signed-in wallet, the same grant every other operator-funded route
         // asks for. This used to take anyone, with any system prompt, which
         // made it a free general-purpose relay for the operator's key.
-        const owner = ownerOf(openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE)));
+        const owner = await grantOwner(request.headers.get("cookie"));
         if (!owner || !/^0x[0-9a-f]{40}$/i.test(owner)) {
           return Response.json(
             {

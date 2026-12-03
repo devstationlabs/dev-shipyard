@@ -42,7 +42,7 @@ export const Route = createFileRoute("/api/account")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const owner = grantedOwner(request);
+        const owner = await grantedOwner(request);
         if (!owner) return fail(...NO_GRANT);
         const caller = clientKeyFromRequest(request);
         if (!checkRateLimit(`account:read:${caller}`, READ_LIMIT, WINDOW_MS)) {
@@ -54,7 +54,7 @@ export const Route = createFileRoute("/api/account")({
       },
 
       POST: async ({ request }) => {
-        const owner = grantedOwner(request);
+        const owner = await grantedOwner(request);
         if (!owner) return fail(...NO_GRANT);
         const parsed = bodySchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return fail("invalid_body", "Malformed request.", 400);

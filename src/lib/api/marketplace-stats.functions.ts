@@ -73,9 +73,7 @@ export const recordMarketplaceActivity = createServerFn({ method: "POST" })
     if (!limits.checkRateLimit(`marketplace-activity:${caller}`, 120, HOUR_MS)) {
       return { counted: false };
     }
-    const wallet = claims.ownerOf(
-      claims.openClaims(claims.readCookie(server.getRequestHeader("cookie"), claims.CLAIM_COOKIE)),
-    );
+    const wallet = await claims.grantOwner(server.getRequestHeader("cookie"));
     const result = await recordListingActivity({
       listing: data.listing,
       action: data.action,

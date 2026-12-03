@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { grantedOwner } from "@/lib/accounts.server";
+import { hasSessionSecret } from "@/lib/session-secret.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import {
   codeMessage,
@@ -170,6 +171,18 @@ function mailProblem(sent: MailResult, quiet: boolean): Response | null {
   );
 }
 
+/** Actions that send or check an emailed code. */
+const CODE_ACTIONS: ReadonlySet<string> = new Set([
+  "register",
+  "verify",
+  "resend",
+  "forgot",
+  "reset",
+]);
+/** Codes are keyed with SESSION_SECRET (users/store.server.ts). */
+const CODES_UNAVAILABLE =
+  "Email codes are unavailable on this deployment right now. The operator has been told.";
+
 /**
  * Email a code. Null when it went out, or when nothing needed to go: a code
  * or notice went to the address in the last minute (the code sent then still
@@ -184,6 +197,8 @@ async function sendCode(
   now: number,
   quiet: boolean,
 ): Promise<Response | null> {
+  // Codes are keyed with SESSION_SECRET: without it none could be checked.
+  if (!hasSessionSecret()) return fail(503, CODES_UNAVAILABLE);
   const code = newCode();
   const stored = await store.putCode(user.email, purpose, code, now);
   if (stored === "too_soon") return null;
@@ -248,6 +263,10 @@ export const Route = createFileRoute("/api/auth")({
         if (!parsed.success) return fail(400, "That request could not be read.");
         const now = Date.now();
         const input = parsed.data;
+
+        if (CODE_ACTIONS.has(input.action) && !hasSessionSecret()) {
+          return fail(503, CODES_UNAVAILABLE);
+        }
 
         switch (input.action) {
           case "register": {
@@ -448,7 +467,7 @@ export const Route = createFileRoute("/api/auth")({
             return Response.json({ user: selfView(updated) });
           }
           case "link-wallet": {
-            const wallet = grantedOwner(request);
+            const wallet = await grantedOwner(request);
             if (!wallet) return fail(401, "Sign in with the wallet first.");
             const updated = await store.linkWallet(me.id, wallet.toLowerCase(), now);
             if (!updated) return fail(409, "That wallet is linked to another account.");

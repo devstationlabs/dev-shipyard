@@ -3,7 +3,7 @@ import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { refundQuota, takeQuota } from "@/lib/records/usage.server";
 import { recordPublished, recordUnpublished } from "@/lib/records/apps.server";
-import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import { grantOwner } from "@/lib/agent-access/claims.server";
 import {
   publishSite,
   readSite,
@@ -68,8 +68,8 @@ function fail(reason: string, message: string, status: number) {
 /** The verified wallet behind this request, or null. One signature at
  *  /api/access issues the cookie; see api.access.ts for why it is a grant
  *  rather than a signature per call. */
-function grantedOwner(request: Request): string | null {
-  return ownerOf(openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE)));
+async function grantedOwner(request: Request): Promise<string | null> {
+  return grantOwner(request.headers.get("cookie"));
 }
 
 const NO_GRANT = [
@@ -95,7 +95,7 @@ export const Route = createFileRoute("/api/publish")({
           }
           const store = await siteStore();
           if (!store) return fail("unavailable", "Publishing is unavailable.", 503);
-          const status = await slugStatus(store, slug, grantedOwner(request) ?? "");
+          const status = await slugStatus(store, slug, (await grantedOwner(request)) ?? "");
           return Response.json({ ok: true, ...status });
         }
 
@@ -112,7 +112,7 @@ export const Route = createFileRoute("/api/publish")({
         // that wallet's sites, including unlisted ones it never linked
         // anywhere. The wallet listed is the one that signed the grant; the
         // query value only has to agree with it.
-        const granted = grantedOwner(request);
+        const granted = await grantedOwner(request);
         if (!granted) return fail(...NO_GRANT);
         if (owner.toLowerCase() !== granted.toLowerCase()) {
           return fail("owner_mismatch", "You can only list your own sites.", 403);
@@ -127,7 +127,7 @@ export const Route = createFileRoute("/api/publish")({
         // something an anonymous caller gets to do. Before this the only
         // control was an in-memory IP limit, which rateLimit.server.ts says in
         // its own header is friction rather than a boundary.
-        const granted = grantedOwner(request);
+        const granted = await grantedOwner(request);
         if (!granted) return fail(...NO_GRANT);
 
         const raw = await request.json().catch(() => null);
@@ -235,7 +235,7 @@ export const Route = createFileRoute("/api/publish")({
       DELETE: async ({ request }) => {
         // Taking a site down is the owner's decision: the wallet that signed
         // the grant must be the one in the site's manifest (unpublishSite).
-        const granted = grantedOwner(request);
+        const granted = await grantedOwner(request);
         if (!granted) return fail(...NO_GRANT);
 
         const raw = await request.json().catch(() => null);

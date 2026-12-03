@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { WagmiProvider, useAccount, useConnect, useSignMessage } from "wagmi";
 import { wagmiConfig } from "@/lib/wagmi";
 import { setGrantSigner } from "@/lib/agent-access/grant";
+import { useGrantRevocation } from "@/hooks/useGrantRevocation";
 import { useBurner } from "@/lib/burner/store";
 import { useNetworkPref } from "@/lib/active-chain";
 import { hasBurnerSession, touchBurnerSession, isBurnerSessionIdle } from "@/lib/burner/session";
@@ -101,6 +102,8 @@ function NetworkPrefHydrator() {
 function GrantSigner() {
   const { address } = useAccount();
   const { signMessageAsync } = useSignMessage();
+  // Disconnecting or switching account signs the old wallet's grant out.
+  useGrantRevocation();
 
   useEffect(() => {
     setGrantSigner({

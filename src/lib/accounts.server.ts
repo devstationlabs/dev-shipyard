@@ -1,9 +1,10 @@
-import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import { grantOwner } from "@/lib/agent-access/claims.server";
 import { createHash } from "node:crypto";
 import { docStore } from "@/lib/records/doc-store.server";
 import { codeMessage, mailConfigured, sendMail } from "@/lib/mail.server";
 import { normaliseEmail, validEmail } from "@/lib/users/model";
 import { codesMatch, hashWalletCode, newCode } from "@/lib/users/store.server";
+import { hasSessionSecret } from "@/lib/session-secret.server";
 
 // The wallet behind a request, and what it is linked to: one GitHub account
 // and one verified email, both kept in the console's own store.
@@ -26,8 +27,8 @@ export interface AccountView {
 
 /** The verified wallet behind this request, or null. One signature at
  *  /api/access issues the cookie; see api.access.ts. */
-export function grantedOwner(request: Request): string | null {
-  return ownerOf(openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE)));
+export function grantedOwner(request: Request): Promise<string | null> {
+  return grantOwner(request.headers.get("cookie"));
 }
 
 // --- GitHub links, kept by the console itself ----------------------------------
@@ -174,6 +175,10 @@ export function emailConfigured(): boolean {
   return mailConfigured();
 }
 
+/** Codes are keyed with SESSION_SECRET (users/store.server.ts): without it,
+ *  on a deployment, none could be checked. */
+const CODES_OFF = "Email codes are unavailable on this deployment right now.";
+
 export async function startEmail(
   owner: string,
   raw: string,
@@ -185,6 +190,7 @@ export async function startEmail(
   const store = await docStore("accounts");
   if (!store || !WALLET.test(owner))
     return no(503, "unavailable", "Accounts are unavailable right now.");
+  if (!hasSessionSecret()) return no(503, "unavailable", CODES_OFF);
   const address = normaliseEmail(raw);
   const holder = (await store.get<{ wallet: string | null }>(emailKey(address)))?.wallet;
   if (holder && holder !== owner.toLowerCase())
@@ -242,6 +248,7 @@ export async function verifyEmail(
   const store = await docStore("accounts");
   if (!store || !WALLET.test(owner))
     return no(503, "unavailable", "Accounts are unavailable right now.");
+  if (!hasSessionSecret()) return no(503, "unavailable", CODES_OFF);
   const code = rawCode.trim();
   let outcome: EmailResult | null = null;
   let proved: string | null = null;

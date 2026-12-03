@@ -53,7 +53,7 @@ export const Route = createFileRoute("/api/plugins")({
           return fail(429, "Too many submissions from here in the last hour. Try again later.");
         }
         // Today's count, shared by every instance.
-        const quota = await takeQuota("plugins", { wallet: grantedOwner(request), ip });
+        const quota = await takeQuota("plugins", { wallet: await grantedOwner(request), ip });
         if (!quota.ok) return fail(429, quota.message);
         const s = await store();
         if (!s) return fail(503, "Submissions are not set up on this deployment.");

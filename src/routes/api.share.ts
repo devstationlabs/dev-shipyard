@@ -62,7 +62,7 @@ export const Route = createFileRoute("/api/share")({
           return fail(429, "Too many shares from here in the last hour. Try again later.");
         }
         // Today's count, shared by every instance.
-        const quota = await takeQuota("share", { wallet: grantedOwner(request), ip });
+        const quota = await takeQuota("share", { wallet: await grantedOwner(request), ip });
         if (!quota.ok) return fail(429, quota.message);
         const s = await store();
         if (!s) return fail(503, "Sharing is not set up on this deployment.");

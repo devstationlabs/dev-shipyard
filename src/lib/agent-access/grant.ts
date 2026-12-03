@@ -73,6 +73,23 @@ export async function ensureGrant(): Promise<boolean> {
 }
 
 /**
+ * Sign out of the grant `wallet` held: the server clears this browser's
+ * cookie and revokes every grant issued so far for that wallet, so a copy of
+ * the cookie stops working too. Sent when the wallet disconnects or the
+ * account changes. Best effort: if it fails the grant still expires in a day.
+ */
+export async function revokeGrant(wallet: string): Promise<void> {
+  inFlight = null;
+  await fetch("/api/access", {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ wallet }),
+    // Survives the page being closed or navigated away from.
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
+/**
  * Fetch an endpoint that needs a grant, obtaining one only if the server says
  * it is missing.
  *

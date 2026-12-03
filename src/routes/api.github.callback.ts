@@ -72,7 +72,7 @@ export const Route = createFileRoute("/api/github/callback")({
         // A GitHub account belongs to one wallet, and a wallet to one GitHub
         // account. This redirect is the one place where both are known: the
         // claim cookie rides back from GitHub with it.
-        const owner = grantedOwner(request);
+        const owner = await grantedOwner(request);
         if (!owner) return back("connect_wallet");
         const user = await githubUser(body.access_token);
         if (!user) return back("no_account");

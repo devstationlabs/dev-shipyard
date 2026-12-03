@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import { grantOwner } from "@/lib/agent-access/claims.server";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
 import { appsOf, setShowcase, showcaseApps } from "@/lib/records/apps.server";
 
@@ -18,8 +18,8 @@ const bodySchema = z.object({
   tagline: z.string().max(200).optional(),
 });
 
-function owner(request: Request): string | null {
-  const o = ownerOf(openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE)));
+async function owner(request: Request): Promise<string | null> {
+  const o = await grantOwner(request.headers.get("cookie"));
   return o && /^0x[0-9a-f]{40}$/i.test(o) ? o.toLowerCase() : null;
 }
 
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/showcase")({
     handlers: {
       GET: async ({ request }) => {
         if (new URL(request.url).searchParams.get("mine") === "1") {
-          const me = owner(request);
+          const me = await owner(request);
           if (!me) return fail(401, "Connect a wallet and sign once.");
           const apps = await appsOf(me);
           return apps
@@ -48,7 +48,7 @@ export const Route = createFileRoute("/api/showcase")({
         );
       },
       POST: async ({ request }) => {
-        const me = owner(request);
+        const me = await owner(request);
         if (!me) return fail(401, "Connect a wallet and sign once.");
         if (!checkRateLimit(`showcase:${clientKeyFromRequest(request)}`, 60, 60 * 60 * 1000)) {
           return fail(429, "Too many changes. Try again later.");

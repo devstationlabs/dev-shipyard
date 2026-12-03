@@ -34,7 +34,7 @@ export const Route = createFileRoute("/api/github/push")({
         // The cookie says which GitHub account; the grant says which wallet.
         // A push needs them to be the pair that was linked, or the link would
         // be decoration and any session in the browser could push.
-        const owner = grantedOwner(request);
+        const owner = await grantedOwner(request);
         if (!owner) {
           return fail("no_grant", "Connect a wallet and sign once to push. It costs no gas.", 401);
         }

@@ -1,4 +1,5 @@
 import { deployed } from "./deployed.server";
+import { sessionSecret as requireSessionSecret } from "./session-secret.server";
 import {
   createCipheriv,
   createDecipheriv,
@@ -50,7 +51,7 @@ export function githubConfig(): GithubConfig {
   const clientSecret = e.GITHUB_CLIENT_SECRET ?? "";
   // In production, sessions need their own secret (see signingKey): without
   // one GitHub sign-in is off rather than signed with a reused key.
-  const keyed = !!sessionSecret() || process.env.NODE_ENV !== "production";
+  const keyed = !!sessionSecret() || !deployed();
   return { clientId, clientSecret, configured: !!clientId && !!clientSecret && keyed };
 }
 
@@ -73,8 +74,9 @@ let warnedAboutKeyReuse = false;
 function signingKey(): string {
   const dedicated = sessionSecret();
   if (dedicated) return dedicated;
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("SESSION_SECRET is not set: GitHub sessions are disabled.");
+  if (deployed()) {
+    // Throws MissingSessionSecretError, and says so in the server log.
+    return requireSessionSecret();
   }
   const fallback = process.env.GITHUB_CLIENT_SECRET ?? "";
   if (!fallback) throw new Error("No SESSION_SECRET or GitHub client secret is set.");

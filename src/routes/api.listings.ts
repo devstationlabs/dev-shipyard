@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/rateLimit.server";
-import { CLAIM_COOKIE, openClaims, ownerOf, readCookie } from "@/lib/agent-access/claims.server";
+import { grantOwner } from "@/lib/agent-access/claims.server";
 import {
   listingChain,
   readListingFiles,
@@ -47,8 +47,8 @@ function fail(reason: string, message: string, status: number) {
   return Response.json({ ok: false, reason, message }, { status });
 }
 
-function grantedWallet(request: Request): string | null {
-  const owner = ownerOf(openClaims(readCookie(request.headers.get("cookie"), CLAIM_COOKIE)));
+async function grantedWallet(request: Request): Promise<string | null> {
+  const owner = await grantOwner(request.headers.get("cookie"));
   return owner && ADDRESS.test(owner) ? owner : null;
 }
 
@@ -81,7 +81,7 @@ export const Route = createFileRoute("/api/listings")({
         if (!checkRateLimit(`listings:get:${ip}`, DOWNLOADS_PER_IP, WINDOW_MS)) {
           return fail("rate_limited", "Too many downloads. Try again later.", 429);
         }
-        const granted = grantedWallet(request);
+        const granted = await grantedWallet(request);
         const store = await listingStore();
         if (!store) return NO_STORAGE();
         const result = await readListingFiles({
@@ -102,7 +102,7 @@ export const Route = createFileRoute("/api/listings")({
 
       // Upload a listing's files, as its creator, after publishing on-chain.
       PUT: async ({ request }) => {
-        const wallet = grantedWallet(request);
+        const wallet = await grantedWallet(request);
         if (!wallet) {
           return fail(
             "no_grant",
