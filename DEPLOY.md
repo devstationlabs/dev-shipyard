@@ -1,13 +1,17 @@
 # Deploying the DevStation Registries
 
-DevStation uses two on-chain contracts:
+DevStation uses four on-chain contracts:
 
 | Contract                | Purpose                                                                                               |
 | ----------------------- | ----------------------------------------------------------------------------------------------------- |
 | `ProjectRegistry`       | Records every contract deployed through DevStation (powers the Projects page + on-chain audit trail). |
 | `ContractLabelRegistry` | Human-readable names for contracts, so Routebook shows labels instead of hex.                         |
+| `TemplateRegistry`      | Community contract templates whose Solidity is stored on-chain (Marketplace, mainnet).                |
+| `DevStationMarketplace` | Marketplace listings, purchases, per-deploy payments, tips and featuring (mainnet).                   |
 
-Both are dependency-free Solidity 0.8.x and already compiled to `contracts/out/`.
+All are Solidity 0.8.x and already compiled to `contracts/out/`. QIE mainnet
+already has all four, and testnet the two registries; this page is for a new
+instance.
 
 ---
 
@@ -57,15 +61,15 @@ It prints each address and the env lines to copy. Example output:
 ```
 === DONE: paste these into .env.local ===
 
-VITE_PROJECT_REGISTRY_ADDRESS=0x....
-VITE_LABEL_REGISTRY_ADDRESS=0x....
+VITE_PROJECT_REGISTRY_ADDRESS_TESTNET=0x....
+VITE_LABEL_REGISTRY_ADDRESS_TESTNET=0x....
 ```
 
 ## 4. Paste the addresses into `.env.local`
 
 ```
-VITE_PROJECT_REGISTRY_ADDRESS=0x....
-VITE_LABEL_REGISTRY_ADDRESS=0x....
+VITE_PROJECT_REGISTRY_ADDRESS_TESTNET=0x....
+VITE_LABEL_REGISTRY_ADDRESS_TESTNET=0x....
 ```
 
 Restart `bun run dev`. The Projects page now shows **"Reading from on-chain ProjectRegistry"**, deployments from the Contract Editor are recorded on-chain, and label submissions write to the registry.
@@ -81,13 +85,13 @@ bun run contracts:deploy mainnet --only <Name>
 There's an 8-second abort window before it broadcasts. QIE mainnet already
 has all four contracts deployed (see [DEPLOYMENT.md](./DEPLOYMENT.md#registry-contract-addresses));
 do not redeploy one unless you mean to move the app to a new, empty instance
-of it. Then put the mainnet addresses in your production env (`.env.production` / host env vars) using the same `VITE_*` keys.
+of it. Then put the mainnet addresses in your production env (`.env.production` / host env vars) using the `VITE_*_MAINNET` keys the script prints.
 
 ---
 
 ## How the app behaves before vs after deploy
 
-- **Before** (addresses unset): Projects + Labels fall back to localStorage / mock data; everything still works for demos.
+- **Before** (addresses unset): Projects + Labels fall back to local history and the registry-backed views are hidden; nothing crashes. (Built-in defaults point at DevStation's own deployments, so this only happens with an address set to empty on purpose or a new network.)
 - **After** (addresses set): reads come from chain, writes send wallet transactions, with a localStorage mirror for instant UI.
 
 No code change needed: it's all driven by the `VITE_*` env values.
@@ -96,5 +100,5 @@ No code change needed: it's all driven by the `VITE_*` env values.
 
 ## (Optional) QUSDC balance + DEX
 
-- `VITE_QUSDC_ADDRESS=0x...` enables the read-only QUSDC balance line in the sidebar/settings. Get the address from <https://docs.stable.qie.digital> or the explorer.
+- QUSDC's mainnet address is built in. `VITE_QUSDC_ADDRESS_MAINNET` / `VITE_QUSDC_ADDRESS_TESTNET` override it per network (testnet has no canonical QUSDC, so its balance stays hidden until one is set). Get the address from <https://docs.stable.qie.digital> or the explorer.
 - `VITE_QIE_DEX_URL` defaults to the QIE DEX swap; override only if it changes.

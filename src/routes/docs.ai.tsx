@@ -1,6 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
-import { DocPage, H2, H3, P, Bullets, Steps, Callout, DocLink } from "@/components/docs/primitives";
+import {
+  DocPage,
+  H2,
+  H3,
+  P,
+  Bullets,
+  Steps,
+  Callout,
+  DocLink,
+  C,
+} from "@/components/docs/primitives";
 
 export const Route = createFileRoute("/docs/ai")({
   head: () => ({ meta: [{ title: "Code with AI · DevStation Docs" }] }),
@@ -50,9 +60,9 @@ function CodeWithAI() {
 
       <H2>The model</H2>
       <P>
-        Both modes, the editor assistant and the App Builder run on Qwen3.8 27B on the Fortytwo
-        network. There is nothing to choose and no key to add: requests go through this
-        deployment&apos;s server, which holds the key.
+        Both modes, the editor assistant and the terminal&apos;s <C>build</C> command run on Qwen3.8
+        27B on the Fortytwo network. There is nothing to choose and no key to add: requests go
+        through this deployment&apos;s server, which holds the key.
       </P>
       <H3>How the key is kept</H3>
       <Bullets

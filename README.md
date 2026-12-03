@@ -9,7 +9,7 @@ DevStation is a complete, onchain developer console for **QIE**. It brings the e
 - **Live app:** <https://devstation.online>
 - **Networks:** QIE Testnet and **QIE Mainnet (default)**, and no other chain. Full chain IDs, RPCs, explorers, and registry addresses are in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 - **Explorer coverage:** both QIE networks are Blockscout-backed, so wallet, deploy, verification, the onchain registries and the built-in Explorer dashboard work on each: see [DEPLOYMENT.md](./DEPLOYMENT.md#explorer-availability-per-chain).
-- **Coding Agent:** lives on its own site, <https://roots.devstation.online/>. The console's "Coding Agent" link (and the old `/launchkit/coding-agent` address) go there; override with `VITE_CODING_AGENT_URL`.
+- **Coding Agent (Roots):** lives on its own site, <https://roots.devstation.online/>, with its own code and deployment; it is not part of this repository. The console's "Coding Agent" link (and the old `/launchkit/coding-agent` and `/launchkit/app-builder` addresses) go there; override with `VITE_CODING_AGENT_URL`.
 
 > Originally scaffolded on a TanStack Start template. Now fully wired to the chain: real RPC reads, real deployments, real onchain registries, no mock data on the critical paths.
 
@@ -48,8 +48,11 @@ addresses, see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 | **Explorer**           | A native, Etherscan-style block explorer for blocks, transactions, addresses, tokens, and holders, across every supported chain and network.                                                   |
 | **Onchain registries** | A ProjectRegistry records every deployment, and a ContractLabelRegistry gives contracts human-readable names, per chain.                                                                       |
 | **Remix IDE**          | The full Remix IDE inside DevStation (LaunchKit → Remix IDE) on its own origin, with the DevStation wallet as its wallet and every transaction approved on DevStation's screen.                |
-| **Hackathons**         | Organisers run hackathons and bounties: registration, submissions with on-chain proof, judging, winners and recorded prize payouts (`/hackathons`).                                            |
-| **Docs**               | A built-in, multi-page documentation section at `/docs`.                                                                                                                                       |
+| **Apps**               | Apps cloned from the Marketplace or made with `build` in the editor's terminal, kept in the browser, previewed live and published to `<name>.devstation.online` (`/launchkit/apps`).           |
+| **QIE Apps**           | QIE ecosystem apps (DEX, bridge, faucet and more) opened beside the console (`/launchkit/plugins`).                                                                                            |
+| **Learn**              | Step-by-step tutorials (`/learn`), the console's front page for first-time visitors.                                                                                                           |
+| **Hackathons**         | Organisers run hackathons and bounties: registration, submissions with on-chain proof, judging, winners and recorded prize payouts (`/hackathons`, or `hackathon.<domain>`).                   |
+| **Docs**               | A built-in, multi-page documentation section at `/docs` (or `docs.<domain>`).                                                                                                                  |
 
 ---
 
@@ -57,7 +60,7 @@ addresses, see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 
 ### LaunchKit
 
-- **Marketplace** (`/launchkit/marketplace`): builders sell contract templates, whole apps, agent skills and UI kits, priced in QIE or QUSDC, one-time or per deploy, with tips and paid featured placement. Creators keep 95% and withdraw from the Earnings page. Terms and access live in `DevStationMarketplace` on QIE Mainnet (`0xeeae4de6198cbcc837240115e86554c6968ba51d`, source-verified); paid files are held by the runner and released only to wallets the contract says have paid. The built-in templates (ERC20, ERC721, Soulbound NFT, MultiSig, Timelock, Staking, Payment Splitter and more) are listed there as official, free listings with their real onchain deploy counts. Two former built-ins are paid official listings instead: Token Vesting (10 QIE) and Stablecoin Invoices (5 QUSDC), see `src/lib/marketplace/paid.ts`. `/launchkit/templates` redirects to it.
+- **Marketplace** (`/launchkit/marketplace`): builders sell contract templates, whole apps, agent skills and UI kits, priced in QIE or QUSDC, one-time or per deploy, with tips and paid featured placement. Creators keep 95% and withdraw from the Earnings page. Terms and access live in `DevStationMarketplace` on QIE Mainnet (`0xeeae4de6198cbcc837240115e86554c6968ba51d`, source-verified); paid files are stored by the console (Netlify Blobs) and released only to wallets the contract says have paid. The built-in templates (ERC20, ERC721, Soulbound NFT, MultiSig, Timelock, Staking, Payment Splitter and more) are listed there as official, free listings with their real onchain deploy counts. Two former built-ins are paid official listings instead: Token Vesting (10 QIE) and Stablecoin Invoices (5 QUSDC), see `src/lib/marketplace/paid.ts`. `/launchkit/templates` redirects to it.
 - **Contract Editor** (`/launchkit/editor`): a Monaco editor with Solidity highlighting, a file workspace persisted to `localStorage`, a colored compiler terminal with an interactive command prompt, and **in-browser compilation** via a `solc` Web Worker (no backend). Picks any solc 0.7 to 0.8.26 and resolves OpenZeppelin imports (`@openzeppelin/contracts` and `@openzeppelin/contracts-upgradeable`, pinned to 5.0.2) from a CDN; other external imports are not resolved.
 - **Code with AI** (`/launchkit/ai`): two modes. In **Chat**, the assistant writes secure, production-grade Solidity and audits contracts you paste, graded by severity; generated code blocks open straight in the Contract Editor. In **Agent** mode it goes autonomous: describe a contract, and it generates the source, compiles it in the browser, fixes its own compiler errors (up to five attempts), then deploys with your connected wallet, showing a constructor-argument form to review before you sign. See [AI assistant](#ai-assistant).
 - **Deploy** (`/launchkit/deploy`): a guided flow generated from a template's constructor. DevStation validates and encodes the arguments, compiles in a browser worker, sends the creation transaction through your wallet, and records the deployment onchain. The success screen links straight into Routebook and the DevStation explorer. On **QIE mainnet**, an optional "Gas-free deploy" checkbox tops your own connected wallet up with just enough native gas token to cover the deploy, your wallet still signs and sends everything itself, so it's always the real deployer of record, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet).
@@ -82,7 +85,7 @@ A prominent Testnet/Mainnet badge in the header makes the active chain unmistaka
 
 ### AI assistant
 
-Code with AI (chat and agent), the editor assistant and the App Builder all run on **Qwen3.8 27B on the Fortytwo network**. Requests go through the app's `/api/ai` server proxy, which holds the Fortytwo key, so nothing sensitive reaches the browser and there is no provider or key to configure in the UI.
+Code with AI (chat and agent), the editor assistant and the editor terminal's `build` command run on **Qwen3.8 27B on the Fortytwo network**. Requests go through the app's `/api/ai` server proxy, which holds the Fortytwo key, so nothing sensitive reaches the browser and there is no provider or key to configure in the UI. The proxy caps each request's input and output and meters every token against daily budgets per wallet and in total (see [DEPLOYMENT.md](./DEPLOYMENT.md#ai-proxy-setup)).
 
 ### Remix IDE
 
@@ -90,12 +93,11 @@ Code with AI (chat and agent), the editor assistant and the App Builder all run 
 
 ### Hackathons and bounties
 
-`/hackathons` lists events; organisers (wallets in `HACKATHON_ORGANISERS`) create them, entrants register and submit a deployed contract, judges score, and organisers publish winners and record prize payouts that are checked on chain. Records are kept in the document store (Netlify Blobs). See `/docs/hackathons`.
+`/hackathons` lists events; organisers (accounts or wallets in `HACKATHON_ORGANISERS`) create them, entrants register and submit a deployed contract, judges score, and organisers publish winners and record prize payouts that are checked on chain. Records are kept in the document store (Netlify Blobs). See `/docs/hackathons`.
 
 ### Wallets
 
-- **MetaMask and other injected wallets** via EIP-6963 discovery, no SDK required, on any supported chain.
-- **In-app generated wallet:** a self-custody dev wallet whose mnemonic is **password-encrypted** (AES-GCM + PBKDF2, Web Crypto) and stored only in your browser.
+- **The DevStation Wallet, and only it.** The console has one connector (`devstation-burner`): a self-custody wallet made in the browser, either instantly or protected by a password. A password-protected wallet's mnemonic is **encrypted** (AES-GCM + PBKDF2, Web Crypto) and stored only in your browser. Browser extension wallets are not offered in the console; Remix IDE gets the same wallet over EIP-6963.
 - Connections survive page refreshes and are cleared only on disconnect, browser-data clear, or closing the browser. The selected network (not the wallet's current chain) drives reads everywhere; write flows prompt you to switch when the two differ.
 - A "get [token] for gas" link surfaces when the native balance is low, pointing at that chain's own DEX/faucet where one is configured.
 
@@ -115,15 +117,15 @@ Registry writes use an explicit gas limit on chains whose `eth_estimateGas` unde
 
 ## Tech stack
 
-| Layer           | Choice                                                          |
-| --------------- | --------------------------------------------------------------- |
-| Framework       | TanStack Start + TanStack Router (SSR, file-based routing)      |
-| UI              | React 19, Tailwind v4, Radix primitives                         |
-| Web3            | viem + wagmi 2.x (injected/MetaMask + in-app burner connectors) |
-| Editor          | Monaco (`@monaco-editor/react`) + browser `solc` Web Worker     |
-| State / data    | Zustand, TanStack Query, `localStorage` persistence             |
-| Explorer data   | Blockscout v2 API, via chain-scoped server proxies              |
-| Build / runtime | Vite 7, Bun, Nitro (host-aware deploy presets)                  |
+| Layer           | Choice                                                         |
+| --------------- | -------------------------------------------------------------- |
+| Framework       | TanStack Start + TanStack Router (SSR, file-based routing)     |
+| UI              | React 19, Tailwind v4                                          |
+| Web3            | viem + wagmi 2.x (one connector: the in-app DevStation Wallet) |
+| Editor          | Monaco (`@monaco-editor/react`) + browser `solc` Web Worker    |
+| State / data    | Zustand, TanStack Query, `localStorage` persistence            |
+| Explorer data   | Blockscout v2 API, via chain-scoped server proxies             |
+| Build / runtime | Vite 7, Bun, Nitro (host-aware deploy presets)                 |
 
 ---
 
@@ -171,18 +173,19 @@ The assistant uses Qwen3.8 27B on Fortytwo through the server proxy. Set:
 
 ### Server-only
 
-| Variable              | Purpose                                                                                                                                                                                                                                                                                                                                                           |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PRIVATE_KEY`         | Used by `scripts/deploy.ts` and `scripts/publish-marketplace.ts`, never by the running app. Lives in `.env.local`. **Never** add it to a host. On QIE mainnet this deployer key also holds the contracts' owner, treasury and auto-labeler roles: see [DEPLOYMENT.md](./DEPLOYMENT.md#keys-and-on-chain-roles).                                                   |
-| `SPONSOR_PRIVATE_KEY` | Optional. A live, funded QIE mainnet wallet the running app tops visitors' own wallets up from (not a relayer, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet)). Unlike `PRIVATE_KEY` above, this one _is_ meant to be set on a host, but only if you understand the abuse model, it's closer to an open token faucet than a scoped gas payer. |
+| Variable                                   | Purpose                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PRIVATE_KEY`                              | Used by `scripts/deploy.ts` and `scripts/publish-marketplace.ts`, never by the running app. Lives in `.env.local`. **Never** add it to a host. On QIE mainnet this deployer key also holds the contracts' owner, treasury and auto-labeler roles: see [DEPLOYMENT.md](./DEPLOYMENT.md#keys-and-on-chain-roles).                                                   |
+| `SPONSOR_PRIVATE_KEY`                      | Optional. A live, funded QIE mainnet wallet the running app tops visitors' own wallets up from (not a relayer, see [DEPLOYMENT.md](./DEPLOYMENT.md#sponsored-deploys-qie-mainnet)). Unlike `PRIVATE_KEY` above, this one _is_ meant to be set on a host, but only if you understand the abuse model, it's closer to an open token faucet than a scoped gas payer. |
+| `SESSION_SECRET`                           | **Required when deployed.** Signs wallet grants, keys the sign-in codes and seals GitHub sessions. A deployment without it refuses wallet sign-in, sign-in codes and grants. 32+ random bytes.                                                                                                                                                                    |
+| `TESTNET_FAUCET_PRIVATE_KEY`               | Optional. Funded testnet wallet behind "Get 1 test QIE"; without it the drip asks QIE's own faucet.                                                                                                                                                                                                                                                               |
+| `NETLIFY_SITE_TOKEN`                       | Needed to publish apps: adds each app's `<name>.<apps domain>` alias to the Netlify site.                                                                                                                                                                                                                                                                         |
+| `RESEND_API_KEY` / `MAIL_FROM`             | Required for hackathon accounts: sends sign-up and password-reset codes.                                                                                                                                                                                                                                                                                          |
+| `HACKATHON_ORGANISERS`                     | Who may create hackathons and bounties: account emails, account ids or wallet addresses, comma-separated.                                                                                                                                                                                                                                                         |
+| `REMIX_IDE_ORIGIN` / `REMIX_IDE_PARENTS`   | The embedded Remix IDE's own origin, and the pages allowed to frame it.                                                                                                                                                                                                                                                                                           |
+| `USAGE_CAP_<SERVICE>_<GLOBAL\|WALLET\|IP>` | Override a daily cap (AI, DRIP, SPONSOR, PUBLISH, QIEFAUCET, SHARE, PLUGINS, MAIL).                                                                                                                                                                                                                                                                               |
 
-| `SESSION_SECRET` | **Required in production.** Signs the wallet grant cookie and signs and encrypts the GitHub session; without it GitHub sign-in is off in production. 32+ random bytes. |
-| `TESTNET_FAUCET_PRIVATE_KEY` | Optional. Funded testnet wallet behind "Get 1 test QIE"; without it the drip asks QIE's own faucet. |
-| `HACKATHON_ORGANISERS` | Wallets allowed to create hackathons and bounties (comma-separated public addresses). |
-| `REMIX_IDE_ORIGIN` / `REMIX_IDE_PARENTS` | The embedded Remix IDE's own origin, and the pages allowed to frame it. |
-| `USAGE_CAP_<SERVICE>_<GLOBAL\|WALLET\|IP>` | Override a daily cap (AI, DRIP, SPONSOR, PUBLISH, QIEFAUCET, BUILD, SHARE, PLUGINS). |
-
-Every variable the app and runner read is listed, with what it does, in **[.env.example](./.env.example)**. Hosting-preset overrides (`NITRO_PRESET`, etc.) are covered in **[DEPLOYMENT.md](./DEPLOYMENT.md#hosting)**.
+Every variable the app reads is listed, with what it does, in **[.env.example](./.env.example)**. Hosting-preset overrides (`NITRO_PRESET`, etc.) are covered in **[DEPLOYMENT.md](./DEPLOYMENT.md#hosting)**.
 
 ---
 
@@ -205,8 +208,6 @@ contracts/              ProjectRegistry.sol, ContractLabelRegistry.sol, Template
 scripts/                compile.ts (solc), deploy.ts / verify.ts (viem, per-network),
                         publish-marketplace.ts (official listings), build-cli.ts (CLI binaries)
 packages/cli/           the `devstation` terminal agent: npm wrapper + binary installer (see docs/CLI.md)
-services/runner/        build runner: runs a generated project's npm install, lint, vite build and
-                        Playwright, and holds paid marketplace files (see its README/ARCHITECTURE.md)
 src/
   routes/               file-based routes (TanStack). __root.tsx is the app shell.
     explorer.$network.* network-scoped block explorer (dashboard, tx, block, address, token, lists)
@@ -214,7 +215,8 @@ src/
     hackathons.*        hackathon and bounty hub
     routebook.*         transaction inspector + label registry
     docs.*              multi-page documentation
-    api.*               server routes: AI proxy, agent, build, publish, listings, sponsor top-up, GitHub
+    api.*               server routes: AI proxy, publish, listings, sponsor top-up, testnet drip,
+                        GitHub, hackathons, status
   components/
     explorer/           explorer UI, lists, search, formatters
     editor/             Monaco editor, terminal, deploy panel, contract interactor
@@ -225,8 +227,8 @@ src/
   lib/
     agent/              the coding agent: loop, tools, policy, sandboxed exec, git, MCP
       cli/              the terminal front end of the same agent (built by scripts/build-cli.ts)
-    appgen/             App Builder: turns a deployed contract into a standalone web app,
-                        previews it, and builds it on the runner
+    appgen/             app generation for the editor's `build` command: turns a deployed
+                        contract into a standalone web app, checked statically, previewed live
     marketplace/        listing bundles, content hashing, paid built-ins
     sponsor/            sponsored-deploy pricing, request auth, the paying wallets' send ledger,
                         explorer spend reading, QIE faucet fallback
@@ -237,7 +239,7 @@ src/
     chains.ts           QIE Testnet and Mainnet as viem chains + DEX URL
     contracts.ts        per-chain registry/marketplace addresses + write gas limit
     explorer/           network slug mapping, formatters, Blockscout types
-    ai-settings.ts ai.ts ai-agent.ts  AI providers, endpoint resolution, streaming client, agent protocol
+    ai-settings.ts ai.ts ai-agent.ts  the AI model, streaming client to /api/ai, agent protocol
     burner/             in-app encrypted wallet (vault, connector, store)
     compiler*.ts        browser solc Web Worker + interface
     data/               built-in contract templates

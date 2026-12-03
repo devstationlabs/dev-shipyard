@@ -32,6 +32,19 @@ Updated 1 December 2026. Covers everything VortX has asked for so far:
 | 15 Hackathons and bounties | Done (on the branch): events, joining, submitting from any deploy, on-chain checks for judges, scoring, winners, QUSDC/QIE payouts checked on chain. Organiser wallets go in HACKATHON_ORGANISERS. Hackathon 4 itself is created by QIE once it has dates and prizes. |
 | 4–6, 14 | Not started. 4 and 6 need the Roots repository; 5 needs Partner Portal keys; 14 is the handover. |
 
+Changes since 1 December, which the phase notes below predate:
+
+- The console offers one wallet, the DevStation Wallet (instant or with a
+  password); MetaMask and QIE Wallet are no longer offered there.
+- The build runner (`services/runner`) is gone. It had no remaining caller:
+  listing files, published apps and usage records are kept by the console in
+  Netlify Blobs, and builds happen in Roots or in the live preview.
+- Apps made in Roots live on Roots; the console's Apps page keeps apps cloned
+  from the Marketplace or made with `build` in the editor's terminal.
+- The Plugins page is called QIE Apps.
+- The AI proxy meters tokens against daily budgets, and `SESSION_SECRET` is
+  required on a deployment (DEPLOYMENT.md, "Before going live").
+
 Two codebases are involved: **console + landing site** (this repository) and
 **Roots**, the app builder at roots.devstation.online (a separate repository on
 a different GitHub account). Phases marked *Roots* are mostly done there.
@@ -47,7 +60,9 @@ Target: 1–3 Dec · ~3 days
 Cause found: production cannot reach the marketplace file service (the
 "runner"); the live API returns exactly the demo's error.
 
-- Host the runner (`services/runner`), connect the console (`RUNNER_URL`, `RUNNER_TOKEN`).
+- ~~Host the runner (`services/runner`), connect the console (`RUNNER_URL`, `RUNNER_TOKEN`).~~
+  Resolved without it: the console stores listing files itself (Netlify
+  Blobs), and the runner has since been removed.
 - Test on Mainnet and Testnet: list, upload files, buy (QIE and QUSDC),
   download as buyer, withdraw as creator.
 - Errors that say which step failed and what to do.
@@ -215,7 +230,7 @@ Target: 5–9 Dec · ~3 days
     AI prompts now forbid calling its code audited.
   - Published apps and marketplace clones/downloads are recorded by the
     console itself (Netlify Blobs), so the leaderboard no longer shows
-    "Missing: Apps, Clones" when the runner is unreachable.
+    "Missing: Apps, Clones" when the runner (since removed) is unreachable.
   - Showcase (/showcase): live apps their owners chose to show (toggle on the
     app page) and the top builders across both networks.
   - Leaderboard periods: all time, 30 days, 7 days, and the hackathon once
@@ -285,9 +300,8 @@ Built (1 Dec):
 - Done 1 Dec (code): no domain is written into the code any more. Links,
   published-app addresses, docs examples, generated apps' credit, the share
   image and agent identity all come from VITE_ROOT_DOMAIN, VITE_PUBLIC_DOMAIN
-  and VITE_APPS_DOMAIN (src/lib/site-hosts.ts); the runner reads APPS_DOMAIN,
-  PUBLIC_DOMAIN and CONSOLE_ORIGIN. DEPLOYMENT.md, "Running on another
-  domain", has the settings, DNS records and staging steps.
+  and VITE_APPS_DOMAIN (src/lib/site-hosts.ts). DEPLOYMENT.md, "Running on
+  another domain", has the settings, DNS records and staging steps.
 - Staging: on hold by choice. When wanted: a second Netlify project, its keys
   (testnet-only recommended), and QIE's CNAME for devstation.qie.digital.
 

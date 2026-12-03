@@ -11,6 +11,7 @@ so far.
 ## Table of contents
 
 - [Hosting](#hosting)
+- [Before going live](#before-going-live)
 - [Network configuration](#network-configuration)
 - [Registry contract addresses](#registry-contract-addresses)
 - [Contract source vs. what is deployed](#contract-source-vs-what-is-deployed)
@@ -18,6 +19,7 @@ so far.
 - [Keys and on-chain roles](#keys-and-on-chain-roles)
 - [Sponsored deploys (QIE mainnet)](#sponsored-deploys-qie-mainnet)
 - [AI proxy setup](#ai-proxy-setup)
+- [Remix IDE and hackathons](#remix-ide-and-hackathons)
 - [Published apps](#published-apps)
 - [Running on another domain](#running-on-another-domain)
 
@@ -59,21 +61,25 @@ setup:
 
 - `[build]`: `command = "bun run build"`, `publish = "dist"`.
 - `[build.environment]`: `NODE_OPTIONS=--max-old-space-size=8192` (this
-  app's dependency graph: wagmi, WalletConnect, Coinbase/MetaMask SDKs,
-  Monaco: exceeds Node's default ~2 GB old-space heap during Nitro's final
-  bundling step without this), `NITRO_PRESET=netlify` (pinned so a stray
+  app's dependency graph, wagmi and Monaco among it, exceeds Node's default
+  ~2 GB old-space heap during Nitro's final bundling step without this), `NITRO_PRESET=netlify` (pinned so a stray
   build command can't fall back to the wrong preset) and `BUN_VERSION`
   (the same Bun as CI; keep the two in step).
 - `[functions]`: `directory = ".netlify/functions-internal"`,
   `node_bundler = "none"` (the Nitro bundle ships its own deps; don't let
   Netlify re-bundle them).
-- A long-cache header for hashed `/assets/*` files, and the security headers
-  for static files (the same set `src/lib/security/frame-headers.ts` adds to
-  rendered pages; a test keeps the report-only CSP identical in both).
+- A long-cache header for the console's hashed build files, which live
+  under `/_ds/*` (not `/assets/`, so a published app's own `/assets/` never
+  collides with them; `build.assetsDir` in `vite.config.ts`), and the
+  security headers for static files (the same set
+  `src/lib/security/frame-headers.ts` adds to rendered pages; a test keeps
+  the report-only CSP identical in both).
+- The Remix IDE's host rule (every path on `ide.<domain>` to the server) is
+  in `public/_redirects`, not `netlify.toml`: Netlify reads that file first,
+  and its catch-all would otherwise let static files answer.
 
-**Required on the production site:** `SESSION_SECRET` (32+ random bytes).
-It signs the wallet grant cookie and signs and encrypts the GitHub session;
-in production there is no fallback, so without it GitHub sign-in is off.
+**Required on the production site:** `SESSION_SECRET` (32+ random bytes),
+see [Before going live](#before-going-live).
 
 **Netlify Blobs** is the document store for usage quotas, the paying
 wallets' send ledger, published apps and hackathons. It is available to
@@ -91,24 +97,53 @@ and **rebuild** (changing them at runtime has no effect).
 
 ---
 
+## Before going live
+
+The production site needs these on top of the variables below. Each one is
+something a deploy does not do for you; `docs/OWNER_ACTIONS.md` has the
+owner's full checklist.
+
+- **`SESSION_SECRET`** (32+ random bytes, e.g. `openssl rand -base64 48`).
+  It signs wallet grants, keys the hackathon and wallet email sign-in codes,
+  and seals GitHub sessions. On a deployment it is required: without it,
+  wallet sign-in, sign-in codes and grants (and so AI, publishing and gas
+  sponsorship) are refused, with one line in the server log saying why.
+  Locally a missing secret gets a per-process key and a warning.
+- **A spend cap at the AI provider.** The daily token budgets below hold on
+  DevStation's side; set a monthly limit (or a prepaid balance with
+  auto-recharge off) on the provider account as well, so a bug or a leaked
+  key cannot spend more than that. The key is Fortytwo's
+  (`FORTYTWO_API_KEY`); if it is ever moved to OpenRouter, set the key's
+  credit limit on OpenRouter.
+- **Secrets scoped to the production deploy context.** In Netlify, give
+  every secret (`SESSION_SECRET`, `FORTYTWO_API_KEY`, `SPONSOR_PRIVATE_KEY`,
+  `TESTNET_FAUCET_PRIVATE_KEY`, `NETLIFY_SITE_TOKEN`, `RESEND_API_KEY`,
+  `GITHUB_CLIENT_SECRET`) the **Production** deploy context only, not "All",
+  so deploy previews and branch deploys, which build code from pull
+  requests, never hold them. See `docs/OWNER_ACTIONS.md`.
+- **`RESEND_API_KEY` and `MAIL_FROM`**, or nobody can register for the
+  hackathon site (see [Remix IDE and hackathons](#remix-ide-and-hackathons)).
+- **`NETLIFY_SITE_TOKEN`**, or published apps are stored but never open (see
+  [Published apps](#published-apps)).
+
+---
+
 ## Network configuration
 
-Every chain follows the same `VITE_<FAMILY>_<NETWORK>_{RPC,EXPLORER,CHAIN_ID}`
-pattern. Defaults match each chain's own docs (confirmed live via direct RPC
-calls when each chain was added), so these are only needed to override an
-endpoint. QIE's vars have no family infix for backward compatibility.
+Defaults match QIE's own docs (confirmed live via direct RPC calls), so these
+are only needed to override an endpoint.
 
-| Chain | Network | RPC var                | Explorer var                | Chain ID var                | Default chain ID |
-| ----- | ------- | ---------------------- | --------------------------- | --------------------------- | ---------------- |
-| QIE   | Testnet | `VITE_QIE_TESTNET_RPC` | `VITE_QIE_TESTNET_EXPLORER` | `VITE_QIE_TESTNET_CHAIN_ID` | `1983`           |
-| QIE   | Mainnet | `VITE_QIE_MAINNET_RPC` | `VITE_QIE_MAINNET_EXPLORER` | `VITE_QIE_MAINNET_CHAIN_ID` | `1990`           |
+| Network | RPC var                | Explorer var                | Chain ID                                     |
+| ------- | ---------------------- | --------------------------- | -------------------------------------------- |
+| Testnet | `VITE_QIE_TESTNET_RPC` | `VITE_QIE_TESTNET_EXPLORER` | `1983` (fixed)                               |
+| Mainnet | `VITE_QIE_MAINNET_RPC` | `VITE_QIE_MAINNET_EXPLORER` | `1990`, override `VITE_QIE_MAINNET_CHAIN_ID` |
 
 Extras:
 
-| Variable             | Purpose                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------ |
-| `VITE_QIE_DEX_URL`   | "Get QIE for gas" link (default `https://www.swap.dex.qie.digital/swap`)                   |
-| `VITE_QUSDC_ADDRESS` | QUSDC (QIE stablecoin) token address; when set, the wallet shows a read-only QUSDC balance |
+| Variable                                                    | Purpose                                                                                                   |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `VITE_QIE_DEX_URL`                                          | "Get QIE for gas" link (default `https://www.swap.dex.qie.digital/swap`)                                  |
+| `VITE_QUSDC_ADDRESS_MAINNET` / `VITE_QUSDC_ADDRESS_TESTNET` | QUSDC (QIE stablecoin) per network. Mainnet's is built in; testnet has none, so its balance stays hidden. |
 
 ### Explorer availability per chain
 
@@ -130,11 +165,14 @@ longer wired in, and a browser that had it selected falls back to QIE Mainnet.
 
 ## Registry contract addresses
 
-Two dependency-free Solidity contracts (`contracts/ProjectRegistry.sol`,
-`contracts/ContractLabelRegistry.sol`) back every chain's Projects page and
-Label Registry. Each chain is a **separate deployment**: addresses are not
-shared across chains. Configure them with the `VITE_{PROJECT,LABEL}_REGISTRY_ADDRESS_<FAMILY>_<NETWORK>`
-vars (QIE keeps its legacy no-suffix names for backward compatibility).
+Four contracts back the app. Two dependency-free registries
+(`contracts/ProjectRegistry.sol`, `contracts/ContractLabelRegistry.sol`) back
+the Projects page and the Label Registry on both networks; two more
+(`TemplateRegistry`, `DevStationMarketplace`, below) back the Marketplace on
+mainnet. Each network is a **separate deployment**: addresses are not shared.
+Configure the registries with `VITE_PROJECT_REGISTRY_ADDRESS_<NETWORK>` and
+`VITE_LABEL_REGISTRY_ADDRESS_<NETWORK>` (`TESTNET` or `MAINNET`); the legacy
+names without a suffix are still read as the testnet fallback.
 
 | Chain | Network        | ProjectRegistry                              | ContractLabelRegistry                        |
 | ----- | -------------- | -------------------------------------------- | -------------------------------------------- |
@@ -399,8 +437,10 @@ budget var) on the host and rebuilding: see `.env.example`.
 
 ## AI proxy setup
 
-Code with AI, the editor assistant and the App Builder all run on **Qwen3.8
-27B on the Fortytwo network**, through this app's `/api/ai` proxy. There is
+Code with AI, the editor assistant and the editor terminal's `build` command
+run on **Qwen3.8 27B on the Fortytwo network**, through this app's `/api/ai`
+proxy. (The Coding Agent, Roots, is a
+separate site with its own setup.) There is
 no provider picker and no bring-your-own-key mode: Fortytwo does not accept
 calls from a browser (it refuses the CORS preflight), so the key has to live on
 the server. The whole setup is one variable:
@@ -410,13 +450,24 @@ the server. The whole setup is one variable:
 | `FORTYTWO_API_KEY` | your key | Server-only. Never `VITE_`-prefixed. |
 
 Optional: `FORTYTWO_MODEL` (default `qwen/qwen3.8-27b`), `FORTYTWO_ENDPOINT`
-(default `https://api.fortytwo.network/v1/chat/completions`),
+(default `https://api.fortytwo.network/v1/chat/completions`) and
 `AI_REASONING_EFFORT` (default `none`; `low` turns Qwen's reasoning back on,
-at the cost of a slower first token) and `AI_MAX_TOKENS` (default 235929, Fortytwo's maximum reply length for Qwen;
-higher values are clamped to it).
+at the cost of a slower first token).
 
-The proxy only answers signed-in wallets and is rate limited per wallet, per
-IP and globally. Set a spending limit on the Fortytwo key itself as well.
+What one request, and one day, may cost:
+
+| Variable                   | Default    | Meaning                                                                                                                               |
+| -------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_MAX_TOKENS`            | `16384`    | Reply ceiling per request. May be raised up to the provider's maximum (235929 for Qwen on Fortytwo); higher values are clamped to it. |
+| `AI_MAX_INPUT_CHARS`       | `200000`   | Largest prompt (all messages together) a request may send; the system prompt has a smaller ceiling of its own.                        |
+| `AI_TOKENS_PER_WALLET_DAY` | `400000`   | Daily AI token budget (input and output) per wallet.                                                                                  |
+| `AI_TOKENS_GLOBAL_DAY`     | `20000000` | Daily AI token budget for everyone together. With it spent, the proxy refuses until 00:00 UTC.                                        |
+
+A request reserves its largest possible cost against both budgets before
+the provider is called and settles to the provider's reported usage when the
+reply ends. The proxy only answers signed-in wallets and is also rate limited
+per wallet, per IP and globally. These hold on DevStation's side; set a spend
+cap at the provider as well (see [Before going live](#before-going-live)).
 
 ### Worth knowing
 
@@ -442,7 +493,8 @@ Netlify DNS the record and certificate are created for you.
 never shares one with the wallet. That origin must never have served the
 console (browsers keep a wallet vault per origin), which is why it is not the
 site's netlify.app address. `netlify.toml` rewrites every path on it to the
-server, so none of the console's static files can answer there. Until the
+server (that rule is in `public/_redirects`), so none of the console's
+static files can answer there. Until the
 alias exists, the console embeds Remix's public site without the wallet.
 Elsewhere set:
 
@@ -460,7 +512,7 @@ is linked for payouts and deploy proofs.
 | ---------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `RESEND_API_KEY`       | `re_…`                                              | Sends the confirmation and password-reset codes. Required: without it nobody can register |
 | `MAIL_FROM`            | `DevStation Hackathons <noreply@devstation.online>` | Sender; its domain must be verified in Resend                                             |
-| `SESSION_SECRET`       | 48 random bytes, base64                             | Keys the hashed codes (and the other session cookies). Required in production             |
+| `SESSION_SECRET`       | 48 random bytes, base64                             | Keys the hashed codes (and the other session cookies). Required when deployed             |
 | `HACKATHON_ORGANISERS` | `you@example.com,0xabc…`                            | Accounts (email, id or linked wallet) that may create events                              |
 
 With `HACKATHON_ORGANISERS` unset nobody can create events; existing events
@@ -470,7 +522,7 @@ hackathon.qie.digital.
 
 ## Published apps
 
-Apps published from the App Builder go live at `<name>.<apps domain>`
+Apps published from Apps (`/launchkit/apps`) go live at `<name>.<apps domain>`
 (`devstation.online` unless `VITE_APPS_DOMAIN` says otherwise). Everything
 happens in this one Netlify site; no other server or Netlify site is involved.
 
@@ -552,8 +604,12 @@ Also outside the code:
   same Netlify site. The console stores published apps (Netlify Blobs) and
   serves them by hostname (`src/lib/publish/serve.server.ts`), so no other
   server is involved.
-- **GitHub sign-in**: the OAuth app's callback must be
-  `https://<console host>/api/github/callback` (one OAuth app per host).
+- **GitHub sign-in**: `redirect_uri` is built from the request's own origin,
+  and GitHub sign-in is only offered in the console (Apps, the account
+  panel), so the OAuth app needs one callback per console host:
+  `https://console.<root>/api/github/callback`, or the single host's without
+  a root domain. The landing page, docs and hackathon site do not use it.
+  An OAuth app takes up to 10 callback URLs, so staging can share it.
 - **Netlify**: add the domain under Domain management. Each published app's
   hostname is added as a domain alias by the console itself (see
   [Published apps](#published-apps)); Netlify issues the certificates once

@@ -108,7 +108,10 @@ function DashboardDocs() {
           ["Veteran", "Deploy 25 contracts."],
           ["Multichain", "Deploy on 2 or more networks."],
           ["Range", "Deploy from 5 different templates."],
-          ["App builder", "Build an app with the Coding Agent."],
+          [
+            "App builder",
+            `Publish an app to ${APPS_DOMAIN}, or keep one with files in this browser.`,
+          ],
           ["Live on the web", `Publish an app to ${APPS_DOMAIN}.`],
           ["Verified", "Get a contract's source verified."],
           ["Open book", "Get 10 contracts verified."],
