@@ -13,6 +13,7 @@ import {
   LoaderCircle,
   LogOut,
   Moon,
+  Pencil,
   Plug,
   Sun,
   Terminal,
@@ -51,6 +52,7 @@ function AccountPage() {
   const [access, setAccess] = useState<Access | null>(null);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
@@ -67,7 +69,14 @@ function AccountPage() {
     const problem = await updateProfile({ name: name.trim() });
     setSaving(false);
     if (problem) toast.error(problem);
-    else toast.success("Saved.");
+    else {
+      toast.success("Saved.");
+      setEditing(false);
+    }
+  };
+  const cancelEdit = () => {
+    setName(account?.name ?? "");
+    setEditing(false);
   };
 
   const plan =
@@ -103,41 +112,64 @@ function AccountPage() {
               <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-surface-2 text-[17.5px] font-semibold text-foreground/85">
                 {initials(account)}
               </span>
-              <div className="min-w-0">
-                <p className="truncate text-[16.5px] font-semibold">
-                  {account.name ?? account.email.split("@")[0]}
-                </p>
+              <div className="min-w-0 flex-1">
+                {editing ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void saveName();
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      autoFocus
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") cancelEdit();
+                      }}
+                      maxLength={60}
+                      aria-label="Your name"
+                      placeholder="What should we call you?"
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-[14.5px] outline-none focus:border-primary/60"
+                    />
+                    <button
+                      type="submit"
+                      disabled={saving || !name.trim() || name.trim() === (account.name ?? "")}
+                      className="h-9 shrink-0 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+                    >
+                      {saving ? "Saving…" : "Save"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelEdit}
+                      className="h-9 shrink-0 rounded-lg px-2.5 text-[13px] text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <p className="truncate text-[16.5px] font-semibold">
+                      {account.name ?? account.email.split("@")[0]}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(true)}
+                      aria-label="Edit name"
+                      title="Edit name"
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
                 <p className="truncate text-[13.5px] text-muted-foreground">{account.email}</p>
                 <p className="mt-0.5 text-[12.5px] text-meta">
                   {projects.length} project{projects.length === 1 ? "" : "s"}
                 </p>
               </div>
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void saveName();
-              }}
-              className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-end"
-            >
-              <label className="flex-1">
-                <span className="text-[12.5px] font-medium text-muted-foreground">Your name</span>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={60}
-                  placeholder="What should we call you?"
-                  className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-[14px] outline-none focus:border-primary/60"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={saving || !name.trim() || name.trim() === (account.name ?? "")}
-                className="h-10 rounded-lg bg-primary px-4 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
-              >
-                {saving ? "Saving…" : "Save"}
-              </button>
-            </form>
           </section>
 
           <section className="overflow-hidden rounded-2xl border border-border bg-surface">

@@ -26,6 +26,7 @@ import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as StatusRouteImport } from './routes/status'
+import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as AgentIndexRouteImport } from './routes/agent.index'
 import { Route as AgentAccountRouteImport } from './routes/agent.account'
 import { Route as AgentConnectionsRouteImport } from './routes/agent.connections'
@@ -269,6 +270,11 @@ const StartRoute = StartRouteImport.update({
 const StatusRoute = StatusRouteImport.update({
   id: '/status',
   path: '/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WalletRoute = WalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AgentIndexRoute = AgentIndexRouteImport.update({
@@ -1098,6 +1104,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
+  '/wallet': typeof WalletRoute
   '/agent/account': typeof AgentAccountRoute
   '/agent/connections': typeof AgentConnectionsRoute
   '/agent/cookies': typeof AgentCookiesRoute
@@ -1273,6 +1280,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
+  '/wallet': typeof WalletRoute
   '/agent/account': typeof AgentAccountRoute
   '/agent/connections': typeof AgentConnectionsRoute
   '/agent/cookies': typeof AgentCookiesRoute
@@ -1450,6 +1458,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
+  '/wallet': typeof WalletRoute
   '/agent/account': typeof AgentAccountRoute
   '/agent/connections': typeof AgentConnectionsRoute
   '/agent/cookies': typeof AgentCookiesRoute
@@ -1630,6 +1639,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/status'
+    | '/wallet'
     | '/agent/account'
     | '/agent/connections'
     | '/agent/cookies'
@@ -1805,6 +1815,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/status'
+    | '/wallet'
     | '/agent/account'
     | '/agent/connections'
     | '/agent/cookies'
@@ -1981,6 +1992,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/status'
+    | '/wallet'
     | '/agent/account'
     | '/agent/connections'
     | '/agent/cookies'
@@ -2160,6 +2172,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartRoute: typeof StartRoute
   StatusRoute: typeof StatusRoute
+  WalletRoute: typeof WalletRoute
   AgentAccountRoute: typeof AgentAccountRoute
   AgentConnectionsRoute: typeof AgentConnectionsRoute
   AgentCookiesRoute: typeof AgentCookiesRoute
@@ -2364,6 +2377,13 @@ declare module '@tanstack/react-router' {
       path: '/status'
       fullPath: '/status'
       preLoaderRoute: typeof StatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wallet': {
+      id: '/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof WalletRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agent/': {
@@ -3730,6 +3750,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartRoute: StartRoute,
   StatusRoute: StatusRoute,
+  WalletRoute: WalletRoute,
   AgentAccountRoute: AgentAccountRoute,
   AgentConnectionsRoute: AgentConnectionsRoute,
   AgentCookiesRoute: AgentCookiesRoute,

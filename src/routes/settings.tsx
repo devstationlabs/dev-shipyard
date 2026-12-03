@@ -1,16 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { WalletProfile } from "@/components/web3/WalletProfile";
-import { useBurner } from "@/lib/burner/store";
-import {
-  DEFAULT_UNLOCK_MS,
-  UNLOCK_OPTIONS,
-  getUnlockMs,
-  setUnlockMs,
-  touchBurnerSession,
-} from "@/lib/burner/session";
+import { UnlockWindow } from "@/components/web3/UnlockWindow";
 
 import { NetworkSelector } from "@/components/web3/NetworkSelector";
 
@@ -131,51 +124,6 @@ function SettingsPage() {
           </button>
         </Section>
       </div>
-    </div>
-  );
-}
-
-// Shows the wallet profile for the active chain family so the connected
-/** How long the in-app wallet stays unlocked without activity.
- *
- *  This is the window in which an unattended tab can still spend, so the
- *  trade-off is stated rather than buried: longer is more convenient and
- *  strictly less safe. Injected wallets (QIE Wallet, MetaMask) keep their own
- *  lock and are unaffected. */
-function UnlockWindow() {
-  const [ms, setMs] = useState<number>(DEFAULT_UNLOCK_MS);
-  const exists = useBurner((s) => s.exists);
-  useEffect(() => setMs(getUnlockMs()), []);
-  if (!exists) return null;
-  return (
-    <div className="mt-4 border-t border-border pt-4">
-      <Row label="Keep wallet unlocked for">
-        <select
-          value={ms}
-          onChange={(e) => {
-            const next = Number(e.target.value);
-            setUnlockMs(next);
-            setMs(next);
-            // Move the live session onto the new window straight away, so the
-            // choice applies without locking and unlocking again.
-            touchBurnerSession();
-            toast.success("Unlock window updated");
-          }}
-          className="max-w-xs rounded border border-border bg-background px-2 py-1 font-mono text-xs text-foreground focus:border-primary focus:outline-none"
-        >
-          {UNLOCK_OPTIONS.map((o) => (
-            <option key={o.ms} value={o.ms}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </Row>
-      <p
-        className="mt-1 font-mono text-[10.5px] text-meta"
-        title="Until then, anyone at this browser can use the unlocked wallet."
-      >
-        Anyone at this browser can use it while unlocked
-      </p>
     </div>
   );
 }

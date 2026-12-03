@@ -49,3 +49,21 @@ export const getQieIdentity = createServerFn({ method: "GET" })
     const { identity } = await import("@/lib/qie/names.server");
     return identity(data.address);
   });
+
+/** Where a QIE ID points, for sending to "name.qie" from the wallet: the
+ *  address its records resolve to on QIE Mainnet, or null when it resolves
+ *  nowhere. Throws when the name is not a QIE ID or the chain could not be
+ *  asked, so an outage is never read as "no such name". */
+export const resolveQieName = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ name: z.string().min(1).max(80) }))
+  .handler(async ({ data }) => {
+    const { normaliseQieId } = await import("@/lib/qie/kyc");
+    const name = normaliseQieId(data.name);
+    if (!name) throw new Error("Enter a QIE ID like name.qie, or a 0x address.");
+    if (!(await allowed("qie-resolve", 240))) {
+      throw new Error("Too many name lookups. Try again in a few minutes.");
+    }
+    const { officialSources } = await import("@/lib/qie/names.server");
+    const target = await officialSources().forward(name);
+    return target ? { name, address: target.address } : null;
+  });

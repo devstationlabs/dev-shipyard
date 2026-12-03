@@ -78,8 +78,7 @@ export function PageShell({
           <main className="relative isolate mx-auto max-w-3xl px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="agent-tagline">DevStation Roots</p>
-                <h1 className="agent-display mt-3 text-[32px] sm:text-[40px]">{title}</h1>
+                <h1 className="agent-display text-[32px] sm:text-[40px]">{title}</h1>
                 {description && (
                   <p className="mt-3 max-w-xl text-[15px] leading-6 text-muted-foreground">
                     {description}

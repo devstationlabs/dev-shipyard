@@ -817,3 +817,28 @@ html.agent-app:not(.light) {
 .agent-glass {
   background: var(--surface);
 }
+
+/* The console sidebar's list: a thin scrollbar that shows while hovered. */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.sidebar-scroll:hover {
+  scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent) transparent;
+}
+
+/* A closed rail, before the page hydrates: the pre-paint script in __root
+   sets html[data-rail="closed"] so a visitor who keeps the sidebar closed
+   does not see it flash open. Removed as soon as the real state is read. */
+@media (min-width: 768px) {
+  html[data-rail="closed"] .console-rail {
+    transform: translateX(-100%);
+  }
+  html[data-rail="closed"] .console-main {
+    padding-left: 3rem;
+  }
+  html[data-rail="closed"] .console-rail-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
