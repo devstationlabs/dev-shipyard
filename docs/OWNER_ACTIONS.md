@@ -241,3 +241,131 @@ Blobs is unavailable, so the provider must be the last line:
     cap allows for a day.
   - `USAGE_CAP_TOKENS_IP`: tokens for one network (an IPv6 /64), default
     4000000, sized for a venue behind one address.
+
+## 8. `SESSION_SECRET` is required in production
+
+**Owner action.**
+
+`SESSION_SECRET` signs the wallet grant cookie, the email-code hashes and,
+when `GITHUB_SESSION_SECRET` is unset, the GitHub session. On a deployed site
+without it, the server now refuses instead of making up a key per instance:
+
+- signing in with a wallet answers 503 "unavailable";
+- email codes (register, verify, reset) answer 503;
+- GitHub sign-in cannot seal a session.
+
+Before deploying this change, in Netlify (Site configuration, Environment
+variables):
+
+- Set `SESSION_SECRET` to at least 32 random bytes, for example the output of
+  `openssl rand -hex 32`. Scope it to Functions, Production context.
+- Leave it unchanged afterwards: rotating it signs every wallet out and
+  invalidates outstanding email codes. That is the way to force everyone out.
+
+Grants can also be revoked one wallet at a time now: signing out (or
+disconnecting the wallet) calls `DELETE /api/access`, which bumps that
+wallet's revocation epoch in Netlify Blobs (`access` store, `epoch/<wallet>`).
+Every grant cookie signed before the bump stops working on every instance
+within about 5 seconds.
+
+## 9. Keep secrets out of deploy previews; pin the public origins (S15)
+
+**Owner action.**
+
+Deploy previews and branch deploys build code from pull requests. Any secret
+they can read, a pull request can print or spend.
+
+In Netlify, Site configuration, Environment variables: for each of these,
+choose "Specific values for each deploy context" and give a value only to
+Production (leave Deploy previews, Branch deploys and Local development empty):
+
+- `SPONSOR_PRIVATE_KEY`
+- `TESTNET_FAUCET_PRIVATE_KEY`
+- `FORTYTWO_API_KEY` (and `OPENROUTER_API_KEY` / `AI_API_KEY` if set)
+- `GITHUB_CLIENT_SECRET`, `GITHUB_SESSION_SECRET`
+- `SESSION_SECRET`
+- `RESEND_API_KEY`
+- `STRIPE_SECRET_KEY`, `RUNNER_TOKEN` if set
+
+Also check:
+
+- Site configuration, Build and deploy, Deploy Previews: if the repository
+  is public, do not build pull requests from forks without review (turn
+  Deploy Previews off, or require approval where the plan offers it). Either
+  way, keep the secrets above Production-only.
+- Set `PUBLIC_ORIGINS` to
+  `https://devstation.online,https://console.devstation.online,https://docs.devstation.online`.
+  The hackathon host is trusted automatically when the console is listed and
+  `VITE_ROOT_DOMAIN` is set. With it pinned, a wallet signature is only
+  accepted for those hosts, whatever Host header a request carries.
+- Team settings, Members: two-factor authentication on for everyone with
+  deploy rights; remove members who no longer need access.
+- Site configuration, Build hooks: delete hooks nobody uses. A hook URL
+  deploys without a login.
+
+## 10. HSTS now covers every subdomain (S12)
+
+**Owner check.**
+
+Pages and static files now send
+`Strict-Transport-Security: max-age=31536000; includeSubDomains`. Once a
+browser has seen it on `devstation.online`, it refuses plain HTTP on every
+`*.devstation.online` name for a year.
+
+- Before deploying, make sure no subdomain is served over HTTP only: a runner
+  on its own machine, a mail-tracking CNAME, a staging box. Each must have a
+  valid certificate. `curl -sI http://<name>.devstation.online` should
+  redirect to `https://`.
+- After deploying, check it is the value served:
+  `curl -sI https://devstation.online | grep -i strict-transport`.
+- `preload` is not set. Submitting the domain to hstspreload.org is a one-way
+  step (removal takes months), so it is the owner's decision.
+
+## 11. The script policy is report-only; what is left to enforce it (S12)
+
+**Owner action, later.**
+
+Enforced now on every page: `frame-ancestors`, `object-src 'none'`,
+`base-uri 'self'`, `form-action 'self'`, and
+`Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+
+`script-src` is still sent as `Content-Security-Policy-Report-Only`, now with
+a per-request nonce and `'strict-dynamic'`. In a Chrome run against a
+production build (console, editor compile, instant wallet, plugins,
+hackathons, Remix plugin) it reported only two things:
+
+1. zod 4 tries `new Function("")` once on load to see whether eval is
+   allowed. It falls back when it is not, so this is noise. It can be
+   silenced with `z.config({ jitless: true })`.
+2. Plugin panels (and the App Builder preview) are `srcdoc` iframes. They
+   inherit the page's policy, and their inline scripts carry no nonce, so an
+   enforced policy would break them. They need the nonce added to their
+   scripts, or to move to their own origin.
+
+Until both are done, keep it report-only. Watch the function log for
+`[devstation] csp report-only:` lines after each release; when the only lines
+left are the two above (or none), move `script-src` into the enforced header
+in `src/lib/security/frame-headers.ts`.
+
+## 12. GitHub sign-in asks for the `repo` scope (S17)
+
+**Owner decision.**
+
+Connecting GitHub grants DevStation read and write access to all of the
+person's repositories, private ones included, because OAuth Apps cannot ask
+for less and still create private repositories. The Builder's account panel
+now says so before the person connects. (The "Connect GitHub" link on an
+app's page should show the same sentence: it is `GITHUB_SCOPE_NOTE` in
+`src/lib/github-scope.ts`.)
+
+To narrow it, replace the OAuth App with a GitHub App:
+
+- Permissions: Contents read and write, Administration write (to create
+  repositories), Metadata read. Nothing else.
+- The person chooses which repositories it can reach when installing it.
+- Its user tokens expire after 8 hours and come with a refresh token, so the
+  session code needs a refresh step. That is a code change, not only a
+  settings change.
+
+Until then, in the OAuth App's settings at GitHub, keep the callback URL to
+`https://console.devstation.online/api/github/callback` only.
