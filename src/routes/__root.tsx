@@ -159,7 +159,8 @@ function RootShell({ children }: { children: ReactNode }) {
           dangerouslySetInnerHTML={{
             __html:
               "try{if(localStorage.getItem('devstation-theme')==='light'){document.documentElement.classList.add('light');document.documentElement.classList.remove('dark')}}catch(e){}" +
-              "try{var w=Number(localStorage.getItem('devstation-sidebar-w'));if(w>=200&&w<=420)document.documentElement.style.setProperty('--sidebar-w',w+'px')}catch(e){}",
+              "try{var w=Number(localStorage.getItem('devstation-sidebar-w'));if(w>=200&&w<=420)document.documentElement.style.setProperty('--sidebar-w',w+'px')}catch(e){}" +
+              "try{if(localStorage.getItem('devstation-sidebar-collapsed')==='1')document.documentElement.dataset.rail='closed'}catch(e){}",
           }}
         />
         <HeadContent />

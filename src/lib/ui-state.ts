@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { setPreference } from "@/lib/consent";
 
 // Sidebar state. `mobileNavOpen` drives the mobile drawer; `sidebarCollapsed`
 // hides the desktop rail (persisted so the choice survives refresh). One toggle
@@ -30,7 +29,11 @@ interface UiState {
 export const useUi = create<UiState>((set) => ({
   mobileNavOpen: false,
   sidebarCollapsed: false,
-  hydrate: () => set({ sidebarCollapsed: loadCollapsed() }),
+  hydrate: () => {
+    set({ sidebarCollapsed: loadCollapsed() });
+    // The pre-paint hint (__root.tsx) has done its job: the state rules now.
+    if (typeof document !== "undefined") delete document.documentElement.dataset.rail;
+  },
   openMobileNav: () => set({ mobileNavOpen: true }),
   closeMobileNav: () => set({ mobileNavOpen: false }),
   toggleMobileNav: () => set((s) => ({ mobileNavOpen: !s.mobileNavOpen })),
@@ -38,7 +41,7 @@ export const useUi = create<UiState>((set) => ({
     set((s) => {
       const next = !s.sidebarCollapsed;
       try {
-        setPreference(COLLAPSE_KEY, next ? "1" : "0");
+        localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
       } catch {
         /* not persisted; the toggle still applies for this page */
       }
