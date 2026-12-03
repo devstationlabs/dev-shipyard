@@ -52,7 +52,7 @@ export function BackToChatButton({ onClick, title }: { onClick: () => void; titl
   );
 }
 
-// The bar across a project, after the Agent Kit template's app frame: the
+// The bar across a project: the
 // project on the left, Preview / Code / Activity in the middle, and on the
 // right sharing, the project's options, the agent panel's toggle and Publish,
 // the one accent button. On a phone the switch moves to the tab bar.

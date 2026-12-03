@@ -25,7 +25,7 @@ import {
   type CommunityTemplate,
 } from "@/lib/coding-agent/community-templates";
 
-// The first screen, after the Agent Kit template: a bracketed tagline, a large
+// The first screen: a bracketed tagline, a large
 // two-tone heading (the greeting, then the question in grey), one prompt in a
 // framed card with ready-made asks as chips, the three steps for a first
 // visit, and your work as large cards with a picture of each app, with the
@@ -172,7 +172,7 @@ export function Landing({
       </header>
 
       <section className="mx-auto w-full max-w-[1180px] px-4 pb-16 pt-12 sm:px-6 sm:pt-20 lg:px-10">
-        <p className="agent-tagline">Coding Agent, built on QIE</p>
+        <p className="agent-tagline">DevStation Roots, built on QIE</p>
         <h1
           className={cn(
             "agent-display mt-5 max-w-4xl text-[40px] transition-opacity duration-500 sm:text-[56px] lg:text-[68px]",

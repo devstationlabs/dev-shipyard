@@ -79,9 +79,9 @@ interface Props {
   /** Desktop: hide the chat from outside (a toggle in the caller's own bar).
    *  When given, the floating toggle in the preview's corner is left out. */
   chatCollapsed?: boolean;
-  /** Desktop: which side the chat is on. "right" is the Coding Agent's
-   *  layout (the app being built on the left, the agent beside it, as in
-   *  the Agent Kit template); a phone is unaffected. */
+  /** Desktop: which side the chat is on. "right" is DevStation Roots'
+   *  layout (the app being built on the left, the agent beside it); a phone
+   *  is unaffected. */
   chatSide?: "left" | "right";
 }
 

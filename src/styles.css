@@ -723,13 +723,11 @@ html {
 }
 
 /*
- * The Coding Agent (/agent, "Roots") is an app of its own inside DevStation,
- * styled after the Agent Kit template: flat layered near-blacks, hairline
- * borders, Geist with Geist Mono for bracketed taglines, white primary
- * buttons with a chevron, 10-16px corners, and one accent used sparingly
- * (Agent Kit's sky blue is DevStation's orange here). Agent Kit's layers sit
- * on #090909; here they sit on DevStation's #191919, each one lifted by the
- * same step as in the template.
+ * DevStation Roots (/agent) is an app of its own inside DevStation: layered
+ * near-blacks on DevStation's #191919, each surface one step lighter,
+ * hairline borders, Geist with Geist Mono for bracketed taglines, white
+ * primary buttons with a chevron, 10-16px corners, and DevStation's orange
+ * used sparingly as the one accent.
  *
  * The root layout puts `agent-app` on <html> while an /agent page is open, so
  * menus and dialogs rendered in portals pick it up too, and nothing outside

@@ -1519,7 +1519,7 @@ export function CodingAgentPage() {
     <ShotSource.Provider value={workspaceId}>
       <div className="flex h-full min-h-0 flex-col bg-background">
         {!mobile && (
-          // The agent panel's head, as in the Agent Kit template: which
+          // The agent panel's head: which
           // conversation this is (each project is one), and a new one.
           <div className="flex shrink-0 items-center gap-1.5 border-b border-border px-3 py-2.5">
             <Dropdown
@@ -2086,8 +2086,8 @@ export function CodingAgentPage() {
             className="min-h-0 flex-1"
             chat={chat}
             preview={
-              // The canvas, as in the Agent Kit template: the app being built
-              // sits as a card on a lighter surface beside the agent.
+              // The canvas: the app being built sits as a card on a lighter
+              // surface beside the agent.
               <div className="flex h-full min-h-0 flex-col bg-surface p-3">
                 <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-border bg-background shadow-[0_8px_30px_-12px_rgb(0_0_0/0.5)]">
                   {workbench}

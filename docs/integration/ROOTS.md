@@ -45,13 +45,10 @@ was only read during the merge and was not changed.
 
 ## The interface
 
-/agent is an app of its own inside DevStation, styled after the "Agent Kit"
-template on the Framer marketplace (agent-kit.framer.ai): flat layered
-near-blacks, hairline borders, Geist with Geist Mono for bracketed taglines,
-white primary buttons, 10-16px corners, and one accent used sparingly
-(DevStation's orange where Agent Kit uses sky blue). Agent Kit's layers sit
-on #090909; here they sit on DevStation's #191919, each lifted by the same
-step.
+/agent is DevStation Roots, an app of its own inside DevStation: layered
+near-blacks on DevStation's #191919, each surface one step lighter, hairline
+borders, Geist with Geist Mono for bracketed taglines, white primary buttons,
+10-16px corners, and DevStation's orange used sparingly as the one accent.
 
 - **Sidebar** (`src/components/coding-agent/AgentSidebar.tsx`): new project,
   search, templates, the projects, credits, connected accounts, updates,
@@ -60,7 +57,7 @@ step.
 - **Home:** a tagline, a large two-tone greeting, the message box in a framed
   card with ready-made asks as chips, the three steps ("01 / Describe it")
   for a first visit, then your projects and the templates as large cards.
-- **Workspace:** Agent Kit's app frame. The top bar has Preview / Code /
+- **Workspace:** the top bar has Preview / Code /
   Activity and Publish; the app being built sits as a card on a lighter
   canvas on the left, and the agent panel is on the right: a project
   switcher and "+" at its head, the conversation, and the message box with

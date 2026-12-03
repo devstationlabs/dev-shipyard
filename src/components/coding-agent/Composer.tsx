@@ -4,8 +4,7 @@ import { toast } from "sonner";
 import { imagesFrom } from "@/lib/coding-agent/images";
 import { cn } from "@/lib/utils";
 
-// The message box, after the Agent Kit template's: a card with the text on
-// top, a hairline, and a toolbar underneath (what to start from, the mode and
+// The message box: a card with the text on top, a hairline, and a toolbar underneath (what to start from, the mode and
 // model, the microphone) ending in a round white send button.
 //
 // "hero" is the large one on the first screen; "dock" sits at the foot of the
