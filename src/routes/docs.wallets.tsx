@@ -33,16 +33,11 @@ function Wallets() {
             the request is a signature, not a transaction, so it costs nothing.
           </>,
           <>
-            <strong className="text-foreground">A browser wallet</strong>, such as QIE Wallet,
-            MetaMask or any other EVM wallet. Connect it from the wallet panel at the top of the
-            sidebar. Before your wallet asks you to confirm a transaction, DevStation shows its own
-            review of it: the network, the contract, the amount and the cost.
-          </>,
-          <>
-            <strong className="text-foreground">A DevStation wallet</strong>, generated in the
-            console. Its recovery phrase is shown before you can continue, and it is kept in this
-            browser only. Good for trying things out; keep real funds in a wallet you control
-            elsewhere.
+            <strong className="text-foreground">A DevStation wallet with a password</strong>,
+            created in the console or imported from a recovery phrase you already have. A new
+            wallet&apos;s recovery phrase is shown before you can continue, and the wallet is kept
+            encrypted in this browser only. Every transaction is confirmed on DevStation&apos;s own
+            review screen: the network, the contract, the amount and the cost.
           </>,
         ]}
       />

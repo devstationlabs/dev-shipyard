@@ -172,7 +172,7 @@ function UnlockWindow() {
       </Row>
       <p
         className="mt-1 font-mono text-[10.5px] text-meta"
-        title="Until then, anyone at this browser can use the unlocked wallet. QIE Wallet and MetaMask keep their own lock."
+        title="Until then, anyone at this browser can use the unlocked wallet."
       >
         Anyone at this browser can use it while unlocked
       </p>

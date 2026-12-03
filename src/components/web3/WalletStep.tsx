@@ -79,7 +79,7 @@ export function WalletStep({ className }: { className?: string }) {
             onClick={() => setConnectOpen(true)}
             className="mt-2 font-mono text-[11px] text-muted-foreground hover:text-primary"
           >
-            I already have QIE Wallet or MetaMask
+            Use a password-protected wallet
           </button>
         </div>
       </div>

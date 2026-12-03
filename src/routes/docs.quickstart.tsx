@@ -40,10 +40,10 @@ function Quickstart() {
             title: "Connect a wallet",
             body: (
               <P>
-                Use the wallet panel at the top of the sidebar to connect a browser wallet, or
-                create a DevStation wallet on the spot. A generated wallet shows its recovery phrase
-                before you can use it: write it down. See{" "}
-                <DocLink to="/docs/wallets">Wallets</DocLink>.
+                Use the wallet panel at the top of the sidebar: start instantly with one click, or
+                create a password-protected DevStation wallet (or import one from its recovery
+                phrase). A new wallet shows its recovery phrase before you can use it: write it
+                down. See <DocLink to="/docs/wallets">Wallets</DocLink>.
               </P>
             ),
           },
