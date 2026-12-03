@@ -60,7 +60,7 @@ const NAV = [
       { to: "/learn", label: "Tutorials", icon: GraduationCap },
       { to: "/launchkit/deploy", label: "Deploy", icon: Rocket },
       { to: "/launchkit/plugins", label: "QIE Apps", icon: Puzzle },
-      { to: CODING_AGENT_PATH, label: "Coding Agent", icon: Bot },
+      { to: CODING_AGENT_PATH, label: "Roots", icon: Bot },
       // My Apps and Projects are reached from the dashboard, not from here.
       // They are personal views of your own work rather than tools, so they
       // belong behind the dashboard that summarises them.
