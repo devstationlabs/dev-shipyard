@@ -28,18 +28,19 @@ import { qieTestnet } from "@/lib/chains";
 import { STARTERS } from "@/lib/starters";
 import { CODING_AGENT_URL, docsHref } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
-import { markWelcomed, welcomedBefore } from "@/lib/entry";
+import { markWelcomed, returningToConsoleRoot } from "@/lib/entry";
 
 // The console's front door (console.devstation.online/): a workspace laid out
 // like an IDE. Tutorials in the side panel, a Home tab with every other way
 // in, and a terminal underneath.
 
 export const Route = createFileRoute("/learn/")({
-  // A browser that has been here before and opens the console's address goes
-  // to the Overview. Only the page load itself is checked (on the server):
-  // clicking Learn inside the app always opens the tutorials.
+  // A browser that has been here before and opens the console's address
+  // (console.devstation.online/) goes to the Overview. Only that address, and
+  // only the page load (on the server): /learn asked for by name, and Learn
+  // clicked inside the app, always open the tutorials. See lib/entry.ts.
   beforeLoad: () => {
-    if (typeof window === "undefined" && welcomedBefore()) {
+    if (returningToConsoleRoot()) {
       throw redirect({ to: "/overview", replace: true });
     }
   },
