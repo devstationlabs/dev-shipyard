@@ -273,7 +273,7 @@ export function Composer({
       rows={hero ? 3 : 1}
       placeholder={dictation.listening ? "Listening…" : placeholder}
       className={cn(
-        "block w-full resize-none bg-transparent text-foreground placeholder:text-meta focus:outline-none",
+        "ds-composer-input block w-full resize-none bg-transparent text-foreground placeholder:text-meta focus:outline-none",
         hero
           ? "min-h-[6rem] px-5 pt-5 text-[15.5px] leading-7"
           : "max-h-[200px] py-2.5 text-[14.5px] leading-6",

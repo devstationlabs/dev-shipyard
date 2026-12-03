@@ -714,3 +714,10 @@ html {
     animation: none;
   }
 }
+
+/* The Coding Agent's message box sits inside a frame that lights up while it
+   has focus (focus-within), so it does not also take the square outline every
+   other control gets above. */
+.ds-composer-input:focus-visible {
+  outline: none;
+}

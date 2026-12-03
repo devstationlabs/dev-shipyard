@@ -13,7 +13,7 @@ const EVERY_MS = 5 * 60_000;
 export function useUpdateCheck() {
   const router = useRouter();
   useEffect(() => {
-    const mine = __APP_VERSION__;
+    const mine = __DEVSTATION_BUILD__;
     let stale = false;
     let asked = 0;
     const check = async () => {

@@ -6,7 +6,7 @@ export const Route = createFileRoute("/api/agent/version")({
   server: {
     handlers: {
       GET: () =>
-        Response.json({ build: __APP_VERSION__ }, { headers: { "cache-control": "no-store" } }),
+        Response.json({ build: __DEVSTATION_BUILD__ }, { headers: { "cache-control": "no-store" } }),
     },
   },
 });
