@@ -308,7 +308,7 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
                   className="h-full w-full object-cover"
                 />
                 {i === 0 && (
-                  <span className="absolute left-2 top-2 rounded-full bg-foreground px-2 py-0.5 text-[10.5px] font-medium text-background">
+                  <span className="absolute left-2 top-2 rounded-full bg-foreground px-2 py-0.5 text-[11px] font-medium text-background">
                     Cover
                   </span>
                 )}
@@ -316,7 +316,7 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
                   <button
                     type="button"
                     onClick={() => move(i, 0)}
-                    className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-[#0b0b0e] opacity-0 shadow transition group-hover:opacity-100 focus:opacity-100"
+                    className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2.5 py-0.5 text-[11.5px] font-medium text-[#0b0b0e] opacity-0 shadow transition group-hover:opacity-100 focus:opacity-100"
                   >
                     Make cover
                   </button>
@@ -449,7 +449,7 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
                   className={cn("mt-0.5 h-5 w-5", teamMode === mode ? "text-primary" : "text-meta")}
                 />
                 <span>
-                  <span className="block text-[15px] font-medium text-foreground">{title}</span>
+                  <span className="block text-[15.5px] font-medium text-foreground">{title}</span>
                   <span className="block text-xs text-muted-foreground">{body}</span>
                 </span>
               </button>

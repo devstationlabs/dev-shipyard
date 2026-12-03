@@ -24,6 +24,7 @@ import {
 import { relative } from "@/lib/hackathons/format";
 import { NOTE_TITLES } from "@/lib/hackathons/notifications";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 // The bell in the hackathon app's header: invitations, teammates joining,
 // shortlists, wins, comments, likes, new hackathons and updates from events
@@ -109,7 +110,7 @@ export function NotificationsBell({ clear }: { clear: boolean }) {
         {unread > 0 && (
           <span
             className={cn(
-              "absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground tabular-nums ring-2",
+              "absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10.5px] font-semibold leading-none text-primary-foreground tabular-nums ring-2",
               clear ? "ring-transparent" : "ring-background",
             )}
             aria-hidden
@@ -170,7 +171,7 @@ function Panel({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-4">
         <div className="flex items-baseline gap-2">
-          <h2 className="text-[15px] font-medium text-foreground">Notifications</h2>
+          <h2 className="text-[15.5px] font-medium text-foreground">Notifications</h2>
           {unread > 0 && <span className="text-xs text-meta">{unread} unread</span>}
         </div>
         <div className="flex items-center gap-1">
@@ -193,17 +194,7 @@ function Panel({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain sm:max-h-[min(70vh,480px)]">
         {loading ? (
-          <ul className="space-y-1 p-2" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="flex gap-3 px-2 py-2.5">
-                <span className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-surface-2" />
-                <span className="flex-1 space-y-2 pt-1">
-                  <span className="block h-3 w-3/4 animate-pulse rounded bg-surface-2" />
-                  <span className="block h-2.5 w-1/4 animate-pulse rounded bg-surface-2" />
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Loading label="Loading notifications" />
         ) : error && !items.length ? (
           <p className="px-5 py-10 text-center text-sm text-muted-foreground">
             Notifications could not be loaded. They will try again shortly.
@@ -213,7 +204,7 @@ function Panel({
             <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface-2 text-meta">
               <Bell className="h-5 w-5" />
             </span>
-            <p className="mt-3 text-[15px] font-medium text-foreground">You're all caught up</p>
+            <p className="mt-3 text-[15.5px] font-medium text-foreground">You're all caught up</p>
             <p className="mx-auto mt-1 max-w-[260px] text-sm text-muted-foreground">
               Team invitations, results and updates from your hackathons will show up here.
             </p>
@@ -254,7 +245,7 @@ function NoteLinkRow({ note, onOpen }: { note: NoteView; onOpen: () => void }) {
         </span>
         <span
           className={cn(
-            "mt-0.5 line-clamp-3 text-[13px] leading-snug",
+            "mt-0.5 line-clamp-3 text-[13.5px] leading-snug",
             note.unread ? "text-foreground/85" : "text-muted-foreground",
           )}
           title={note.text}

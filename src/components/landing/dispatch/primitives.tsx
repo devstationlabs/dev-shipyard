@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 /** "● Overview ─────────" */
 export function Kicker({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-center gap-3 font-mono text-[10.5px]", className)}>
+    <div className={cn("flex items-center gap-3 font-mono text-[11px]", className)}>
       <span className="flex shrink-0 items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-current" />
         {children}
@@ -36,7 +36,7 @@ export function BevelButton({
     <a
       href={href}
       className={cn(
-        "ds-bevel inline-flex shrink-0 items-center whitespace-nowrap justify-center px-6 py-3 font-mono text-[10.5px] font-semibold uppercase tracking-wider transition",
+        "ds-bevel inline-flex shrink-0 items-center whitespace-nowrap justify-center px-6 py-3 font-mono text-[11px] font-semibold uppercase tracking-wider transition",
         tone === "paper" && "bg-[var(--paper-3)] text-[var(--paper-ink)] hover:bg-[var(--paper-2)]",
         tone === "ink" && "bg-[var(--paper-ink)] text-[var(--paper)] hover:opacity-90",
         tone === "accent" && "bg-primary text-primary-foreground hover:bg-primary-hover",
@@ -82,11 +82,11 @@ export function PanelHead({
     <div className="px-6 pt-6 pb-10 sm:px-10 sm:pt-8">
       <Kicker className="text-[var(--paper-ink)]">{kicker}</Kicker>
       <div className="mt-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-        <h2 className="max-w-xl text-3xl font-normal leading-[1.15] tracking-[-0.045em] sm:text-[40px]">
+        <h2 className="max-w-xl text-3xl font-normal leading-[1.15] tracking-[-0.045em] sm:text-[40.5px]">
           {title}
         </h2>
         {note && (
-          <p className="max-w-xs text-[12.5px] leading-relaxed text-[var(--paper-muted)]">{note}</p>
+          <p className="max-w-xs text-[13px] leading-relaxed text-[var(--paper-muted)]">{note}</p>
         )}
       </div>
     </div>

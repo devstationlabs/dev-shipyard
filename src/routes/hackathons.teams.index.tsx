@@ -10,6 +10,7 @@ import { TeamAvatar } from "@/components/hackathon-app/Teams";
 import { buttonCls, ghostCls } from "@/components/hackathons/bits";
 import { teamAction, useMyTeams, useRefreshTeams } from "@/lib/hackathons/client";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 // Your standing teams (lib/hackathons/teams.ts): the ones you own or are on,
 // invitations to join others, and a way to create one.
@@ -45,14 +46,7 @@ function MyTeams() {
   const q = useMyTeams();
   const refresh = useRefreshTeams();
   const [busy, setBusy] = useState<string | null>(null);
-  if (q.isLoading)
-    return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className={cn(card, "h-44 animate-pulse")} />
-        ))}
-      </div>
-    );
+  if (q.isLoading) return <Loading label="Loading teams" />;
   if (q.isError) return <p className="text-sm text-danger">{(q.error as Error).message}</p>;
   const teams = q.data?.teams ?? [];
   const invites = q.data?.invites ?? [];

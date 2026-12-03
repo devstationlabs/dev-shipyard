@@ -47,7 +47,7 @@ export function WalletStep({ className }: { className?: string }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-mono text-xs font-semibold text-foreground">Your wallet is ready</p>
-          <p className="truncate font-mono text-[10.5px] text-muted-foreground">
+          <p className="truncate font-mono text-[11px] text-muted-foreground">
             <WalletText address={address} />
             {qie !== null && (
               <>
@@ -77,7 +77,7 @@ export function WalletStep({ className }: { className?: string }) {
           </div>
           <button
             onClick={() => setConnectOpen(true)}
-            className="mt-2 font-mono text-[10.5px] text-muted-foreground hover:text-primary"
+            className="mt-2 font-mono text-[11px] text-muted-foreground hover:text-primary"
           >
             I already have QIE Wallet or MetaMask
           </button>

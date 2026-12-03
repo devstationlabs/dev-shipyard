@@ -39,13 +39,13 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
         <div className="space-y-2">
           <InstantWallet onDone={onClose} />
           {external.length > 0 && (
-            <div className="flex items-center gap-2 pt-1 font-mono text-[10px] uppercase tracking-wider text-meta">
+            <div className="flex items-center gap-2 pt-1 font-mono text-[10.5px] uppercase tracking-wider text-meta">
               <span className="h-px flex-1 bg-border" /> or connect a wallet{" "}
               <span className="h-px flex-1 bg-border" />
             </div>
           )}
           {external.length === 0 && (
-            <p className="rounded border border-border bg-background p-3 font-mono text-[10.5px] text-meta">
+            <p className="rounded border border-border bg-background p-3 font-mono text-[11px] text-meta">
               No browser wallet detected. Install the{" "}
               <a
                 href="https://chromewebstore.google.com/detail/qie-wallet-and-web3-domai/oljchdcgmibnjbbopolafbjncfhdacjb"
@@ -78,7 +78,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
               <span className="block font-mono text-xs font-medium text-foreground">
                 DevStation Wallet with a password
               </span>
-              <span className="block font-mono text-[10px] text-meta">
+              <span className="block font-mono text-[10.5px] text-meta">
                 Password-protected, in this browser.
               </span>
             </span>

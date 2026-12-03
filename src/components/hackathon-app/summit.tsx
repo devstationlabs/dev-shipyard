@@ -37,11 +37,11 @@ export function SectionHead({
   return (
     <div className={cn("mx-auto max-w-2xl text-center", className)}>
       <Eyebrow>{eyebrow}</Eyebrow>
-      <h2 className="mt-3 text-balance text-3xl font-medium tracking-tight text-foreground sm:text-[40px] sm:leading-[1.1]">
+      <h2 className="mt-3 text-balance text-3xl font-medium tracking-tight text-foreground sm:text-[40.5px] sm:leading-[1.1]">
         {title}
       </h2>
       {children && (
-        <p className="mx-auto mt-4 max-w-xl text-pretty text-[15px] leading-relaxed text-muted-foreground">
+        <p className="mx-auto mt-4 max-w-xl text-pretty text-[15.5px] leading-relaxed text-muted-foreground">
           {children}
         </p>
       )}
@@ -118,7 +118,7 @@ export function Stats({
     <div className="grid grid-cols-2 gap-y-10 border-t border-border pt-12 md:grid-cols-4">
       {items.map((s) => (
         <div key={s.label} className="text-center">
-          <div className="text-[34px] font-medium leading-none tracking-tight text-foreground sm:text-[56px]">
+          <div className="text-[34.5px] font-medium leading-none tracking-tight text-foreground sm:text-[56.5px]">
             {s.value}
             {s.unit && <span className="ml-0.5 text-xl text-muted-foreground">{s.unit}</span>}
           </div>
@@ -142,7 +142,7 @@ export function Faq({ items }: { items: Array<{ question: string; answer: ReactN
               type="button"
               onClick={() => setOpen(isOpen ? -1 : i)}
               aria-expanded={isOpen}
-              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[15px] font-medium text-foreground"
+              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[15.5px] font-medium text-foreground"
             >
               {f.question}
               <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-foreground">
@@ -195,7 +195,7 @@ export function Countdown({ to, label }: { to: number; label: string }) {
             <div className="text-3xl font-medium tabular-nums text-white">
               {now === null ? "–" : String(v).padStart(2, "0")}
             </div>
-            <div className="mt-1 font-mono text-[10px] uppercase tracking-widest text-white/55">
+            <div className="mt-1 font-mono text-[10.5px] uppercase tracking-widest text-white/55">
               {unit}
             </div>
           </div>
@@ -267,7 +267,7 @@ export function Ticket({
       <div className="px-5 pt-5">
         <div
           className={cn(
-            "flex justify-between font-mono text-[10.5px] uppercase tracking-wider",
+            "flex justify-between font-mono text-[11px] uppercase tracking-wider",
             dark ? "text-white/55" : "text-meta",
           )}
         >
@@ -302,11 +302,11 @@ export function PageIntro({
     <div className="flex flex-col gap-5 pb-8 pt-10 sm:flex-row sm:items-end sm:justify-between sm:pt-14">
       <div className="min-w-0">
         <Eyebrow>{eyebrow}</Eyebrow>
-        <h1 className="mt-2 text-balance text-3xl font-medium tracking-tight text-foreground sm:text-[40px] sm:leading-tight">
+        <h1 className="mt-2 text-balance text-3xl font-medium tracking-tight text-foreground sm:text-[40.5px] sm:leading-tight">
           {title}
         </h1>
         {children && (
-          <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+          <p className="mt-2 max-w-2xl text-[15.5px] leading-relaxed text-muted-foreground">
             {children}
           </p>
         )}

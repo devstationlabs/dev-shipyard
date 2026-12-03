@@ -4,12 +4,13 @@ import { LogIn } from "lucide-react";
 import { useMe } from "@/lib/users/client";
 import { card, pill } from "./summit-styles";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 /** Shows its children to signed-in accounts; others get a way to sign in
  *  that brings them back here. */
 export function SignedIn({ next, children }: { next: string; children: ReactNode }) {
   const me = useMe();
-  if (me.isLoading) return <div className={cn(card, "h-48 animate-pulse")} />;
+  if (me.isLoading) return <Loading />;
   if (!me.data?.user)
     return (
       <div className={cn(card, "mx-auto max-w-lg p-8 text-center")}>

@@ -166,7 +166,7 @@ export function LayerStack({ active, className }: { active: number; className?: 
               x={CX + 208}
               y={cy + 4}
               className={cn(
-                "font-mono text-[11.5px] tracking-wider",
+                "font-mono text-[12px] tracking-wider",
                 on ? "fill-primary" : "fill-current",
               )}
             >

@@ -5,6 +5,7 @@ import { ProjectEditor } from "@/components/hackathon-app/ProjectEditor";
 import { SignedIn } from "@/components/hackathon-app/Gate";
 import { isNotFound, useProject } from "@/lib/hackathons/client";
 import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
+import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/hackathons/p/$projectId/edit")({
   head: () => ({ meta: [{ title: "Edit project · DevStation Hackathons" }] }),
@@ -32,7 +33,7 @@ function EditProject() {
       />
       <SignedIn next={`/hackathons/p/${projectId}/edit`}>
         {q.isLoading ? (
-          <p className="text-sm text-meta">Loading…</p>
+          <Loading label="Loading project" />
         ) : !p && q.isError && !isNotFound(q.error) ? (
           <LoadFailed what="this project" error={q.error} onRetry={() => void q.refetch()} />
         ) : !p ? (

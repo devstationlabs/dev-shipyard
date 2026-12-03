@@ -6,6 +6,7 @@ import { CheckCircle2, Clock, Loader2, Megaphone, Plus, ShieldCheck, XCircle } f
 import { useMe } from "@/lib/users/client";
 import type { HostRequest } from "@/lib/hackathons/hosting";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/hackathons/host")({
   head: () => ({ meta: [{ title: "Host a hackathon · DevStation Hackathons" }] }),
@@ -71,7 +72,7 @@ function HostPage() {
 
       <div className="mt-8">
         {me.isLoading || (user && hosting.isLoading) ? (
-          <p className="text-sm text-meta">Loading…</p>
+          <Loading />
         ) : !user ? (
           <div className="rounded-2xl border border-border bg-surface shadow-sm p-6">
             <p className="text-sm text-foreground">
@@ -202,7 +203,7 @@ function ApplyForm({ defaultEmail }: { defaultEmail: string }) {
         onChange={(e) => set(k)(e.target.value)}
         {...props}
       />
-      {hint && <p className="mt-1 text-[10.5px] text-meta">{hint}</p>}
+      {hint && <p className="mt-1 text-[11px] text-meta">{hint}</p>}
     </div>
   );
 
@@ -393,7 +394,7 @@ function StatusChip({ status }: { status: HostRequest["status"] }) {
     declined: "bg-surface-2 text-meta",
   }[status];
   return (
-    <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-medium capitalize", s)}>
+    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium capitalize", s)}>
       {status}
     </span>
   );

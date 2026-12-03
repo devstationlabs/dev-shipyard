@@ -50,6 +50,7 @@ import { BuilderName, Identicon, WalletText } from "./BuilderName";
 import { AccountPanel } from "./AccountPanel";
 import { summarize, type Deployment, type Listing, type Model } from "./dashboard-model";
 import { APPS_DOMAIN } from "@/lib/site-hosts";
+import { Loading } from "@/components/shared/Loading";
 
 // A builder's dashboard and public profile, in one component.
 //
@@ -223,19 +224,19 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
                 )}
                 {primary?.free && (
                   <span
-                    className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-meta"
+                    className="rounded border border-border px-1.5 py-0.5 font-mono text-[10.5px] text-meta"
                     title="A free name QIE gives every new wallet"
                   >
                     free name
                   </span>
                 )}
                 {owner && (
-                  <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] text-primary">
+                  <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[10.5px] text-primary">
                     You
                   </span>
                 )}
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10.5px] text-muted-foreground">
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
                 <CopyAddress address={address} />
                 <a
                   href={`${explorerBase}/address/${address}`}
@@ -264,7 +265,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
                 key={b.chain}
                 className="rounded-lg border border-border bg-background/50 px-2.5 py-1.5"
               >
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-meta">
+                <div className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-wider text-meta">
                   <span
                     className={cn(
                       "h-1.5 w-1.5 rounded-full",
@@ -275,10 +276,10 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
                 </div>
                 <div className="font-mono text-xs font-semibold text-foreground">
                   {b.native !== null ? formatAmount(BigInt(b.native), "QIE") : "-"}{" "}
-                  <span className="text-[10px] font-normal text-meta">QIE</span>
+                  <span className="text-[10.5px] font-normal text-meta">QIE</span>
                 </div>
                 {b.qusdc && BigInt(b.qusdc) > 0n && (
-                  <div className="font-mono text-[10px] text-muted-foreground">
+                  <div className="font-mono text-[10.5px] text-muted-foreground">
                     {formatAmount(BigInt(b.qusdc), "QUSDC")} QUSDC
                   </div>
                 )}
@@ -302,7 +303,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
               <Link
                 to="/launchkit/plugins"
                 search={{ p: "qieid" }}
-                className="inline-flex items-center gap-1.5 rounded-md border border-info/40 bg-info/10 px-2.5 py-1 font-mono text-[10px] text-info hover:bg-info/20"
+                className="inline-flex items-center gap-1.5 rounded-md border border-info/40 bg-info/10 px-2.5 py-1 font-mono text-[10.5px] text-info hover:bg-info/20"
               >
                 <BadgeCheck className="h-3 w-3" />
                 {primary?.free ? "Choose your own .qie name" : "Get a .qie name"}
@@ -328,7 +329,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
           {model && !hasActivity(model) ? (
             <section className="rounded-xl border border-dashed border-border p-6 text-center">
               <p className="font-mono text-sm text-foreground">Nothing built yet</p>
-              <p className="mt-0.5 font-mono text-[10.5px] text-meta">
+              <p className="mt-0.5 font-mono text-[11px] text-meta">
                 Deploy a contract and it shows up here.
               </p>
             </section>
@@ -435,7 +436,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
             <AchievementsTab achievements={achievements} />
           )}
 
-          <div className="flex items-center justify-between font-mono text-[10px] text-meta">
+          <div className="flex items-center justify-between font-mono text-[10.5px] text-meta">
             <span>
               Read from QIE Mainnet, QIE Testnet and their explorers
               {overview.dataUpdatedAt
@@ -496,7 +497,7 @@ function OverviewTab({
             timeline.length > 6 ? (
               <button
                 onClick={() => go("activity")}
-                className="font-mono text-[10.5px] text-primary hover:underline"
+                className="font-mono text-[11px] text-primary hover:underline"
               >
                 View all {timeline.length} →
               </button>
@@ -525,7 +526,7 @@ function OverviewTab({
           action={
             <button
               onClick={() => go("achievements")}
-              className="font-mono text-[10.5px] text-primary hover:underline"
+              className="font-mono text-[11px] text-primary hover:underline"
             >
               All →
             </button>
@@ -549,7 +550,7 @@ function OverviewTab({
               return (
                 <div
                   key={b.chain}
-                  className="flex items-center justify-between py-2 font-mono text-[10.5px]"
+                  className="flex items-center justify-between py-2 font-mono text-[11px]"
                 >
                   <span className="flex items-center gap-1.5 text-foreground">
                     <span
@@ -645,7 +646,7 @@ function ContractsTab({ model }: { model: Model }) {
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value as typeof sort)}
-          className="rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[10.5px] text-foreground"
+          className="rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[11px] text-foreground"
           aria-label="Sort"
         >
           <option value="newest">Newest first</option>
@@ -658,7 +659,7 @@ function ContractsTab({ model }: { model: Model }) {
         <Empty>No contracts match these filters.</Empty>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] whitespace-nowrap text-left font-mono text-[10.5px]">
+          <table className="w-full min-w-[520px] whitespace-nowrap text-left font-mono text-[11px]">
             <thead className="text-meta">
               <tr className="border-b border-border">
                 <th className="py-2 pr-8 font-normal">Contract</th>
@@ -688,7 +689,7 @@ function ContractRow({ d }: { d: Deployment }) {
     <tr className="border-b border-border/60 last:border-0 hover:bg-surface-2/50">
       <td className="py-2 pr-8">
         <div className="text-foreground">{d.projectName || "Untitled"}</div>
-        <div className="text-[10px] text-meta">{d.templateId || "custom"}</div>
+        <div className="text-[10.5px] text-meta">{d.templateId || "custom"}</div>
       </td>
       <td className="py-2 pr-8">
         <NetworkPill testnet={d.testnet} name={d.chain} />
@@ -762,7 +763,7 @@ function MarketplaceTab({ model, owner }: { model: Model; owner: boolean }) {
           owner ? (
             <Link
               to="/launchkit/marketplace/sell"
-              className="font-mono text-[10.5px] text-primary hover:underline"
+              className="font-mono text-[11px] text-primary hover:underline"
             >
               New listing →
             </Link>
@@ -804,7 +805,7 @@ function MarketplaceTab({ model, owner }: { model: Model; owner: boolean }) {
               <Empty>No listings match these filters.</Empty>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] whitespace-nowrap text-left font-mono text-[10.5px]">
+                <table className="w-full min-w-[520px] whitespace-nowrap text-left font-mono text-[11px]">
                   <thead className="text-meta">
                     <tr className="border-b border-border">
                       <th className="py-2 pr-8 font-normal">Listing</th>
@@ -842,7 +843,7 @@ function ListingRow({ l }: { l: Listing }) {
         >
           {l.name}
         </Link>
-        <div className="text-[10px] text-meta">{kindInfo(kindFromCode(l.kind)).label}</div>
+        <div className="text-[10.5px] text-meta">{kindInfo(kindFromCode(l.kind)).label}</div>
       </td>
       <td className="py-2 pr-8 text-foreground">
         {formatPrice(BigInt(l.price), l.currency === 1 ? "QUSDC" : "QIE")}
@@ -916,7 +917,7 @@ function ActivityTab({
                   key={key}
                   onClick={() => setKind(key)}
                   className={cn(
-                    "rounded-full border px-2.5 py-1 font-mono text-[10.5px]",
+                    "rounded-full border px-2.5 py-1 font-mono text-[11px]",
                     kind === key
                       ? "border-primary bg-primary/15 text-primary"
                       : "border-border text-muted-foreground hover:text-foreground",
@@ -930,7 +931,7 @@ function ActivityTab({
           {day !== null && (
             <button
               onClick={() => setDay(null)}
-              className="rounded-full border border-foreground/40 px-2.5 py-1 font-mono text-[10.5px] text-foreground"
+              className="rounded-full border border-foreground/40 px-2.5 py-1 font-mono text-[11px] text-foreground"
             >
               {new Date(day).toLocaleDateString(undefined, {
                 timeZone: "UTC",
@@ -947,7 +948,7 @@ function ActivityTab({
           <div className="space-y-4">
             {groups.map((g) => (
               <div key={g.day}>
-                <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-meta">
+                <div className="mb-1 font-mono text-[10.5px] uppercase tracking-wider text-meta">
                   {new Date(g.day).toLocaleDateString(undefined, {
                     timeZone: "UTC",
                     weekday: "short",
@@ -968,7 +969,7 @@ function ActivityTab({
         {rows.length > limit && (
           <button
             onClick={() => setLimit((l) => l + 20)}
-            className="mt-4 w-full rounded-md border border-border py-2 font-mono text-[10.5px] text-muted-foreground hover:border-primary hover:text-primary"
+            className="mt-4 w-full rounded-md border border-border py-2 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
           >
             Show more ({rows.length - limit} left)
           </button>
@@ -1030,13 +1031,13 @@ function StandingChip({ model }: { model: Model }) {
       className="min-w-[10rem] rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1.5 hover:border-primary/60"
       title="How standing is worked out"
     >
-      <div className="flex items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-wider">
+      <div className="flex items-center justify-between gap-3 font-mono text-[10.5px] uppercase tracking-wider">
         <span className="text-primary">{TIER_LABEL[s.tier]}</span>
         <span className="text-meta">{s.rank ? `#${s.rank.rank} of ${s.rank.of}` : "Unranked"}</span>
       </div>
       {s.points > 0 && (
         <div className="font-mono text-xs font-semibold text-foreground">
-          {s.points} <span className="text-[10px] font-normal text-meta">points</span>
+          {s.points} <span className="text-[10.5px] font-normal text-meta">points</span>
         </div>
       )}
       <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2">
@@ -1065,7 +1066,7 @@ function StandingDetail({ model }: { model: Model }) {
       </p>
       <a
         href={docsHref("/docs/leaderboard")}
-        className="inline-flex items-center gap-1 font-mono text-[10.5px] text-primary hover:underline"
+        className="inline-flex items-center gap-1 font-mono text-[11px] text-primary hover:underline"
       >
         How points work <ArrowUpRight className="h-3 w-3" />
       </a>
@@ -1089,12 +1090,12 @@ function AchievementRow({ a }: { a: Achievement }) {
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-mono text-xs font-semibold text-foreground">{a.title}</span>
           {!a.earned && (
-            <span className="shrink-0 font-mono text-[10px] text-meta">
+            <span className="shrink-0 font-mono text-[10.5px] text-meta">
               {Math.min(a.current, a.target)}/{a.target}
             </span>
           )}
         </div>
-        <p className="line-clamp-1 text-[10.5px] text-muted-foreground" title={a.description}>
+        <p className="line-clamp-1 text-[11px] text-muted-foreground" title={a.description}>
           {a.description}
         </p>
         {!a.earned && (
@@ -1122,14 +1123,14 @@ function EventRow({ event }: { event: ActivityEvent }) {
           {event.title}
         </div>
         {(event.detail || event.counterparty) && (
-          <div className="flex min-w-0 gap-1 font-mono text-[10px] text-muted-foreground">
+          <div className="flex min-w-0 gap-1 font-mono text-[10.5px] text-muted-foreground">
             {event.detail && <span className="shrink-0">{event.detail}</span>}
             {event.detail && event.counterparty && <span aria-hidden>·</span>}
             {event.counterparty && <WalletText address={event.counterparty} />}
           </div>
         )}
       </div>
-      <span className="shrink-0 font-mono text-[10px] text-meta">
+      <span className="shrink-0 font-mono text-[10.5px] text-meta">
         {timeAgo(new Date(event.at).toISOString())}
       </span>
     </div>
@@ -1169,7 +1170,8 @@ function Card({
         <h3 className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-foreground">
           <Icon className="h-3.5 w-3.5 text-primary" /> {title}
         </h3>
-        {action ?? (note ? <span className="font-mono text-[10px] text-meta">{note}</span> : null)}
+        {action ??
+          (note ? <span className="font-mono text-[10.5px] text-meta">{note}</span> : null)}
       </div>
       {children}
     </section>
@@ -1193,7 +1195,7 @@ function Kpi({
 }) {
   const inner = (
     <>
-      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-meta">
+      <div className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-wider text-meta">
         <Icon className="h-3 w-3" /> {label}
       </div>
       {value === null ? (
@@ -1204,7 +1206,7 @@ function Kpi({
       {sub === null ? (
         <Skeleton className="mt-1 h-3 w-24" />
       ) : (
-        <div className="mt-0.5 truncate text-[10.5px] text-muted-foreground">{sub}</div>
+        <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{sub}</div>
       )}
     </>
   );
@@ -1232,9 +1234,9 @@ function Stat({
 }) {
   return (
     <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
-      <div className="font-mono text-[10px] uppercase tracking-wider text-meta">{label}</div>
+      <div className="font-mono text-[10.5px] uppercase tracking-wider text-meta">{label}</div>
       <div className="mt-1 truncate font-mono text-sm font-bold text-foreground">{value}</div>
-      {action && <div className="mt-1 font-mono text-[10.5px]">{action}</div>}
+      {action && <div className="mt-1 font-mono text-[11px]">{action}</div>}
     </div>
   );
 }
@@ -1243,7 +1245,7 @@ function Count({ n, of }: { n: number; of?: number }) {
   // A zero badge says nothing the empty tab does not.
   if (n === 0) return null;
   return (
-    <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-meta">
+    <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10.5px] text-meta">
       {of !== undefined ? `${n}/${of}` : n}
     </span>
   );
@@ -1279,7 +1281,7 @@ function SearchBox({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full bg-transparent font-mono text-[10.5px] text-foreground outline-none placeholder:text-meta"
+        className="w-full bg-transparent font-mono text-[11px] text-foreground outline-none placeholder:text-meta"
       />
     </label>
   );
@@ -1302,7 +1304,7 @@ function Segmented<T extends string>({
           onClick={() => onChange(v)}
           aria-pressed={value === v}
           className={cn(
-            "rounded px-2.5 py-1 font-mono text-[10.5px] transition",
+            "rounded px-2.5 py-1 font-mono text-[11px] transition",
             value === v
               ? "bg-surface-2 text-foreground"
               : "text-muted-foreground hover:text-foreground",
@@ -1326,7 +1328,7 @@ function Pager({
 }) {
   if (pages <= 1) return null;
   return (
-    <div className="mt-3 flex items-center justify-end gap-2 font-mono text-[10.5px] text-muted-foreground">
+    <div className="mt-3 flex items-center justify-end gap-2 font-mono text-[11px] text-muted-foreground">
       <button
         onClick={() => setPage(Math.max(0, page - 1))}
         disabled={page === 0}
@@ -1363,7 +1365,7 @@ function QuickAction({
     <Link
       to={to}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[10px] transition",
+        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[10.5px] transition",
         primary
           ? "bg-primary text-primary-foreground hover:bg-primary-hover"
           : "border border-border text-foreground hover:border-primary hover:text-primary",
@@ -1376,7 +1378,7 @@ function QuickAction({
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center font-mono text-[10.5px] text-muted-foreground">
+    <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center font-mono text-[11px] text-muted-foreground">
       {children}
     </div>
   );
@@ -1387,12 +1389,7 @@ function Skeleton({ className }: { className?: string }) {
 }
 
 function LoadingTab() {
-  return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Skeleton className="h-64 rounded-xl" />
-      <Skeleton className="h-64 rounded-xl" />
-    </div>
-  );
+  return <Loading label="Loading your dashboard" className="py-16" />;
 }
 
 function amountsText(a: Record<"QIE" | "QUSDC", bigint>): string {

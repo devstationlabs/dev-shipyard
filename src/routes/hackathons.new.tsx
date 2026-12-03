@@ -20,6 +20,7 @@ import {
   type EventKind,
 } from "@/lib/hackathons/model";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 // Create a hackathon or bounty, or edit one (?edit=<id>). Organisers only:
 // the server refuses anyone else, and this page says so first.
@@ -241,8 +242,7 @@ function NewEventPage() {
     }
   };
 
-  if (edit ? existing.isLoading : list.isLoading)
-    return <p className="p-8 font-mono text-xs text-meta">Loading…</p>;
+  if (edit ? existing.isLoading : list.isLoading) return <Loading className="py-16" />;
   if (!allowed)
     return (
       <div className="p-8 font-mono text-xs text-muted-foreground">
@@ -306,7 +306,7 @@ function NewEventPage() {
             />
           </Field>
         </div>
-        <p className="font-mono text-[10px] text-meta">
+        <p className="font-mono text-[10.5px] text-meta">
           Times are in your time zone, {localZone()}. Builders see them in theirs.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">

@@ -53,7 +53,7 @@ export function AddressChip({ address, showLabel = true, full = false, className
         >
           {label.name}
           {label.community && (
-            <span className="ml-1 rounded border border-border px-1 text-[9px] text-meta">
+            <span className="ml-1 rounded border border-border px-1 text-[9.5px] text-meta">
               community
             </span>
           )}

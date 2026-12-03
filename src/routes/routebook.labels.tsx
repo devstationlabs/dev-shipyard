@@ -77,7 +77,7 @@ function LabelRegistry() {
         </div>
 
         {(error || partial) && (
-          <div className="flex flex-wrap items-center gap-3 rounded border border-warning/40 bg-warning/10 px-3 py-2 font-mono text-[11px] text-foreground">
+          <div className="flex flex-wrap items-center gap-3 rounded border border-warning/40 bg-warning/10 px-3 py-2 font-mono text-[11.5px] text-foreground">
             <span className="min-w-0 flex-1">
               {error
                 ? `${error} The list below may be empty or out of date.`
@@ -85,13 +85,13 @@ function LabelRegistry() {
             </span>
             <button
               onClick={refetch}
-              className="rounded border border-border px-2 py-1 text-[10.5px] hover:border-primary hover:text-primary"
+              className="rounded border border-border px-2 py-1 text-[11px] hover:border-primary hover:text-primary"
             >
               Retry
             </button>
           </div>
         )}
-        <p className="font-mono text-[10.5px] text-meta">
+        <p className="font-mono text-[11px] text-meta">
           Anyone can submit a label. Community labels are unverified until the registry approves
           them: never trust a contract because of its community label.
         </p>
@@ -102,7 +102,7 @@ function LabelRegistry() {
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`rounded border px-2.5 py-1 font-mono text-[10.5px] transition ${
+              className={`rounded border px-2.5 py-1 font-mono text-[11px] transition ${
                 filter === f
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
@@ -124,22 +124,22 @@ function LabelRegistry() {
           <table className="w-full font-mono text-xs">
             <thead className="bg-surface-2 text-meta">
               <tr>
-                <th className="px-3 py-2 text-left text-[10px] font-normal uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-[10.5px] font-normal uppercase tracking-wider">
                   Contract
                 </th>
-                <th className="px-3 py-2 text-left text-[10px] font-normal uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-[10.5px] font-normal uppercase tracking-wider">
                   Label
                 </th>
-                <th className="px-3 py-2 text-left text-[10px] font-normal uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-[10.5px] font-normal uppercase tracking-wider">
                   Category
                 </th>
-                <th className="px-3 py-2 text-left text-[10px] font-normal uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-[10.5px] font-normal uppercase tracking-wider">
                   Source
                 </th>
-                <th className="px-3 py-2 text-left text-[10px] font-normal uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-[10.5px] font-normal uppercase tracking-wider">
                   Submitter
                 </th>
-                <th className="px-3 py-2 text-left text-[10px] font-normal uppercase tracking-wider">
+                <th className="px-3 py-2 text-left text-[10.5px] font-normal uppercase tracking-wider">
                   Date
                 </th>
               </tr>
@@ -177,7 +177,7 @@ function Row({ label }: { label: OnChainLabel }) {
       </td>
       <td className={label.approved ? "px-3 py-2 text-info" : "px-3 py-2 text-foreground"}>
         {label.name}
-        {!label.approved && <span className="ml-1.5 text-[10px] text-warning">(unverified)</span>}
+        {!label.approved && <span className="ml-1.5 text-[10.5px] text-warning">(unverified)</span>}
       </td>
       <td className="px-3 py-2 text-muted-foreground">{label.category}</td>
       <td className="px-3 py-2">
@@ -197,7 +197,7 @@ function Stat({ value, label }: { value: number; label: string }) {
   return (
     <div className="rounded border border-border bg-surface p-4">
       <div className="font-mono text-2xl font-bold text-foreground">{value}</div>
-      <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-meta">{label}</div>
+      <div className="mt-1 font-mono text-[10.5px] uppercase tracking-wider text-meta">{label}</div>
     </div>
   );
 }
@@ -292,7 +292,7 @@ function SubmitLabelModal({ onClose }: { onClose: () => void }) {
               rows={2}
               className="w-full rounded border border-border bg-background px-3 py-2 text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
             />
-            <div className="text-right text-[10px] text-meta">{desc.length}/200</div>
+            <div className="text-right text-[10.5px] text-meta">{desc.length}/200</div>
           </Field>
         </div>
 
@@ -319,7 +319,7 @@ function SubmitLabelModal({ onClose }: { onClose: () => void }) {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[10px] uppercase tracking-wider text-meta">{label}</span>
+      <span className="mb-1 block text-[10.5px] uppercase tracking-wider text-meta">{label}</span>
       {children}
     </label>
   );

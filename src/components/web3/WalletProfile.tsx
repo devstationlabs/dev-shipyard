@@ -130,11 +130,11 @@ export function WalletProfile() {
       {burner.exists && (
         <div className="rounded border border-border bg-background p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-meta">
               DevStation Generated Wallet
             </span>
             {isBurner && burner.unlocked && (
-              <span className="font-mono text-[10px] text-success">unlocked</span>
+              <span className="font-mono text-[10.5px] text-success">unlocked</span>
             )}
           </div>
           <BurnerControls />
@@ -180,7 +180,7 @@ function SecureInstantWallet({
   if (seed) {
     return (
       <div className="space-y-2 rounded border border-warning/40 bg-warning/5 p-2.5">
-        <p className="text-[10.5px] text-foreground">
+        <p className="text-[11px] text-foreground">
           Write these 12 words down and keep them offline. They are the only way to restore this
           wallet on another device. This is the only time they are shown.
         </p>
@@ -194,7 +194,7 @@ function SecureInstantWallet({
         </div>
         <button
           onClick={() => setSeed(null)}
-          className="rounded border border-border px-2.5 py-1 font-mono text-[10.5px] text-muted-foreground hover:text-foreground"
+          className="rounded border border-border px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground"
         >
           I have saved them
         </button>
@@ -204,7 +204,7 @@ function SecureInstantWallet({
 
   return (
     <div className="space-y-2 rounded border border-info/40 bg-info/5 p-2.5">
-      <p className="text-[10.5px] leading-relaxed text-foreground">
+      <p className="text-[11px] leading-relaxed text-foreground">
         <span className="font-semibold">Instant wallet, no password.</span> Secure it before adding
         value.
       </p>
@@ -226,7 +226,7 @@ function SecureInstantWallet({
       <button
         onClick={() => void run()}
         disabled={busy}
-        className="w-full rounded bg-primary px-3 py-1.5 font-mono text-[10.5px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+        className="w-full rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
       >
         {busy ? "Securing…" : "Secure this wallet"}
       </button>
@@ -274,7 +274,7 @@ function BurnerControls() {
   // A paused instant wallet: its password was never shown, so the reveal box
   // would be a dead end. It is continued from the button above instead.
   if (burner.quick && !burner.unlocked && !securedSeed) {
-    return <p className="text-[10.5px] text-muted-foreground">Instant wallet, disconnected.</p>;
+    return <p className="text-[11px] text-muted-foreground">Instant wallet, disconnected.</p>;
   }
 
   if ((burner.quick && burner.unlocked) || securedSeed) {
@@ -283,7 +283,7 @@ function BurnerControls() {
         <SecureInstantWallet seed={securedSeed} setSeed={setSecuredSeed} />
         <button
           onClick={remove}
-          className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-muted-foreground hover:border-danger hover:text-danger"
+          className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-danger hover:text-danger"
         >
           <Trash2 className="h-3 w-3" /> Remove Wallet
         </button>
@@ -310,14 +310,14 @@ function BurnerControls() {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
               }}
-              className="flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-primary"
+              className="flex items-center gap-1 font-mono text-[11px] text-meta hover:text-primary"
             >
               {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
               {copied ? "Copied" : "Copy seed"}
             </button>
             <button
               onClick={() => setSeed(null)}
-              className="flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-foreground"
+              className="flex items-center gap-1 font-mono text-[11px] text-meta hover:text-foreground"
             >
               <EyeOff className="h-3 w-3" /> Hide
             </button>
@@ -350,14 +350,14 @@ function BurnerControls() {
               burner.lock();
               toast.success("Wallet locked");
             }}
-            className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-muted-foreground hover:border-primary hover:text-primary"
+            className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
           >
             <Lock className="h-3 w-3" /> Lock
           </button>
         )}
         <button
           onClick={remove}
-          className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-muted-foreground hover:border-danger hover:text-danger"
+          className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-danger hover:text-danger"
         >
           <Trash2 className="h-3 w-3" /> Remove Wallet
         </button>
@@ -369,7 +369,7 @@ function BurnerControls() {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-meta">{label}</div>
+      <div className="mb-1 font-mono text-[10.5px] uppercase tracking-wider text-meta">{label}</div>
       <div className="font-mono text-xs">{children}</div>
     </div>
   );

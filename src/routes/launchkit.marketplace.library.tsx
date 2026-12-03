@@ -6,13 +6,8 @@ import { useLibrary } from "@/hooks/useMarketplace";
 import { marketItem } from "@/components/marketplace/catalog";
 import { isListed } from "@/lib/marketplace/library";
 import { networkFullName } from "@/lib/marketplace/networks";
-import {
-  EmptyState,
-  ListingListHeader,
-  ListingRow,
-  MarketNav,
-  RowSkeleton,
-} from "@/components/marketplace/ui";
+import { EmptyState, ListingListHeader, ListingRow, MarketNav } from "@/components/marketplace/ui";
+import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/launchkit/marketplace/library")({
   head: () => ({ meta: [{ title: "Your library: DevStation Marketplace" }] }),
@@ -54,7 +49,7 @@ function LibraryPage() {
             </span>
             <button
               onClick={() => void library.refetch()}
-              className="inline-flex items-center gap-1 font-mono text-[10.5px] font-bold hover:underline"
+              className="inline-flex items-center gap-1 font-mono text-[11px] font-bold hover:underline"
             >
               <RefreshCw className="h-3 w-3" /> Retry
             </button>
@@ -63,11 +58,7 @@ function LibraryPage() {
         {!library.address ? (
           <EmptyState icon={Wallet} title="Connect a wallet" />
         ) : library.loading && owned.length === 0 ? (
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-            {Array.from({ length: 3 }, (_, i) => (
-              <RowSkeleton key={i} />
-            ))}
-          </div>
+          <Loading label="Loading your library" />
         ) : owned.length === 0 && library.failed.length === 0 ? (
           <EmptyState
             icon={Library}

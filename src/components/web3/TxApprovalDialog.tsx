@@ -127,21 +127,21 @@ function ApprovalCard({
         <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
           <LogoMark className="h-6 w-6" />
           <div className="min-w-0 flex-1">
-            <div className="font-mono text-[10.5px] font-semibold text-foreground">
+            <div className="font-mono text-[11px] font-semibold text-foreground">
               {external ? `DevStation review · ${external}` : "DevStation Wallet"}
             </div>
-            <div className="truncate font-mono text-[10px] text-meta">
+            <div className="truncate font-mono text-[10.5px] text-meta">
               <WalletText address={from} />
             </div>
             {origin && (
-              <div className="truncate font-mono text-[10px] font-semibold text-warning">
+              <div className="truncate font-mono text-[10.5px] font-semibold text-warning">
                 Requested by {origin}
               </div>
             )}
           </div>
           <span
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold",
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10.5px] font-semibold",
               !network.supported
                 ? "border-destructive/50 bg-destructive/10 text-destructive"
                 : network.testnet
@@ -233,7 +233,7 @@ function ApprovalCard({
                   : "Sign"}
           </button>
         </div>
-        <p className="px-4 pb-3 text-center font-mono text-[10px] text-meta">
+        <p className="px-4 pb-3 text-center font-mono text-[10.5px] text-meta">
           {isSwitch
             ? "Nothing is signed or sent by switching."
             : external
@@ -248,8 +248,8 @@ function ApprovalCard({
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border/60 py-2 last:border-0">
-      <span className="shrink-0 font-mono text-[10.5px] text-meta">{label}</span>
-      <span className="min-w-0 text-right font-mono text-[10.5px] text-foreground">{children}</span>
+      <span className="shrink-0 font-mono text-[11px] text-meta">{label}</span>
+      <span className="min-w-0 text-right font-mono text-[11px] text-foreground">{children}</span>
     </div>
   );
 }
@@ -318,7 +318,7 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
             {shortHex(address)}
           </span>
         </span>
-        <span className="text-[10px] text-meta">DevStation&apos;s own contract</span>
+        <span className="text-[10.5px] text-meta">DevStation&apos;s own contract</span>
       </span>
     );
   }
@@ -331,7 +331,7 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
             {shortHex(address)}
           </span>
         </span>
-        <span className="text-[10px] text-meta">{known.about}</span>
+        <span className="text-[10.5px] text-meta">{known.about}</span>
       </span>
     );
   }
@@ -343,7 +343,7 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
       </span>
       {label && (
         <span
-          className="max-w-[15rem] truncate text-[10px] text-warning"
+          className="max-w-[15rem] truncate text-[10.5px] text-warning"
           title="Anyone can submit a label for any address. It does not prove what this contract is."
         >
           {approved ? "registry label" : "community label"}: {label} (unverified)
@@ -351,20 +351,20 @@ function Counterparty({ address, chainId }: { address: string; chainId: number }
       )}
       {!label && info?.contract && info.name && (
         <span
-          className="max-w-[15rem] truncate text-[10px] text-meta"
+          className="max-w-[15rem] truncate text-[10.5px] text-meta"
           title="The name the contract's own source gives itself. Anyone can choose any name."
         >
           calls itself {info.name} (unverified)
         </span>
       )}
-      {qie && <span className="text-[10px] text-meta">wallet holds {qie.full}</span>}
+      {qie && <span className="text-[10.5px] text-meta">wallet holds {qie.full}</span>}
       {info?.contract &&
         (info.verified ? (
-          <span className="inline-flex items-center gap-1 text-[10px] text-success">
+          <span className="inline-flex items-center gap-1 text-[10.5px] text-success">
             <BadgeCheck className="h-3 w-3" /> Verified source
           </span>
         ) : (
-          <span className="text-[10px] text-warning">Source not verified</span>
+          <span className="text-[10.5px] text-warning">Source not verified</span>
         ))}
     </span>
   );
@@ -470,7 +470,7 @@ function TransactionFacts({
       {estimate.data?.failure && (
         <Warning>
           <strong>This will probably fail.</strong> The network rejected a test run:{" "}
-          <span className="break-words font-mono text-[10.5px]">
+          <span className="break-words font-mono text-[11px]">
             {estimate.data.failure.slice(0, 200)}
           </span>
         </Warning>
@@ -484,7 +484,7 @@ function TransactionFacts({
         </Warning>
       )}
       {explained && (
-        <p className="rounded border border-info/30 bg-info/5 px-3 py-2 text-[11.5px] leading-relaxed text-foreground">
+        <p className="rounded border border-info/30 bg-info/5 px-3 py-2 text-[12px] leading-relaxed text-foreground">
           {explained}
         </p>
       )}
@@ -542,7 +542,7 @@ function MessageFacts({ text, readable }: { text: string; readable: boolean }) {
           ? "Sign-in: proves you own this wallet. Free; moves no funds."
           : "Free, sends nothing. Only sign what you understand."}
       </p>
-      <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-background/60 p-3 font-mono text-[10.5px] text-foreground">
+      <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-background/60 p-3 font-mono text-[11px] text-foreground">
         {readable ? text : `Unreadable data (hex):\n${text}`}
       </pre>
     </div>
@@ -588,7 +588,7 @@ function TypedFacts({ details }: { details: PendingApproval["details"] }) {
           </Row>
         ))}
       </div>
-      <p className="inline-flex items-center gap-1 text-[10px] text-meta">
+      <p className="inline-flex items-center gap-1 text-[10.5px] text-meta">
         <KeyRound className="h-3 w-3" /> Signing costs no gas.
       </p>
     </div>

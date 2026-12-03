@@ -18,7 +18,7 @@ export function LoadFailed({
   const reason = error instanceof Error && error.message ? error.message : null;
   return (
     <div className={cn(card, "p-10 text-center", className)} role="alert">
-      <p className="text-[15px] font-medium text-foreground">Could not load {what}.</p>
+      <p className="text-[15.5px] font-medium text-foreground">Could not load {what}.</p>
       <p className="mt-1 text-sm text-muted-foreground">
         {reason && reason !== "Could not load that." ? `${reason} ` : ""}Check your connection and
         try again.

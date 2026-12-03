@@ -21,6 +21,7 @@ import { ConnectModal } from "@/components/web3/ConnectModal";
 import { WalletText } from "@/components/builder/BuilderName";
 import { Avatar } from "@/components/hackathon-app/AppFrame";
 import { Uploads } from "@/components/hackathon-app/Uploads";
+import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/hackathons/account")({
   head: () => ({ meta: [{ title: "Your account · DevStation Hackathons" }] }),
@@ -42,7 +43,7 @@ function AccountPage() {
     if (me.data && !user)
       navigate({ to: "/hackathons/signin", search: { next: "/hackathons/account" } });
   }, [me.data, user, navigate]);
-  if (!user) return <p className="px-6 py-16 text-center text-sm text-meta">Loading…</p>;
+  if (!user) return <Loading label="Loading your account" className="py-16" />;
   return (
     <div className="mx-auto max-w-3xl space-y-8 px-4 py-10 sm:px-6">
       <div>

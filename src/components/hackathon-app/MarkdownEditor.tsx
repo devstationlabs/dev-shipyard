@@ -232,7 +232,7 @@ export function MarkdownEditor({
           }}
           maxLength={maxLength}
           placeholder={placeholder}
-          className="block min-h-[280px] w-full resize-y bg-transparent px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground placeholder:font-sans placeholder:text-meta focus:outline-none"
+          className="block min-h-[280px] w-full resize-y bg-transparent px-4 py-3 font-mono text-[13.5px] leading-relaxed text-foreground placeholder:font-sans placeholder:text-meta focus:outline-none"
         />
       ) : (
         <div className="min-h-[280px] px-5 py-4">
@@ -243,7 +243,7 @@ export function MarkdownEditor({
           )}
         </div>
       )}
-      <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-1.5 text-[11px] text-meta">
+      <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-1.5 text-[11.5px] text-meta">
         <span>
           Markdown supported. Paste or drop images.
           {error && <span className="ml-2 text-danger">{error}</span>}

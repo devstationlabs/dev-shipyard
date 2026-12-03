@@ -246,7 +246,7 @@ function PluginList({
         {rail ? (
           <div className="mx-auto my-2 h-px w-6 bg-border" aria-hidden="true" />
         ) : (
-          <p className="px-2.5 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-meta">
+          <p className="px-2.5 pb-1 pt-3 text-[11.5px] font-semibold uppercase tracking-wider text-meta">
             {title}
           </p>
         )}
@@ -281,7 +281,7 @@ function PluginList({
           )}
         >
           <Settings2 className="h-4 w-4 shrink-0" />
-          <span className={rail ? "text-[10.5px] leading-tight" : undefined}>Manage</span>
+          <span className={rail ? "text-[11px] leading-tight" : undefined}>Manage</span>
         </button>
       </div>
     </nav>
@@ -328,7 +328,7 @@ function ListItem({
       {rail && (
         <span
           className={cn(
-            "line-clamp-2 block w-full text-center text-[10.5px] font-medium leading-tight",
+            "line-clamp-2 block w-full text-center text-[11px] font-medium leading-tight",
             active ? "text-foreground" : "text-muted-foreground",
           )}
         >
@@ -346,7 +346,7 @@ function ListItem({
             >
               {manifest.name}
             </span>
-            <span className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
               {manifest.networks.map((n) => (
                 <span
                   key={n}
@@ -361,7 +361,7 @@ function ListItem({
           {enabled ? (
             <span className="h-2 w-2 shrink-0 rounded-full bg-success" title="On" />
           ) : (
-            <span className="shrink-0 rounded-full bg-surface-2 px-1.5 text-[10.5px] text-muted-foreground">
+            <span className="shrink-0 rounded-full bg-surface-2 px-1.5 text-[11px] text-muted-foreground">
               Off
             </span>
           )}
@@ -518,7 +518,7 @@ function ManageView({
                 >
                   <PluginMonogram manifest={{ id: l.id, name: l.name }} size={40} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[15px] font-semibold text-foreground">{l.name}</p>
+                    <p className="text-[15.5px] font-semibold text-foreground">{l.name}</p>
                     <p className="text-xs text-muted-foreground">{l.publisher}</p>
                     <p
                       className="mt-1.5 line-clamp-2 text-sm text-muted-foreground"
@@ -550,7 +550,7 @@ function ManageView({
               </IconTile>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[15px] font-semibold text-foreground">Build a plugin</p>
+                  <p className="text-[15.5px] font-semibold text-foreground">Build a plugin</p>
                   <Link
                     to="/docs/plugins"
                     className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
@@ -575,7 +575,7 @@ function ManageView({
                 <Puzzle className="h-4 w-4" />
               </IconTile>
               <div>
-                <p className="text-[15px] font-semibold text-foreground">QIE for Remix</p>
+                <p className="text-[15.5px] font-semibold text-foreground">QIE for Remix</p>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   The same QIE tools inside the Remix IDE.
                 </p>
@@ -623,8 +623,8 @@ function ManageRow({ entry }: { entry: PluginEntry }) {
         <PluginMonogram manifest={manifest} size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[15px] font-semibold text-foreground">{manifest.name}</span>
-            <span className="font-mono text-[11px] text-meta">v{manifest.version}</span>
+            <span className="text-[15.5px] font-semibold text-foreground">{manifest.name}</span>
+            <span className="font-mono text-[11.5px] text-meta">v{manifest.version}</span>
             <TrustBadge official={official} />
             {manifest.networks.map((n) => (
               <NetworkBadge key={n} chainId={n} />
@@ -646,7 +646,7 @@ function ManageRow({ entry }: { entry: PluginEntry }) {
               <code
                 key={c.name}
                 title={`${c.usage}: ${c.about}`}
-                className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[11.5px] text-muted-foreground"
               >
                 {manifest.id} {c.name}
               </code>
@@ -656,7 +656,7 @@ function ManageRow({ entry }: { entry: PluginEntry }) {
                 key={s.path}
                 onClick={() => addSnippet(s.path, s.code)}
                 title={`Add ${s.name} to the editor`}
-                className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5 font-mono text-[11.5px] text-muted-foreground transition-colors hover:border-primary hover:text-primary"
               >
                 <FilePlus className="h-3 w-3 shrink-0" />
                 <span className="truncate">{s.path}</span>
@@ -737,7 +737,7 @@ function Fact({
 
 function NetworkBadge({ chainId }: { chainId: number }) {
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-background/60 px-2.5 text-[11.5px] font-medium text-foreground">
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-background/60 px-2.5 text-[12px] font-medium text-foreground">
       <span
         className="h-1.5 w-1.5 rounded-full"
         style={{ background: `var(--series-${chainId})` }}
@@ -750,11 +750,11 @@ function NetworkBadge({ chainId }: { chainId: number }) {
 
 function TrustBadge({ official }: { official: boolean }) {
   return official ? (
-    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-success/12 px-2.5 text-[11.5px] font-medium text-success">
+    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-success/12 px-2.5 text-[12px] font-medium text-success">
       <ShieldCheck className="h-3.5 w-3.5" /> Official
     </span>
   ) : (
-    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-warning/12 px-2.5 text-[11.5px] font-medium text-warning">
+    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-warning/12 px-2.5 text-[12px] font-medium text-warning">
       <ShieldAlert className="h-3.5 w-3.5" /> Unreviewed
     </span>
   );
@@ -804,7 +804,7 @@ function PermissionChip({
   return (
     <span
       title={title}
-      className="inline-flex h-6 items-center gap-1 rounded-[7px] bg-surface-2 px-2 text-[11.5px] text-muted-foreground"
+      className="inline-flex h-6 items-center gap-1 rounded-[7px] bg-surface-2 px-2 text-[12px] text-muted-foreground"
     >
       <Icon className="h-3 w-3" /> {label}
     </span>
@@ -833,7 +833,6 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
   // An "Add to DevStation" link: show what it is, never install unasked.
   useEffect(() => {
     if (initialUrl) void check(initialUrl);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialUrl]);
 
   const confirm = () => {
@@ -855,7 +854,7 @@ function AddPlugin({ initialUrl, onDone }: { initialUrl?: string; onDone: () => 
           <Link2 className="h-4 w-4" />
         </IconTile>
         <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-foreground">Add a plugin by URL</p>
+          <p className="text-[15.5px] font-semibold text-foreground">Add a plugin by URL</p>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Paste a partner&apos;s manifest URL. You see what it is and what it asks for before
             anything is installed.
@@ -933,7 +932,7 @@ function ReviewInstall({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-base font-semibold text-foreground">{manifest.name}</p>
-            <span className="font-mono text-[11px] text-meta">v{manifest.version}</span>
+            <span className="font-mono text-[11.5px] text-meta">v{manifest.version}</span>
             <TrustBadge official={false} />
           </div>
           <p className="text-xs text-muted-foreground">by {manifest.publisher}</p>
@@ -964,7 +963,7 @@ function ReviewInstall({
       </div>
 
       <div className="p-4">
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-meta">
+        <p className="mb-2 text-[11.5px] font-semibold uppercase tracking-wider text-meta">
           Permissions
         </p>
         <div className="divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/60">
@@ -1032,7 +1031,7 @@ function PermissionRow({
         {text}
       </span>
       {disabled ? (
-        <span className="text-[11px] text-meta">Always</span>
+        <span className="text-[11.5px] text-meta">Always</span>
       ) : (
         <input
           type="checkbox"
@@ -1077,7 +1076,7 @@ function SubmitPlugin() {
         else toast.error(body?.message ?? "Could not send it. Try again shortly.");
       }}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-meta">
+      <p className="text-[11.5px] font-semibold uppercase tracking-wider text-meta">
         Submit for listing
       </p>
       <div className="flex flex-col gap-2 md:flex-row">

@@ -15,7 +15,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground",
+        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary text-[11.5px] font-semibold text-primary-foreground",
         className ?? "h-8 w-8",
       )}
       aria-hidden
@@ -189,7 +189,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
             aria-label="DevStation Hackathons home"
           >
             <LogoMark className="h-7 w-7" />
-            <span className="text-[15px] font-semibold tracking-tight">
+            <span className="text-[15.5px] font-semibold tracking-tight">
               DevStation{" "}
               <span className={clear ? "text-white/70" : "text-muted-foreground"}>Hackathons</span>
             </span>
@@ -250,14 +250,14 @@ export function AppFrame({ children }: { children: ReactNode }) {
               <Link
                 key={n.to}
                 to={n.to}
-                className="block rounded-lg px-3 py-2.5 text-[15px] text-foreground hover:bg-surface-2"
+                className="block rounded-lg px-3 py-2.5 text-[15.5px] text-foreground hover:bg-surface-2"
               >
                 {n.label}
               </Link>
             ))}
             <a
               href={consoleHref("/overview")}
-              className="block rounded-lg px-3 py-2.5 text-[15px] text-foreground hover:bg-surface-2"
+              className="block rounded-lg px-3 py-2.5 text-[15.5px] text-foreground hover:bg-surface-2"
             >
               Build on QIE
             </a>
@@ -308,7 +308,7 @@ function Footer() {
           <div>
             <Link to="/hackathons" className="flex items-center gap-2">
               <LogoMark className="h-7 w-7" />
-              <span className="text-[15px] font-semibold">DevStation Hackathons</span>
+              <span className="text-[15.5px] font-semibold">DevStation Hackathons</span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/60">
               Hackathons and bounties for the QIE ecosystem. Register with email, build in

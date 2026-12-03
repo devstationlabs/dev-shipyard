@@ -22,7 +22,7 @@ export function TestnetDripButton({
       disabled={busy}
       className={cn(
         "inline-flex items-center justify-center gap-1.5 rounded border border-primary/50 bg-primary/10 font-mono font-semibold text-primary transition hover:bg-primary/20 disabled:cursor-wait disabled:opacity-60",
-        compact ? "px-2 py-1 text-[10px]" : "px-3 py-1.5 text-[10.5px]",
+        compact ? "px-2 py-1 text-[10.5px]" : "px-3 py-1.5 text-[11px]",
         className,
       )}
     >

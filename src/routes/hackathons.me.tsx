@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Cover } from "@/components/hackathon-app/Cover";
 import { StatusPill } from "@/components/hackathon-app/StatusPill";
 import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
+import { Loading } from "@/components/shared/Loading";
 
 // Your space on DevStation Hackathons: the projects you own or are on
 // (drafts included), the hackathons you registered for or run, and
@@ -74,14 +75,7 @@ function Mine() {
 
 function MyProjects() {
   const q = useMyProjects();
-  if (q.isLoading)
-    return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className={cn(card, "h-56 animate-pulse")} />
-        ))}
-      </div>
-    );
+  if (q.isLoading) return <Loading label="Loading your projects" />;
   if (q.isError)
     return <LoadFailed what="your projects" error={q.error} onRetry={() => void q.refetch()} />;
   const projects = q.data?.projects ?? [];
@@ -193,7 +187,7 @@ function MyProjects() {
 
 function MyHackathons() {
   const q = useMyHackathons();
-  if (q.isLoading) return <div className={cn(card, "h-40 animate-pulse")} />;
+  if (q.isLoading) return <Loading label="Loading your hackathons" />;
   if (q.isError)
     return <LoadFailed what="your hackathons" error={q.error} onRetry={() => void q.refetch()} />;
   const events = q.data?.events ?? [];
@@ -221,7 +215,7 @@ function MyHackathons() {
               className="flex flex-wrap items-center gap-3 px-5 py-4 hover:bg-surface-2/40"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium text-foreground">
+                <span className="block truncate text-[15.5px] font-medium text-foreground">
                   {e.title}
                 </span>
                 <span className="text-xs text-muted-foreground">

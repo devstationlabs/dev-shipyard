@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/hackathon-app/AppFrame";
 import { ProjectCard } from "@/components/hackathon-app/ProjectCard";
 import { WalletText } from "@/components/builder/BuilderName";
+import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/hackathons/u/$userId")({
   head: () => ({ meta: [{ title: "Builder · DevStation Hackathons" }] }),
@@ -22,8 +23,7 @@ function Profile() {
   const pages = useGallery(userId);
   const entries = (projects.data ?? []).filter((p) => !p.projectId);
   const me = useMe();
-  if (profile.isLoading)
-    return <p className="px-6 py-16 text-center text-sm text-meta">Loading…</p>;
+  if (profile.isLoading) return <Loading label="Loading profile" className="py-16" />;
   const p = profile.data;
   if (!p) {
     return <p className="px-6 py-16 text-center text-sm text-foreground">No such builder.</p>;

@@ -5,6 +5,7 @@ import { ArrowUpRight, RefreshCw, Rocket, Search, X } from "lucide-react";
 import { BuilderName } from "@/components/builder/BuilderName";
 import { coverFor, filterApps, monogram, sortApps, type ShowcaseApp } from "@/lib/showcase";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 // Live apps their builders chose to show (records/apps.server), newest first.
 // Rankings live on /leaderboard; this page is only the apps.
@@ -227,21 +228,7 @@ function AppCard({ app }: { app: ShowcaseApp }) {
 }
 
 function AppsSkeleton() {
-  return (
-    <div
-      aria-busy="true"
-      aria-label="Loading apps"
-      className="grid grid-cols-3 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8"
-    >
-      {Array.from({ length: 3 }, (_, i) => (
-        <div key={i}>
-          <div className="aspect-square animate-pulse rounded-xl bg-surface-2 sm:aspect-[16/9]" />
-          <div className="mt-3 h-4 w-1/2 animate-pulse rounded bg-surface-2" />
-          <div className="mt-2 h-3 w-3/4 animate-pulse rounded bg-surface-2" />
-        </div>
-      ))}
-    </div>
-  );
+  return <Loading label="Loading apps" />;
 }
 
 function AppsEmpty() {

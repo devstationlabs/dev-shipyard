@@ -176,11 +176,11 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Sparkles className="h-4 w-4 text-primary" />
         <span className="font-mono text-xs font-semibold text-foreground">Code with AI</span>
-        <span className="font-mono text-[9px] uppercase tracking-wider text-meta">
+        <span className="font-mono text-[9.5px] uppercase tracking-wider text-meta">
           {AI_PROVIDERS[settings.provider].models[0].label}
         </span>
         {!configured && (
-          <span className="flex items-center gap-1 font-mono text-[10px] text-warning">
+          <span className="flex items-center gap-1 font-mono text-[10.5px] text-warning">
             <AlertTriangle className="h-3 w-3" /> not configured
           </span>
         )}
@@ -234,7 +234,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
       {/* Messages */}
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {messages.length === 0 && (
-          <div className="space-y-2 font-mono text-[10.5px] text-meta">
+          <div className="space-y-2 font-mono text-[11px] text-meta">
             {configured ? (
               <>
                 <p>Ask me to write, debug, or explain a contract.</p>
@@ -259,7 +259,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
           return <Message key={i} msg={m} onUseCode={onUseCode} />;
         })}
         {awaitingFirstToken && (
-          <div className="flex items-center gap-2 font-mono text-[10.5px] text-meta">
+          <div className="flex items-center gap-2 font-mono text-[11px] text-meta">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> thinking…
           </div>
         )}
@@ -268,7 +268,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
       {/* Composer */}
       <div className="border-t border-border p-2">
         {getContext && (
-          <label className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] text-meta">
+          <label className="mb-1.5 flex items-center gap-1.5 font-mono text-[10.5px] text-meta">
             <input
               type="checkbox"
               checked={attachContext}
@@ -336,7 +336,7 @@ function SessionsPanel({
   return (
     <div className="max-h-56 space-y-0.5 overflow-y-auto border-b border-border bg-background/40 p-2">
       {sessions.length === 0 ? (
-        <p className="px-1 py-2 font-mono text-[10px] text-meta">No saved chats yet.</p>
+        <p className="px-1 py-2 font-mono text-[10.5px] text-meta">No saved chats yet.</p>
       ) : (
         sessions.map((s) => (
           <div
@@ -350,8 +350,8 @@ function SessionsPanel({
               onClick={() => onPick(s.id)}
               className="flex min-w-0 flex-1 items-baseline gap-1.5 text-left"
             >
-              <span className="truncate font-mono text-[10.5px] text-foreground">{s.title}</span>
-              <span className="shrink-0 font-mono text-[9px] text-meta">
+              <span className="truncate font-mono text-[11px] text-foreground">{s.title}</span>
+              <span className="shrink-0 font-mono text-[9.5px] text-meta">
                 {relTime(s.updatedAt)}
               </span>
             </button>
@@ -386,17 +386,17 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
   const model = preset.models.find((x) => x.id === s.model) ?? preset.models[0];
   const { data: proxyStatus } = useAiProxyStatus();
   const available = proxyStatus?.configured ?? false;
-  const labelCls = "mb-0.5 block font-mono text-[9px] uppercase tracking-wider text-meta";
+  const labelCls = "mb-0.5 block font-mono text-[9.5px] uppercase tracking-wider text-meta";
 
   return (
     <div className="space-y-2.5 border-b border-border bg-background/40 p-3">
       <div>
         <label className={labelCls}>Model</label>
-        <div className="rounded border border-border bg-surface px-2 py-1 font-mono text-[10.5px] text-foreground">
+        <div className="rounded border border-border bg-surface px-2 py-1 font-mono text-[11px] text-foreground">
           {model.label}
         </div>
       </div>
-      <div className="rounded border border-primary/30 bg-primary/5 p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground">
+      <div className="rounded border border-primary/30 bg-primary/5 p-2.5 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
         {available ? (
           <>
             Requests go through this app&apos;s <span className="text-primary">server</span> to Qwen
@@ -410,7 +410,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className="flex justify-end">
-        <button onClick={onClose} className="font-mono text-[10px] text-primary hover:underline">
+        <button onClick={onClose} className="font-mono text-[10.5px] text-primary hover:underline">
           Done
         </button>
       </div>
@@ -422,12 +422,9 @@ function Message({ msg, onUseCode }: { msg: ChatMessage; onUseCode?: (code: stri
   const isUser = msg.role === "user";
   return (
     <div
-      className={cn(
-        "font-mono text-[10.5px]",
-        isUser ? "text-foreground" : "text-muted-foreground",
-      )}
+      className={cn("font-mono text-[11px]", isUser ? "text-foreground" : "text-muted-foreground")}
     >
-      <div className="mb-0.5 text-[9px] uppercase tracking-wider text-meta">
+      <div className="mb-0.5 text-[9.5px] uppercase tracking-wider text-meta">
         {isUser ? "You" : "AI"}
       </div>
       <div
@@ -475,7 +472,7 @@ function CodeChunk({ code, onUseCode }: { code: string; onUseCode?: (code: strin
   return (
     <div className="my-1.5 overflow-hidden rounded border border-border bg-background">
       <div className="flex items-center justify-between border-b border-border px-2 py-1">
-        <span className="font-mono text-[9px] uppercase tracking-wider text-meta">solidity</span>
+        <span className="font-mono text-[9.5px] uppercase tracking-wider text-meta">solidity</span>
         <div className="flex gap-2">
           <button
             onClick={() => {
@@ -483,13 +480,13 @@ function CodeChunk({ code, onUseCode }: { code: string; onUseCode?: (code: strin
               setCopied(true);
               setTimeout(() => setCopied(false), 1200);
             }}
-            className="flex items-center gap-1 text-[9px] text-meta hover:text-foreground"
+            className="flex items-center gap-1 text-[9.5px] text-meta hover:text-foreground"
           >
             {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
           </button>
           <button
             onClick={openInEditor}
-            className="flex items-center gap-1 text-[9px] text-primary hover:underline"
+            className="flex items-center gap-1 text-[9.5px] text-primary hover:underline"
             title="Open in Contract Editor"
           >
             <FileCode2 className="h-3 w-3" /> editor
@@ -497,14 +494,16 @@ function CodeChunk({ code, onUseCode }: { code: string; onUseCode?: (code: strin
           {onUseCode && (
             <button
               onClick={() => onUseCode(code)}
-              className="text-[9px] text-primary hover:underline"
+              className="text-[9.5px] text-primary hover:underline"
             >
               use code
             </button>
           )}
         </div>
       </div>
-      <pre className="overflow-x-auto p-2 text-[10px] leading-relaxed text-foreground">{code}</pre>
+      <pre className="overflow-x-auto p-2 text-[10.5px] leading-relaxed text-foreground">
+        {code}
+      </pre>
     </div>
   );
 }

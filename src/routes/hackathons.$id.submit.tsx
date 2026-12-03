@@ -24,6 +24,7 @@ import {
 import { PROJECT_ID, checkSubmissionForm, type EventView } from "@/lib/hackathons/model";
 import { carrySearch } from "@/lib/hackathons/carry";
 import { storage } from "@/lib/storage";
+import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/hackathons/$id/submit")({
   head: () => ({ meta: [{ title: "Submit: DevStation" }] }),
@@ -38,8 +39,7 @@ export const Route = createFileRoute("/hackathons/$id/submit")({
 function SubmitPage() {
   const { id } = Route.useParams();
   const q = useHackathon(id);
-  if (q.isLoading)
-    return <p className="mx-auto max-w-3xl px-4 py-14 text-sm text-meta">Loading…</p>;
+  if (q.isLoading) return <Loading label="Loading hackathon" className="py-16" />;
   if (q.isError || !q.data)
     return (
       <p className="mx-auto max-w-3xl px-4 py-14 text-sm text-danger">

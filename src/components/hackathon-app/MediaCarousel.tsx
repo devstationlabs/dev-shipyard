@@ -88,7 +88,7 @@ export function MediaCarousel({
           <>
             <Arrow side="left" onClick={() => go(at - 1)} />
             <Arrow side="right" onClick={() => go(at + 1)} />
-            <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-black/60 px-2.5 py-1 font-mono text-[11px] text-white backdrop-blur">
+            <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-black/60 px-2.5 py-1 font-mono text-[11.5px] text-white backdrop-blur">
               {at + 1} / {count}
             </span>
           </>

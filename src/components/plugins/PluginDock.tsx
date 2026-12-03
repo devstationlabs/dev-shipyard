@@ -130,7 +130,7 @@ export function PluginDock({
                 title={p.manifest.description}
                 aria-pressed={on}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors",
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-medium transition-colors",
                   on
                     ? "bg-surface-2 text-foreground ring-1 ring-border"
                     : "text-muted-foreground hover:bg-surface-2/60 hover:text-foreground",
@@ -189,7 +189,7 @@ export function PluginDock({
           ))}
       </div>
       {active && !plugins.some((p) => p.manifest.id === active && p.official) && (
-        <p className="flex items-center gap-1.5 border-t border-border bg-warning/5 px-3 py-1.5 text-[11px] text-warning">
+        <p className="flex items-center gap-1.5 border-t border-border bg-warning/5 px-3 py-1.5 text-[11.5px] text-warning">
           <ShieldAlert className="h-3 w-3" /> Unreviewed plugin · sandboxed
         </p>
       )}

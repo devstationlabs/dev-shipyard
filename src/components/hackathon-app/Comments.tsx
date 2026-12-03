@@ -241,7 +241,7 @@ function Composer({
             Cancel
           </button>
         )}
-        <span className="ml-auto text-[11px] text-meta">{text.length}/2000</span>
+        <span className="ml-auto text-[11.5px] text-meta">{text.length}/2000</span>
       </div>
     </div>
   );

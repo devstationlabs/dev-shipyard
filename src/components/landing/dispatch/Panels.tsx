@@ -47,12 +47,12 @@ function SectionIndex() {
           key={id}
           href={`#${id}`}
           className={cn(
-            "flex items-center gap-3 border-b border-border/60 py-2 text-[12.5px] transition",
+            "flex items-center gap-3 border-b border-border/60 py-2 text-[13px] transition",
             current === id ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
           <span
-            className={cn("font-mono text-[10.5px]", current === id ? "text-primary" : "text-meta")}
+            className={cn("font-mono text-[11px]", current === id ? "text-primary" : "text-meta")}
           >
             0{i + 1}
           </span>
@@ -113,9 +113,9 @@ function Capabilities() {
       />
       <div className="px-4 sm:px-8">
         <div className="ds-notch bg-[var(--paper-3)] p-3 sm:p-5">
-          <div className="grid gap-px overflow-hidden bg-border/40 font-mono text-[11.5px] lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid gap-px overflow-hidden bg-border/40 font-mono text-[12px] lg:grid-cols-[1.4fr_1fr]">
             <div className="min-w-0 bg-background p-5 text-foreground">
-              <div className="mb-3 flex items-center justify-between text-[10px] text-meta">
+              <div className="mb-3 flex items-center justify-between text-[10.5px] text-meta">
                 <span>contracts/Coin.sol</span>
                 <span>solc 0.8.20 · shanghai</span>
               </div>
@@ -131,7 +131,7 @@ function Capabilities() {
               </pre>
             </div>
             <div className="space-y-3 bg-surface p-5 text-muted-foreground">
-              <div className="text-[10px] uppercase tracking-wider text-meta">Run output</div>
+              <div className="text-[10.5px] uppercase tracking-wider text-meta">Run output</div>
               {[
                 ["Compiled", "Coin · 0 errors"],
                 ["Security review", "passed"],
@@ -168,10 +168,10 @@ function Capabilities() {
                 active === i ? "bg-[var(--paper-ink)]" : "bg-transparent",
               )}
             />
-            <span className="block font-mono text-[10.5px] font-semibold uppercase tracking-wider">
+            <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider">
               {title}
             </span>
-            <span className="mt-1.5 block text-[12.5px] leading-relaxed text-[var(--paper-muted)]">
+            <span className="mt-1.5 block text-[13px] leading-relaxed text-[var(--paper-muted)]">
               {body}
             </span>
           </button>
@@ -238,19 +238,21 @@ function Numbers() {
             )}
           >
             <div>
-              <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider">
+              <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
                 {c.label}
               </div>
               <div
                 className={cn(
-                  "mt-1 text-[11.5px]",
+                  "mt-1 text-[12px]",
                   c.accent ? "text-primary-foreground/80" : "text-[var(--paper-muted)]",
                 )}
               >
                 {c.sub}
               </div>
             </div>
-            <div className="text-[40px] font-normal leading-none tracking-[-0.05em]">{c.value}</div>
+            <div className="text-[40.5px] font-normal leading-none tracking-[-0.05em]">
+              {c.value}
+            </div>
           </Reveal>
         ))}
       </div>
@@ -331,13 +333,13 @@ function Features() {
             )}
           >
             <div className="flex items-center justify-between px-6 pt-6 sm:px-8">
-              <span className="text-[17px] tracking-[-0.02em]">{f.title}</span>
-              <span className="font-mono text-[10px] text-[var(--paper-muted)]">00{i + 1}</span>
+              <span className="text-[17.5px] tracking-[-0.02em]">{f.title}</span>
+              <span className="font-mono text-[10.5px] text-[var(--paper-muted)]">00{i + 1}</span>
             </div>
             <div className="relative m-6 flex aspect-square items-center justify-center bg-[var(--paper-2)] text-[var(--paper-muted)] sm:m-8">
               <f.art />
             </div>
-            <p className="mt-auto border-t border-[var(--paper-line)] bg-[var(--paper-2)] px-6 py-6 text-[12.5px] leading-relaxed text-[var(--paper-muted)] sm:px-8">
+            <p className="mt-auto border-t border-[var(--paper-line)] bg-[var(--paper-2)] px-6 py-6 text-[13px] leading-relaxed text-[var(--paper-muted)] sm:px-8">
               {f.body}
             </p>
           </div>
@@ -389,7 +391,7 @@ function Templates() {
               key={c}
               onClick={() => setCat(c)}
               className={cn(
-                "flex items-center justify-between py-2.5 text-left font-mono text-[10.5px] font-semibold uppercase tracking-wider transition",
+                "flex items-center justify-between py-2.5 text-left font-mono text-[11px] font-semibold uppercase tracking-wider transition",
                 cat === c
                   ? "text-[var(--paper-ink)]"
                   : "text-[var(--paper-muted)] hover:text-[var(--paper-ink)]",
@@ -406,7 +408,7 @@ function Templates() {
           ))}
           <a
             href={consoleHref("/launchkit/marketplace")}
-            className="mt-auto pt-8 font-mono text-[10.5px] uppercase tracking-wider text-[var(--paper-muted)] hover:text-primary"
+            className="mt-auto pt-8 font-mono text-[11px] uppercase tracking-wider text-[var(--paper-muted)] hover:text-primary"
           >
             Browse the marketplace →
           </a>
@@ -419,16 +421,16 @@ function Templates() {
               className="group flex min-h-[180px] flex-col justify-between bg-[var(--paper)] p-6 transition hover:bg-[var(--paper-2)]"
             >
               <div className="flex items-start justify-between">
-                <span className="flex h-9 w-9 items-center justify-center bg-[var(--paper-3)] font-mono text-[12.5px] font-bold">
+                <span className="flex h-9 w-9 items-center justify-center bg-[var(--paper-3)] font-mono text-[13px] font-bold">
                   {monogram(t.name)}
                 </span>
                 <ArrowUpRight className="h-4 w-4 text-[var(--paper-muted)] transition group-hover:text-primary" />
               </div>
               <div>
-                <div className="font-mono text-[11.5px] font-semibold uppercase tracking-wider">
+                <div className="font-mono text-[12px] font-semibold uppercase tracking-wider">
                   {t.name}
                 </div>
-                <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--paper-muted)]">
+                <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-[var(--paper-muted)]">
                   {t.description}
                 </p>
               </div>
@@ -468,27 +470,27 @@ function Networks() {
         note="Pick a network in the console and everything follows it: templates, deploys and the explorer."
       />
       <div className="overflow-x-auto border-t border-[var(--paper-line)]">
-        <table className="w-full min-w-[560px] text-[12.5px]">
+        <table className="w-full min-w-[560px] text-[13px]">
           <thead>
             <tr className="border-b border-[var(--paper-line)] text-left align-bottom">
-              <th className="w-[34%] p-6 text-[11.5px] font-normal text-[var(--paper-muted)]">
+              <th className="w-[34%] p-6 text-[12px] font-normal text-[var(--paper-muted)]">
                 Every network runs Blockscout, so verification and the explorer work the same on
                 each.
               </th>
               <th className="bg-[var(--paper-2)] p-6 font-normal">
-                <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
                   QIE Mainnet
                 </div>
-                <div className="mt-1 text-[26px] tracking-[-0.04em]">Default</div>
+                <div className="mt-1 text-[26.5px] tracking-[-0.04em]">Default</div>
                 <BevelButton href={consoleHref()} tone="ink" className="mt-4 w-full">
                   Open console
                 </BevelButton>
               </th>
               <th className="p-6 font-normal">
-                <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
                   QIE Testnet
                 </div>
-                <div className="mt-1 text-[26px] tracking-[-0.04em]">Free to try</div>
+                <div className="mt-1 text-[26.5px] tracking-[-0.04em]">Free to try</div>
                 <BevelButton
                   href={consoleHref("/explorer/testnet")}
                   tone="paper"
@@ -573,8 +575,8 @@ function DocsPanel() {
             <div className="flex aspect-[4/3] items-center justify-center bg-[var(--paper-2)] text-[var(--paper-muted)] transition group-hover:text-primary">
               <d.art />
             </div>
-            <div className="mt-5 text-[16px] leading-snug tracking-[-0.02em]">{d.title}</div>
-            <div className="mt-8 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--paper-muted)]">
+            <div className="mt-5 text-[16.5px] leading-snug tracking-[-0.02em]">{d.title}</div>
+            <div className="mt-8 flex items-center justify-between font-mono text-[10.5px] uppercase tracking-wider text-[var(--paper-muted)]">
               <span>{d.tag}</span>
               <span className="group-hover:text-primary">Read →</span>
             </div>
@@ -620,17 +622,17 @@ function Faq() {
     <Panel id="faq">
       <div className="grid gap-10 p-6 sm:p-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]">
         <div className="flex flex-col">
-          <h2 className="text-3xl font-normal leading-[1.15] tracking-[-0.045em] sm:text-[40px]">
+          <h2 className="text-3xl font-normal leading-[1.15] tracking-[-0.045em] sm:text-[40.5px]">
             Frequently asked
             <br />
             questions
           </h2>
           <div className="mt-auto border-t border-[var(--paper-line)] pt-5">
-            <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
               Still have questions?
             </div>
             <div className="mt-3 flex items-end justify-between gap-4">
-              <p className="max-w-xs text-[12.5px] text-[var(--paper-muted)]">
+              <p className="max-w-xs text-[13px] text-[var(--paper-muted)]">
                 The docs cover every page of the console, network by network.
               </p>
               <BevelButton href={docsHref("/docs/faq")} tone="paper" className="px-4 py-2">
@@ -644,7 +646,7 @@ function Faq() {
             <div key={q} className="bg-[var(--paper-2)]">
               <button
                 onClick={() => setOpen(open === i ? -1 : i)}
-                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[13.5px]"
+                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[14px]"
                 aria-expanded={open === i}
               >
                 {q}
@@ -653,7 +655,7 @@ function Faq() {
                 </span>
               </button>
               {open === i && (
-                <p className="animate-fade-up px-5 pb-5 text-[12.5px] leading-relaxed text-[var(--paper-muted)]">
+                <p className="animate-fade-up px-5 pb-5 text-[13px] leading-relaxed text-[var(--paper-muted)]">
                   {a}
                 </p>
               )}

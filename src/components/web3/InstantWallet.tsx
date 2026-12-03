@@ -87,14 +87,14 @@ export function InstantWallet({ onDone }: { onDone: () => void }) {
                 ? "Continue with your instant wallet"
                 : "Start instantly"}
           </span>
-          <span className="block text-[10.5px] text-muted-foreground">
+          <span className="block text-[11px] text-muted-foreground">
             {resumable
               ? "The wallet you started in this browser, back on QIE Testnet."
               : "No sign-up, one click"}
           </span>
         </span>
       </button>
-      {error && <p className="mt-2 text-[10.5px] text-destructive">{error}</p>}
+      {error && <p className="mt-2 text-[11px] text-destructive">{error}</p>}
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { ProjectCard } from "./ProjectCard";
 import { SectionHead } from "./summit";
 import { card } from "./summit-styles";
 import { STATUS_LABEL } from "./StatusPill";
+import { Loading } from "@/components/shared/Loading";
 
 // The Builds of a hackathon: what people built for it. They stay private
 // until the host makes them public; each builder always sees their own.
@@ -59,7 +60,7 @@ export function BuildsVisibility({
   return (
     <div className={cn(card, "flex items-center gap-4 p-4 text-left sm:p-5")}>
       <div className="min-w-0 flex-1">
-        <div className="text-[15px] font-medium text-foreground">
+        <div className="text-[15.5px] font-medium text-foreground">
           Builds are {isPublic ? "public" : "private"}
         </div>
         <p className="mt-0.5 text-sm text-muted-foreground">
@@ -101,7 +102,7 @@ export function BuildsPrivate({ children }: { children?: ReactNode }) {
   return (
     <div className="rounded-2xl border border-dashed border-border px-5 py-8 text-center">
       <Lock className="mx-auto h-5 w-5 text-meta" />
-      <p className="mt-3 text-[15px] font-medium text-foreground">
+      <p className="mt-3 text-[15.5px] font-medium text-foreground">
         The host hasn't published the builds yet
       </p>
       {children && <p className="mt-1 text-sm text-muted-foreground">{children}</p>}
@@ -147,7 +148,7 @@ export function StatusFilters({
             {label}
             <span
               className={cn(
-                "rounded-full px-1.5 text-[11px] tabular-nums",
+                "rounded-full px-1.5 text-[11.5px] tabular-nums",
                 value === f ? "bg-background/20" : "bg-surface",
               )}
             >
@@ -295,7 +296,7 @@ export function FeaturedBuilds({ h }: { h: FeaturedHackathon }) {
           />
         )}
         {q.isLoading ? (
-          <div className={cn(card, "h-40 animate-pulse")} />
+          <Loading label="Loading builds" />
         ) : q.isError || !v ? (
           <p className="text-center text-sm text-muted-foreground">
             Could not load the builds. Try again later.

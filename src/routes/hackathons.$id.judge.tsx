@@ -40,6 +40,7 @@ import { chainConfig } from "@/lib/chains";
 import { slugForChainId } from "@/lib/explorer/network";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/hackathons/$id/judge")({
   head: () => ({ meta: [{ title: "Judging: DevStation" }] }),
@@ -49,7 +50,7 @@ export const Route = createFileRoute("/hackathons/$id/judge")({
 function JudgePage() {
   const { id } = Route.useParams();
   const q = useHackathon(id);
-  if (q.isLoading) return <p className="p-8 font-mono text-xs text-meta">Loading…</p>;
+  if (q.isLoading) return <Loading label="Loading hackathon" className="py-16" />;
   if (q.isError || !q.data)
     return <p className="p-8 font-mono text-xs text-danger">{(q.error as Error)?.message}</p>;
   const e = q.data.event;
@@ -114,7 +115,7 @@ function Check3({
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px]",
+        "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10.5px]",
         ok === true
           ? "border-success/40 text-success"
           : ok === false
@@ -174,7 +175,7 @@ function EntryRow({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="font-mono text-sm font-semibold text-foreground">{s.title}</div>
-          <div className="font-mono text-[10.5px] text-meta">
+          <div className="font-mono text-[11px] text-meta">
             {s.team ? `${s.team} · ` : ""}
             <Person address={s.wallet ?? s.entrant} />
             {s.members.length > 0 && (
@@ -197,7 +198,7 @@ function EntryRow({
         </div>
       </div>
       <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{s.description}</p>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
         {s.contract ? (
           <Link
             to="/explorer/$network/address/$hash"
@@ -215,11 +216,11 @@ function EntryRow({
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {!s.contract ? (
-          <span className="font-mono text-[10px] text-meta">
+          <span className="font-mono text-[10.5px] text-meta">
             No contract to check on chain: judge it on its app and code.
           </span>
         ) : proofQ.isLoading ? (
-          <span className="font-mono text-[10px] text-meta">Checking on chain…</span>
+          <span className="font-mono text-[10.5px] text-meta">Checking on chain…</span>
         ) : (
           <>
             <Check3 ok={proof?.isContract} label="Contract on chain" />
@@ -236,14 +237,14 @@ function EntryRow({
                   : "Creator not known to the explorer yet"
               }
             />
-            <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+            <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground">
               {proof?.transactions ?? "?"} transactions
             </span>
             {(!proof ||
               [proof.isContract, proof.verified, proof.builtByEntrant].includes(null)) && (
               <button
                 onClick={() => proofQ.refetch()}
-                className="font-mono text-[10px] text-primary hover:underline"
+                className="font-mono text-[10.5px] text-primary hover:underline"
               >
                 Check again
               </button>
@@ -252,7 +253,7 @@ function EntryRow({
         )}
       </div>
       {others.length > 0 && (
-        <ul className="mt-2 space-y-0.5 font-mono text-[10.5px] text-muted-foreground">
+        <ul className="mt-2 space-y-0.5 font-mono text-[11px] text-muted-foreground">
           {others.map((o) => (
             <li key={o.judge}>
               <Person address={o.judge} />: {o.score}/10 · {o.note}
@@ -262,7 +263,7 @@ function EntryRow({
       )}
       {e.kind === "bounty" && s.claim && (
         <div className="mt-3 space-y-2 rounded border border-border px-3 py-2">
-          <div className="font-mono text-[10.5px]">
+          <div className="font-mono text-[11px]">
             Claim:{" "}
             <span
               className={
@@ -529,7 +530,7 @@ function Winners({ event: e }: { event: EventView; viewer: string | null }) {
     <Section title={published ? "Winners (published)" : "Winners"}>
       {!published && (
         <>
-          <p className="font-mono text-[10.5px] text-meta">
+          <p className="font-mono text-[11px] text-meta">
             Pick the winning entries. Save keeps them private to organisers; publish shows them to
             everyone
             {e.kind === "bounty"
@@ -614,7 +615,7 @@ function Winners({ event: e }: { event: EventView; viewer: string | null }) {
       )}
 
       {published && mismatch && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-warning/40 px-3 py-2 font-mono text-[10.5px] text-warning">
+        <div className="flex flex-wrap items-center gap-2 rounded border border-warning/40 px-3 py-2 font-mono text-[11px] text-warning">
           <span className="flex-1">
             {linked ? (
               <>

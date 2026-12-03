@@ -55,6 +55,7 @@ import type { ListItem, Phase } from "@/lib/hackathons/model";
 import { relative, when } from "@/lib/hackathons/format";
 import { cn } from "@/lib/utils";
 import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
+import { Loading } from "@/components/shared/Loading";
 
 // A project's page (a Devpost project, a DoraHacks BUIDL): what it is, the
 // team, where to see it, the hackathons it was entered in and what it won.
@@ -71,7 +72,7 @@ function ProjectPage() {
   if (q.isLoading)
     return (
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-        <div className={cn(card, "h-80 animate-pulse")} />
+        <Loading label="Loading project" />
       </div>
     );
   // Not found only when the server says so; any other failure can be retried.
@@ -579,7 +580,7 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
             <FeaturedOption key={h.id} h={h} project={project} />
           ))}
           {loading ? (
-            <p className="text-sm text-meta">Loading…</p>
+            <Loading />
           ) : open.length === 0 ? (
             featured.length === 0 && (
               <p className="rounded-xl bg-surface-2 p-4 text-sm text-muted-foreground">
@@ -750,7 +751,7 @@ function ContactCard({ p }: { p: ProjectView }) {
   return (
     <section className={cn(card, "p-5")}>
       <h3 className="text-sm font-medium text-foreground">Builder</h3>
-      {c.name && <div className="mt-2 text-[15px] font-medium text-foreground">{c.name}</div>}
+      {c.name && <div className="mt-2 text-[15.5px] font-medium text-foreground">{c.name}</div>}
       {rows.length > 0 && (
         <ul className="mt-3 space-y-1.5 text-sm">
           {rows.map((r) => (

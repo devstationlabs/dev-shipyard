@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ImageIcon, Loader2, Trash2 } from "lucide-react";
 import { deleteProjectImage, useMyUploads } from "@/lib/hackathons/client";
 import { when } from "@/lib/hackathons/format";
+import { Loading } from "@/components/shared/Loading";
 
 // "Your uploads" on the account page: every image the person uploaded
 // (screenshots, images in descriptions, team logos, and ones uploaded while
@@ -51,7 +52,7 @@ export function Uploads() {
         )}
       </p>
       {q.isLoading ? (
-        <p className="text-sm text-meta">Loading…</p>
+        <Loading label="Loading uploads" />
       ) : q.isError ? (
         <p className="text-sm text-danger" role="alert">
           Could not load your uploads.{" "}
@@ -72,7 +73,7 @@ export function Uploads() {
                   loading="lazy"
                   className="aspect-video w-full bg-surface-2 object-cover"
                 />
-                <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-[11px] text-meta">
+                <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-[11.5px] text-meta">
                   <span className="min-w-0 truncate">
                     {u.project ? (
                       <Link

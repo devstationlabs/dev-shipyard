@@ -52,13 +52,13 @@ export function ProjectCard({
           </h3>
           {showStatus && p.status && <StatusPill status={p.status} />}
           {p.winner && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[10.5px] font-semibold text-warning">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
               <Trophy className="h-3 w-3" /> {p.winner}
             </span>
           )}
         </div>
         {note && (
-          <span className="mt-1.5 inline-flex w-fit items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+          <span className="mt-1.5 inline-flex w-fit items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
             <Lock className="h-3 w-3" /> {note}
           </span>
         )}
@@ -66,7 +66,7 @@ export function ProjectCard({
           <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.tagline}</p>
         )}
         {(showEvent || p.track) && (
-          <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px]">
+          <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
             {showEvent && (
               <Link
                 to="/hackathons/$id"

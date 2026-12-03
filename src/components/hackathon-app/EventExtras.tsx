@@ -63,7 +63,7 @@ export function EventTabs({ e, tab }: { e: EventView; tab: EventTab }) {
             {count[t] !== null && count[t]! > 0 && (
               <span
                 className={cn(
-                  "rounded-full px-1.5 text-[11px] tabular-nums",
+                  "rounded-full px-1.5 text-[11.5px] tabular-nums",
                   tab === t ? "bg-background/20" : "bg-surface-2",
                 )}
               >
@@ -157,7 +157,7 @@ export function EventTimeline({ event: e }: { event: EventView }) {
                   {done ? "Done" : next === m ? "Next" : "Coming up"}
                   {done && <Check className="h-3.5 w-3.5" />}
                 </div>
-                <div className="mt-0.5 text-[15px] font-medium text-foreground">{m.label}</div>
+                <div className="mt-0.5 text-[15.5px] font-medium text-foreground">{m.label}</div>
                 <div className="text-xs text-muted-foreground" title={utc(m.at)}>
                   {when(m.at)}
                 </div>
@@ -229,7 +229,7 @@ export function RegisterDialog({
       )}
     >
       <Icon className={cn("h-5 w-5", mode === m ? "text-primary" : "text-meta")} />
-      <div className="mt-3 text-[15px] font-medium text-foreground">{title}</div>
+      <div className="mt-3 text-[15.5px] font-medium text-foreground">{title}</div>
       <div className="mt-0.5 text-xs text-muted-foreground">{body}</div>
     </button>
   );
@@ -399,7 +399,7 @@ export function SeekingPanel({
     <section className={cn(card, "p-5")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-medium text-foreground">Looking for teammates?</h2>
+          <h2 className="text-[15.5px] font-medium text-foreground">Looking for teammates?</h2>
           <p className="text-sm text-muted-foreground">
             {mine.seeking
               ? "You're shown as looking for teammates on the participants list."
@@ -494,7 +494,7 @@ export function Participants({ event: e }: { event: EventView }) {
             <li key={p.id} className={cn(card, "p-4")}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <Person address={p.id} className="text-[15px] font-medium text-foreground" />
+                  <Person address={p.id} className="text-[15.5px] font-medium text-foreground" />
                   <div className="mt-0.5 text-xs text-muted-foreground">
                     {p.team ? `${p.team} · ` : ""}
                     {p.teamSize > 1 ? `team of ${p.teamSize}` : "solo"}

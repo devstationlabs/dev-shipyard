@@ -62,6 +62,7 @@ import { MAX_TEAM, PHASE_LABEL, type EventView, type SubmissionView } from "@/li
 import { slugForChainId } from "@/lib/explorer/network";
 import { chainConfig } from "@/lib/chains";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
+import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/hackathons/$id/")({
   head: ({ params }) => ({
@@ -87,7 +88,7 @@ function HostedEvent({ id }: { id: string }) {
   if (q.isLoading)
     return (
       <Hero>
-        <div className="mx-auto h-64 max-w-3xl animate-pulse rounded-3xl bg-white/5" />
+        <Loading label="Loading hackathon" className="py-24" />
       </Hero>
     );
   if (q.isError || !q.data)
@@ -189,7 +190,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
               </span>
             </HeroBadge>
           </div>
-          <h1 className="mt-7 text-balance text-[40px] font-medium leading-[1.04] tracking-[-0.03em] sm:text-6xl lg:text-7xl">
+          <h1 className="mt-7 text-balance text-[40.5px] font-medium leading-[1.04] tracking-[-0.03em] sm:text-6xl lg:text-7xl">
             {e.title}
           </h1>
           {e.tagline && (
@@ -457,7 +458,7 @@ function EventBody({ event: e, viewer }: { event: EventView; viewer: string | nu
                       key={t.id}
                       className="rounded-2xl border border-border bg-surface px-4 py-3"
                     >
-                      <div className="text-[15px] font-medium text-foreground">{t.name}</div>
+                      <div className="text-[15.5px] font-medium text-foreground">{t.name}</div>
                       {t.description && (
                         <p className="mt-1 text-sm text-muted-foreground">{t.description}</p>
                       )}
@@ -625,7 +626,7 @@ function TeamPanel({
           </Field>
         </div>
         {team.invited.length > 0 && (
-          <ul className="space-y-0.5 font-mono text-[10.5px] text-muted-foreground">
+          <ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
             {team.invited.map((m) => (
               <li key={m}>
                 <Person address={m} />:{" "}
@@ -701,7 +702,7 @@ export function EntryCard({
           {prizes.map((p) => (
             <span
               key={p}
-              className="rounded border border-primary/40 px-1.5 py-0.5 font-mono text-[10px] text-primary"
+              className="rounded border border-primary/40 px-1.5 py-0.5 font-mono text-[10.5px] text-primary"
             >
               {p}
             </span>
@@ -727,7 +728,7 @@ export function EntryCard({
           )}
         </div>
         {note && (
-          <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+          <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
             <Lock className="h-3 w-3" /> {note}
           </div>
         )}
@@ -735,7 +736,7 @@ export function EntryCard({
         <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-foreground">
           {s.description}
         </p>
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px]">
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
           {s.contract && (
             <Link
               to="/explorer/$network/address/$hash"

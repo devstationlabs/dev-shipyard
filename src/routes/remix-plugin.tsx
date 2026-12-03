@@ -146,7 +146,7 @@ function RemixPlugin() {
         <span className="flex items-center gap-1.5 font-semibold">
           <LogoMark className="h-5 w-5" /> QIE for Remix
         </span>
-        <span className="text-[10px] text-meta">
+        <span className="text-[10.5px] text-meta">
           {client ? "Connected to Remix" : "Connecting…"}
         </span>
       </div>
@@ -166,7 +166,7 @@ function RemixPlugin() {
         ))}
       </div>
       {chainId === qieMainnet.id && (
-        <p className="mt-1 text-[10px] text-warning">Real QIE: deploys cost real gas</p>
+        <p className="mt-1 text-[10.5px] text-warning">Real QIE: deploys cost real gas</p>
       )}
 
       <section className="mt-4">
@@ -226,14 +226,14 @@ function Deploy({
 
   if (errors.length > 0) {
     return (
-      <section className="mt-4 rounded border border-danger/40 bg-danger/10 p-3 text-[10.5px] text-danger">
+      <section className="mt-4 rounded border border-danger/40 bg-danger/10 p-3 text-[11px] text-danger">
         Fix the compile errors in Remix first.
       </section>
     );
   }
   if (!contract) {
     return (
-      <section className="mt-4 rounded border border-dashed border-border p-4 text-center text-[10.5px] text-muted-foreground">
+      <section className="mt-4 rounded border border-dashed border-border p-4 text-center text-[11px] text-muted-foreground">
         Compile a contract in Remix
       </section>
     );
@@ -293,7 +293,7 @@ function Deploy({
   return (
     <section className="mt-4 space-y-3">
       <div>
-        <label className="text-[10px] uppercase tracking-wider text-meta">Contract</label>
+        <label className="text-[10.5px] uppercase tracking-wider text-meta">Contract</label>
         <select
           value={contract.id}
           onChange={(e) => setSelected(e.target.value)}
@@ -312,7 +312,7 @@ function Deploy({
         const key = input.name || `arg${i}`;
         return (
           <div key={key}>
-            <label className="text-[10px] text-meta">
+            <label className="text-[10.5px] text-meta">
               {input.name || `arg ${i + 1}`}{" "}
               <span className="text-muted-foreground">{input.type}</span>
             </label>
@@ -321,13 +321,13 @@ function Deploy({
               onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
               className="mt-1 w-full rounded border border-border bg-background px-2 py-1.5"
             />
-            {argErrors[key] && <p className="mt-0.5 text-[10px] text-danger">{argErrors[key]}</p>}
+            {argErrors[key] && <p className="mt-0.5 text-[10.5px] text-danger">{argErrors[key]}</p>}
           </div>
         );
       })}
       {payable && (
         <div>
-          <label className="text-[10px] text-meta">Value (QIE)</label>
+          <label className="text-[10.5px] text-meta">Value (QIE)</label>
           <input
             value={value}
             onChange={(e) => setValue(e.target.value)}
@@ -352,7 +352,7 @@ function Deploy({
           ? `Deploy on ${chainId === qieTestnet.id ? "Testnet" : "Mainnet"}`
           : "Connect a wallet"}
       </button>
-      {error && <p className="text-[10.5px] text-danger">{error}</p>}
+      {error && <p className="text-[11px] text-danger">{error}</p>}
 
       {deployed && (
         <Deployed {...deployed} sources={compilation?.source?.sources ?? {}} log={log} />
@@ -417,8 +417,8 @@ function Deployed({
       <p className="flex items-center gap-1.5 text-success">
         <CheckCircle2 className="h-3.5 w-3.5" /> {contract.name} deployed
       </p>
-      <p className="mt-1 break-all text-[10.5px] text-foreground">{address}</p>
-      <p className="mt-2 flex items-center gap-1.5 text-[10.5px]">
+      <p className="mt-1 break-all text-[11px] text-foreground">{address}</p>
+      <p className="mt-2 flex items-center gap-1.5 text-[11px]">
         {state === "verified" ? (
           <>
             <ShieldCheck className="h-3.5 w-3.5 text-success" /> Source verified
@@ -433,7 +433,7 @@ function Deployed({
           </>
         )}
       </p>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
         <a
           href={devstation}
           target="_blank"

@@ -169,7 +169,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
         <div className="border-b border-border px-5 py-4">
           <Link
             to="/learn"
-            className="inline-flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-primary"
+            className="inline-flex items-center gap-1 font-mono text-[11px] text-meta hover:text-primary"
           >
             <ArrowLeft className="h-3 w-3" /> All tutorials
           </Link>
@@ -199,22 +199,24 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
 
         <div className="flex-1 space-y-4 px-5 py-4">
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-wider text-meta">
+            <p className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
               Step {index + 1} of {tutorial.steps.length}
             </p>
             <h2 className="mt-1 font-mono text-sm font-semibold text-foreground">{step.title}</h2>
           </div>
           {step.body.map((p, i) => (
-            <p key={i} className="text-[12.5px] leading-relaxed text-muted-foreground">
+            <p key={i} className="text-[13px] leading-relaxed text-muted-foreground">
               <Rich text={p} />
             </p>
           ))}
 
           <div className="rounded border border-primary/40 bg-primary/5 px-3 py-2.5">
-            <p className="font-mono text-[10px] uppercase tracking-wider text-primary">Your task</p>
-            <p className="mt-0.5 text-[12.5px] text-foreground">{step.task}</p>
+            <p className="font-mono text-[10.5px] uppercase tracking-wider text-primary">
+              Your task
+            </p>
+            <p className="mt-0.5 text-[13px] text-foreground">{step.task}</p>
             {step.hint && !codeOk && (
-              <p className="mt-1.5 flex gap-1.5 text-[10.5px] text-muted-foreground">
+              <p className="mt-1.5 flex gap-1.5 text-[11px] text-muted-foreground">
                 <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-warning" /> {step.hint}
               </p>
             )}
@@ -222,7 +224,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
 
           <ul className="space-y-1" aria-label="Checks">
             {checks.map((c) => (
-              <li key={c.label} className="flex items-center gap-2 font-mono text-[10.5px]">
+              <li key={c.label} className="flex items-center gap-2 font-mono text-[11px]">
                 {c.ok ? (
                   <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                 ) : (
@@ -245,7 +247,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
             // Next unlocks when the code passes every check AND the question
             // is answered correctly: say which one is still missing, so a
             // greyed-out button never looks like a bug.
-            <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11.5px] leading-relaxed text-foreground">
+            <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[12px] leading-relaxed text-foreground">
               {!codeOk ? (
                 <>
                   <span className="font-semibold">Still to do:</span>{" "}
@@ -271,7 +273,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
             {!codeOk && step.check.kind === "compile" && (
               <button
                 onClick={() => setCode(step.solution)}
-                className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-[10.5px] text-muted-foreground hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
               >
                 <Wand2 className="h-3 w-3" /> Show solution
               </button>
@@ -281,13 +283,13 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
                 onClick={() => setIndex(index + 1)}
                 disabled={!stepDone}
                 title={stepDone ? undefined : "Finish this step's task and quick check first"}
-                className="ml-auto inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 font-mono text-[10.5px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
+                className="ml-auto inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
               >
                 Next step <ArrowRight className="h-3 w-3" />
               </button>
             ) : (
               finished && (
-                <span className="ml-auto inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold text-success">
+                <span className="ml-auto inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-success">
                   <CheckCircle2 className="h-3.5 w-3.5" /> Tutorial complete
                 </span>
               )
@@ -295,7 +297,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
           </div>
 
           {finished && (
-            <div className="rounded border border-success/40 bg-success/5 p-3 text-[11.5px] text-foreground">
+            <div className="rounded border border-success/40 bg-success/5 p-3 text-[12px] text-foreground">
               Well done: {tutorial.outcome}{" "}
               <Link to="/learn" className="text-primary hover:underline">
                 Pick the next tutorial
@@ -315,7 +317,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
               setIndex(0);
               setDeployed([]);
             }}
-            className="inline-flex items-center gap-1 font-mono text-[10px] text-meta hover:text-destructive"
+            className="inline-flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-destructive"
           >
             <RotateCcw className="h-3 w-3" /> Start this tutorial over
           </button>
@@ -339,8 +341,8 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
           <WorkspaceTab kind="file" label={FILE} active />
         </div>
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-2">
-          <span className="font-mono text-[10.5px] text-meta">{FILE}</span>
-          <span className="font-mono text-[10px] text-meta">
+          <span className="font-mono text-[11px] text-meta">{FILE}</span>
+          <span className="font-mono text-[10.5px] text-meta">
             {compiling ? (
               <span className="inline-flex items-center gap-1">
                 <Loader2 className="h-3 w-3 animate-spin" /> compiling
@@ -356,13 +358,13 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
           <div className="ml-auto flex items-center gap-2">
             <button
               onClick={() => void runCompile(code)}
-              className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[10.5px] text-foreground hover:border-primary hover:text-primary"
+              className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[11px] text-foreground hover:border-primary hover:text-primary"
             >
               <Hammer className="h-3 w-3" /> Compile
             </button>
             <button
               onClick={() => setTab("explain")}
-              className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[10.5px] text-foreground hover:border-primary hover:text-primary"
+              className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 font-mono text-[11px] text-foreground hover:border-primary hover:text-primary"
             >
               <Sparkles className="h-3 w-3" /> Explain with AI
             </button>
@@ -370,7 +372,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
               <button
                 onClick={() => setDeployOpen(true)}
                 disabled={result?.status !== "success"}
-                className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1 font-mono text-[10.5px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
               >
                 <Rocket className="h-3 w-3" /> Deploy
               </button>
@@ -405,7 +407,7 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
                 key={t}
                 onClick={() => setTab(t)}
                 className={cn(
-                  "rounded-t px-3 py-1.5 font-mono text-[10.5px]",
+                  "rounded-t px-3 py-1.5 font-mono text-[11px]",
                   tab === t
                     ? "border border-b-0 border-border bg-background text-foreground"
                     : "text-meta hover:text-foreground",
@@ -449,7 +451,7 @@ function Rich({ text }: { text: string }) {
         p.startsWith("`") ? (
           <code
             key={i}
-            className="rounded bg-background px-1 py-0.5 font-mono text-[11.5px] text-foreground"
+            className="rounded bg-background px-1 py-0.5 font-mono text-[12px] text-foreground"
           >
             {p.slice(1, -1)}
           </code>
@@ -480,16 +482,16 @@ function QuizCard({
   const right = answer === step.quiz.answer;
   return (
     <fieldset className="rounded border border-border bg-background/60 p-3">
-      <legend className="px-1 font-mono text-[10px] uppercase tracking-wider text-meta">
+      <legend className="px-1 font-mono text-[10.5px] uppercase tracking-wider text-meta">
         Quick check
       </legend>
-      <p className="text-[12.5px] text-foreground">{step.quiz.question}</p>
+      <p className="text-[13px] text-foreground">{step.quiz.question}</p>
       <div className="mt-2 space-y-1.5">
         {step.quiz.options.map((o, i) => (
           <label
             key={i}
             className={cn(
-              "flex cursor-pointer items-start gap-2 rounded border px-2.5 py-1.5 text-[11.5px]",
+              "flex cursor-pointer items-start gap-2 rounded border px-2.5 py-1.5 text-[12px]",
               answered && i === step.quiz.answer
                 ? "border-success/50 bg-success/5 text-foreground"
                 : answered && i === answer
@@ -513,7 +515,7 @@ function QuizCard({
       {answered && (
         <p
           className={cn(
-            "mt-2 flex gap-1.5 text-[11.5px]",
+            "mt-2 flex gap-1.5 text-[12px]",
             right ? "text-success" : "text-destructive",
           )}
         >
@@ -532,7 +534,7 @@ function QuizCard({
         <button
           onClick={() => picked !== undefined && onAnswer(picked)}
           disabled={picked === undefined}
-          className="mt-2 rounded border border-primary/60 px-2.5 py-1 font-mono text-[10.5px] text-primary hover:bg-primary/10 disabled:opacity-40"
+          className="mt-2 rounded border border-primary/60 px-2.5 py-1 font-mono text-[11px] text-primary hover:bg-primary/10 disabled:opacity-40"
         >
           {answered ? "Try again" : "Check answer"}
         </button>
@@ -543,12 +545,12 @@ function QuizCard({
 
 function CompilerOutput({ result }: { result: CompileOutput | null }) {
   if (!result) {
-    return <p className="font-mono text-[10.5px] text-meta">Compiling as you type…</p>;
+    return <p className="font-mono text-[11px] text-meta">Compiling as you type…</p>;
   }
   if (result.status === "success" && result.warnings.length === 0) {
     const names = Object.keys(result.contracts).join(", ");
     return (
-      <p className="font-mono text-[10.5px] text-success">
+      <p className="font-mono text-[11px] text-success">
         ✓ Compiled {names} with solc {DEFAULT_SOLC_VERSION}.
       </p>
     );
@@ -559,7 +561,7 @@ function CompilerOutput({ result }: { result: CompileOutput | null }) {
         <li
           key={i}
           className={cn(
-            "whitespace-pre-wrap font-mono text-[10.5px]",
+            "whitespace-pre-wrap font-mono text-[11px]",
             e.severity === "error" ? "text-destructive" : "text-warning",
           )}
         >
@@ -616,7 +618,7 @@ function Explainer({ code, onGoto }: { code: string; onGoto: (line: number) => v
       <div className="flex flex-col items-start gap-2">
         <button
           onClick={() => void run()}
-          className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 font-mono text-[10.5px] font-semibold text-primary-foreground hover:bg-primary-hover"
+          className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover"
         >
           <Sparkles className="h-3 w-3" /> Explain this code
         </button>
@@ -626,13 +628,13 @@ function Explainer({ code, onGoto }: { code: string; onGoto: (line: number) => v
 
   return (
     <div className="space-y-2">
-      {error && <p className="text-[11.5px] text-destructive">{error}</p>}
+      {error && <p className="text-[12px] text-destructive">{error}</p>}
       <ul className="space-y-1.5">
         {notes.map((n, i) => (
-          <li key={i} className="flex gap-2 text-[11.5px] leading-relaxed">
+          <li key={i} className="flex gap-2 text-[12px] leading-relaxed">
             <button
               onClick={() => onGoto(n.from)}
-              className="shrink-0 rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-primary hover:bg-primary/10"
+              className="shrink-0 rounded bg-background px-1.5 py-0.5 font-mono text-[10.5px] text-primary hover:bg-primary/10"
               title="Show this line in the editor"
             >
               {n.from === n.to ? `L${n.from}` : `L${n.from}–${n.to}`}
@@ -642,14 +644,14 @@ function Explainer({ code, onGoto }: { code: string; onGoto: (line: number) => v
         ))}
       </ul>
       {busy && (
-        <p className="inline-flex items-center gap-1 font-mono text-[10.5px] text-meta">
+        <p className="inline-flex items-center gap-1 font-mono text-[11px] text-meta">
           <Loader2 className="h-3 w-3 animate-spin" /> Explaining…
         </p>
       )}
       {!busy && (
         <button
           onClick={() => void run()}
-          className="inline-flex items-center gap-1 font-mono text-[10.5px] text-primary hover:underline"
+          className="inline-flex items-center gap-1 font-mono text-[11px] text-primary hover:underline"
         >
           <Sparkles className="h-3 w-3" />
           {explainedCode !== code ? "Your code changed: explain it again" : "Explain again"}

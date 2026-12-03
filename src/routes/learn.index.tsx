@@ -86,7 +86,7 @@ function Learn() {
       side={
         <>
           <div className="border-b border-border px-4 py-3">
-            <p className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-foreground">
+            <p className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
               <GraduationCap className="h-3.5 w-3.5 text-primary" /> Tutorials
             </p>
           </div>
@@ -102,18 +102,18 @@ function Learn() {
                     className="group block rounded border border-border bg-background/60 p-3 transition hover:border-primary/60"
                   >
                     <div className="flex items-start gap-2">
-                      <span className="min-w-0 flex-1 font-mono text-[12.5px] font-semibold text-foreground group-hover:text-primary">
+                      <span className="min-w-0 flex-1 font-mono text-[13px] font-semibold text-foreground group-hover:text-primary">
                         {t.title}
                       </span>
                       {finished && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
                     </div>
                     <p
-                      className="mt-1 line-clamp-1 text-[11.5px] text-muted-foreground"
+                      className="mt-1 line-clamp-1 text-[12px] text-muted-foreground"
                       title={t.summary}
                     >
                       {t.summary}
                     </p>
-                    <div className="mt-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-meta">
+                    <div className="mt-2 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-wider text-meta">
                       <span
                         className={cn(
                           "rounded border px-1.5 py-px",
@@ -159,7 +159,7 @@ function Learn() {
           <Link
             to="/learn/$tutorialId"
             params={{ tutorialId: next.id }}
-            className="ml-auto inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-[11.5px] font-semibold text-primary-foreground hover:bg-primary-hover"
+            className="ml-auto inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-[12px] font-semibold text-primary-foreground hover:bg-primary-hover"
           >
             {doneOf(next.id) > 0 ? "Continue" : "Start"}: {next.title}
             <ArrowRight className="h-3.5 w-3.5" />
@@ -203,7 +203,7 @@ function Learn() {
           </HomeColumn>
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-4 font-mono text-[10.5px] text-meta">
+        <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-4 font-mono text-[11px] text-meta">
           <span className="uppercase tracking-wider">Explore</span>
           <Link to="/explorer" className="inline-flex items-center gap-1 hover:text-primary">
             <Compass className="h-3 w-3" /> Explorer
@@ -226,7 +226,7 @@ function Learn() {
 function HomeColumn({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h2 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-foreground">
+      <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
         {title}
       </h2>
       <ul className="mt-3 space-y-1">{children}</ul>
@@ -254,7 +254,7 @@ function HomeLink({
   onClick?: () => void;
 }) {
   const cls =
-    "group flex items-center gap-2 rounded px-2 py-1.5 text-[12.5px] text-muted-foreground transition hover:bg-surface hover:text-foreground";
+    "group flex items-center gap-2 rounded px-2 py-1.5 text-[13px] text-muted-foreground transition hover:bg-surface hover:text-foreground";
   const body = (
     <>
       <Icon className="h-4 w-4 shrink-0 text-primary" />

@@ -15,6 +15,7 @@ import { BuilderName } from "@/components/builder/BuilderName";
 import { z } from "zod";
 import { cn } from "@/lib/utils";
 import { CURRENT_HACKATHON, hackathonAnnounced, type Period } from "@/lib/hackathons";
+import { Loading } from "@/components/shared/Loading";
 
 // The builder leaderboard: contracts, apps, listings, sales, deploys, tips and
 // clones, scored by one published formula (src/lib/leaderboard.ts).
@@ -69,7 +70,7 @@ function LeaderboardPage() {
         subtitle={period === "all" ? chain.name : "QIE Testnet + Mainnet"}
       />
       <div className="space-y-6 px-5 py-4 sm:px-8 sm:py-6 lg:px-12">
-        <div className="flex flex-wrap items-center gap-1 font-mono text-[10.5px]">
+        <div className="flex flex-wrap items-center gap-1 font-mono text-[11px]">
           {periods.map(([p, label]) => (
             <button
               key={p}
@@ -96,7 +97,7 @@ function LeaderboardPage() {
           )}
         </div>
         {isLoading ? (
-          <p className="font-mono text-xs text-muted-foreground">Reading the chain…</p>
+          <Loading label="Reading the chain" />
         ) : !data?.available ? (
           <div className="rounded border border-dashed border-border p-12 text-center">
             <Users className="mx-auto h-6 w-6 text-meta" />
@@ -146,7 +147,7 @@ function LeaderboardPage() {
                         >
                           <BuilderName address={e.address} link={false} avatar />
                         </Link>
-                        {isYou && <span className="ml-2 text-[10px] text-meta">you</span>}
+                        {isYou && <span className="ml-2 text-[10.5px] text-meta">you</span>}
                       </td>
                       <td className="px-3 py-2 text-muted-foreground">{TIER_LABEL[e.tier]}</td>
                       <td className="px-3 py-2 text-right font-bold text-foreground">{e.points}</td>
@@ -180,7 +181,7 @@ function LeaderboardPage() {
 
         {data?.available && missing.length > 0 && (
           <p
-            className="font-mono text-[10.5px] text-meta"
+            className="font-mono text-[11px] text-meta"
             title="These sources did not answer; ranks use everything else"
           >
             Missing:{" "}
@@ -190,7 +191,7 @@ function LeaderboardPage() {
 
         <a
           href={docsHref("/docs/leaderboard")}
-          className="inline-block font-mono text-[10.5px] text-primary hover:underline"
+          className="inline-block font-mono text-[11px] text-primary hover:underline"
         >
           How points work
         </a>

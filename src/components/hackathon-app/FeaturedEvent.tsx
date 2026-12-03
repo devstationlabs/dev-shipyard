@@ -149,7 +149,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
               </span>
             </HeroBadge>
           </div>
-          <h1 className="mt-7 text-balance text-[44px] font-medium leading-[1.02] tracking-[-0.03em] sm:text-7xl lg:text-[88px]">
+          <h1 className="mt-7 text-balance text-[44.5px] font-medium leading-[1.02] tracking-[-0.03em] sm:text-7xl lg:text-[88.5px]">
             {h.title}
             <span className="mt-2 block text-[0.55em] leading-tight text-white/55">
               {h.tagline}
@@ -277,14 +277,14 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                   <div key={t} className="flex gap-4 p-5">
                     <span className="font-mono text-xs text-primary">0{i + 1}</span>
                     <div>
-                      <div className="text-[15px] font-medium text-foreground">{t}</div>
+                      <div className="text-[15.5px] font-medium text-foreground">{t}</div>
                       <p className="mt-1 text-sm text-muted-foreground">{d}</p>
                     </div>
                   </div>
                 ))}
               </div>
               <div className={cn(card, "p-6")}>
-                <h3 className="text-[15px] font-medium text-foreground">
+                <h3 className="text-[15.5px] font-medium text-foreground">
                   What every submission must include
                 </h3>
                 <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
@@ -395,7 +395,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                         </span>
                         {done && <Check className="h-3.5 w-3.5" style={{ color: c.ink }} />}
                       </div>
-                      <div className="mt-0.5 text-[15px] font-medium text-foreground">
+                      <div className="mt-0.5 text-[15.5px] font-medium text-foreground">
                         {m.label}
                       </div>
                       <p className="mt-0.5 text-sm text-muted-foreground">{m.description}</p>
@@ -442,9 +442,9 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                   }
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[15px] font-medium">{p.place}</span>
+                    <span className="text-[15.5px] font-medium">{p.place}</span>
                     {i === 0 && (
-                      <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                      <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11.5px] font-semibold text-white">
                         Grand prize
                       </span>
                     )}
@@ -457,7 +457,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
             </div>
             <div className="mt-6 grid gap-4 md:grid-cols-2">
               <div className={cn(card, "p-6")}>
-                <h3 className="text-[15px] font-medium text-foreground">Track prizes</h3>
+                <h3 className="text-[15.5px] font-medium text-foreground">Track prizes</h3>
                 <ul className="mt-3 divide-y divide-border">
                   {h.tracks.map((t, i) => (
                     <li
@@ -477,7 +477,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                 </ul>
               </div>
               <div className={cn(card, "p-6")}>
-                <h3 className="text-[15px] font-medium text-foreground">Special awards</h3>
+                <h3 className="text-[15.5px] font-medium text-foreground">Special awards</h3>
                 <ul className="mt-3 divide-y divide-border">
                   {h.specialAwards.map((a) => (
                     <li
@@ -508,7 +508,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                   {h.judging.map((c, i) => (
                     <li key={c.name}>
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-[15px] font-medium text-foreground">{c.name}</span>
+                        <span className="text-[15.5px] font-medium text-foreground">{c.name}</span>
                         <span className="font-mono text-sm text-foreground">{c.weight}%</span>
                       </div>
                       <div className="mt-2 h-2 rounded-full bg-surface-2">
@@ -523,7 +523,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                 </ul>
               </div>
               <div className={cn(card, "p-6")}>
-                <h3 className="text-[15px] font-medium text-foreground">Disqualified on sight</h3>
+                <h3 className="text-[15.5px] font-medium text-foreground">Disqualified on sight</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Every submission is reviewed for originality and effort. No appeal.
                 </p>
@@ -556,7 +556,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
               {h.quickstart.map((q, i) => (
                 <div key={q.title} className={cn(card, "p-5")}>
                   <span className="font-mono text-xs text-primary">Step 0{i + 1}</span>
-                  <h3 className="mt-3 text-[15px] font-medium text-foreground">{q.title}</h3>
+                  <h3 className="mt-3 text-[15.5px] font-medium text-foreground">{q.title}</h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{q.body}</p>
                 </div>
               ))}
@@ -578,7 +578,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                   className="group flex items-start justify-between gap-3 border-b border-border py-4"
                 >
                   <span>
-                    <span className="block text-[15px] font-medium text-foreground group-hover:text-primary">
+                    <span className="block text-[15.5px] font-medium text-foreground group-hover:text-primary">
                       {e.name}
                     </span>
                     <span className="mt-0.5 block text-sm text-muted-foreground">

@@ -68,7 +68,7 @@ export function KindBadge({ kind, className }: { kind: ListingKind; className?: 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider",
+        "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider",
         style.ring,
         style.tone,
         className,
@@ -95,7 +95,7 @@ export function NetworkBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded border border-border bg-surface-2/60 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground",
+        "inline-flex items-center gap-1 rounded border border-border bg-surface-2/60 px-1.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground",
         className,
       )}
       title={
@@ -135,7 +135,7 @@ export function PriceTag({
     >
       {formatPrice(item.price, item.currency)}
       {!free && item.model === "per-deploy" && (
-        <span className="text-[10px] font-normal opacity-80">/ deploy</span>
+        <span className="text-[10.5px] font-normal opacity-80">/ deploy</span>
       )}
     </span>
   );
@@ -179,13 +179,13 @@ export function ListingCard({ item }: { item: CatalogItem }) {
         </div>
         <div className="flex items-center gap-1.5">
           {item.featured && (
-            <span className="inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-primary-foreground">
+            <span className="inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[10.5px] font-bold uppercase text-primary-foreground">
               <Star className="h-3 w-3" /> Featured
             </span>
           )}
           {item.official && (
             <span
-              className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-success"
+              className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase text-success"
               title="Ships with DevStation. Not a third-party audit."
             >
               <BadgeCheck className="h-3 w-3" /> Official
@@ -198,7 +198,7 @@ export function ListingCard({ item }: { item: CatalogItem }) {
         {item.name}
       </h3>
       <p
-        className="relative mt-1 line-clamp-1 text-[10.5px] text-muted-foreground"
+        className="relative mt-1 line-clamp-1 text-[11px] text-muted-foreground"
         title={description}
       >
         {description}
@@ -209,7 +209,7 @@ export function ListingCard({ item }: { item: CatalogItem }) {
           {item.tags.slice(0, 3).map((tag) => (
             <span
               key={tag}
-              className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+              className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground"
             >
               {tag}
             </span>
@@ -217,7 +217,7 @@ export function ListingCard({ item }: { item: CatalogItem }) {
         </div>
       )}
 
-      <div className="relative mt-auto flex items-center justify-between gap-2 border-t border-border pt-2 font-mono text-[10px] text-meta">
+      <div className="relative mt-auto flex items-center justify-between gap-2 border-t border-border pt-2 font-mono text-[10.5px] text-meta">
         <span className="truncate">
           {item.official ? (
             "by DevStation"
@@ -267,7 +267,7 @@ function Stat({
 /** Column headings over the list, on screens wide enough for the columns. */
 export function ListingListHeader() {
   return (
-    <div className="hidden items-center gap-4 border-b border-border bg-surface-2/40 px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-meta lg:flex">
+    <div className="hidden items-center gap-4 border-b border-border bg-surface-2/40 px-4 py-2 font-mono text-[10.5px] uppercase tracking-wider text-meta lg:flex">
       <span className="min-w-0 flex-1">Listing</span>
       <span className="w-40 shrink-0">Creator</span>
       <span className="w-14 shrink-0 text-right">Sales</span>
@@ -341,12 +341,12 @@ export function ListingRow({
               {item.name}
             </h3>
             {badge && (
-              <span className="shrink-0 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-muted-foreground">
+              <span className="shrink-0 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
                 {badge}
               </span>
             )}
             {item.featured && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase text-primary-foreground">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-primary-foreground">
                 <Star className="h-2.5 w-2.5" /> Featured
               </span>
             )}
@@ -358,7 +358,7 @@ export function ListingRow({
             <KindBadge kind={item.kind} />
             <NetworkBadge chainId={item.chainId} />
             {/* Columns take these over on wide screens. */}
-            <span className="flex items-center gap-2 font-mono text-[10px] text-meta lg:hidden">
+            <span className="flex items-center gap-2 font-mono text-[10.5px] text-meta lg:hidden">
               {sales !== null && <Stat icon={ShoppingBag} value={sales} label="sold" />}
               {deploys !== null && <Stat icon={Rocket} value={deploys} label="deploys" />}
             </span>
@@ -366,7 +366,7 @@ export function ListingRow({
         </div>
       </div>
 
-      <div className="hidden w-40 shrink-0 font-mono text-[11px] text-muted-foreground lg:block">
+      <div className="hidden w-40 shrink-0 font-mono text-[11.5px] text-muted-foreground lg:block">
         <CreatorText item={item} />
       </div>
       <RowCount value={sales} label="sold" className="w-14" />
@@ -375,13 +375,13 @@ export function ListingRow({
       <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5 lg:w-44 lg:shrink-0 lg:justify-end lg:border-0 lg:pt-0">
         <CreatorText
           item={item}
-          className="min-w-0 font-mono text-[10.5px] text-muted-foreground lg:hidden"
+          className="min-w-0 font-mono text-[11px] text-muted-foreground lg:hidden"
         />
         <div className="flex shrink-0 items-center gap-2">
           <PriceTag item={item} />
           <span
             className={cn(
-              "inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[10.5px] font-bold transition",
+              "inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-bold transition",
               paid && !action
                 ? "bg-primary text-primary-foreground group-hover:bg-primary-hover"
                 : "border border-border text-foreground group-hover:border-primary group-hover:text-primary",
@@ -419,19 +419,6 @@ function RowCount({
   );
 }
 
-export function RowSkeleton() {
-  return (
-    <div className="flex animate-pulse items-center gap-3 px-3 py-3 sm:px-4">
-      <div className="h-10 w-10 shrink-0 rounded-md bg-surface-2" />
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="h-3.5 w-1/3 rounded bg-surface-2" />
-        <div className="h-3 w-2/3 rounded bg-surface-2" />
-      </div>
-      <div className="hidden h-5 w-24 rounded bg-surface-2 sm:block" />
-    </div>
-  );
-}
-
 /** A featured listing, small enough to sit in a strip above the list. */
 export function FeaturedChip({ item }: { item: CatalogItem }) {
   const style = KIND_STYLE[item.kind];
@@ -455,22 +442,11 @@ export function FeaturedChip({ item }: { item: CatalogItem }) {
           {item.name}
         </span>
         <span className="mt-1 flex items-center gap-1.5">
-          <PriceTag item={item} className="px-1.5 text-[10.5px]" />
+          <PriceTag item={item} className="px-1.5 text-[11px]" />
           <NetworkBadge chainId={item.chainId} />
         </span>
       </span>
     </Link>
-  );
-}
-
-export function CardSkeleton() {
-  return (
-    <div className="flex h-36 animate-pulse flex-col rounded-lg border border-border bg-surface p-3">
-      <div className="h-4 w-24 rounded bg-surface-2" />
-      <div className="mt-4 h-5 w-2/3 rounded bg-surface-2" />
-      <div className="mt-3 h-3 w-full rounded bg-surface-2" />
-      <div className="mt-auto h-4 w-full rounded bg-surface-2" />
-    </div>
   );
 }
 
@@ -485,9 +461,9 @@ export function StatTile({
 }) {
   return (
     <div className="rounded-lg border border-border bg-surface/70 px-4 py-3 backdrop-blur">
-      <div className="font-mono text-[10px] uppercase tracking-wider text-meta">{label}</div>
+      <div className="font-mono text-[10.5px] uppercase tracking-wider text-meta">{label}</div>
       <div className="mt-1 font-mono text-xl font-bold text-foreground">{value}</div>
-      {hint && <div className="mt-0.5 font-mono text-[10px] text-meta">{hint}</div>}
+      {hint && <div className="mt-0.5 font-mono text-[10.5px] text-meta">{hint}</div>}
     </div>
   );
 }

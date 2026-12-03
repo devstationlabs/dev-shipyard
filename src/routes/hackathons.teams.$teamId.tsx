@@ -22,6 +22,7 @@ import { teamAction, useRefreshTeams, useTeam, type TeamView } from "@/lib/hacka
 import { OWNER_ROLE, TEAM_ROLES, TEAM_SIZE_MAX, teamRoleSchema } from "@/lib/hackathons/teams";
 import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 // A standing team's page: who is on it and their roles, invitations (the
 // team's eyes only), inviting by email with a role each, leaving, and the
@@ -38,7 +39,7 @@ function TeamPage() {
   if (q.isLoading)
     return (
       <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
-        <div className={cn(card, "h-64 animate-pulse")} />
+        <Loading label="Loading team" />
       </div>
     );
   if (q.isError || !q.data)
@@ -102,10 +103,10 @@ function TeamBody({ team: t }: { team: TeamView }) {
           <TeamAvatar name={t.name} color={t.color} logo={t.logo} className="h-20 w-20 text-xl" />
           <div className="min-w-0 flex-1">
             <Eyebrow>Team</Eyebrow>
-            <h1 className="mt-1 break-words text-3xl font-medium tracking-tight text-foreground sm:text-[40px] sm:leading-tight">
+            <h1 className="mt-1 break-words text-3xl font-medium tracking-tight text-foreground sm:text-[40.5px] sm:leading-tight">
               {t.name}
             </h1>
-            {t.bio && <p className="mt-1 text-[15px] text-muted-foreground">{t.bio}</p>}
+            {t.bio && <p className="mt-1 text-[15.5px] text-muted-foreground">{t.bio}</p>}
           </div>
           {owner && !editing && (
             <button onClick={() => setEditing(true)} className={cn(pill.light, "shrink-0 py-2")}>

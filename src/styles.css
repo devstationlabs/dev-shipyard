@@ -20,22 +20,22 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Space Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* A dense, professional scale: each size 1.5px under Tailwind's default,
+  /* A dense, professional scale: each size 1px under Tailwind's default,
      and spacing (padding, margins, gaps) 10% tighter than its 4px step. */
   --spacing: 0.225rem;
-  --text-xs: calc(0.75rem - 1.5px);
-  --text-sm: calc(0.875rem - 1.5px);
-  --text-base: calc(1rem - 1.5px);
-  --text-lg: calc(1.125rem - 1.5px);
-  --text-xl: calc(1.25rem - 1.5px);
-  --text-2xl: calc(1.5rem - 1.5px);
-  --text-3xl: calc(1.875rem - 1.5px);
-  --text-4xl: calc(2.25rem - 1.5px);
-  --text-5xl: calc(3rem - 1.5px);
-  --text-6xl: calc(3.75rem - 1.5px);
-  --text-7xl: calc(4.5rem - 1.5px);
-  --text-8xl: calc(6rem - 1.5px);
-  --text-9xl: calc(8rem - 1.5px);
+  --text-xs: calc(0.75rem - 1px);
+  --text-sm: calc(0.875rem - 1px);
+  --text-base: calc(1rem - 1px);
+  --text-lg: calc(1.125rem - 1px);
+  --text-xl: calc(1.25rem - 1px);
+  --text-2xl: calc(1.5rem - 1px);
+  --text-3xl: calc(1.875rem - 1px);
+  --text-4xl: calc(2.25rem - 1px);
+  --text-5xl: calc(3rem - 1px);
+  --text-6xl: calc(3.75rem - 1px);
+  --text-7xl: calc(4.5rem - 1px);
+  --text-8xl: calc(6rem - 1px);
+  --text-9xl: calc(8rem - 1px);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

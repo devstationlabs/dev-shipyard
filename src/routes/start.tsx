@@ -61,7 +61,7 @@ function Start() {
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-10 md:px-8 md:py-14">
-      <p className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
+      <p className="font-mono text-[11px] uppercase tracking-wider text-meta">
         DevStation · built for QIE
       </p>
       <h1 className="mt-2 font-mono text-2xl font-semibold text-foreground md:text-3xl">
@@ -98,7 +98,7 @@ function Start() {
                 >
                   {s.blurb}
                 </span>
-                <span className="mt-3 inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold text-primary">
+                <span className="mt-3 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary">
                   Deploy
                   <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
                 </span>
@@ -137,7 +137,7 @@ function Start() {
             extra={
               <Link
                 to="/launchkit/ai"
-                className="mt-2 inline-flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground hover:text-primary"
+                className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-primary"
               >
                 <Sparkles className="h-3 w-3" /> or ask the AI
               </Link>
@@ -152,7 +152,7 @@ function Start() {
             setMode("full");
             void navigate({ to: "/overview" });
           }}
-          className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-3 py-1.5 font-mono text-[10.5px] text-foreground hover:border-primary hover:text-primary"
+          className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-3 py-1.5 font-mono text-[11px] text-foreground hover:border-primary hover:text-primary"
         >
           Full console <ArrowRight className="h-3 w-3" />
         </button>
@@ -189,7 +189,7 @@ function Way({
       <span className="mt-1 line-clamp-1 flex-1 text-xs text-muted-foreground" title={body}>
         {body}
       </span>
-      <span className="mt-3 inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold text-primary">
+      <span className="mt-3 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary">
         {cta}
         {external ? <ArrowUpRight className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}
       </span>

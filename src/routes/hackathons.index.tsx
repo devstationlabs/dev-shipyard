@@ -26,6 +26,7 @@ import { carryParams, carrySearch, type Carry } from "@/lib/hackathons/carry";
 import { FEATURED_HACKATHONS, featuredPhase } from "@/lib/hackathons/featured";
 import { truncateAddress } from "@/lib/wallet";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 // DevStation Hackathons' home (hackathon.devstation.online): every hackathon
 // and bounty, like Devpost's and DoraHacks' lists. Featured events on top,
@@ -339,7 +340,7 @@ function Browse() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-medium text-foreground">
                 {loading
-                  ? "Loading…"
+                  ? "Hackathons"
                   : `${shown.length} ${shown.length === 1 ? "result" : "results"}`}
               </h2>
               <div className="flex items-center gap-2">
@@ -349,7 +350,7 @@ function Browse() {
                 >
                   <SlidersHorizontal className="h-4 w-4" /> Filters
                   {activeFilters > 0 && (
-                    <span className="rounded-full bg-primary px-1.5 text-[11px] text-white">
+                    <span className="rounded-full bg-primary px-1.5 text-[11.5px] text-white">
                       {activeFilters}
                     </span>
                   )}
@@ -405,17 +406,13 @@ function Browse() {
 
             <div className="mt-5">
               {loading ? (
-                <div className="space-y-3">
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className={cn(card, "h-36 animate-pulse")} />
-                  ))}
-                </div>
+                <Loading label="Loading hackathons" />
               ) : error ? (
                 <p className="text-sm text-danger">{error}</p>
               ) : shown.length === 0 ? (
                 <div className={cn(card, "p-10 text-center")}>
                   <Flag className="mx-auto h-6 w-6 text-meta" />
-                  <p className="mt-3 text-[15px] font-medium text-foreground">
+                  <p className="mt-3 text-[15.5px] font-medium text-foreground">
                     {needle || activeFilters ? "Nothing matches that." : "No hackathons yet."}
                   </p>
                   {(needle || activeFilters > 0) && (
@@ -440,7 +437,7 @@ function Browse() {
               )}
             >
               <div className="flex-1">
-                <div className="text-[15px] font-medium text-foreground">
+                <div className="text-[15.5px] font-medium text-foreground">
                   Run your own hackathon
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -567,7 +564,7 @@ function FeaturedCard({ r }: { r: Row }) {
         )}
         <div className="mt-auto flex items-end justify-between gap-3 pt-6">
           <div className="min-w-0">
-            <div className="text-[11px] uppercase tracking-wider text-white/50">Prizes</div>
+            <div className="text-[11.5px] uppercase tracking-wider text-white/50">Prizes</div>
             <div className="text-lg font-medium">{r.prize || "—"}</div>
             {r.participants !== null && (
               <div className="mt-1.5 flex items-center gap-1.5 text-sm text-white/70">
@@ -674,7 +671,7 @@ function ResultRow({ r, carrying }: { r: Row; carrying: Carry | null }) {
                 {r.chains.map((c) => (
                   <span
                     key={c}
-                    className="rounded-full border border-border px-2.5 py-0.5 text-[11px] text-muted-foreground"
+                    className="rounded-full border border-border px-2.5 py-0.5 text-[11.5px] text-muted-foreground"
                   >
                     {c === 1990 ? "QIE Mainnet" : "QIE Testnet"}
                   </span>

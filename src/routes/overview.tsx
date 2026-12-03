@@ -42,6 +42,7 @@ import {
 import { slugForChainId } from "@/lib/explorer/network";
 import { shortAddr } from "@/lib/explorer/format";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 // The console's front page: DevStation on QIE as a product dashboard.
 //
@@ -286,9 +287,7 @@ function Overview() {
           <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
             <div>
               <h2 className="text-sm text-muted-foreground">Deployments per day</h2>
-              {loading ? (
-                <div className="mt-1.5 h-7 w-28 animate-pulse rounded bg-surface-2" />
-              ) : (
+              {loading ? null : (
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">
                     {failed ? "—" : current.toLocaleString()}
@@ -311,7 +310,7 @@ function Overview() {
           </div>
           <div className="px-2 pb-3 pt-2 sm:px-4">
             {loading ? (
-              <div className="h-[236px] animate-pulse rounded-md bg-surface-2/60" />
+              <Loading className="h-[236px] py-0" />
             ) : failed ? (
               <Unavailable />
             ) : (
@@ -331,7 +330,7 @@ function Overview() {
           </div>
           <div className="flex flex-1 flex-col px-4 pb-4 pt-3">
             {loading ? (
-              <div className="mx-auto h-[148px] w-[148px] animate-pulse rounded-full bg-surface-2/70" />
+              <Loading className="h-[148px] py-0" />
             ) : failed ? (
               <Unavailable />
             ) : templates.length === 0 ? (
@@ -553,19 +552,15 @@ function Kpi({
           <Icon className="h-3.5 w-3.5" />
         </span>
         <span className="truncate text-sm text-muted-foreground">{label}</span>
-        <span className="ml-auto text-[10.5px] font-medium uppercase tracking-wide text-meta">
+        <span className="ml-auto text-[11px] font-medium uppercase tracking-wide text-meta">
           {tag}
         </span>
       </div>
       {loading ? (
-        <>
-          <div className="mt-3 h-7 w-20 animate-pulse rounded bg-surface-2" />
-          <div className="mt-2 h-3.5 w-28 animate-pulse rounded bg-surface-2" />
-          <div className="mt-3 h-9 animate-pulse rounded bg-surface-2/60" />
-        </>
+        <Loading className="h-[88px] py-0" />
       ) : (
         <>
-          <div className="mt-2.5 text-[22px] font-semibold sm:text-[26px] leading-none tracking-tight tabular-nums text-foreground">
+          <div className="mt-2.5 text-[22.5px] font-semibold sm:text-[26.5px] leading-none tracking-tight tabular-nums text-foreground">
             {value}
           </div>
           <div className="mt-2 flex h-5 items-center gap-1.5 text-xs text-meta">
@@ -595,7 +590,7 @@ function DeltaPill({ value }: { value: number | null }) {
   if (value === null) {
     return (
       <span
-        className="rounded bg-success/10 px-1.5 py-px text-[11px] font-medium text-success"
+        className="rounded bg-success/10 px-1.5 py-px text-[11.5px] font-medium text-success"
         title="Nothing in the previous period"
       >
         New
@@ -607,7 +602,7 @@ function DeltaPill({ value }: { value: number | null }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-0.5 rounded px-1.5 py-px text-[11px] font-medium tabular-nums",
+        "inline-flex items-center gap-0.5 rounded px-1.5 py-px text-[11.5px] font-medium tabular-nums",
         flat
           ? "bg-surface-2 text-meta"
           : value > 0
@@ -819,7 +814,7 @@ function TrendChart({
                 y={y(t)}
                 dy="0.32em"
                 textAnchor="end"
-                className="fill-meta text-[10.5px] tabular-nums"
+                className="fill-meta text-[11px] tabular-nums"
               >
                 {t}
               </text>
@@ -832,7 +827,7 @@ function TrendChart({
                 x={x(i)}
                 y={PLOT_H + 16}
                 textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
-                className="fill-meta text-[10.5px]"
+                className="fill-meta text-[11px]"
               >
                 {fmtDay(firstDay + i * DAY)}
               </text>
@@ -973,7 +968,7 @@ function Donut({
         <span className="text-xl font-semibold tabular-nums text-foreground">
           {(active ? active.n : total).toLocaleString()}
         </span>
-        <span className="max-w-[90px] truncate text-[10.5px] text-meta">
+        <span className="max-w-[90px] truncate text-[11px] text-meta">
           {active ? active.label : "Total"}
         </span>
       </div>
@@ -1158,7 +1153,7 @@ function DeploymentsTable({
                   <td className="max-w-[240px] px-4 py-2">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold text-white"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11.5px] font-semibold text-white"
                         style={{ background: netColor(d.chainId) }}
                         aria-hidden
                       >
@@ -1171,7 +1166,7 @@ function DeploymentsTable({
                         <Link
                           to="/explorer/$network/address/$hash"
                           params={{ network: slugForChainId(d.chainId), hash: d.contractAddress }}
-                          className="font-mono text-[11px] text-meta hover:text-primary"
+                          className="font-mono text-[11.5px] text-meta hover:text-primary"
                           title={d.contractAddress}
                         >
                           {shortAddr(d.contractAddress)}
@@ -1248,13 +1243,7 @@ function DeploymentsTable({
 }
 
 function ListSkeleton() {
-  return (
-    <div className="space-y-2.5">
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="h-7 animate-pulse rounded bg-surface-2/70" />
-      ))}
-    </div>
-  );
+  return <Loading />;
 }
 
 function Quiet({ children }: { children: React.ReactNode }) {

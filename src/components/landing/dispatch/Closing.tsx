@@ -66,7 +66,7 @@ export function Closing() {
             <br />
             <span className="text-muted-foreground">We'll take it onchain.</span>
           </h2>
-          <p className="mx-auto mt-6 max-w-md text-[13.5px] leading-relaxed text-muted-foreground">
+          <p className="mx-auto mt-6 max-w-md text-[14px] leading-relaxed text-muted-foreground">
             Connect a wallet and open the console. Nothing to install, and your keys never leave
             your wallet.
           </p>
@@ -81,16 +81,16 @@ export function Closing() {
           <Arcs />
         </div>
         <div className="grid grid-cols-3 gap-x-6 gap-y-10 border-t border-border/60 py-12 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto]">
-          <p className="col-span-3 max-w-xs text-[12.5px] leading-relaxed text-muted-foreground lg:col-span-1">
+          <p className="col-span-3 max-w-xs text-[13px] leading-relaxed text-muted-foreground lg:col-span-1">
             DevStation is the AI developer OS for QIE: write, deploy, verify and read smart
             contracts from one console.
           </p>
           {COLUMNS.map((col) => (
             <div key={col.title}>
-              <div className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-meta">
                 {col.title}
               </div>
-              <ul className="mt-4 space-y-2.5 text-[12.5px]">
+              <ul className="mt-4 space-y-2.5 text-[13px]">
                 {col.links.map(([label, href]) => (
                   <li key={label}>
                     <a
@@ -123,7 +123,7 @@ export function WordmarkFooter() {
   return (
     <footer className="bg-primary text-primary-foreground">
       <div className="mx-auto w-full max-w-[1440px] px-4 pt-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-4 font-mono text-[10.5px] uppercase tracking-wider">
+        <div className="flex flex-wrap items-center justify-between gap-4 font-mono text-[11px] uppercase tracking-wider">
           <span className="flex items-center gap-2">
             <span
               className={cn(

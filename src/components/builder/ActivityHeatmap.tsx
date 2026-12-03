@@ -67,7 +67,7 @@ export function ActivityHeatmap({
       <div ref={scroller} className="overflow-x-auto pb-1">
         <div className="inline-grid" style={{ gridTemplateColumns: `28px auto` }}>
           <span />
-          <div className="relative h-4 font-mono text-[9px] text-meta">
+          <div className="relative h-4 font-mono text-[9.5px] text-meta">
             {labels.map((label, i) =>
               label ? (
                 <span key={i} className="absolute top-0" style={{ left: i * (CELL + GAP) }}>
@@ -77,7 +77,7 @@ export function ActivityHeatmap({
             )}
           </div>
           <div
-            className="sticky left-0 z-[1] flex flex-col bg-surface font-mono text-[9px] text-meta"
+            className="sticky left-0 z-[1] flex flex-col bg-surface font-mono text-[9.5px] text-meta"
             style={{ gap: GAP }}
           >
             {DAY_LABELS.map((d, i) => (
@@ -116,7 +116,7 @@ export function ActivityHeatmap({
           </div>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 font-mono text-[10px] text-meta">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 font-mono text-[10.5px] text-meta">
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <span>
             <span className="text-foreground">{map.total}</span> actions in the last year

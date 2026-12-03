@@ -24,7 +24,6 @@ import {
 } from "@/lib/marketplace/networks";
 import { useCatalog, type CatalogItem } from "@/components/marketplace/catalog";
 import {
-  CardSkeleton,
   EmptyState,
   FeaturedChip,
   KIND_STYLE,
@@ -32,9 +31,9 @@ import {
   ListingListHeader,
   ListingRow,
   MarketNav,
-  RowSkeleton,
   StatTile,
 } from "@/components/marketplace/ui";
+import { Loading } from "@/components/shared/Loading";
 
 const kinds = ["template", "app", "skill", "ui-kit"] as const;
 
@@ -169,7 +168,7 @@ function Browse() {
       <section className="relative overflow-hidden border-b border-border">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/15 via-transparent to-info/10" />
         <div className="relative px-5 py-10 sm:px-8 lg:px-12">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-meta">
+          <div className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
             DevStation / LaunchKit / Marketplace
           </div>
           <div className="mt-3 flex flex-wrap items-end justify-between gap-6">
@@ -244,7 +243,7 @@ function Browse() {
                     {k.label}
                     <span className="font-normal text-meta">{countOf(k.kind)}</span>
                   </span>
-                  <span className="mt-0.5 line-clamp-1 block text-[10.5px] text-muted-foreground">
+                  <span className="mt-0.5 line-clamp-1 block text-[11px] text-muted-foreground">
                     {k.blurb}
                   </span>
                 </span>
@@ -306,7 +305,7 @@ function Browse() {
 
         {/* Listings */}
         <section>
-          <div className="mb-3 flex items-center justify-between font-mono text-[10.5px] text-meta">
+          <div className="mb-3 flex items-center justify-between font-mono text-[11px] text-meta">
             <span>
               {filtered.length} {filtered.length === 1 ? "listing" : "listings"}
               {kind ? ` in ${KINDS.find((k) => k.kind === kind)?.label}` : ""}
@@ -315,19 +314,7 @@ function Browse() {
             {!marketLive && <span>Community listings are not available</span>}
           </div>
           {loading && items.length === 0 ? (
-            layout === "list" ? (
-              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-                {Array.from({ length: 6 }, (_, i) => (
-                  <RowSkeleton key={i} />
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
-                {Array.from({ length: 6 }, (_, i) => (
-                  <CardSkeleton key={i} />
-                ))}
-              </div>
-            )
+            <Loading label="Loading listings" />
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={Store}
@@ -366,7 +353,7 @@ function Browse() {
               >
                 Show more <ChevronDown className="h-3.5 w-3.5" />
               </button>
-              <span className="font-mono text-[10.5px] text-meta">
+              <span className="font-mono text-[11px] text-meta">
                 Showing {shown.length} of {filtered.length}
               </span>
             </div>
@@ -405,7 +392,7 @@ function Segmented<T extends string>({
           aria-pressed={value === key}
           title={label ? `${key[0].toUpperCase()}${key.slice(1)} view` : undefined}
           className={cn(
-            "rounded px-2.5 py-1.5 font-mono text-[10.5px] transition",
+            "rounded px-2.5 py-1.5 font-mono text-[11px] transition",
             value === key
               ? "bg-primary/15 text-primary"
               : "text-muted-foreground hover:text-foreground",

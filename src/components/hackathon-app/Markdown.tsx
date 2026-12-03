@@ -16,7 +16,7 @@ function safeUrl(url: string, key: string): string {
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
   return (
-    <div className={cn("md text-[15px] leading-relaxed text-foreground", className)}>
+    <div className={cn("md text-[15.5px] leading-relaxed text-foreground", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         skipHtml
@@ -71,14 +71,14 @@ export function Markdown({ text, className }: { text: string; className?: string
           ),
           code: ({ className: c, children }) =>
             c?.startsWith("language-") || String(children).includes("\n") ? (
-              <code className="font-mono text-[13px]">{children}</code>
+              <code className="font-mono text-[13.5px]">{children}</code>
             ) : (
-              <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px]">
+              <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13.5px]">
                 {children}
               </code>
             ),
           pre: ({ children }) => (
-            <pre className="my-4 overflow-x-auto rounded-xl bg-[#0b0b0e] p-4 text-[13px] leading-relaxed text-white/90">
+            <pre className="my-4 overflow-x-auto rounded-xl bg-[#0b0b0e] p-4 text-[13.5px] leading-relaxed text-white/90">
               {children}
             </pre>
           ),

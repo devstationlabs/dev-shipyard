@@ -94,7 +94,7 @@ function SettingsPage() {
                 <button
                   key={v}
                   onClick={() => setAddressFormat(v)}
-                  className={`rounded border px-2 py-1 font-mono text-[10.5px] ${
+                  className={`rounded border px-2 py-1 font-mono text-[11px] ${
                     addressFormat === v
                       ? "border-primary text-primary"
                       : "border-border text-muted-foreground"
@@ -171,7 +171,7 @@ function UnlockWindow() {
         </select>
       </Row>
       <p
-        className="mt-1 font-mono text-[10px] text-meta"
+        className="mt-1 font-mono text-[10.5px] text-meta"
         title="Until then, anyone at this browser can use the unlocked wallet. QIE Wallet and MetaMask keep their own lock."
       >
         Anyone at this browser can use it while unlocked
@@ -188,7 +188,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <div className="rounded border border-border bg-surface">
       <div className="border-b border-border px-4 py-2.5">
-        <h2 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           {title}
         </h2>
       </div>
@@ -200,7 +200,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-meta">{label}</div>
+      <div className="mb-1 font-mono text-[10.5px] uppercase tracking-wider text-meta">{label}</div>
       <div className="font-mono text-xs">{children}</div>
     </div>
   );

@@ -10,6 +10,7 @@ import { Cover } from "@/components/hackathon-app/Cover";
 import { Person } from "@/components/hackathon-app/Person";
 import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/shared/Loading";
 
 // The gallery: every published project page, a page at a time (searched and
 // sorted on the server), plus hackathon entries made without one (public once
@@ -111,11 +112,7 @@ function Gallery() {
       </div>
 
       {loading ? (
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className={cn(card, "h-72 animate-pulse")} />
-          ))}
-        </div>
+        <Loading label="Loading projects" className="mt-8" />
       ) : failed && projectPages.length === 0 && loose.length === 0 ? (
         <LoadFailed
           className="mt-8"
@@ -128,7 +125,7 @@ function Gallery() {
         />
       ) : empty ? (
         <div className={cn(card, "mt-8 p-10 text-center")}>
-          <p className="text-[15px] font-medium text-foreground">
+          <p className="text-[15.5px] font-medium text-foreground">
             {needle
               ? "No projects match that search."
               : sort === "winners"
@@ -225,7 +222,7 @@ function GalleryCard({ p, prize }: { p: ProjectSummary; prize?: string }) {
               {p.builtWith.slice(0, 4).map((t) => (
                 <span
                   key={t}
-                  className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-foreground"
+                  className="rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px] text-foreground"
                 >
                   {t}
                 </span>
