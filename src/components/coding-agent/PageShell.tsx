@@ -68,17 +68,17 @@ export function PageShell({
               <a
                 href={AGENT_PATH}
                 className={cn("ml-auto flex items-center gap-2", menu.visible && "lg:hidden")}
-                aria-label="DevStation Coding Agent"
+                aria-label="DevStation Roots"
               >
                 <LogoMark className="h-6 w-6" />
-                <span className="text-[15px] font-medium">Coding Agent</span>
+                <span className="text-[15px] font-medium">DevStation Roots</span>
               </a>
             </div>
           </header>
           <main className="relative isolate mx-auto max-w-3xl px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="agent-tagline">Coding Agent</p>
+                <p className="agent-tagline">DevStation Roots</p>
                 <h1 className="agent-display mt-3 text-[32px] sm:text-[40px]">{title}</h1>
                 {description && (
                   <p className="mt-3 max-w-xl text-[15px] leading-6 text-muted-foreground">

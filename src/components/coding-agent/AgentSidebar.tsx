@@ -107,7 +107,7 @@ export function AgentSidebar({
 
   return (
     <aside
-      aria-label="Coding Agent"
+      aria-label="DevStation Roots"
       className={cn(
         "flex h-full shrink-0 flex-col bg-background",
         wide ? "w-full" : "w-[264px] border-r border-border",
@@ -117,7 +117,7 @@ export function AgentSidebar({
         <a href={AGENT_PATH} className="flex min-w-0 flex-1 items-center gap-2.5">
           <LogoMark className="h-6 w-6 shrink-0" />
           <span className="min-w-0 truncate text-[16px] font-medium text-foreground">
-            Coding Agent
+            DevStation Roots
           </span>
         </a>
         {onFold && (

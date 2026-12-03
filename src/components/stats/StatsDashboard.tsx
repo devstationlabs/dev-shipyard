@@ -974,7 +974,7 @@ export function Shell({
         <div className="mx-auto flex min-h-[60px] max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6">
           <a href="/agent" className={cn("flex items-center gap-2.5", sidebarShown && "lg:hidden")}>
             <LogoMark className="h-6 w-6" />
-            <span className="text-[15px] font-medium">Coding Agent</span>
+            <span className="text-[15px] font-medium">DevStation Roots</span>
           </a>
           <span className="agent-tagline">{label}</span>
           <div className="ml-auto flex items-center gap-2">

@@ -134,11 +134,6 @@ export function Landing({
   );
   const community = useCommunityTemplates();
 
-  const goTemplates = () => {
-    onTab("templates");
-    document.getElementById("agent-work")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
   return (
     <div data-agent-home className="relative h-full overflow-y-auto">
       <header className="sticky top-0 z-20 border-b border-border bg-background">
@@ -152,10 +147,10 @@ export function Landing({
           <a
             href="/agent"
             className={cn("flex items-center gap-2.5", sidebarShown && "lg:hidden")}
-            aria-label="DevStation Coding Agent"
+            aria-label="DevStation Roots"
           >
             <LogoMark className="h-6 w-6" />
-            <span className="text-[16px] font-medium text-foreground">Coding Agent</span>
+            <span className="text-[16px] font-medium text-foreground">DevStation Roots</span>
           </a>
           <div className="ml-auto flex items-center gap-2">
             <RoundButton onClick={onNews} label="Updates" icon={Bell} dot={newsDot} />
@@ -188,19 +183,6 @@ export function Landing({
           {hello?.mark ?? "."}{" "}
           <span className="text-meta">{hello?.ask ?? "What will you build next?"}</span>
         </h1>
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
-          <p className="max-w-xl text-[15.5px] leading-[1.6] text-muted-foreground sm:text-[16px]">
-            Describe it, and the agent writes the code in a sandbox of its own, runs it and shows
-            you the live app. Publish it to its own address when it is ready.
-          </p>
-          <button
-            onClick={goTemplates}
-            className="inline-flex items-center gap-1 text-[15px] font-medium text-muted-foreground transition hover:text-foreground"
-          >
-            Start from a template <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-
         <div className="mt-10 rounded-[24px] border border-border bg-surface p-2 sm:p-3">
           {composer}
           {onSuggest && (
