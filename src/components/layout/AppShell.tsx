@@ -1,4 +1,5 @@
 import { ReactNode, useEffect } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { PanelLeftOpen } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { WrongNetworkBanner } from "./WrongNetworkBanner";
@@ -13,6 +14,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const openMobileNav = useUi((s) => s.openMobileNav);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const collapsed = useUi((s) => s.sidebarCollapsed);
+  // The Coding Agent has its own top bar on a phone; its menu opens this
+  // console's menu (AppDrawer), so the console's bar would only take room.
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const agentHome = pathname === "/agent" || pathname === "/agent/";
   useEffect(() => {
     hydrate();
   }, [hydrate]);
@@ -27,7 +32,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         {/* Mobile top bar: the toggle opens the drawer */}
-        <header className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2.5 md:hidden">
+        <header
+          className={cn(
+            "flex items-center gap-3 border-b border-border bg-surface px-4 py-2.5 md:hidden",
+            agentHome && "hidden",
+          )}
+        >
           <button
             onClick={openMobileNav}
             className="rounded p-1 text-muted-foreground hover:text-foreground"

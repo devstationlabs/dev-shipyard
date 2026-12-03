@@ -21,6 +21,7 @@ so far.
 - [AI proxy setup](#ai-proxy-setup)
 - [Remix IDE and hackathons](#remix-ide-and-hackathons)
 - [Published apps](#published-apps)
+- [Coding Agent](#coding-agent)
 - [Running on another domain](#running-on-another-domain)
 
 ---
@@ -439,8 +440,8 @@ budget var) on the host and rebuilding: see `.env.example`.
 
 Code with AI, the editor assistant and the editor terminal's `build` command
 run on **Qwen3.8 27B on the Fortytwo network**, through this app's `/api/ai`
-proxy. (The Coding Agent, Roots, is a
-separate site with its own setup.) There is
+proxy. (The Coding Agent at `/agent` makes its model calls through its own
+route; see [Coding Agent](#coding-agent).) There is
 no provider picker and no bring-your-own-key mode: Fortytwo does not accept
 calls from a browser (it refuses the CORS preflight), so the key has to live on
 the server. The whole setup is one variable:
@@ -585,6 +586,16 @@ The real fix is for the owner:
 4. Submit the domain to the [Public Suffix List](https://publicsuffix.org/)
    (a "PRIVATE" entry), so browsers treat each app as its own site and one
    app cannot set cookies for another.
+
+## Coding Agent
+
+The Coding Agent (formerly Roots) is served by this site at `/agent`, with its
+APIs under `/api/agent/*`. It needs a Supabase project of its own, Vercel
+Sandbox credentials and a few server-only variables. It also adds two Netlify
+functions at build time: a background function for long model calls, and a
+daily scheduled sweep. roots.devstation.online redirects to it once that
+domain is an alias of this site. Everything, including what has not been
+tested live, is in [docs/integration/ROOTS.md](docs/integration/ROOTS.md).
 
 ## Running on another domain
 

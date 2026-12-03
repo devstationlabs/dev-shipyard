@@ -14,6 +14,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppShell } from "@/components/layout/AppShell";
+import { WaitlistGate } from "@/components/access/WaitlistGate";
+import { CookieBanner } from "@/components/consent/CookieBanner";
 import { Web3Provider } from "@/components/web3/Web3Provider";
 import { Toaster } from "@/components/ui/sonner";
 import { SplashScreen } from "@/components/pwa/SplashScreen";
@@ -183,6 +185,9 @@ function RootComponent() {
   // DevStation Hackathons is its own app (hackathon.devstation.online), with
   // its own header, accounts and navigation.
   const isHackathonApp = pathname === "/hackathons" || pathname.startsWith("/hackathons/");
+  // The Coding Agent (/agent): inside the console, with its own waitlist and
+  // its own storage consent (lib/consent.ts covers only the agent's keys).
+  const isAgent = pathname === "/agent" || pathname.startsWith("/agent/");
 
   // A page transition cut short by the next navigation rejects with an
   // AbortError ("Transition was skipped"). That is expected, not a failure.
@@ -229,6 +234,12 @@ function RootComponent() {
           <AppShell>
             <Outlet />
           </AppShell>
+        )}
+        {isAgent && (
+          <>
+            <WaitlistGate />
+            <CookieBanner />
+          </>
         )}
         <Toaster />
         {!isRemixPlugin && <SplashScreen />}

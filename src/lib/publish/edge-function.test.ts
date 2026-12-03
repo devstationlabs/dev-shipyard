@@ -15,7 +15,9 @@ describe("the edge function in front of published apps", () => {
   test("sends an app host's every path to the server, so no console file answers there", () => {
     for (const path of ["/sw.js", "/favicon.svg", "/manifest.webmanifest", "/_ds/app.js", "/"]) {
       const out = run(`https://orbit.devstation.online${path}?a=1`);
-      expect(out?.href).toBe(`https://orbit.devstation.online${APP_REWRITE_PREFIX}${path}?a=1`);
+      expect(out instanceof URL ? out.href : out).toBe(
+        `https://orbit.devstation.online${APP_REWRITE_PREFIX}${path}?a=1`,
+      );
     }
   });
 
@@ -33,6 +35,14 @@ describe("the edge function in front of published apps", () => {
       expect(run(`https://${host}/sw.js`)).toBeUndefined();
       expect(run(`https://${host}/`)).toBeUndefined();
     }
+  });
+
+  test("sends the Coding Agent's old site to the console's /agent", () => {
+    const out = run("https://roots.devstation.online/credits?x=1");
+    expect(out).toBeInstanceOf(Response);
+    const res = out as Response;
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://console.devstation.online/agent/credits?x=1");
   });
 
   test("reads the apps domain the way the build does", () => {

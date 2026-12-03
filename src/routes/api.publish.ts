@@ -24,6 +24,7 @@ import {
 } from "@/lib/publish/app-host.server";
 import { normaliseSlug } from "@/lib/publish/sites";
 import { APPS_DOMAIN } from "@/lib/site-hosts";
+import { agentSiteOwner } from "@/lib/hosting/sites.server";
 
 // Publishes a built app to <name>.devstation.online.
 //
@@ -160,6 +161,12 @@ export const Route = createFileRoute("/api/publish")({
         if (hosting) {
           const room = await capacityFor(store, parsed.data.slug, limit).catch(() => null);
           if (room && !room.ok) return fail("full", room.message, 503);
+        }
+
+        // A name the Coding Agent published (lib/hosting) is held there too.
+        const agentHolder = await agentSiteOwner(normaliseSlug(parsed.data.slug) ?? "");
+        if (agentHolder && agentHolder.toLowerCase() !== owner.toLowerCase()) {
+          return fail("taken", "That name is taken by another account.", 409);
         }
 
         const who = { wallet: owner, ip };

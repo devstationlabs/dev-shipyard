@@ -1,4 +1,6 @@
 import { readdirSync } from "node:fs";
+import { takeScreenshot, type ShotArgs } from "./screenshot";
+import { shareFile, type SharedMedia } from "./media";
 import { costOfUsage, ratesFor } from "./pricing";
 import { discardSnapshot, takeSnapshot } from "./snapshots";
 import { checkpoint, isRepo } from "./git";
@@ -10,6 +12,7 @@ import {
   lockfilesFor,
   manifestForChanges,
   testCommand,
+  buildCommand,
 } from "./project";
 import {
   preflight,
@@ -32,13 +35,22 @@ import {
   type ProviderUsage,
 } from "./providers";
 import { agentDiff, agentStatus, git as gitOp, type GitOp } from "./git";
-import { cloneDirName, cloneUrlProblem } from "./git-ops";
+import { cloneDirName, cloneUrlProblem, gitArgsProblem } from "./git-ops";
 import { CODING_AGENT_SYSTEM, GIT_ADDENDUM } from "./system-prompt";
+import { readProjectInstructions } from "./project-instructions";
+import {
+  ensureWallet,
+  onchainCommandProblem,
+  readWallet,
+  redactWallet,
+  walletEnv,
+  walletFileProblem,
+} from "./wallet";
 import { renderContext, retrieve } from "./memory/retrieve";
 import { webSearch, fetchPage } from "./web";
 import type { McpHub } from "./mcp";
 import { evaluate } from "./policy";
-import { asUntrusted } from "./secrets";
+import { asUntrusted, redact, REDACTED } from "./secrets";
 import { readMemory, remember, renderMemory } from "./memory/project-memory";
 import type { MemoryStore } from "./memory/store";
 import type { EmbeddingProvider } from "./memory/embeddings";
@@ -67,7 +79,11 @@ export type AgentEventKind =
   | "verification"
   | "checkpoint"
   | "turn.partial"
+  | "narration"
   | "handoff"
+  | "question"
+  /** A reply was cut off or empty and the model was told to go on. */
+  | "retry"
   | "usage"
   | "task.completed"
   | "task.aborted";
@@ -127,6 +143,8 @@ export interface OrchestratorOptions {
   maxCostUsd?: number;
   onEvent?: (event: AgentEvent) => void;
   onDelta?: (chunk: string) => void;
+  /** Reasoning as it streams, by size (see GenerateInput.onThinking). */
+  onThinking?: (chars: number) => void;
   /** Called after every message rather than at the end of the run, so a host
    *  that persists this can resume a task that crashed half way through. */
   onProgress?: (snapshot: RunSnapshot) => void;
@@ -147,6 +165,9 @@ export interface OrchestratorOptions {
   /** Appended to the system prompt, for a host with something extra to say
    *  about this particular run. */
   systemAddendum?: string;
+  /** Values to hide from every event by their exact text (the person's
+   *  connected-account tokens, this turn's pass). */
+  secrets?: string[];
   /** Plan mode: tools that read, search and look things up run; anything that
    *  would change the workspace or the world is refused before it is asked
    *  about. The host says so in the system prompt too. */
@@ -257,6 +278,11 @@ export class Orchestrator {
     OrchestratorOptions;
   private usage: ProviderUsage = { ...EMPTY_USAGE };
   private readonly changed = new Set<string>();
+  /** Spend so far, priced per call by the model that actually answered. */
+  private spentUsd = 0;
+  /** Screenshots taken this turn, shown to the model after the tool results. */
+  private pendingImages: string[] = [];
+  private imagesShown = 0;
   private readonly handoffs: Handoff[] = [];
   /** Built once, only when no executor was supplied. */
   private fallback: Executor | null = null;
@@ -326,11 +352,42 @@ export class Orchestrator {
 
   /** Spend so far, priced for the model actually answering. */
   private cost(): number {
-    return costOf(this.usage, this.opts.provider.model);
+    return this.spentUsd;
   }
 
   private emit(kind: AgentEventKind, message: string, extra: Partial<AgentEvent> = {}) {
-    this.opts.onEvent?.({ kind, message, at: new Date().toISOString(), ...extra });
+    // Events are stored with the workspace and sent to the browser, so nothing
+    // credential-shaped leaves in one: the person's connected-account tokens
+    // and the deployer key by their exact values, anything else by its shape.
+    if (!this.opts.onEvent) return;
+    const event: AgentEvent = { kind, message, at: new Date().toISOString(), ...extra };
+    const wallet = readWallet(this.opts.workspace.root);
+    this.opts.onEvent(this.scrub(event, wallet) as AgentEvent);
+  }
+
+  private scrub(value: unknown, wallet: ReturnType<typeof readWallet>): unknown {
+    if (typeof value === "string") {
+      let text = value;
+      for (const secret of this.secretValues()) text = text.split(secret).join(REDACTED);
+      return redactWallet(redact(text).text, wallet);
+    }
+    if (Array.isArray(value)) return value.map((v) => this.scrub(v, wallet));
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.scrub(v, wallet)]));
+    }
+    return value;
+  }
+
+  /** Text with the connected-account tokens and the deployer key taken out,
+   *  for anything the model reads or the conversation keeps. */
+  private hideSecrets(text: string): string {
+    let out = text;
+    for (const secret of this.secretValues()) out = out.split(secret).join(REDACTED);
+    return redactWallet(out, readWallet(this.opts.workspace.root));
+  }
+
+  private secretValues(): string[] {
+    return (this.opts.secrets ?? []).filter((s) => typeof s === "string" && s.length >= 8);
   }
 
   private progress(steps: number, summary: string, messages: ProviderMessage[]) {
@@ -344,19 +401,29 @@ export class Orchestrator {
     });
   }
 
-  async run(goal: string, prior: ProviderMessage[] = []): Promise<RunResult> {
+  async run(goal: string, prior: ProviderMessage[] = [], images?: string[]): Promise<RunResult> {
     const started = Date.now();
 
     // No automatic project search in front of the message. It turned "Hello"
     // into "Found 22 relevant place(s)" and answered a greeting with a tour of
     // the files, which is not what an assistant does. The agent searches when a
     // request needs it, through recall, search_files or web_search.
-    const messages: ProviderMessage[] = [...prior, { role: "user", content: goal }];
+    const messages: ProviderMessage[] = [
+      // A provider's own blocks (thinking) are only valid in the run that made
+      // them: the history a new run starts from is plain text.
+      ...prior.map((m) => {
+        if (m.role !== "assistant" || !m.raw) return m;
+        const { raw: _raw, ...plain } = m;
+        return plain;
+      }),
+      { role: "user", content: goal, ...(images?.length ? { images } : {}) },
+    ];
 
     const system =
       CODING_AGENT_SYSTEM +
       (isRepo(this.opts.workspace.root) ? GIT_ADDENDUM : "") +
       renderMemory(readMemory(this.opts.workspace.root)) +
+      readProjectInstructions(this.opts.workspace.root) +
       (this.opts.systemAddendum ?? "");
     const tools = [
       ...availableTools(this.opts.offerPersonTools),
@@ -379,6 +446,7 @@ export class Orchestrator {
     // every turn.
     let snapshotSkip: string | null = null;
 
+    let stalls = 0;
     for (;;) {
       const budget = this.budgetCheck(steps, started);
       if (budget) {
@@ -395,9 +463,11 @@ export class Orchestrator {
         tools,
         signal: this.opts.signal,
         onDelta: this.opts.onDelta,
+        onThinking: this.opts.onThinking,
       });
 
       this.usage = addUsage(this.usage, result.usage);
+      this.spentUsd += costOf(result.usage, result.model || this.opts.provider.model);
       this.emit("usage", `${this.usage.outputTokens} output tokens so far`, {
         detail: { costUsd: Number(this.cost().toFixed(4)) },
       });
@@ -430,9 +500,37 @@ export class Orchestrator {
         continue;
       }
 
-      // No tool calls means it is answering rather than working.
+      // No tool calls means it is answering rather than working, unless the
+      // reply was cut off at the output limit or came back empty. Then the
+      // work has not started, and ending the turn there reads as "Done." for
+      // something that never happened: the model is told and goes on, twice
+      // at most, before the turn ends saying so.
       if (result.toolCalls.length === 0) {
-        messages.push({ role: "assistant", content: result.text });
+        const cutOff = result.stopReason === "max_tokens";
+        const empty = !result.text.trim();
+        messages.push({
+          role: "assistant",
+          content: result.text || (cutOff ? "[My reply was cut off.]" : "[No reply.]"),
+          ...(result.raw ? { raw: result.raw } : {}),
+        });
+        if ((cutOff || empty) && stalls < MAX_STALLS) {
+          stalls++;
+          this.emit(
+            "retry",
+            cutOff
+              ? "The model ran out of room before finishing its reply. Continuing in smaller steps."
+              : "The model returned an empty reply. Asking it to continue.",
+          );
+          messages.push({ role: "user", content: cutOff ? CUT_OFF_NOTE : EMPTY_NOTE });
+          continue;
+        }
+        if (cutOff || empty) {
+          stoppedBecause = "the model gave no usable reply";
+          summary =
+            summary && !empty
+              ? summary
+              : "The model did not produce an answer this time (its replies were empty or cut off), so nothing was built. Send the message again, or switch to another model.";
+        }
         this.progress(steps, summary, messages);
         break;
       }
@@ -441,9 +539,16 @@ export class Orchestrator {
         role: "assistant",
         content: result.text,
         toolCalls: result.toolCalls,
-        ...(result.native ? { native: result.native } : {}),
+        ...(result.raw ? { raw: result.raw } : {}),
       });
       this.progress(steps, summary, messages);
+
+      // What the model said before this batch of work ("Reading the pages
+      // first so the new ones match."), as its own event: shown between the
+      // groups of steps, it is the running commentary that makes a long run
+      // readable instead of a wall of tool calls.
+      const said = result.text.trim();
+      if (said) this.emit("narration", said);
 
       // What this turn is about to change, captured before it changes it.
       //
@@ -477,8 +582,42 @@ export class Orchestrator {
       // fully happened or fully did not, so a half-applied turn is said out
       // loud, in the transcript and to the model.
       const turn: TurnOutcome = { applied: [], failed: [] };
+      let asked = false;
       for (const call of result.toolCalls) {
         steps++;
+        // A question for the person ends the run: it is shown as a set of
+        // choices, and their pick arrives as the next message.
+        if (call.name === "ask_user") {
+          const question = parseQuestion(call.input);
+          const first = !!question && !asked;
+          if (question && first) {
+            asked = true;
+            summary = question.question;
+            this.emit("question", question.question, { tool: call.name, detail: { ...question } });
+          }
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: !question
+              ? "That question needs a question and two to four options with labels."
+              : first
+                ? "Asked. The person's answer arrives as their next message."
+                : "Only one question at a time: this one was not asked.",
+            isError: !first,
+          });
+          continue;
+        }
+        if (asked) {
+          // The turn ends on the question: nothing after it runs before the
+          // person has answered.
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: "Not run: you asked the person a question, and this waits for their answer.",
+            isError: true,
+          });
+          continue;
+        }
         const outcome = await this.runOne(call);
         // A plan update changes nothing in the project, so it is neither half
         // of a change nor evidence that one happened.
@@ -486,15 +625,37 @@ export class Orchestrator {
         messages.push({
           role: "tool",
           toolCallId: call.id,
-          content: outcome.output,
+          // The person's connected-account tokens are in the command
+          // environment, so `env` or a verbose CLI can print them; they never
+          // reach the model or the saved conversation by their exact value.
+          content: this.hideSecrets(outcome.output),
           isError: !outcome.ok,
         });
         this.progress(steps, summary, messages);
       }
 
+      // What the agent saw: its screenshots, as a picture it can look at. The
+      // conversation is only ever appended to (editing an earlier message
+      // invalidates a model's thinking from that point), so after a few
+      // pictures in one run the rest are described in words instead.
+      if (this.pendingImages.length) {
+        const images = this.pendingImages.splice(0);
+        const room = Math.max(0, MAX_RUN_SCREENSHOTS - this.imagesShown);
+        const shown = room > 0 ? images.slice(-room) : [];
+        this.imagesShown += shown.length;
+        messages.push({
+          role: "user",
+          content: shown.length
+            ? `${SHOT_NOTE} ${shown.length === 1 ? "the screenshot" : `${shown.length} screenshots`} you just took.`
+            : `${SHOT_NOTE.replace("Here is", "Not attached:")} this run has already shown you ${MAX_RUN_SCREENSHOTS} pictures. Rely on the console errors and page text above, and on the person, who sees the screenshot in the chat.`,
+          ...(shown.length ? { images: shown } : {}),
+        });
+      }
+
       const partial = partialTurn(
         turn,
-        result.toolCalls.filter((call) => call.name !== "update_plan").length,
+        result.toolCalls.filter((call) => call.name !== "update_plan" && call.name !== "ask_user")
+          .length,
       );
       if (partial) {
         this.emit("turn.partial", partial, { detail: { ...turn } });
@@ -529,6 +690,8 @@ export class Orchestrator {
           discardSnapshot(this.opts.workspace.root, pending.id);
         }
       }
+
+      if (asked) break;
     }
 
     this.emit("task.completed", summary || "Done.", {
@@ -651,7 +814,7 @@ export class Orchestrator {
         this.emit("approval.denied", `${call.name} was not allowed.`, { tool: call.name });
         return {
           ok: false,
-          output: `The user did not allow ${request.operation}. Work without it, or explain what you need.`,
+          output: `The person did not allow ${request.operation} here: it needs their explicit say-so (${request.why}). Ask them with ask_user, saying exactly what will happen, and go ahead only when their reply confirms it. Otherwise work without it.`,
         };
       }
       this.emit("approval.granted", `${call.name} allowed.`, { tool: call.name });
@@ -661,7 +824,11 @@ export class Orchestrator {
       tool: call.name,
       detail: { input: eventInput(call) },
     });
-    const outcome = await this.execute(call);
+    const executed = await this.execute(call);
+    // The deployer key never leaves the workspace in a tool's output, whichever
+    // tool printed it (a `cat` of the control folder, a verbose deploy log).
+    const wallet = readWallet(this.opts.workspace.root);
+    const outcome = { ...executed, output: redactWallet(executed.output, wallet) };
     this.emit(outcome.ok ? "step.completed" : "step.failed", summarise(call, outcome), {
       tool: call.name,
       ok: outcome.ok,
@@ -673,6 +840,10 @@ export class Orchestrator {
         ...(SHOWN_OUTPUT.has(call.name) || !outcome.ok
           ? { output: boundOutput(outcome.output) }
           : {}),
+        // A screenshot's name, so the chat can show it.
+        ...(executed.shot ? { shot: executed.shot } : {}),
+        // A file shared with the person, so the chat can play or offer it.
+        ...(executed.media ? { media: executed.media } : {}),
       },
     });
 
@@ -729,7 +900,9 @@ export class Orchestrator {
     }
   }
 
-  private async execute(call: ProviderToolCall): Promise<{ ok: boolean; output: string }> {
+  private async execute(
+    call: ProviderToolCall,
+  ): Promise<{ ok: boolean; output: string; shot?: string; media?: SharedMedia }> {
     const { workspace } = this.opts;
     const args = call.input;
 
@@ -743,6 +916,8 @@ export class Orchestrator {
 
     switch (call.name) {
       case "run_shell": {
+        const keyProblem = walletFileProblem(String(args.command ?? ""));
+        if (keyProblem) return { ok: false, output: keyProblem };
         if (args.background === true) {
           const executor = this.opts.executor ?? (this.fallback ??= hostExecutor());
           if (!executor.start) {
@@ -771,6 +946,10 @@ export class Orchestrator {
         const op = String(args.op ?? "status") as GitOp;
         const extra = (args.args as string[]) ?? [];
         if (op === "clone") return this.clone(String(args.url ?? ""), args.target_dir);
+        // Also checked by the tool schema; repeated here because this is the
+        // line that hands the arguments to git.
+        const argsProblem = gitArgsProblem(op, extra);
+        if (argsProblem) return { ok: false, output: argsProblem };
         // diff and status are answered against the last commit this run did
         // not make, because the run's own checkpoints would otherwise hide the
         // agent's work from it. See agentDiff in git.ts.
@@ -838,6 +1017,29 @@ export class Orchestrator {
           : { ok: false, output: `There is no background command called ${args.id}.` };
       }
 
+      case "screenshot": {
+        const executor = this.opts.executor ?? (this.fallback ??= hostExecutor());
+        const shot = await takeScreenshot(
+          executor,
+          workspace.root,
+          args as ShotArgs,
+          this.opts.signal,
+        );
+        if (shot.ok && shot.image) this.pendingImages.push(shot.image);
+        return { ok: shot.ok, output: shot.output, ...(shot.name ? { shot: shot.name } : {}) };
+      }
+
+      case "share_file": {
+        const shared = shareFile(
+          workspace,
+          String(args.path ?? ""),
+          typeof args.caption === "string" ? args.caption : undefined,
+        );
+        return shared.ok
+          ? { ok: true, output: shared.output, media: shared.media }
+          : { ok: false, output: shared.output };
+      }
+
       case "update_plan": {
         const plan = Array.isArray(args.plan) ? (args.plan as Array<{ status?: string }>) : [];
         const done = plan.filter((step) => step.status === "completed").length;
@@ -865,11 +1067,37 @@ export class Orchestrator {
       }
 
       case "run_tests":
-      case "run_build":
         return this.runProjectCommand("test");
+      case "run_build":
+        return this.runProjectCommand("build");
 
       case "lint_and_typecheck":
         return this.runProjectCommand("lint");
+
+      case "create_wallet": {
+        const wallet = ensureWallet(workspace.root);
+        return {
+          ok: true,
+          output: wallet.created
+            ? `Made the deployer wallet ${wallet.address}. Tell the person this address and which network to fund it on (with a faucet link for a testnet); check its balance with onchain before deploying.`
+            : `The deployer wallet is ${wallet.address} (made earlier in this workspace).`,
+        };
+      }
+
+      case "onchain": {
+        const command = String(args.command ?? "");
+        const problem = onchainCommandProblem(command);
+        if (problem) return { ok: false, output: problem };
+        const wallet = readWallet(workspace.root);
+        const result = await this.shell(command, {
+          cwd: workspace.root,
+          timeoutMs: Number(args.timeoutSeconds ?? 180) * 1000,
+          // Talking to a chain needs the network; the sealed shell has none.
+          network: true,
+          env: walletEnv(wallet),
+        });
+        return { ok: result.ok, output: formatShell(result) };
+      }
 
       case "install_dependency": {
         const manifests = detectManifests(workspace.root);
@@ -903,7 +1131,9 @@ export class Orchestrator {
     }
   }
 
-  private async runProjectCommand(kind: "test" | "lint"): Promise<{ ok: boolean; output: string }> {
+  private async runProjectCommand(
+    kind: "test" | "lint" | "build",
+  ): Promise<{ ok: boolean; output: string }> {
     const { workspace } = this.opts;
     const manifests = detectManifests(workspace.root);
     // In a monorepo, run what the changed files belong to rather than
@@ -915,7 +1145,12 @@ export class Orchestrator {
         output: "This project has no package manifest, so there is nothing to run.",
       };
 
-    const command = kind === "test" ? testCommand(manifest) : lintCommand(manifest);
+    const command =
+      kind === "test"
+        ? testCommand(manifest)
+        : kind === "build"
+          ? buildCommand(manifest)
+          : lintCommand(manifest);
     if (!command) {
       // A real answer, not a failure. "No tests" and "tests failed" are
       // different things.
@@ -940,6 +1175,7 @@ function quoteArg(value: string): string {
  *  a page's text is the model's material, not something to print. */
 const SHOWN_OUTPUT = new Set([
   "run_shell",
+  "onchain",
   "run_tests",
   "run_build",
   "lint_and_typecheck",
@@ -1001,6 +1237,43 @@ export function partialTurn(turn: TurnOutcome, total: number): string | null {
   );
 }
 
+/** How the agent's own screenshots are introduced to it. */
+const SHOT_NOTE = "[screenshot] Here is";
+/** Pictures one run shows the model; more would grow every later request. */
+const MAX_RUN_SCREENSHOTS = 6;
+
+export interface AgentQuestion {
+  question: string;
+  header?: string;
+  options: { label: string; description?: string }[];
+  multiSelect?: boolean;
+}
+
+/** Replies cut off or empty in a row before a turn ends saying so. */
+const MAX_STALLS = 2;
+
+const CUT_OFF_NOTE =
+  "Your last reply was cut off at the output limit before it finished, so nothing in it ran. Do not plan the whole thing in one reply: think briefly, then act with one tool call at a time. Write a large file in parts: create it with the first part, then add the rest with further edits.";
+
+const EMPTY_NOTE =
+  "Your last reply was empty. Continue the task now: take the next concrete step with a tool call, or answer the person.";
+
+/** An ask_user call's arguments, checked, or null when they are unusable. */
+export function parseQuestion(input: Record<string, unknown>): AgentQuestion | null {
+  const parsed = TOOLS.ask_user.schema.safeParse(input);
+  if (!parsed.success) return null;
+  const { question, header, options, multiSelect } = parsed.data as AgentQuestion;
+  return {
+    question,
+    ...(header ? { header } : {}),
+    options: options.map((o) => ({
+      label: o.label,
+      ...(o.description ? { description: o.description } : {}),
+    })),
+    ...(multiSelect ? { multiSelect: true } : {}),
+  };
+}
+
 function present(result: { ok: boolean } & Parameters<typeof formatShell>[0]) {
   return { ok: result.ok, output: formatShell(result) };
 }
@@ -1023,8 +1296,9 @@ function describe(call: ProviderToolCall): string {
     case "git":
       return `git ${a.op}`;
     case "run_tests":
-    case "run_build":
       return "Running the tests";
+    case "run_build":
+      return "Building the project";
     case "lint_and_typecheck":
       return "Linting and type-checking";
     case "install_dependency":
@@ -1043,6 +1317,10 @@ function describe(call: ProviderToolCall): string {
       return `Reading ${a.url}`;
     case "remember":
       return "Making a note about this project";
+    case "create_wallet":
+      return "Setting up the deployer wallet";
+    case "onchain":
+      return `On chain: ${String(a.command).slice(0, 70)}`;
     default:
       return call.name;
   }
@@ -1063,6 +1341,10 @@ function summarise(call: ProviderToolCall, outcome: { ok: boolean; output: strin
       return `${lines.filter(Boolean).length} result(s)`;
     case "web_search":
       return `${(outcome.output.match(/^\d+\. /gm) ?? []).length} web result(s)`;
+    case "create_wallet": {
+      const address = outcome.output.match(/0x[0-9a-fA-F]{40}/)?.[0];
+      return address ? `Deployer wallet ${address}` : "Deployer wallet ready";
+    }
     default:
       break;
   }

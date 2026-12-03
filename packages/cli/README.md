@@ -8,7 +8,7 @@ runs the tests, and shows you the diff before anything leaves your machine.
 The binary carries its own runtime, so it needs nothing installed first:
 
 ```sh
-curl -fsSL https://devstation.online/install.sh | sh
+curl -fsSL https://console.devstation.online/install.sh | sh
 ```
 
 Or through npm, which needs nothing else either — it fetches the same binary

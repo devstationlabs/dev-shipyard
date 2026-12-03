@@ -1,12 +1,12 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { CODING_AGENT_URL } from "@/lib/site-hosts";
+import { CODING_AGENT_PATH } from "@/lib/site-hosts";
 
-// The Coding Agent is its own site now (roots.devstation.online). This route
-// stays so existing links, bookmarks and the in-app buttons that point here
-// land on it rather than on a missing page.
+// The Coding Agent lives at /agent. This route stays so existing links,
+// bookmarks and the in-app buttons that point here land on it rather than on
+// a missing page.
 
 export const Route = createFileRoute("/launchkit/coding-agent")({
   beforeLoad: () => {
-    throw redirect({ href: CODING_AGENT_URL, replace: true });
+    throw redirect({ to: CODING_AGENT_PATH, replace: true });
   },
 });

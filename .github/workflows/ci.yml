@@ -36,7 +36,9 @@ jobs:
         run: bun run lint
 
       - name: Unit tests
-        run: bun test
+        # Named directories rather than a bare `bun test`, which would also
+        # pick up e2e/*.spec.ts (Playwright, run with `bunx playwright test`).
+        run: bun test ./src ./bench ./services/runner/src
 
       - name: Build (Netlify preset, what production deploys)
         run: bun run build

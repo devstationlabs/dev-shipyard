@@ -51,3 +51,7 @@ bench/results/
 
 # Listing files kept on disk by a self-hosted console
 .data
+
+# Built by scripts/build-agent-server.ts before vite build (the Coding
+# Agent's server, run inside each project's sandbox).
+src/lib/orchestrator/agent-server.gen.mjs

@@ -140,6 +140,23 @@ export function testCommand(manifest: Manifest): string | null {
   }
 }
 
+/** How the project builds: install first (a fresh checkout has no packages),
+ *  then its own build. */
+export function buildCommand(manifest: Manifest): string | null {
+  switch (manifest.ecosystem) {
+    case "npm":
+      return manifest.scripts.build
+        ? "npm install --no-audit --no-fund --loglevel=error && npm run build"
+        : null;
+    case "cargo":
+      return "cargo build";
+    case "go":
+      return "go build ./...";
+    default:
+      return null;
+  }
+}
+
 export function lintCommand(manifest: Manifest): string | null {
   switch (manifest.ecosystem) {
     case "npm": {
@@ -158,24 +175,32 @@ export function lintCommand(manifest: Manifest): string | null {
 
 /** The real install command per ecosystem, honouring the project's own version
  *  convention rather than always reaching for latest. */
+/** A version or range a package manager reads, and nothing a shell does: a
+ *  range such as ">=1 <2" is fine, since it is passed single-quoted. */
+export const VERSION_RE = /^[A-Za-z0-9.^~*+_=<> -]+$/;
+
 export function installCommand(
   ecosystem: Ecosystem,
   name: string,
   opts: { version?: string; dev?: boolean } = {},
 ): string {
-  // Validated by the tool schema, and again here so no other caller can splice
-  // shell into the command line. Version ranges such as ^1.2 or >=2 are kept.
-  const version = opts.version?.trim();
-  if (!/^[@a-z0-9._/-]+$/i.test(name)) throw new Error(`Not a package name: ${name}`);
-  if (version && !/^[\w.^~<>=*+-]+$/.test(version)) throw new Error(`Not a version: ${version}`);
-  const q = (v: string) => (/^[\w.@/=+-]+$/.test(v) ? v : `'${v}'`);
+  // Checked again here, whoever calls this: a name or version with anything a
+  // shell reads as syntax is refused rather than run.
+  if (!/^[@a-z0-9._/][@a-z0-9._/-]*$/i.test(name)) throw new Error(`Not a package name: ${name}`);
+  const raw = opts.version?.trim();
+  if (raw && !VERSION_RE.test(raw)) throw new Error(`Not a version: ${raw}`);
+  const version = raw || undefined;
+  // Single-quoted, so a range such as ">=1 <2" reaches the package manager
+  // as one argument instead of being read by the shell as redirections. The
+  // checks above leave no quote in either part to break out with.
+  const q = (part: string) => (/^[\w.@/=+-]+$/.test(part) ? part : `'${part}'`);
   switch (ecosystem) {
     case "npm":
       return `npm install ${opts.dev ? "-D " : ""}${q(`${name}${version ? `@${version}` : ""}`)}`;
     case "pip":
       return `pip install ${q(`${name}${version ? `==${version}` : ""}`)}`;
     case "cargo":
-      return `cargo add ${name}${version ? ` --vers ${q(version)}` : ""}`;
+      return `cargo add ${q(name)}${version ? ` --vers ${q(version)}` : ""}`;
     case "go":
       return `go get ${q(`${name}${version ? `@${version}` : ""}`)}`;
   }

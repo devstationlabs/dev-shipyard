@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { CODING_AGENT_URL } from "@/lib/site-hosts";
+import { CODING_AGENT_PATH } from "@/lib/site-hosts";
 
-// The App Builder is the Coding Agent now, which lives on its own site.
+// The App Builder is the Coding Agent now, which lives at /agent.
 //
 // They were one product under two names: describe what you want and it builds
 // it, whether the starting point is a blank page or a repository you already
@@ -10,6 +10,6 @@ import { CODING_AGENT_URL } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/launchkit/app-builder")({
   beforeLoad: () => {
-    throw redirect({ href: CODING_AGENT_URL, replace: true });
+    throw redirect({ to: CODING_AGENT_PATH, replace: true });
   },
 });

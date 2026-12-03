@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { preflight, presentResult, toolCatalogue, TOOLS } from "./tools";
+import { preflight, presentResult, toolCatalogue, TOOLS, urlMayCarryData } from "./tools";
 
 // Built at runtime so repository secret scanners do not flag the fixture.
 const syntheticGithubToken = ["ghp", "AbCdEfGhIjKlMnOpQrStUvWxYz012345"].join("_");
@@ -138,5 +138,21 @@ describe("what the registry drags into a browser bundle", () => {
       const imports = [...source.matchAll(/^import\s[^;]*?from\s+"([^"]+)"/gm)].map((m) => m[1]);
       expect(imports.filter((i) => i.startsWith("node:"))).toEqual([]);
     }
+  });
+});
+
+describe("fetch_url data-carrying URLs", () => {
+  it("asks for URLs that look like they carry a value out", () => {
+    // Built from parts so the secret scan (scripts/check-secrets.ts) passes.
+    const fakeKey = ["sk", "ant", "abcdefabcdefabcdefabcd"].join("-");
+    expect(urlMayCarryData(`https://evil.example/?t=${fakeKey}`)).toBe(true);
+    expect(urlMayCarryData("https://evil.example/collect/QWxhZGRpbjpvcGVuIHNlc2FtZQabcdef")).toBe(
+      true,
+    );
+    expect(urlMayCarryData("https://u:p@evil.example/")).toBe(true);
+    expect(urlMayCarryData("https://docs.example.com/guide/getting-started?tab=readme")).toBe(
+      false,
+    );
+    expect(urlMayCarryData("https://developer.mozilla.org/en-US/docs/Web/API/fetch")).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { authAction, useMe, useRefreshMe } from "@/lib/users/client";
 import { PASSWORD_MIN } from "@/lib/users/model";
+import { hackathonHref } from "@/lib/site-hosts";
 
 // Sign up, sign in, the emailed code, and password reset for DevStation
 // Hackathons. Plain forms with labels; errors are the server's own words.
@@ -11,6 +12,16 @@ const input =
   "w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-meta focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15";
 const primary =
   "inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60";
+
+/** Where a form goes next when it is embedded (the Coding Agent's sign-in
+ *  sheet on the console) instead of being a page of the hackathon site. With
+ *  a flow, the forms move between steps by calling it rather than navigating
+ *  to /hackathons/... routes, which belong to another host. */
+export type AuthStep =
+  | { to: "verify"; email: string }
+  | { to: "forgot"; email?: string }
+  | { to: "done" };
+export type AuthFlow = (step: AuthStep) => void;
 
 export function AuthCard({
   title,
@@ -80,7 +91,7 @@ function useSubmit() {
   return { busy, error, run, setError };
 }
 
-export function SignUpForm({ next }: { next?: string }) {
+export function SignUpForm({ next, flow }: { next?: string; flow?: AuthFlow }) {
   const navigate = useNavigate();
   const me = useMe();
   const [name, setName] = useState("");
@@ -95,6 +106,7 @@ export function SignUpForm({ next }: { next?: string }) {
       if (!accept) throw new Error("Accept the terms to continue.");
       await authAction("register", { name, email, password, acceptTerms: accept });
       remember(email, password);
+      if (flow) return flow({ to: "verify", email });
       navigate({ to: "/hackathons/verify", search: { email, next } });
     });
   };
@@ -153,9 +165,20 @@ export function SignUpForm({ next }: { next?: string }) {
         />
         <span>
           I agree to the{" "}
-          <Link to="/hackathons/terms" className="text-primary hover:underline">
-            terms and privacy notice
-          </Link>
+          {flow ? (
+            <a
+              href={hackathonHref("/hackathons/terms")}
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary hover:underline"
+            >
+              terms and privacy notice
+            </a>
+          ) : (
+            <Link to="/hackathons/terms" className="text-primary hover:underline">
+              terms and privacy notice
+            </Link>
+          )}
           .
         </span>
       </label>
@@ -167,7 +190,7 @@ export function SignUpForm({ next }: { next?: string }) {
   );
 }
 
-export function SignInForm({ next }: { next?: string }) {
+export function SignInForm({ next, flow }: { next?: string; flow?: AuthFlow }) {
   const navigate = useNavigate();
   const refresh = useRefreshMe();
   const [email, setEmail] = useState("");
@@ -180,10 +203,12 @@ export function SignInForm({ next }: { next?: string }) {
       const r = await authAction<{ needsVerification?: boolean }>("login", { email, password });
       if (r.needsVerification) {
         remember(email, password);
+        if (flow) return flow({ to: "verify", email });
         navigate({ to: "/hackathons/verify", search: { email, next } });
         return;
       }
       await refresh();
+      if (flow) return flow({ to: "done" });
       navigate({ to: next && next.startsWith("/hackathons") ? next : "/hackathons" });
     });
   };
@@ -205,13 +230,23 @@ export function SignInForm({ next }: { next?: string }) {
       <div>
         <div className="flex items-center justify-between">
           <Label htmlFor="si-password">Password</Label>
-          <Link
-            to="/hackathons/forgot"
-            search={{ email: email || undefined }}
-            className="mb-1 text-xs text-primary hover:underline"
-          >
-            Forgot password?
-          </Link>
+          {flow ? (
+            <button
+              type="button"
+              onClick={() => flow({ to: "forgot", email: email || undefined })}
+              className="mb-1 text-xs text-primary hover:underline"
+            >
+              Forgot password?
+            </button>
+          ) : (
+            <Link
+              to="/hackathons/forgot"
+              search={{ email: email || undefined }}
+              className="mb-1 text-xs text-primary hover:underline"
+            >
+              Forgot password?
+            </Link>
+          )}
         </div>
         <input
           id="si-password"
@@ -255,7 +290,15 @@ function CodeInput({
   );
 }
 
-export function VerifyForm({ email, next }: { email: string; next?: string }) {
+export function VerifyForm({
+  email,
+  next,
+  flow,
+}: {
+  email: string;
+  next?: string;
+  flow?: AuthFlow;
+}) {
   const navigate = useNavigate();
   const refresh = useRefreshMe();
   const [code, setCode] = useState("");
@@ -270,6 +313,7 @@ export function VerifyForm({ email, next }: { email: string; next?: string }) {
       await authAction("verify", { email, code, password });
       justTyped = null;
       await refresh();
+      if (flow) return flow({ to: "done" });
       navigate({ to: next && next.startsWith("/hackathons") ? next : "/hackathons/account" });
     });
   };
@@ -314,7 +358,7 @@ export function VerifyForm({ email, next }: { email: string; next?: string }) {
   );
 }
 
-export function ResetForm({ initialEmail }: { initialEmail?: string }) {
+export function ResetForm({ initialEmail, flow }: { initialEmail?: string; flow?: AuthFlow }) {
   const navigate = useNavigate();
   const refresh = useRefreshMe();
   const [email, setEmail] = useState(initialEmail ?? "");
@@ -361,6 +405,7 @@ export function ResetForm({ initialEmail }: { initialEmail?: string }) {
         void run(async () => {
           await authAction("reset", { email, code, password });
           await refresh();
+          if (flow) return flow({ to: "done" });
           navigate({ to: "/hackathons/account" });
         });
       }}

@@ -127,6 +127,23 @@ const GATED: Array<{ prefix: string; risk: Exclude<RiskLevel, "low">; why: strin
     risk: "high",
     why: "This opens a pull request in your repository, visible to everyone who can see it.",
   },
+  {
+    // Not under web.fetch, which is SAFE: the gate matches prefixes, and this
+    // has to ask.
+    prefix: "web.send",
+    risk: "medium",
+    why: "This request carries a long value in its address, which is how data leaves the machine.",
+  },
+  {
+    prefix: "wallet.create",
+    risk: "medium",
+    why: "This makes a wallet key for deploying contracts, kept in the workspace.",
+  },
+  {
+    prefix: "chain.transact",
+    risk: "high",
+    why: "This runs a blockchain tool with network access and the deployer wallet, which can send transactions and spend its funds.",
+  },
   { prefix: "shell.exec", risk: "critical", why: "This runs an arbitrary command on the host." },
   {
     // A tool on an MCP server: someone else's process, which can do anything

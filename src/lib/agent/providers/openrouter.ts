@@ -32,6 +32,9 @@ const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
  */
 const DEFAULT_MAX_TOKENS = Number(process.env.DEVSTATION_MAX_TOKENS) || 16_000;
 
+/** Output room for Qwen on Fortytwo, which spends much of it reasoning. */
+const FORTYTWO_MAX_TOKENS = Number(process.env.FORTYTWO_MAX_TOKENS) || 32_000;
+
 /** Below this a retry would produce a reply too short to be useful; better to
  *  say the balance is the problem. */
 const MIN_RETRY_TOKENS = 1024;
@@ -67,6 +70,12 @@ export function describeFailure(label: string, status: number, detail: string): 
   } catch {
     // Not JSON: use the text as it is.
   }
+  if (label === "Fortytwo" && status === 402) {
+    return "Fortytwo is out of credit. Add credits at https://platform.fortytwo.network (Credits), then send the message again.";
+  }
+  if (label === "Fortytwo" && status === 401) {
+    return "Fortytwo rejected the API key. Check FORTYTWO_API_KEY on the agent server (keys are at https://platform.fortytwo.network).";
+  }
   if (status === 402 && /credit/i.test(message)) {
     return (
       `${label} is out of credit for this request. Add credit at https://openrouter.ai/settings/credits, ` +
@@ -78,12 +87,15 @@ export function describeFailure(label: string, status: number, detail: string): 
   return `${label} request failed (${status}). ${message.slice(0, 300)}`;
 }
 
+/** Fortytwo's OpenAI-compatible API (docs.fortytwo.network). */
+export const FORTYTWO_BASE = "https://api.fortytwo.network/v1";
+
 export interface OpenAiCompatibleOptions {
   /** "openrouter" (the default) or "openai" for any other compatible server:
    *  OpenAI itself, Ollama, LM Studio, Groq, Together. Only OpenRouter gets its
    *  attribution headers and its reasoning switch, which other servers either
    *  ignore or reject. */
-  name?: "openrouter" | "openai";
+  name?: "openrouter" | "openai" | "fortytwo";
   /** Up to, not including, `/chat/completions`. */
   baseUrl?: string;
 }
@@ -115,7 +127,15 @@ function toOpenAiMessages(system: string, messages: ProviderMessage[]) {
     if (m.role === "tool") {
       out.push({ role: "tool", tool_call_id: m.toolCallId, content: m.content });
     } else if (m.role === "user") {
-      out.push({ role: "user", content: m.content });
+      out.push({
+        role: "user",
+        content: m.images?.length
+          ? [
+              { type: "text", text: m.content },
+              ...m.images.map((url) => ({ type: "image_url", image_url: { url } })),
+            ]
+          : m.content,
+      });
     } else {
       out.push({
         role: "assistant",
@@ -135,10 +155,36 @@ function toOpenAiMessages(system: string, messages: ProviderMessage[]) {
   return out;
 }
 
+function hasImages(messages: GenerateInput["messages"]): boolean {
+  return messages.some((m) => m.role === "user" && !!m.images?.length);
+}
+
+/** The conversation with its pictures taken out and said in words instead. */
+export function withoutImages(messages: GenerateInput["messages"]): GenerateInput["messages"] {
+  return messages.map((m) =>
+    m.role === "user" && m.images?.length
+      ? {
+          role: "user" as const,
+          content: `${m.content}\n\n[${m.images.length} picture(s) left out: this model cannot see images. Rely on the text and on what the tools report.]`,
+        }
+      : m,
+  );
+}
+
 /** Arguments arrive as a string and models vary their escaping, so this parses
  *  rather than pattern-matches, and treats unparseable arguments as empty
  *  instead of throwing. The schema check downstream gives the model a usable
  *  error, where an exception here would just end the turn. */
+/** Whether a call's arguments arrived whole (they parse as an object). */
+export function completeArguments(raw: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(raw || "{}");
+    return !!parsed && typeof parsed === "object" && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
 function parseArguments(raw: string): Record<string, unknown> {
   if (!raw.trim()) return {};
   try {
@@ -152,7 +198,7 @@ function parseArguments(raw: string): Record<string, unknown> {
 }
 
 export class OpenRouterProvider implements ModelProvider {
-  readonly name: "openrouter" | "openai";
+  readonly name: "openrouter" | "openai" | "fortytwo";
   readonly model: string;
   private readonly endpoint: string;
 
@@ -177,7 +223,8 @@ export class OpenRouterProvider implements ModelProvider {
 
   async generate(input: GenerateInput): Promise<ProviderResult> {
     const openRouter = this.name === "openrouter";
-    const send = (maxTokens: number) =>
+    const fortytwo = this.name === "fortytwo";
+    const send = (maxTokens: number, messages = input.messages) =>
       fetch(this.endpoint, {
         method: "POST",
         headers: {
@@ -188,13 +235,14 @@ export class OpenRouterProvider implements ModelProvider {
         },
         body: JSON.stringify({
           model: this.model,
-          messages: toOpenAiMessages(input.system, input.messages),
+          messages: toOpenAiMessages(input.system, messages),
           stream: true,
           // Without this an OpenAI-compatible stream reports no usage at all,
           // so cost stayed at zero and --budget never tripped.
           stream_options: { include_usage: true },
           max_tokens: maxTokens,
-          temperature: 0.2,
+          // No sampling settings: Fortytwo refuses ones its model does not
+          // list, and current Claude models reject them outright.
           ...(input.tools?.length
             ? {
                 tools: input.tools.map((t) => ({
@@ -212,12 +260,31 @@ export class OpenRouterProvider implements ModelProvider {
           ...(openRouter && process.env.AI_REASONING !== "on"
             ? { reasoning: { enabled: false } }
             : {}),
+          // OpenRouter's own figure for what the call cost, so premium spend
+          // is billed at the model's real price rather than a table guess.
+          ...(openRouter ? { usage: { include: true } } : {}),
+          // Fortytwo's Qwen reasons before every answer by default (medium);
+          // keep it brief, and ask for the token count the cost meter needs.
+          ...(fortytwo
+            ? {
+                reasoning_effort: process.env.AI_REASONING === "on" ? "medium" : "low",
+                stream_options: { include_usage: true },
+              }
+            : {}),
         }),
         signal: input.signal,
       });
 
-    const label = openRouter ? "OpenRouter" : `The endpoint ${this.endpoint}`;
-    const requested = input.maxTokens ?? DEFAULT_MAX_TOKENS;
+    const label = openRouter
+      ? "OpenRouter"
+      : fortytwo
+        ? "Fortytwo"
+        : `The endpoint ${this.endpoint}`;
+    // Qwen on Fortytwo reasons at length before it writes (9,000 tokens of
+    // thinking for a two-paragraph answer is normal), and its output is not
+    // held against a balance the way OpenRouter's is: 16,000 left it cut off
+    // before it wrote a line of code.
+    const requested = input.maxTokens ?? (fortytwo ? FORTYTWO_MAX_TOKENS : DEFAULT_MAX_TOKENS);
     let res = await send(requested);
     // Rate limits and transient server errors are retried twice with backoff,
     // honouring Retry-After when the server sends one.
@@ -249,6 +316,24 @@ export class OpenRouterProvider implements ModelProvider {
       }
     }
 
+    // Busy or briefly down: once more after the wait it asks for (bounded),
+    // rather than ending a long run over one overloaded moment.
+    if ([429, 500, 502, 503, 504].includes(res.status)) {
+      const after = Number(res.headers.get("retry-after"));
+      await res.text().catch(() => "");
+      await new Promise((r) =>
+        setTimeout(r, Number.isFinite(after) && after > 0 ? Math.min(after, 10) * 1000 : 2000),
+      );
+      if (!input.signal?.aborted) res = await send(requested);
+    }
+
+    // A model that cannot see pictures refuses a request carrying one. Once,
+    // send it again with each picture replaced by a line saying so, rather
+    // than ending the run over a screenshot.
+    if (!res.ok && [400, 404, 415, 422].includes(res.status) && hasImages(input.messages)) {
+      res = await send(requested, withoutImages(input.messages));
+    }
+
     if (!res.ok || !res.body) {
       const detail = await res.text().catch(() => "");
       throw new Error(describeFailure(label, res.status, detail));
@@ -277,12 +362,19 @@ export class OpenRouterProvider implements ModelProvider {
         try {
           const chunk = JSON.parse(data) as {
             choices?: Array<{
-              delta?: { content?: string; tool_calls?: Array<OpenAiToolCall & { index: number }> };
+              delta?: {
+                content?: string;
+                reasoning?: string | null;
+                reasoning_content?: string | null;
+                tool_calls?: Array<OpenAiToolCall & { index: number }>;
+              };
               finish_reason?: string | null;
             }>;
-            usage?: { prompt_tokens?: number; completion_tokens?: number };
+            usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
           };
           const choice = chunk.choices?.[0];
+          const thought = choice?.delta?.reasoning ?? choice?.delta?.reasoning_content;
+          if (thought) input.onThinking?.(thought.length);
           const delta = choice?.delta?.content;
           if (delta) {
             text += delta;
@@ -303,6 +395,7 @@ export class OpenRouterProvider implements ModelProvider {
           if (chunk.usage) {
             usage.inputTokens = chunk.usage.prompt_tokens ?? 0;
             usage.outputTokens = chunk.usage.completion_tokens ?? 0;
+            if (typeof chunk.usage.cost === "number") usage.costUsd = chunk.usage.cost;
           }
         } catch {
           /* keep-alive comments and partial frames are normal */
@@ -310,8 +403,13 @@ export class OpenRouterProvider implements ModelProvider {
       }
     }
 
+    const cutOff = finish === "length";
     const toolCalls: ProviderToolCall[] = [...partial.entries()]
       .sort((a, b) => a[0] - b[0])
+      // A reply cut off at the output limit ends inside its last call: those
+      // arguments are half a file, and running the call with them would do
+      // something nobody asked for. Only calls that arrived whole are kept.
+      .filter(([, c]) => !cutOff || completeArguments(c.function.arguments))
       .map(([, c]) => ({
         id: c.id,
         name: c.function.name,

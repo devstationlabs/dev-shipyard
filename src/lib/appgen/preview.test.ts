@@ -1,22 +1,47 @@
 import { describe, expect, it } from "bun:test";
 import { buildPreview } from "./preview";
-import { generateApp, type GenerateSpec } from "./generate";
-import { getTemplate } from "@/lib/data/templates";
 
-const spec: GenerateSpec = {
-  abi: JSON.parse(getTemplate("qie-id-gate")!.abi),
-  address: "0x31423638af5b8d2a9096b6ab58c62f07844bc461",
-  contractName: "Gate",
-  chainId: 1990,
-  chainName: "QIE Mainnet",
-  rpcUrl: "https://rpc1mainnet.qie.digital/",
-  explorerUrl: "https://mainnet.qie.digital",
-  nativeSymbol: "QIE",
-};
+/** A small app of the shape a model writes: an import map, a stylesheet and
+ *  a module graph (app.js -> contract.js, wallet.js, abi-ui.js; wallet.js ->
+ *  contract.js), with non-ASCII text in it. */
+function sampleApp(dir = "app"): Record<string, string> {
+  return {
+    [`${dir}/index.html`]: `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {"imports": {"htm/preact": "https://esm.sh/htm@3/preact", "viem": "https://esm.sh/viem@2"}}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
+`,
+    [`${dir}/styles.css`]: ":root { --primary: #f97316; }\nbody { margin: 0; }\n",
+    [`${dir}/app.js`]: `import { html, render } from "htm/preact";
+import { createPublicClient } from "viem";
+import { contract } from "./contract.js";
+import { connect } from "./wallet.js";
+import { form } from "./abi-ui.js";
+// A gate for members — non-ASCII on purpose.
+render(html\`<main>\${form(contract)}</main>\`, document.getElementById("root"));
+export { createPublicClient, connect };
+`,
+    [`${dir}/contract.js`]:
+      'export const contract = { address: "0x0000000000000000000000000000000000000001" };\n',
+    [`${dir}/wallet.js`]:
+      'import { contract } from "./contract.js";\nexport const connect = () => contract.address;\n',
+    [`${dir}/abi-ui.js`]: "export const form = (c) => c.address;\n",
+  };
+}
 
 describe("buildPreview", () => {
   it("rewrites every relative import to something a sandbox can load", () => {
-    const { srcdoc } = buildPreview(generateApp(spec));
+    const { srcdoc } = buildPreview(sampleApp());
     // A blob: URL cannot load on the opaque origin a sandboxed iframe gets.
     expect(srcdoc).not.toContain("blob:");
     expect(srcdoc).not.toContain('src="./app.js"');
@@ -25,7 +50,7 @@ describe("buildPreview", () => {
 
   it("links the whole graph, not just the entry point", () => {
     // app.js -> contract.js, wallet.js, abi-ui.js; wallet.js -> contract.js
-    const { srcdoc } = buildPreview(generateApp(spec));
+    const { srcdoc } = buildPreview(sampleApp());
     const entry = /src="(data:text\/javascript[^"]*)"/.exec(srcdoc)?.[1] ?? "";
     const appSource = decodeURIComponent(entry.split(",")[1] ?? "");
     expect(appSource).toContain("render(html");
@@ -35,7 +60,7 @@ describe("buildPreview", () => {
   });
 
   it("keeps bare specifiers alone so the import map still resolves them", () => {
-    const { srcdoc } = buildPreview(generateApp(spec));
+    const { srcdoc } = buildPreview(sampleApp());
     const entry = /src="(data:text\/javascript[^"]*)"/.exec(srcdoc)?.[1] ?? "";
     const appSource = decodeURIComponent(entry.split(",")[1] ?? "");
     expect(appSource).toContain('from "htm/preact"');
@@ -44,16 +69,16 @@ describe("buildPreview", () => {
   });
 
   it("inlines the stylesheet", () => {
-    const { srcdoc } = buildPreview(generateApp(spec));
+    const { srcdoc } = buildPreview(sampleApp());
     expect(srcdoc).not.toContain('href="./styles.css"');
     expect(srcdoc).toContain("<style>");
     expect(srcdoc).toContain("--primary");
   });
 
   it("survives non-ASCII sources (btoa would not)", () => {
-    // The generated files contain em dashes; base64 via btoa throws on those.
-    expect(() => buildPreview(generateApp(spec))).not.toThrow();
-    const { srcdoc } = buildPreview(generateApp(spec));
+    // The files contain an em dash; base64 via btoa throws on those.
+    expect(() => buildPreview(sampleApp())).not.toThrow();
+    const { srcdoc } = buildPreview(sampleApp());
     const entry = /src="(data:text\/javascript[^"]*)"/.exec(srcdoc)?.[1] ?? "";
     expect(decodeURIComponent(entry.split(",")[1] ?? "")).toContain("-");
   });
@@ -121,7 +146,7 @@ describe("buildPreview", () => {
   });
 
   it("honours a custom directory", () => {
-    const files = generateApp({ ...spec, dir: "site" });
+    const files = sampleApp("site");
     expect(() => buildPreview(files, "site")).not.toThrow();
   });
 });
@@ -147,6 +172,15 @@ describe("buildPreview, built output", () => {
     expect(srcdoc).toContain("<style>");
     expect(srcdoc).toContain("background:#111");
     expect(srcdoc).toMatch(/src="data:text\/javascript/);
+  });
+
+  it("gives the app storage before any script of its own runs", () => {
+    // The frame has an opaque origin: real localStorage throws there, and an
+    // app that keeps its state in it would die before rendering.
+    const { srcdoc } = buildPreview(dist, "");
+    const shim = srcdoc.indexOf('["localStorage", "sessionStorage"]');
+    expect(shim).toBeGreaterThan(-1);
+    expect(shim).toBeLessThan(srcdoc.indexOf('src="data:text/javascript'));
   });
 
   it("leaves nothing pointing at a path the iframe cannot resolve", () => {

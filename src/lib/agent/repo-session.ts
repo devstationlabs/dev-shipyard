@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { looksBinary, Workspace } from "./workspace";
-import { runShell } from "./shell";
-import { gitCommand } from "./git";
+import { protectControlFiles, runGit } from "./git";
 import type { RunResult } from "./orchestrator";
 import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
 
@@ -59,25 +58,44 @@ export function materialise(files: Record<string, string>, root: string): Materi
 }
 
 /**
+ * The files that actually went in, to compare against what comes out.
+ *
+ * A path the workspace refused (a `.mcp.json`, a credentials file) was never
+ * on disk, so it is missing from the read-back, and comparing against the
+ * original map would propose deleting it from somebody's repository.
+ */
+export function acceptedFiles(
+  files: Record<string, string>,
+  materialised: Materialised,
+): Record<string, string> {
+  const refused = new Set(materialised.refused.map((r) => r.path));
+  const out: Record<string, string> = {};
+  for (const [path, content] of Object.entries(files)) if (!refused.has(path)) out[path] = content;
+  return out;
+}
+
+/**
  * A local repository, so checkpoints and undo behave normally.
  *
  * The identity is supplied per-invocation and no remote is added. A workspace
  * that cannot push is a workspace that cannot push by accident.
  */
 export async function initLocalRepo(root: string, ref: string): Promise<boolean> {
-  // `ref` comes from a request body or a branch name somebody chose. It was
-  // spliced into this shell line inside JSON.stringify's double quotes, where
-  // $(...) and backticks still expand: a ref of "$(curl x|sh)" ran on the host
-  // before any sandbox existed. Single-quoted now, and reduced to the
-  // characters a git ref can contain, so neither layer alone is load-bearing.
-  const message = `base: ${safeRefLabel(ref)}`;
-  const result = await runShell(
-    `${gitCommand("init -q")} && ${gitCommand("add -A")} && ` +
-      gitCommand(
-        `-c user.name='DevStation agent' -c user.email='agent@${PUBLIC_DOMAIN}' ` +
-          `commit -q --no-verify -m ${singleQuote(message)} --allow-empty`,
-      ),
-    { cwd: root, timeoutMs: 120_000 },
+  // Three hardened invocations rather than one `&&` string, so the second and
+  // third pick up the overrides computed from the config the first one wrote.
+  const init = await runGit(root, "init -q", 60_000);
+  if (!init.ok) return false;
+  await protectControlFiles(root);
+  const add = await runGit(root, "add -A", 120_000);
+  if (!add.ok) return false;
+  const result = await runGit(
+    root,
+    // `ref` comes from a request body or a branch name somebody chose: single-
+    // quoted and reduced to the characters a git ref can contain, so $(...)
+    // and backticks in it never reach the shell.
+    `-c user.name='DevStation agent' -c user.email='agent@${PUBLIC_DOMAIN}' ` +
+      `commit -q --no-verify -m ${singleQuote(`base: ${safeRefLabel(ref)}`)} --allow-empty`,
+    120_000,
   );
   return result.ok;
 }

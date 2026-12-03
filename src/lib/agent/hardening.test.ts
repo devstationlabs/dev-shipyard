@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initLocalRepo } from "./repo-session";
-import { gitArgProblem, isValidRefName } from "./git-ops";
+import { gitArgsProblem, isValidRefName } from "./git-ops";
 import { agentDiff, checkpoint, git, repoConfigProblem } from "./git";
 import { Workspace } from "./workspace";
 import { createCommand } from "./sandbox-exec";
@@ -104,11 +104,11 @@ describe("host git cannot be steered into running programs", () => {
     const result = await git(root, "log", [`--output=${target}`]);
     expect(result.ok).toBe(false);
     expect(existsSync(target)).toBe(false);
-    expect(gitArgProblem("diff", ["--ext-diff"])).not.toBeNull();
-    expect(gitArgProblem("diff", ["--textconv"])).not.toBeNull();
-    expect(gitArgProblem("log", ["-c", "core.pager=sh"])).not.toBeNull();
-    expect(gitArgProblem("log", ["--oneline", "-5"])).toBeNull();
-    expect(gitArgProblem("diff", ["--", "--output=not-an-option"])).toBeNull();
+    expect(gitArgsProblem("diff", ["--ext-diff"])).not.toBeNull();
+    expect(gitArgsProblem("diff", ["--textconv"])).not.toBeNull();
+    expect(gitArgsProblem("log", ["-c", "core.pager=sh"])).not.toBeNull();
+    expect(gitArgsProblem("log", ["--oneline", "-5"])).toBeNull();
+    expect(gitArgsProblem("diff", ["--", "--output=not-an-option"])).toBeNull();
     expect((await agentDiff(root, ["--output=/tmp/x"])).ok).toBe(false);
   });
 
@@ -136,7 +136,7 @@ describe("the sandbox cannot write .git", () => {
       cpus: "1",
       pidsLimit: 64,
       user: "1000:1000",
-      gitDir: "/w/.git",
+      protectGit: true,
     });
     expect(command).toContain("'/w/.git:/work/.git:ro'");
   });

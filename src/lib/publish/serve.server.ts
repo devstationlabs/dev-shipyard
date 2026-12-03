@@ -5,6 +5,7 @@
 import { APPS_DOMAIN, CONSOLE_ORIGIN } from "@/lib/site-hosts";
 import { appRequestPath, slugFromHost } from "./sites";
 import { serveSiteFile, siteStore } from "./sites.server";
+import { serveAgentSite } from "@/lib/hosting/serve.server";
 
 /**
  * The published app a request is for, or null when it is for DevStation.
@@ -47,8 +48,16 @@ export async function servePublishedApp(request: Request, slug: string): Promise
   const store = await siteStore();
   if (!store) return new Response("Publishing is not available.", { status: 503 });
   const url = new URL(request.url);
-  const file = await serveSiteFile(store, slug, appRequestPath(url.pathname));
-  if (!file) return noApp();
+  const path = appRequestPath(url.pathname);
+  const file = await serveSiteFile(store, slug, path);
+  if (!file) {
+    // Not an app published from the console: perhaps one the Coding Agent
+    // published (lib/hosting), which keeps its files in its own storage.
+    const agent = await serveAgentSite(slug, request, path);
+    if (!agent) return noApp();
+    agent.headers.set("content-security-policy", APP_HEADERS["content-security-policy"]);
+    return agent;
+  }
   if (file.kind === "missing") return noFile();
   if (file.kind === "redirect") {
     return new Response(null, {

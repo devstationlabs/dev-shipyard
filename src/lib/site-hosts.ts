@@ -18,12 +18,6 @@
 
 export type HostKind = "site" | "docs" | "console" | "hackathon";
 
-/** The Coding Agent lives on its own site. Every "Coding Agent" entry point in
- *  the console, and the old /launchkit/coding-agent address, goes here. */
-export const CODING_AGENT_URL = String(
-  import.meta.env.VITE_CODING_AGENT_URL || "https://roots.devstation.online/",
-).trim();
-
 /** Set only on the production site, as a build-time env var. */
 export const ROOT_DOMAIN = String(import.meta.env.VITE_ROOT_DOMAIN ?? "")
   .trim()
@@ -154,6 +148,15 @@ export function consoleHref(path = CONSOLE_HOME, root = ROOT_DOMAIN): string {
   if (!root) return path;
   return on("console", path === CONSOLE_HOME ? "/" : path, root);
 }
+
+/** Where the Coding Agent lives: its own section of the console. */
+export const CODING_AGENT_PATH = "/agent";
+
+/** The Coding Agent as a link that works from any hostname
+ *  (console.<root>/agent in production). Every "Coding Agent" entry point,
+ *  and the old /launchkit/coding-agent address, goes here; the agent's old
+ *  site, roots.<root>, redirects here too (lib/coding-agent/roots-redirect.ts). */
+export const CODING_AGENT_URL = consoleHref(CODING_AGENT_PATH);
 
 /** A hackathon app route (/hackathons/...) as a link that works from any
  *  hostname: hackathon.<root>/... in production. */

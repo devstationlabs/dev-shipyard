@@ -32,25 +32,48 @@ const SECRET_PATTERNS: RegExp[] = [
   /(^|\/)\.npmrc$/i,
   /(^|\/)credentials(\.json)?$/i,
   /(^|\/)\.git-credentials$/i,
-  // Well-known credential stores outside a project, named the way a shell
-  // command would name them (~/..., $HOME/..., absolute).
-  /(^|\/)\.ssh\//i,
-  /(^|\/)\.aws\//i,
-  /(^|\/)\.config\/gh\/hosts\.ya?ml$/i,
-  /(^|\/)\.config\/gcloud\//i,
+  // Where CLIs keep their logins. Reachable by `cat ~/...` from a host shell,
+  // and every one of them is a token for somebody's account.
+  /(^|\/)\.netrc$/i,
+  /(^|\/)\.pypirc$/i,
+  /(^|\/)\.ssh(\/|$)/i,
+  /(^|\/)\.aws(\/|$)/i,
+  /(^|\/)\.gnupg(\/|$)/i,
   /(^|\/)\.kube\/config$/i,
   /(^|\/)\.docker\/config\.json$/i,
-  /(^|\/)\.netrc$/i,
+  /(^|\/)\.config\/(gh|gcloud|hub)(\/|$)/i,
+  /(^|\/)\.claude\/\.credentials\.json$/i,
+  /(^|\/)\.codex\/auth\.json$/i,
+  /(^|\/)\.azure(\/|$)/i,
   /(^|\/)\.pgpass$/i,
-  /(^|\/)\.pypirc$/i,
   /(^|\/)\.devstation\/credentials/i,
-  /(^|\/)\.gnupg\//i,
   // Another process's environment and memory: on the host, the DevStation
   // process itself holds the provider keys, and its children are only spared
   // them by the executor's allow-list.
   /(^|\/)proc\/[^/]+\/(?:environ|mem|cmdline|maps|auxv|fd|root|cwd)(?:\/|$)/i,
   /(^|\/)dev\/(?:mem|kmem)$/i,
 ];
+
+/** Paths that are configuration for the tools running on this machine rather
+ *  than part of the project, and that those tools execute from.
+ *
+ *  `.git/config` can name programs git runs on `status` and `add` (fsmonitor,
+ *  filters, hooks), and the agent's own checkpoint runs exactly those on the
+ *  host after every turn. `.mcp.json` and `.devstation/` name MCP servers the
+ *  CLI starts. `.agent/` holds the run's own transcript. A write to any of
+ *  them is a way to run code later, so `write_file` and every upload refuse
+ *  them outright. Matched on any path segment, so `sub/.git/hooks` is caught. */
+const CONTROL_SEGMENTS = new Set([".git", ".agent", ".devstation"]);
+const CONTROL_FILES = new Set([".mcp.json"]);
+
+export function isControlPath(relativePath: string): boolean {
+  const segments = relativePath
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((s) => s && s !== ".");
+  if (segments.some((s) => CONTROL_SEGMENTS.has(s.toLowerCase()))) return true;
+  return CONTROL_FILES.has((segments[segments.length - 1] ?? "").toLowerCase());
+}
 
 /** How much of a file to sniff for a null byte. The standard heuristic, and
  *  cheap: a text file will not have one in its first few KB. */
@@ -110,8 +133,20 @@ export class Workspace {
    *  that has already had its own symlinks followed. */
   readonly root: string;
 
-  constructor(root: string) {
+  /** The project's own MCP config (`.mcp.json` at the root) may be written:
+   *  only on a machine that belongs to the project, where a server it names
+   *  runs with no more reach than a command the agent could run anyway. */
+  private readonly allowMcpConfig: boolean;
+
+  constructor(root: string, opts: { allowMcpConfig?: boolean } = {}) {
     this.root = realpathSync(resolve(root));
+    this.allowMcpConfig = opts.allowMcpConfig === true;
+  }
+
+  private isGuarded(relativePath: string): boolean {
+    const normal = relativePath.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (this.allowMcpConfig && normal === ".mcp.json") return false;
+    return isControlPath(relativePath);
   }
 
   /** Turn a caller-supplied path into an absolute one inside the workspace, or
@@ -174,7 +209,21 @@ export class Workspace {
         reason: `${relativePath} looks like a credentials file and was not written.`,
       };
     }
+    if (this.isGuarded(relativePath)) {
+      return {
+        ok: false,
+        reason: `${relativePath} is tool configuration (git, MCP or the agent's own state), not project source, and was not written.`,
+      };
+    }
     const resolved = this.resolve(relativePath);
+    // A path that only reaches a control directory through a symlink is the
+    // same write by another name.
+    if (resolved.ok && this.isGuarded(this.relative(resolved.absolute))) {
+      return {
+        ok: false,
+        reason: `${relativePath} resolves into tool configuration and was not written.`,
+      };
+    }
     if (!resolved.ok) return { ok: false, reason: resolved.reason };
     // The agent's own undo history is not project content either: a forged
     // checkpoint manifest is a way to make undo write somewhere else.

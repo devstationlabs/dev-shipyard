@@ -32,13 +32,13 @@ export interface Rates {
  * specific entries come first.
  */
 const TABLE: Array<{ match: RegExp; rates: Rates }> = [
-  // Checked against OpenRouter's live model list on 2026-09-13, which matches
-  // Anthropic's list prices. The first version of this table was written from
-  // memory and charged Opus 5 and Sonnet 5 about three times what they cost, so
-  // every displayed cost and every --budget stop was inflated threefold. Prices
-  // change: re-check rather than trusting these, and AGENT_*_COST overrides
-  // them without a code change.
-  { match: /fable-5[.-]1/i, rates: { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 } },
+  // Anthropic list prices, checked against the Claude API reference on
+  // 2026-10-31 (cache writes are the 5-minute rate, 1.25x input). Prices
+  // change: re-check rather than trusting these; AGENT_*_COST overrides them.
+  {
+    match: /fable-5[.-]1|mythos/i,
+    rates: { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
+  },
   { match: /fable/i, rates: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 } },
   // Older generations were priced higher than the current ones; matched first
   // so they are not charged at the newer, cheaper rate.
@@ -46,13 +46,30 @@ const TABLE: Array<{ match: RegExp; rates: Rates }> = [
     match: /claude-3-opus|opus-4(?:[.-][01])?(?![\d.])|opus-4-(?:0|1)\b/i,
     rates: { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 },
   },
+  { match: /opus-5[.-]5/i, rates: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 } },
   { match: /opus/i, rates: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 } },
+  {
+    match: /haiku-5[.-]5/i,
+    rates: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+  },
   { match: /haiku/i, rates: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 } },
   {
     match: /claude-3[.-]\d*-?sonnet|claude-3-sonnet|sonnet-4|sonnet-3/i,
     rates: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
   },
-  { match: /sonnet/i, rates: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 } },
+  {
+    match: /sonnet-5[.-]5|sonnet-5\b|sonnet-5$/i,
+    rates: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+  },
+  { match: /sonnet/i, rates: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } },
+  // Qwen 3.8 27B, the free default on Fortytwo. Fortytwo publishes no rate of
+  // its own; this is Alibaba Cloud's first-party price (October 2026). Without
+  // it, the default model was priced at the dearest row: its costs read about
+  // twenty times too high and its per-turn budget ran out early.
+  {
+    match: /^auto$|qwen-?3\.8-27b|qwen3\.8-27b/i,
+    rates: { input: 0.5, output: 3, cacheRead: 0.05, cacheWrite: 0.5 },
+  },
 ];
 
 /**
@@ -70,8 +87,12 @@ export function ratesFor(model: string, env: NodeJS.ProcessEnv = process.env): R
     cacheRead: env.AGENT_CACHE_READ_COST ? Number(env.AGENT_CACHE_READ_COST) : undefined,
     cacheWrite: env.AGENT_CACHE_WRITE_COST ? Number(env.AGENT_CACHE_WRITE_COST) : undefined,
   };
+  const known = TABLE.find((entry) => entry.match.test(model))?.rates;
+  // The overrides price models the table does not know (a self-hosted or new
+  // model); a listed model keeps its list price, so an override meant for one
+  // model cannot quietly under-price every other.
+  if (known) return known;
   const base =
-    TABLE.find((entry) => entry.match.test(model))?.rates ??
     // The dearest row. See above.
     TABLE.reduce((a, b) => (a.rates.output >= b.rates.output ? a : b)).rates;
 
@@ -84,6 +105,10 @@ export function ratesFor(model: string, env: NodeJS.ProcessEnv = process.env): R
 }
 
 export function costOfUsage(usage: ProviderUsage, rates: Rates): number {
+  // The provider's own figure wins: it knows the model's real price, which the
+  // table only approximates (and does not list at all for most non-Claude
+  // models, which fall to the dearest row).
+  if (typeof usage.costUsd === "number" && Number.isFinite(usage.costUsd)) return usage.costUsd;
   return (
     (usage.inputTokens / 1e6) * rates.input +
     (usage.outputTokens / 1e6) * rates.output +

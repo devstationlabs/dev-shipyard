@@ -1,12 +1,14 @@
 import { AnthropicProvider } from "./anthropic";
 import { EngineProvider } from "./engine";
-import { OpenRouterProvider } from "./openrouter";
+import { FORTYTWO_BASE, OpenRouterProvider } from "./openrouter";
 import type { ModelProvider } from "./types";
 import type { Resolved } from "./settings";
+import { AUTO_MODEL, DEFAULT_MODEL, findModel } from "../../coding-agent/models";
 
 export * from "./types";
 export { AnthropicProvider } from "./anthropic";
 export { OpenRouterProvider } from "./openrouter";
+export { ProxyProvider, heartbeat, type ProxyTarget } from "./proxy";
 export {
   ENGINE_BINARY,
   ENGINE_INSTALL,
@@ -37,6 +39,61 @@ export function providerFromEnv(
   const openRouter = env.OPENROUTER_API_KEY || env.AI_API_KEY;
   if (openRouter) return new OpenRouterProvider(openRouter, model);
   return null;
+}
+
+/**
+ * The provider for a model picked in the Coding Agent (lib/coding-agent/models.ts).
+ *
+ * A model with a native Anthropic name runs on the Anthropic key when there is
+ * one; one of Fortytwo's needs a Fortytwo key; anything else needs OpenRouter.
+ * "Auto" (or no choice) is Qwen on Fortytwo, the default model, and only that:
+ * without a Fortytwo key it says so rather than quietly running on OpenRouter
+ * or Anthropic, which bill differently and were not asked for. A model this
+ * runner has no key for is an answer, not a silent swap to another model: the
+ * person picked it.
+ */
+export function providerForModel(
+  modelId: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): { provider: ModelProvider } | { problem: string } {
+  if (!modelId || modelId === AUTO_MODEL) {
+    return providerForModel(DEFAULT_MODEL, env);
+  }
+  const model = findModel(modelId);
+  if (!model) return { problem: `${modelId} is not one of the models on offer.` };
+  if (model.fortytwo) {
+    if (!env.FORTYTWO_API_KEY) {
+      return {
+        problem: `${model.label} is not available right now: DevStation's Fortytwo key is not set. Ask the operator to add FORTYTWO_API_KEY.`,
+      };
+    }
+    return {
+      provider: new OpenRouterProvider(env.FORTYTWO_API_KEY, model.fortytwo, {
+        name: "fortytwo",
+        // Overridable for tests against a stand-in server.
+        baseUrl: env.FORTYTWO_BASE_URL || FORTYTWO_BASE,
+      }),
+    };
+  }
+  if (model.anthropic && env.ANTHROPIC_API_KEY) {
+    return {
+      provider: new AnthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, model: model.anthropic }),
+    };
+  }
+  const openRouter = env.OPENROUTER_API_KEY || env.AI_API_KEY;
+  if (openRouter && model.openrouter) {
+    return {
+      provider: new OpenRouterProvider(openRouter, model.openrouter, {
+        // Overridable for tests against a stand-in server.
+        ...(env.OPENROUTER_BASE_URL ? { baseUrl: env.OPENROUTER_BASE_URL } : {}),
+      }),
+    };
+  }
+  return {
+    problem: `${model.label} is not available right now: it needs ${
+      model.anthropic ? "an Anthropic or an OpenRouter key" : "an OpenRouter key"
+    } on DevStation. Switch to Qwen, which is free, or ask the operator to add one.`,
+  };
 }
 
 /** Which provider would be chosen, without constructing one. For diagnostics

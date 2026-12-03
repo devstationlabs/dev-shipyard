@@ -26,7 +26,7 @@ import { useTutorialProgress } from "@/lib/tutorials/progress";
 import { useNetworkPref } from "@/lib/active-chain";
 import { qieTestnet } from "@/lib/chains";
 import { STARTERS } from "@/lib/starters";
-import { CODING_AGENT_URL, docsHref } from "@/lib/site-hosts";
+import { CODING_AGENT_PATH, docsHref } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
 import { markWelcomed, returningToConsoleRoot } from "@/lib/entry";
 
@@ -200,7 +200,7 @@ function Learn() {
             <HomeLink to="/launchkit/editor" icon={Code2} label="New contract" />
             <HomeLink to="/launchkit/ai" icon={Sparkles} label="Ask the AI" />
             <HomeLink to="/launchkit/deploy" icon={LayoutTemplate} label="Templates" />
-            <HomeLink href={CODING_AGENT_URL} icon={Wand2} label="Build an app" external />
+            <HomeLink to={CODING_AGENT_PATH} icon={Wand2} label="Build an app" />
           </HomeColumn>
         </div>
 

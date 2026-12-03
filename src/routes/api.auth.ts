@@ -42,6 +42,7 @@ import {
   deletionBlocker,
 } from "@/lib/hackathons/account-deletion.server";
 import { hackathonStore } from "@/lib/hackathons/store.server";
+import { clearedClaimCookie } from "@/lib/coding-agent/claims.server";
 import { claimEmailInvites } from "@/lib/hackathons/teams.server";
 import {
   EmailTakenError,
@@ -225,6 +226,15 @@ async function sendNotice(
   if (!(await store.takeNotice(email, now))) return;
   const sent = await sendMail({ to: email, ...signUpNoticeMessage(state) });
   if (!sent.ok) console.warn(`auth: sign-up notice not sent (${sent.reason})`);
+}
+
+/** Signing out ends the account session and the Coding Agent's session
+ *  issued from it (lib/coding-agent/claims.server.ts). */
+function signedOutHeaders(): Headers {
+  const headers = new Headers();
+  headers.append("set-cookie", clearSessionCookie());
+  headers.append("set-cookie", clearedClaimCookie());
+  return headers;
 }
 
 export const Route = createFileRoute("/api/auth")({
@@ -413,7 +423,7 @@ export const Route = createFileRoute("/api/auth")({
           case "logout": {
             const token = readSessionToken(request);
             if (token) await store.endSession(token);
-            return Response.json({ ok: true }, { headers: { "set-cookie": clearSessionCookie() } });
+            return Response.json({ ok: true }, { headers: signedOutHeaders() });
           }
 
           case "forgot": {
@@ -515,10 +525,9 @@ export const Route = createFileRoute("/api/auth")({
             await store.remove(me.id, now);
             const token = readSessionToken(request);
             if (token) await store.endSession(token);
-            return Response.json(
-              { ok: true, deleted: true },
-              { headers: { "set-cookie": clearSessionCookie(), "cache-control": "no-store" } },
-            );
+            const headers = signedOutHeaders();
+            headers.set("cache-control", "no-store");
+            return Response.json({ ok: true, deleted: true }, { headers });
           }
         }
         return fail(400, "Unknown action.");

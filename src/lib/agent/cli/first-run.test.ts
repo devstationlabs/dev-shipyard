@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApprovalRequest } from "../orchestrator";
 import { CODING_AGENT_SYSTEM } from "../system-prompt";
+import { QIE_MAINNET_RPC_URLS, QIE_TESTNET_RPC_URLS } from "../../qie";
 import { VERSION } from "./args";
 import type { Terminal } from "./commands";
 import { LiveView } from "./live";
@@ -64,7 +65,7 @@ describe("a newer version at start", () => {
 describe("the permission prompt", () => {
   const request = (riskLevel: string): ApprovalRequest => ({
     tool: "run_shell",
-    input: { command: "curl -s https://rpc1mainnet.qie.digital/" },
+    input: { command: "curl -s https://rpc5mainnet.qie.digital/" },
     operation: "shell.write",
     resources: [],
     riskLevel,
@@ -96,13 +97,36 @@ describe("notes under a turn", () => {
   });
 });
 
+describe("what the agent says about the code it writes", () => {
+  it("never calls it audited, secure or safe for mainnet", () => {
+    expect(CODING_AGENT_SYSTEM).toContain(
+      'Never describe code you wrote, or a template, as "audited", "secure" or "safe for mainnet"',
+    );
+    expect(CODING_AGENT_SYSTEM).toContain("reviewed by AI, not independently audited");
+    expect(CODING_AGENT_SYSTEM).not.toMatch(/audited OpenZeppelin/i);
+  });
+});
+
 describe("what the agent knows about QIE", () => {
   it("has the real chain IDs and endpoints, and knows 5656 is another chain", () => {
-    expect(CODING_AGENT_SYSTEM).toContain("QIE Mainnet: chain ID 1990");
-    expect(CODING_AGENT_SYSTEM).toContain("https://rpc5mainnet.qie.digital");
-    expect(CODING_AGENT_SYSTEM).toContain("never use rpc6testnet");
-    expect(CODING_AGENT_SYSTEM).toContain("QIE Testnet: chain ID 1983");
+    expect(CODING_AGENT_SYSTEM).toContain("QIE Mainnet: chain ID 1990 (hex 0x7c6)");
+    expect(CODING_AGENT_SYSTEM).toContain("QIE Testnet: chain ID 1983 (hex 0x7bf)");
     expect(CODING_AGENT_SYSTEM).toContain("Chain ID 5656");
     expect(CODING_AGENT_SYSTEM).toContain("is not QIE Mainnet");
+  });
+
+  it("lists rpc5mainnet first, with rpc1 to rpc4 behind it", () => {
+    const mainnet = [5, 1, 2, 3, 4].map((n) => `https://rpc${n}mainnet.qie.digital/`);
+    expect<string[]>([...QIE_MAINNET_RPC_URLS]).toEqual(mainnet);
+    expect(CODING_AGENT_SYSTEM).toContain(`RPC in this order: ${mainnet.join(", ")}`);
+    // Where one URL fits, it is rpc5mainnet.
+    expect(CODING_AGENT_SYSTEM).toContain("use https://rpc5mainnet.qie.digital/ for mainnet");
+  });
+
+  it("lists rpc1 to rpc5 for testnet, never rpc6testnet", () => {
+    const testnet = [1, 2, 3, 4, 5].map((n) => `https://rpc${n}testnet.qie.digital/`);
+    expect<string[]>([...QIE_TESTNET_RPC_URLS]).toEqual(testnet);
+    expect(CODING_AGENT_SYSTEM).toContain(`RPC in this order: ${testnet.join(", ")}`);
+    expect(QIE_TESTNET_RPC_URLS.some((u) => u.includes("rpc6testnet"))).toBe(false);
   });
 });

@@ -12,13 +12,15 @@
 // server uses) it rewrites the request to /__ds_app/<path>, a path no static
 // file has, so it falls through to the server function, which takes the
 // prefix off again (src/lib/publish/serve.server.ts). Every other host (the
-// landing page, console, docs, hackathon, ide) is passed on untouched.
+// landing page, console, docs, hackathon, ide) is passed on untouched, but
+// roots.<root>, the Coding Agent's old site, is sent to console.<root>/agent.
 //
 // Netlify finds it by its folder (netlify/edge-functions, the default) and
 // routes it by the `config` below. Deliberately tiny: no dependencies, one
 // import of a file that itself imports nothing.
 
 import { edgeRewrite } from "../../src/lib/publish/sites.ts";
+import { rootsRedirect } from "../../src/lib/coding-agent/roots-redirect.ts";
 
 declare const Netlify: { env: { get(name: string): string | undefined } } | undefined;
 
@@ -33,8 +35,17 @@ function netlifyEnv(name: string): string | undefined {
   return typeof Netlify === "undefined" ? undefined : Netlify.env.get(name);
 }
 
-export default function appHosts(request: Request): URL | undefined {
-  const target = edgeRewrite(new URL(request.url), appsDomain());
+/** The root domain, for the old Coding Agent host (roots.<root>). */
+export function rootDomain(get: (name: string) => string | undefined = netlifyEnv): string {
+  return (get("VITE_ROOT_DOMAIN") ?? "").trim().toLowerCase() || "devstation.online";
+}
+
+export default function appHosts(request: Request): URL | Response | undefined {
+  const url = new URL(request.url);
+  // The Coding Agent's old site moved into the console (/agent).
+  const moved = rootsRedirect(url, rootDomain());
+  if (moved) return Response.redirect(moved, 301);
+  const target = edgeRewrite(url, appsDomain());
   // A URL is a rewrite (200, the address bar unchanged); undefined passes the
   // request on as if this function were not here.
   return target ? new URL(target, request.url) : undefined;

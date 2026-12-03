@@ -139,6 +139,10 @@ describe("the secrets guard, through the shell", () => {
       "cp secrets/id_rsa /tmp",
       "head server.key",
       "cat ~/.npmrc",
+      // The shell joins adjacent quoted pieces into one word.
+      "cat .en''v",
+      'cat .e"n"v',
+      "cat .\\env",
     ]) {
       expect(refusedForSecret(command)).not.toBeNull();
     }
@@ -194,5 +198,35 @@ describe("where the orchestrator may spawn a process", () => {
       .filter((spec) => spec === "./shell");
     expect(runtimeImports).toEqual([]);
     expect(source).not.toContain("runShell(");
+  });
+});
+
+describe("refusedForSecret, home directory and globs", () => {
+  it("refuses CLI logins and globbed secrets", () => {
+    for (const command of [
+      "cat ~/.claude/.credentials.json",
+      "cat ~/.codex/auth.json",
+      "cat ~/.config/gh/hosts.yml",
+      "cat ~/.netrc",
+      "cat ~/.docker/config.json",
+      "cat .e?v",
+      "cat .en*",
+      "cat ~/.ssh/config",
+    ]) {
+      expect(refusedForSecret(command)).not.toBeNull();
+    }
+    expect(refusedForSecret("cat src/*.ts")).toBeNull();
+  });
+});
+
+describe("the credentials guard and shell tests", () => {
+  it("lets file tests through and still catches patterns for secret files", async () => {
+    const { refusedForSecret } = await import("./executor");
+    expect(refusedForSecret("[ -d node_modules ] && echo yes")).toBeNull();
+    expect(refusedForSecret("if [[ -f out/index.html ]]; then ls out; fi")).toBeNull();
+    expect(refusedForSecret("test -d dist || mkdir dist")).toBeNull();
+    expect(refusedForSecret("cat .e[n]v")).not.toBeNull();
+    expect(refusedForSecret("cat .e?v")).not.toBeNull();
+    expect(refusedForSecret("cat .env")).not.toBeNull();
   });
 });

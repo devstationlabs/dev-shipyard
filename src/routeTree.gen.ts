@@ -26,6 +26,14 @@ import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as StatusRouteImport } from './routes/status'
+import { Route as AgentIndexRouteImport } from './routes/agent.index'
+import { Route as AgentAccountRouteImport } from './routes/agent.account'
+import { Route as AgentConnectionsRouteImport } from './routes/agent.connections'
+import { Route as AgentCookiesRouteImport } from './routes/agent.cookies'
+import { Route as AgentCreditsRouteImport } from './routes/agent.credits'
+import { Route as AgentFeedbackRouteImport } from './routes/agent.feedback'
+import { Route as AgentPublishRouteImport } from './routes/agent.publish'
+import { Route as AgentUpdatesRouteImport } from './routes/agent.updates'
 import { Route as ApiAccessRouteImport } from './routes/api.access'
 import { Route as ApiAccountRouteImport } from './routes/api.account'
 import { Route as ApiAiRouteImport } from './routes/api.ai'
@@ -102,6 +110,25 @@ import { Route as LearnTutorialIdRouteImport } from './routes/learn.$tutorialId'
 import { Route as RoutebookIndexRouteImport } from './routes/routebook.index'
 import { Route as RoutebookTxHashRouteImport } from './routes/routebook.$txHash'
 import { Route as RoutebookLabelsRouteImport } from './routes/routebook.labels'
+import { Route as AgentAdminAccessRouteImport } from './routes/agent.admin.access'
+import { Route as AgentAdminFeedbackRouteImport } from './routes/agent.admin.feedback'
+import { Route as AgentAdminLimitsRouteImport } from './routes/agent.admin.limits'
+import { Route as AgentAdminStatsRouteImport } from './routes/agent.admin.stats'
+import { Route as AgentAdminTemplatesRouteImport } from './routes/agent.admin.templates'
+import { Route as ApiAgentBillingRouteImport } from './routes/api.agent.billing'
+import { Route as ApiAgentConnectorsRouteImport } from './routes/api.agent.connectors'
+import { Route as ApiAgentCreditsRouteImport } from './routes/api.agent.credits'
+import { Route as ApiAgentFeedbackRouteImport } from './routes/api.agent.feedback'
+import { Route as ApiAgentHealthRouteImport } from './routes/api.agent.health'
+import { Route as ApiAgentMetricsRouteImport } from './routes/api.agent.metrics'
+import { Route as ApiAgentModelRouteImport } from './routes/api.agent.model'
+import { Route as ApiAgentPlanRouteImport } from './routes/api.agent.plan'
+import { Route as ApiAgentProjectsRouteImport } from './routes/api.agent.projects'
+import { Route as ApiAgentSessionRouteImport } from './routes/api.agent.session'
+import { Route as ApiAgentSitesRouteImport } from './routes/api.agent.sites'
+import { Route as ApiAgentTemplatesRouteImport } from './routes/api.agent.templates'
+import { Route as ApiAgentVersionRouteImport } from './routes/api.agent.version'
+import { Route as ApiAgentWorkspaceRouteImport } from './routes/api.agent.workspace'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api.github.callback'
 import { Route as ApiGithubPushRouteImport } from './routes/api.github.push'
 import { Route as DocsCliIndexRouteImport } from './routes/docs.cli.index'
@@ -136,12 +163,28 @@ import { Route as LaunchkitMarketplaceSellRouteImport } from './routes/launchkit
 import { Route as LaunchkitTemplatesIndexRouteImport } from './routes/launchkit.templates.index'
 import { Route as LaunchkitTemplatesIdRouteImport } from './routes/launchkit.templates.$id'
 import { Route as LaunchkitTemplatesSubmitRouteImport } from './routes/launchkit.templates.submit'
+import { Route as AgentStatsSharedTokenRouteImport } from './routes/agent.stats.shared.$token'
+import { Route as ApiAgentAdminAccessRouteImport } from './routes/api.agent.admin.access'
+import { Route as ApiAgentAdminFeedbackRouteImport } from './routes/api.agent.admin.feedback'
+import { Route as ApiAgentAdminLimitsRouteImport } from './routes/api.agent.admin.limits'
+import { Route as ApiAgentAdminStatsRouteImport } from './routes/api.agent.admin.stats'
+import { Route as ApiAgentAdminTemplatesRouteImport } from './routes/api.agent.admin.templates'
+import { Route as ApiAgentCronSandboxesRouteImport } from './routes/api.agent.cron.sandboxes'
+import { Route as ApiAgentGithubPushRouteImport } from './routes/api.agent.github.push'
+import { Route as ApiAgentModelHeartbeatRouteImport } from './routes/api.agent.model.heartbeat'
+import { Route as ApiAgentModelRelayRouteImport } from './routes/api.agent.model.relay'
+import { Route as ApiAgentModelTurnRouteImport } from './routes/api.agent.model.turn'
+import { Route as ApiAgentOauthProviderRouteImport } from './routes/api.agent.oauth.$provider'
+import { Route as ApiAgentPaymentsPaystackRouteImport } from './routes/api.agent.payments.paystack'
+import { Route as ApiAgentPaymentsStripeRouteImport } from './routes/api.agent.payments.stripe'
+import { Route as ApiAgentStatsSharedRouteImport } from './routes/api.agent.stats.shared'
 import { Route as ExplorerNetworkAddressHashRouteImport } from './routes/explorer.$network.address.$hash'
 import { Route as ExplorerNetworkBlockHeightRouteImport } from './routes/explorer.$network.block.$height'
 import { Route as ExplorerNetworkTokenHashRouteImport } from './routes/explorer.$network.token.$hash'
 import { Route as ExplorerNetworkTxHashRouteImport } from './routes/explorer.$network.tx.$hash'
 import { Route as HackathonsPProjectIdIndexRouteImport } from './routes/hackathons.p.$projectId.index'
 import { Route as HackathonsPProjectIdEditRouteImport } from './routes/hackathons.p.$projectId.edit'
+import { Route as ApiAgentOauthProviderCallbackRouteImport } from './routes/api.agent.oauth.$provider.callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -226,6 +269,46 @@ const StartRoute = StartRouteImport.update({
 const StatusRoute = StatusRouteImport.update({
   id: '/status',
   path: '/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentIndexRoute = AgentIndexRouteImport.update({
+  id: '/agent/',
+  path: '/agent/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentAccountRoute = AgentAccountRouteImport.update({
+  id: '/agent/account',
+  path: '/agent/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentConnectionsRoute = AgentConnectionsRouteImport.update({
+  id: '/agent/connections',
+  path: '/agent/connections',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentCookiesRoute = AgentCookiesRouteImport.update({
+  id: '/agent/cookies',
+  path: '/agent/cookies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentCreditsRoute = AgentCreditsRouteImport.update({
+  id: '/agent/credits',
+  path: '/agent/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentFeedbackRoute = AgentFeedbackRouteImport.update({
+  id: '/agent/feedback',
+  path: '/agent/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentPublishRoute = AgentPublishRouteImport.update({
+  id: '/agent/publish',
+  path: '/agent/publish',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentUpdatesRoute = AgentUpdatesRouteImport.update({
+  id: '/agent/updates',
+  path: '/agent/updates',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAccessRoute = ApiAccessRouteImport.update({
@@ -608,6 +691,101 @@ const RoutebookLabelsRoute = RoutebookLabelsRouteImport.update({
   path: '/routebook/labels',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgentAdminAccessRoute = AgentAdminAccessRouteImport.update({
+  id: '/agent/admin/access',
+  path: '/agent/admin/access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentAdminFeedbackRoute = AgentAdminFeedbackRouteImport.update({
+  id: '/agent/admin/feedback',
+  path: '/agent/admin/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentAdminLimitsRoute = AgentAdminLimitsRouteImport.update({
+  id: '/agent/admin/limits',
+  path: '/agent/admin/limits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentAdminStatsRoute = AgentAdminStatsRouteImport.update({
+  id: '/agent/admin/stats',
+  path: '/agent/admin/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentAdminTemplatesRoute = AgentAdminTemplatesRouteImport.update({
+  id: '/agent/admin/templates',
+  path: '/agent/admin/templates',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentBillingRoute = ApiAgentBillingRouteImport.update({
+  id: '/api/agent/billing',
+  path: '/api/agent/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentConnectorsRoute = ApiAgentConnectorsRouteImport.update({
+  id: '/api/agent/connectors',
+  path: '/api/agent/connectors',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentCreditsRoute = ApiAgentCreditsRouteImport.update({
+  id: '/api/agent/credits',
+  path: '/api/agent/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentFeedbackRoute = ApiAgentFeedbackRouteImport.update({
+  id: '/api/agent/feedback',
+  path: '/api/agent/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentHealthRoute = ApiAgentHealthRouteImport.update({
+  id: '/api/agent/health',
+  path: '/api/agent/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentMetricsRoute = ApiAgentMetricsRouteImport.update({
+  id: '/api/agent/metrics',
+  path: '/api/agent/metrics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentModelRoute = ApiAgentModelRouteImport.update({
+  id: '/api/agent/model',
+  path: '/api/agent/model',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentPlanRoute = ApiAgentPlanRouteImport.update({
+  id: '/api/agent/plan',
+  path: '/api/agent/plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentProjectsRoute = ApiAgentProjectsRouteImport.update({
+  id: '/api/agent/projects',
+  path: '/api/agent/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentSessionRoute = ApiAgentSessionRouteImport.update({
+  id: '/api/agent/session',
+  path: '/api/agent/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentSitesRoute = ApiAgentSitesRouteImport.update({
+  id: '/api/agent/sites',
+  path: '/api/agent/sites',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentTemplatesRoute = ApiAgentTemplatesRouteImport.update({
+  id: '/api/agent/templates',
+  path: '/api/agent/templates',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentVersionRoute = ApiAgentVersionRouteImport.update({
+  id: '/api/agent/version',
+  path: '/api/agent/version',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentWorkspaceRoute = ApiAgentWorkspaceRouteImport.update({
+  id: '/api/agent/workspace',
+  path: '/api/agent/workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiGithubCallbackRoute = ApiGithubCallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
@@ -784,6 +962,82 @@ const LaunchkitTemplatesSubmitRoute =
     path: '/launchkit/templates/submit',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AgentStatsSharedTokenRoute = AgentStatsSharedTokenRouteImport.update({
+  id: '/agent/stats/shared/$token',
+  path: '/agent/stats/shared/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentAdminAccessRoute = ApiAgentAdminAccessRouteImport.update({
+  id: '/api/agent/admin/access',
+  path: '/api/agent/admin/access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentAdminFeedbackRoute = ApiAgentAdminFeedbackRouteImport.update({
+  id: '/api/agent/admin/feedback',
+  path: '/api/agent/admin/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentAdminLimitsRoute = ApiAgentAdminLimitsRouteImport.update({
+  id: '/api/agent/admin/limits',
+  path: '/api/agent/admin/limits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentAdminStatsRoute = ApiAgentAdminStatsRouteImport.update({
+  id: '/api/agent/admin/stats',
+  path: '/api/agent/admin/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentAdminTemplatesRoute = ApiAgentAdminTemplatesRouteImport.update({
+  id: '/api/agent/admin/templates',
+  path: '/api/agent/admin/templates',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentCronSandboxesRoute = ApiAgentCronSandboxesRouteImport.update({
+  id: '/api/agent/cron/sandboxes',
+  path: '/api/agent/cron/sandboxes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentGithubPushRoute = ApiAgentGithubPushRouteImport.update({
+  id: '/api/agent/github/push',
+  path: '/api/agent/github/push',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentModelHeartbeatRoute = ApiAgentModelHeartbeatRouteImport.update({
+  id: '/heartbeat',
+  path: '/heartbeat',
+  getParentRoute: () => ApiAgentModelRoute,
+} as any)
+const ApiAgentModelRelayRoute = ApiAgentModelRelayRouteImport.update({
+  id: '/relay',
+  path: '/relay',
+  getParentRoute: () => ApiAgentModelRoute,
+} as any)
+const ApiAgentModelTurnRoute = ApiAgentModelTurnRouteImport.update({
+  id: '/turn',
+  path: '/turn',
+  getParentRoute: () => ApiAgentModelRoute,
+} as any)
+const ApiAgentOauthProviderRoute = ApiAgentOauthProviderRouteImport.update({
+  id: '/api/agent/oauth/$provider',
+  path: '/api/agent/oauth/$provider',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentPaymentsPaystackRoute =
+  ApiAgentPaymentsPaystackRouteImport.update({
+    id: '/api/agent/payments/paystack',
+    path: '/api/agent/payments/paystack',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAgentPaymentsStripeRoute = ApiAgentPaymentsStripeRouteImport.update({
+  id: '/api/agent/payments/stripe',
+  path: '/api/agent/payments/stripe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentStatsSharedRoute = ApiAgentStatsSharedRouteImport.update({
+  id: '/api/agent/stats/shared',
+  path: '/api/agent/stats/shared',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExplorerNetworkAddressHashRoute =
   ExplorerNetworkAddressHashRouteImport.update({
     id: '/address/$hash',
@@ -819,6 +1073,12 @@ const HackathonsPProjectIdEditRoute =
     path: '/p/$projectId/edit',
     getParentRoute: () => HackathonsRoute,
   } as any)
+const ApiAgentOauthProviderCallbackRoute =
+  ApiAgentOauthProviderCallbackRouteImport.update({
+    id: '/callback',
+    path: '/callback',
+    getParentRoute: () => ApiAgentOauthProviderRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -838,6 +1098,13 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
+  '/agent/account': typeof AgentAccountRoute
+  '/agent/connections': typeof AgentConnectionsRoute
+  '/agent/cookies': typeof AgentCookiesRoute
+  '/agent/credits': typeof AgentCreditsRoute
+  '/agent/feedback': typeof AgentFeedbackRoute
+  '/agent/publish': typeof AgentPublishRoute
+  '/agent/updates': typeof AgentUpdatesRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/ai': typeof ApiAiRoute
@@ -908,12 +1175,32 @@ export interface FileRoutesByFullPath {
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
+  '/agent/': typeof AgentIndexRoute
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
   '/hackathons/': typeof HackathonsIndexRoute
   '/launchkit/': typeof LaunchkitIndexRoute
   '/learn/': typeof LearnIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
+  '/agent/admin/access': typeof AgentAdminAccessRoute
+  '/agent/admin/feedback': typeof AgentAdminFeedbackRoute
+  '/agent/admin/limits': typeof AgentAdminLimitsRoute
+  '/agent/admin/stats': typeof AgentAdminStatsRoute
+  '/agent/admin/templates': typeof AgentAdminTemplatesRoute
+  '/api/agent/billing': typeof ApiAgentBillingRoute
+  '/api/agent/connectors': typeof ApiAgentConnectorsRoute
+  '/api/agent/credits': typeof ApiAgentCreditsRoute
+  '/api/agent/feedback': typeof ApiAgentFeedbackRoute
+  '/api/agent/health': typeof ApiAgentHealthRoute
+  '/api/agent/metrics': typeof ApiAgentMetricsRoute
+  '/api/agent/model': typeof ApiAgentModelRouteWithChildren
+  '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/projects': typeof ApiAgentProjectsRoute
+  '/api/agent/session': typeof ApiAgentSessionRoute
+  '/api/agent/sites': typeof ApiAgentSitesRoute
+  '/api/agent/templates': typeof ApiAgentTemplatesRoute
+  '/api/agent/version': typeof ApiAgentVersionRoute
+  '/api/agent/workspace': typeof ApiAgentWorkspaceRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
   '/docs/cli/install': typeof DocsCliInstallRoute
@@ -948,12 +1235,28 @@ export interface FileRoutesByFullPath {
   '/launchkit/apps/': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace/': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates/': typeof LaunchkitTemplatesIndexRoute
+  '/agent/stats/shared/$token': typeof AgentStatsSharedTokenRoute
+  '/api/agent/admin/access': typeof ApiAgentAdminAccessRoute
+  '/api/agent/admin/feedback': typeof ApiAgentAdminFeedbackRoute
+  '/api/agent/admin/limits': typeof ApiAgentAdminLimitsRoute
+  '/api/agent/admin/stats': typeof ApiAgentAdminStatsRoute
+  '/api/agent/admin/templates': typeof ApiAgentAdminTemplatesRoute
+  '/api/agent/cron/sandboxes': typeof ApiAgentCronSandboxesRoute
+  '/api/agent/github/push': typeof ApiAgentGithubPushRoute
+  '/api/agent/model/heartbeat': typeof ApiAgentModelHeartbeatRoute
+  '/api/agent/model/relay': typeof ApiAgentModelRelayRoute
+  '/api/agent/model/turn': typeof ApiAgentModelTurnRoute
+  '/api/agent/oauth/$provider': typeof ApiAgentOauthProviderRouteWithChildren
+  '/api/agent/payments/paystack': typeof ApiAgentPaymentsPaystackRoute
+  '/api/agent/payments/stripe': typeof ApiAgentPaymentsStripeRoute
+  '/api/agent/stats/shared': typeof ApiAgentStatsSharedRoute
   '/explorer/$network/address/$hash': typeof ExplorerNetworkAddressHashRoute
   '/explorer/$network/block/$height': typeof ExplorerNetworkBlockHeightRoute
   '/explorer/$network/token/$hash': typeof ExplorerNetworkTokenHashRoute
   '/explorer/$network/tx/$hash': typeof ExplorerNetworkTxHashRoute
   '/hackathons/p/$projectId/edit': typeof HackathonsPProjectIdEditRoute
   '/hackathons/p/$projectId/': typeof HackathonsPProjectIdIndexRoute
+  '/api/agent/oauth/$provider/callback': typeof ApiAgentOauthProviderCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -970,6 +1273,13 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
+  '/agent/account': typeof AgentAccountRoute
+  '/agent/connections': typeof AgentConnectionsRoute
+  '/agent/cookies': typeof AgentCookiesRoute
+  '/agent/credits': typeof AgentCreditsRoute
+  '/agent/feedback': typeof AgentFeedbackRoute
+  '/agent/publish': typeof AgentPublishRoute
+  '/agent/updates': typeof AgentUpdatesRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/ai': typeof ApiAiRoute
@@ -1038,12 +1348,32 @@ export interface FileRoutesByTo {
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
+  '/agent': typeof AgentIndexRoute
   '/docs': typeof DocsIndexRoute
   '/explorer': typeof ExplorerIndexRoute
   '/hackathons': typeof HackathonsIndexRoute
   '/launchkit': typeof LaunchkitIndexRoute
   '/learn': typeof LearnIndexRoute
   '/routebook': typeof RoutebookIndexRoute
+  '/agent/admin/access': typeof AgentAdminAccessRoute
+  '/agent/admin/feedback': typeof AgentAdminFeedbackRoute
+  '/agent/admin/limits': typeof AgentAdminLimitsRoute
+  '/agent/admin/stats': typeof AgentAdminStatsRoute
+  '/agent/admin/templates': typeof AgentAdminTemplatesRoute
+  '/api/agent/billing': typeof ApiAgentBillingRoute
+  '/api/agent/connectors': typeof ApiAgentConnectorsRoute
+  '/api/agent/credits': typeof ApiAgentCreditsRoute
+  '/api/agent/feedback': typeof ApiAgentFeedbackRoute
+  '/api/agent/health': typeof ApiAgentHealthRoute
+  '/api/agent/metrics': typeof ApiAgentMetricsRoute
+  '/api/agent/model': typeof ApiAgentModelRouteWithChildren
+  '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/projects': typeof ApiAgentProjectsRoute
+  '/api/agent/session': typeof ApiAgentSessionRoute
+  '/api/agent/sites': typeof ApiAgentSitesRoute
+  '/api/agent/templates': typeof ApiAgentTemplatesRoute
+  '/api/agent/version': typeof ApiAgentVersionRoute
+  '/api/agent/workspace': typeof ApiAgentWorkspaceRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
   '/docs/cli/install': typeof DocsCliInstallRoute
@@ -1078,12 +1408,28 @@ export interface FileRoutesByTo {
   '/launchkit/apps': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates': typeof LaunchkitTemplatesIndexRoute
+  '/agent/stats/shared/$token': typeof AgentStatsSharedTokenRoute
+  '/api/agent/admin/access': typeof ApiAgentAdminAccessRoute
+  '/api/agent/admin/feedback': typeof ApiAgentAdminFeedbackRoute
+  '/api/agent/admin/limits': typeof ApiAgentAdminLimitsRoute
+  '/api/agent/admin/stats': typeof ApiAgentAdminStatsRoute
+  '/api/agent/admin/templates': typeof ApiAgentAdminTemplatesRoute
+  '/api/agent/cron/sandboxes': typeof ApiAgentCronSandboxesRoute
+  '/api/agent/github/push': typeof ApiAgentGithubPushRoute
+  '/api/agent/model/heartbeat': typeof ApiAgentModelHeartbeatRoute
+  '/api/agent/model/relay': typeof ApiAgentModelRelayRoute
+  '/api/agent/model/turn': typeof ApiAgentModelTurnRoute
+  '/api/agent/oauth/$provider': typeof ApiAgentOauthProviderRouteWithChildren
+  '/api/agent/payments/paystack': typeof ApiAgentPaymentsPaystackRoute
+  '/api/agent/payments/stripe': typeof ApiAgentPaymentsStripeRoute
+  '/api/agent/stats/shared': typeof ApiAgentStatsSharedRoute
   '/explorer/$network/address/$hash': typeof ExplorerNetworkAddressHashRoute
   '/explorer/$network/block/$height': typeof ExplorerNetworkBlockHeightRoute
   '/explorer/$network/token/$hash': typeof ExplorerNetworkTokenHashRoute
   '/explorer/$network/tx/$hash': typeof ExplorerNetworkTxHashRoute
   '/hackathons/p/$projectId/edit': typeof HackathonsPProjectIdEditRoute
   '/hackathons/p/$projectId': typeof HackathonsPProjectIdIndexRoute
+  '/api/agent/oauth/$provider/callback': typeof ApiAgentOauthProviderCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1104,6 +1450,13 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
+  '/agent/account': typeof AgentAccountRoute
+  '/agent/connections': typeof AgentConnectionsRoute
+  '/agent/cookies': typeof AgentCookiesRoute
+  '/agent/credits': typeof AgentCreditsRoute
+  '/agent/feedback': typeof AgentFeedbackRoute
+  '/agent/publish': typeof AgentPublishRoute
+  '/agent/updates': typeof AgentUpdatesRoute
   '/api/access': typeof ApiAccessRoute
   '/api/account': typeof ApiAccountRoute
   '/api/ai': typeof ApiAiRoute
@@ -1174,12 +1527,32 @@ export interface FileRoutesById {
   '/learn/$tutorialId': typeof LearnTutorialIdRoute
   '/routebook/$txHash': typeof RoutebookTxHashRoute
   '/routebook/labels': typeof RoutebookLabelsRoute
+  '/agent/': typeof AgentIndexRoute
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
   '/hackathons/': typeof HackathonsIndexRoute
   '/launchkit/': typeof LaunchkitIndexRoute
   '/learn/': typeof LearnIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
+  '/agent/admin/access': typeof AgentAdminAccessRoute
+  '/agent/admin/feedback': typeof AgentAdminFeedbackRoute
+  '/agent/admin/limits': typeof AgentAdminLimitsRoute
+  '/agent/admin/stats': typeof AgentAdminStatsRoute
+  '/agent/admin/templates': typeof AgentAdminTemplatesRoute
+  '/api/agent/billing': typeof ApiAgentBillingRoute
+  '/api/agent/connectors': typeof ApiAgentConnectorsRoute
+  '/api/agent/credits': typeof ApiAgentCreditsRoute
+  '/api/agent/feedback': typeof ApiAgentFeedbackRoute
+  '/api/agent/health': typeof ApiAgentHealthRoute
+  '/api/agent/metrics': typeof ApiAgentMetricsRoute
+  '/api/agent/model': typeof ApiAgentModelRouteWithChildren
+  '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/projects': typeof ApiAgentProjectsRoute
+  '/api/agent/session': typeof ApiAgentSessionRoute
+  '/api/agent/sites': typeof ApiAgentSitesRoute
+  '/api/agent/templates': typeof ApiAgentTemplatesRoute
+  '/api/agent/version': typeof ApiAgentVersionRoute
+  '/api/agent/workspace': typeof ApiAgentWorkspaceRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
   '/docs/cli/install': typeof DocsCliInstallRoute
@@ -1214,12 +1587,28 @@ export interface FileRoutesById {
   '/launchkit/apps/': typeof LaunchkitAppsIndexRoute
   '/launchkit/marketplace/': typeof LaunchkitMarketplaceIndexRoute
   '/launchkit/templates/': typeof LaunchkitTemplatesIndexRoute
+  '/agent/stats/shared/$token': typeof AgentStatsSharedTokenRoute
+  '/api/agent/admin/access': typeof ApiAgentAdminAccessRoute
+  '/api/agent/admin/feedback': typeof ApiAgentAdminFeedbackRoute
+  '/api/agent/admin/limits': typeof ApiAgentAdminLimitsRoute
+  '/api/agent/admin/stats': typeof ApiAgentAdminStatsRoute
+  '/api/agent/admin/templates': typeof ApiAgentAdminTemplatesRoute
+  '/api/agent/cron/sandboxes': typeof ApiAgentCronSandboxesRoute
+  '/api/agent/github/push': typeof ApiAgentGithubPushRoute
+  '/api/agent/model/heartbeat': typeof ApiAgentModelHeartbeatRoute
+  '/api/agent/model/relay': typeof ApiAgentModelRelayRoute
+  '/api/agent/model/turn': typeof ApiAgentModelTurnRoute
+  '/api/agent/oauth/$provider': typeof ApiAgentOauthProviderRouteWithChildren
+  '/api/agent/payments/paystack': typeof ApiAgentPaymentsPaystackRoute
+  '/api/agent/payments/stripe': typeof ApiAgentPaymentsStripeRoute
+  '/api/agent/stats/shared': typeof ApiAgentStatsSharedRoute
   '/explorer/$network/address/$hash': typeof ExplorerNetworkAddressHashRoute
   '/explorer/$network/block/$height': typeof ExplorerNetworkBlockHeightRoute
   '/explorer/$network/token/$hash': typeof ExplorerNetworkTokenHashRoute
   '/explorer/$network/tx/$hash': typeof ExplorerNetworkTxHashRoute
   '/hackathons/p/$projectId/edit': typeof HackathonsPProjectIdEditRoute
   '/hackathons/p/$projectId/': typeof HackathonsPProjectIdIndexRoute
+  '/api/agent/oauth/$provider/callback': typeof ApiAgentOauthProviderCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1241,6 +1630,13 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/status'
+    | '/agent/account'
+    | '/agent/connections'
+    | '/agent/cookies'
+    | '/agent/credits'
+    | '/agent/feedback'
+    | '/agent/publish'
+    | '/agent/updates'
     | '/api/access'
     | '/api/account'
     | '/api/ai'
@@ -1311,12 +1707,32 @@ export interface FileRouteTypes {
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
+    | '/agent/'
     | '/docs/'
     | '/explorer/'
     | '/hackathons/'
     | '/launchkit/'
     | '/learn/'
     | '/routebook/'
+    | '/agent/admin/access'
+    | '/agent/admin/feedback'
+    | '/agent/admin/limits'
+    | '/agent/admin/stats'
+    | '/agent/admin/templates'
+    | '/api/agent/billing'
+    | '/api/agent/connectors'
+    | '/api/agent/credits'
+    | '/api/agent/feedback'
+    | '/api/agent/health'
+    | '/api/agent/metrics'
+    | '/api/agent/model'
+    | '/api/agent/plan'
+    | '/api/agent/projects'
+    | '/api/agent/session'
+    | '/api/agent/sites'
+    | '/api/agent/templates'
+    | '/api/agent/version'
+    | '/api/agent/workspace'
     | '/api/github/callback'
     | '/api/github/push'
     | '/docs/cli/install'
@@ -1351,12 +1767,28 @@ export interface FileRouteTypes {
     | '/launchkit/apps/'
     | '/launchkit/marketplace/'
     | '/launchkit/templates/'
+    | '/agent/stats/shared/$token'
+    | '/api/agent/admin/access'
+    | '/api/agent/admin/feedback'
+    | '/api/agent/admin/limits'
+    | '/api/agent/admin/stats'
+    | '/api/agent/admin/templates'
+    | '/api/agent/cron/sandboxes'
+    | '/api/agent/github/push'
+    | '/api/agent/model/heartbeat'
+    | '/api/agent/model/relay'
+    | '/api/agent/model/turn'
+    | '/api/agent/oauth/$provider'
+    | '/api/agent/payments/paystack'
+    | '/api/agent/payments/stripe'
+    | '/api/agent/stats/shared'
     | '/explorer/$network/address/$hash'
     | '/explorer/$network/block/$height'
     | '/explorer/$network/token/$hash'
     | '/explorer/$network/tx/$hash'
     | '/hackathons/p/$projectId/edit'
     | '/hackathons/p/$projectId/'
+    | '/api/agent/oauth/$provider/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1373,6 +1805,13 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/status'
+    | '/agent/account'
+    | '/agent/connections'
+    | '/agent/cookies'
+    | '/agent/credits'
+    | '/agent/feedback'
+    | '/agent/publish'
+    | '/agent/updates'
     | '/api/access'
     | '/api/account'
     | '/api/ai'
@@ -1441,12 +1880,32 @@ export interface FileRouteTypes {
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
+    | '/agent'
     | '/docs'
     | '/explorer'
     | '/hackathons'
     | '/launchkit'
     | '/learn'
     | '/routebook'
+    | '/agent/admin/access'
+    | '/agent/admin/feedback'
+    | '/agent/admin/limits'
+    | '/agent/admin/stats'
+    | '/agent/admin/templates'
+    | '/api/agent/billing'
+    | '/api/agent/connectors'
+    | '/api/agent/credits'
+    | '/api/agent/feedback'
+    | '/api/agent/health'
+    | '/api/agent/metrics'
+    | '/api/agent/model'
+    | '/api/agent/plan'
+    | '/api/agent/projects'
+    | '/api/agent/session'
+    | '/api/agent/sites'
+    | '/api/agent/templates'
+    | '/api/agent/version'
+    | '/api/agent/workspace'
     | '/api/github/callback'
     | '/api/github/push'
     | '/docs/cli/install'
@@ -1481,12 +1940,28 @@ export interface FileRouteTypes {
     | '/launchkit/apps'
     | '/launchkit/marketplace'
     | '/launchkit/templates'
+    | '/agent/stats/shared/$token'
+    | '/api/agent/admin/access'
+    | '/api/agent/admin/feedback'
+    | '/api/agent/admin/limits'
+    | '/api/agent/admin/stats'
+    | '/api/agent/admin/templates'
+    | '/api/agent/cron/sandboxes'
+    | '/api/agent/github/push'
+    | '/api/agent/model/heartbeat'
+    | '/api/agent/model/relay'
+    | '/api/agent/model/turn'
+    | '/api/agent/oauth/$provider'
+    | '/api/agent/payments/paystack'
+    | '/api/agent/payments/stripe'
+    | '/api/agent/stats/shared'
     | '/explorer/$network/address/$hash'
     | '/explorer/$network/block/$height'
     | '/explorer/$network/token/$hash'
     | '/explorer/$network/tx/$hash'
     | '/hackathons/p/$projectId/edit'
     | '/hackathons/p/$projectId'
+    | '/api/agent/oauth/$provider/callback'
   id:
     | '__root__'
     | '/'
@@ -1506,6 +1981,13 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/status'
+    | '/agent/account'
+    | '/agent/connections'
+    | '/agent/cookies'
+    | '/agent/credits'
+    | '/agent/feedback'
+    | '/agent/publish'
+    | '/agent/updates'
     | '/api/access'
     | '/api/account'
     | '/api/ai'
@@ -1576,12 +2058,32 @@ export interface FileRouteTypes {
     | '/learn/$tutorialId'
     | '/routebook/$txHash'
     | '/routebook/labels'
+    | '/agent/'
     | '/docs/'
     | '/explorer/'
     | '/hackathons/'
     | '/launchkit/'
     | '/learn/'
     | '/routebook/'
+    | '/agent/admin/access'
+    | '/agent/admin/feedback'
+    | '/agent/admin/limits'
+    | '/agent/admin/stats'
+    | '/agent/admin/templates'
+    | '/api/agent/billing'
+    | '/api/agent/connectors'
+    | '/api/agent/credits'
+    | '/api/agent/feedback'
+    | '/api/agent/health'
+    | '/api/agent/metrics'
+    | '/api/agent/model'
+    | '/api/agent/plan'
+    | '/api/agent/projects'
+    | '/api/agent/session'
+    | '/api/agent/sites'
+    | '/api/agent/templates'
+    | '/api/agent/version'
+    | '/api/agent/workspace'
     | '/api/github/callback'
     | '/api/github/push'
     | '/docs/cli/install'
@@ -1616,12 +2118,28 @@ export interface FileRouteTypes {
     | '/launchkit/apps/'
     | '/launchkit/marketplace/'
     | '/launchkit/templates/'
+    | '/agent/stats/shared/$token'
+    | '/api/agent/admin/access'
+    | '/api/agent/admin/feedback'
+    | '/api/agent/admin/limits'
+    | '/api/agent/admin/stats'
+    | '/api/agent/admin/templates'
+    | '/api/agent/cron/sandboxes'
+    | '/api/agent/github/push'
+    | '/api/agent/model/heartbeat'
+    | '/api/agent/model/relay'
+    | '/api/agent/model/turn'
+    | '/api/agent/oauth/$provider'
+    | '/api/agent/payments/paystack'
+    | '/api/agent/payments/stripe'
+    | '/api/agent/stats/shared'
     | '/explorer/$network/address/$hash'
     | '/explorer/$network/block/$height'
     | '/explorer/$network/token/$hash'
     | '/explorer/$network/tx/$hash'
     | '/hackathons/p/$projectId/edit'
     | '/hackathons/p/$projectId/'
+    | '/api/agent/oauth/$provider/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1642,6 +2160,13 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartRoute: typeof StartRoute
   StatusRoute: typeof StatusRoute
+  AgentAccountRoute: typeof AgentAccountRoute
+  AgentConnectionsRoute: typeof AgentConnectionsRoute
+  AgentCookiesRoute: typeof AgentCookiesRoute
+  AgentCreditsRoute: typeof AgentCreditsRoute
+  AgentFeedbackRoute: typeof AgentFeedbackRoute
+  AgentPublishRoute: typeof AgentPublishRoute
+  AgentUpdatesRoute: typeof AgentUpdatesRoute
   ApiAccessRoute: typeof ApiAccessRoute
   ApiAccountRoute: typeof ApiAccountRoute
   ApiAiRoute: typeof ApiAiRoute
@@ -1678,14 +2203,46 @@ export interface RootRouteChildren {
   LearnTutorialIdRoute: typeof LearnTutorialIdRoute
   RoutebookTxHashRoute: typeof RoutebookTxHashRoute
   RoutebookLabelsRoute: typeof RoutebookLabelsRoute
+  AgentIndexRoute: typeof AgentIndexRoute
   LaunchkitIndexRoute: typeof LaunchkitIndexRoute
   LearnIndexRoute: typeof LearnIndexRoute
   RoutebookIndexRoute: typeof RoutebookIndexRoute
+  AgentAdminAccessRoute: typeof AgentAdminAccessRoute
+  AgentAdminFeedbackRoute: typeof AgentAdminFeedbackRoute
+  AgentAdminLimitsRoute: typeof AgentAdminLimitsRoute
+  AgentAdminStatsRoute: typeof AgentAdminStatsRoute
+  AgentAdminTemplatesRoute: typeof AgentAdminTemplatesRoute
+  ApiAgentBillingRoute: typeof ApiAgentBillingRoute
+  ApiAgentConnectorsRoute: typeof ApiAgentConnectorsRoute
+  ApiAgentCreditsRoute: typeof ApiAgentCreditsRoute
+  ApiAgentFeedbackRoute: typeof ApiAgentFeedbackRoute
+  ApiAgentHealthRoute: typeof ApiAgentHealthRoute
+  ApiAgentMetricsRoute: typeof ApiAgentMetricsRoute
+  ApiAgentModelRoute: typeof ApiAgentModelRouteWithChildren
+  ApiAgentPlanRoute: typeof ApiAgentPlanRoute
+  ApiAgentProjectsRoute: typeof ApiAgentProjectsRoute
+  ApiAgentSessionRoute: typeof ApiAgentSessionRoute
+  ApiAgentSitesRoute: typeof ApiAgentSitesRoute
+  ApiAgentTemplatesRoute: typeof ApiAgentTemplatesRoute
+  ApiAgentVersionRoute: typeof ApiAgentVersionRoute
+  ApiAgentWorkspaceRoute: typeof ApiAgentWorkspaceRoute
   LaunchkitAppsIdRoute: typeof LaunchkitAppsIdRoute
   LaunchkitTemplatesIdRoute: typeof LaunchkitTemplatesIdRoute
   LaunchkitTemplatesSubmitRoute: typeof LaunchkitTemplatesSubmitRoute
   LaunchkitAppsIndexRoute: typeof LaunchkitAppsIndexRoute
   LaunchkitTemplatesIndexRoute: typeof LaunchkitTemplatesIndexRoute
+  AgentStatsSharedTokenRoute: typeof AgentStatsSharedTokenRoute
+  ApiAgentAdminAccessRoute: typeof ApiAgentAdminAccessRoute
+  ApiAgentAdminFeedbackRoute: typeof ApiAgentAdminFeedbackRoute
+  ApiAgentAdminLimitsRoute: typeof ApiAgentAdminLimitsRoute
+  ApiAgentAdminStatsRoute: typeof ApiAgentAdminStatsRoute
+  ApiAgentAdminTemplatesRoute: typeof ApiAgentAdminTemplatesRoute
+  ApiAgentCronSandboxesRoute: typeof ApiAgentCronSandboxesRoute
+  ApiAgentGithubPushRoute: typeof ApiAgentGithubPushRoute
+  ApiAgentOauthProviderRoute: typeof ApiAgentOauthProviderRouteWithChildren
+  ApiAgentPaymentsPaystackRoute: typeof ApiAgentPaymentsPaystackRoute
+  ApiAgentPaymentsStripeRoute: typeof ApiAgentPaymentsStripeRoute
+  ApiAgentStatsSharedRoute: typeof ApiAgentStatsSharedRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1807,6 +2364,62 @@ declare module '@tanstack/react-router' {
       path: '/status'
       fullPath: '/status'
       preLoaderRoute: typeof StatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/': {
+      id: '/agent/'
+      path: '/agent'
+      fullPath: '/agent/'
+      preLoaderRoute: typeof AgentIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/account': {
+      id: '/agent/account'
+      path: '/agent/account'
+      fullPath: '/agent/account'
+      preLoaderRoute: typeof AgentAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/connections': {
+      id: '/agent/connections'
+      path: '/agent/connections'
+      fullPath: '/agent/connections'
+      preLoaderRoute: typeof AgentConnectionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/cookies': {
+      id: '/agent/cookies'
+      path: '/agent/cookies'
+      fullPath: '/agent/cookies'
+      preLoaderRoute: typeof AgentCookiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/credits': {
+      id: '/agent/credits'
+      path: '/agent/credits'
+      fullPath: '/agent/credits'
+      preLoaderRoute: typeof AgentCreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/feedback': {
+      id: '/agent/feedback'
+      path: '/agent/feedback'
+      fullPath: '/agent/feedback'
+      preLoaderRoute: typeof AgentFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/publish': {
+      id: '/agent/publish'
+      path: '/agent/publish'
+      fullPath: '/agent/publish'
+      preLoaderRoute: typeof AgentPublishRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/updates': {
+      id: '/agent/updates'
+      path: '/agent/updates'
+      fullPath: '/agent/updates'
+      preLoaderRoute: typeof AgentUpdatesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/access': {
@@ -2341,6 +2954,139 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RoutebookLabelsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agent/admin/access': {
+      id: '/agent/admin/access'
+      path: '/agent/admin/access'
+      fullPath: '/agent/admin/access'
+      preLoaderRoute: typeof AgentAdminAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/admin/feedback': {
+      id: '/agent/admin/feedback'
+      path: '/agent/admin/feedback'
+      fullPath: '/agent/admin/feedback'
+      preLoaderRoute: typeof AgentAdminFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/admin/limits': {
+      id: '/agent/admin/limits'
+      path: '/agent/admin/limits'
+      fullPath: '/agent/admin/limits'
+      preLoaderRoute: typeof AgentAdminLimitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/admin/stats': {
+      id: '/agent/admin/stats'
+      path: '/agent/admin/stats'
+      fullPath: '/agent/admin/stats'
+      preLoaderRoute: typeof AgentAdminStatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent/admin/templates': {
+      id: '/agent/admin/templates'
+      path: '/agent/admin/templates'
+      fullPath: '/agent/admin/templates'
+      preLoaderRoute: typeof AgentAdminTemplatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/billing': {
+      id: '/api/agent/billing'
+      path: '/api/agent/billing'
+      fullPath: '/api/agent/billing'
+      preLoaderRoute: typeof ApiAgentBillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/connectors': {
+      id: '/api/agent/connectors'
+      path: '/api/agent/connectors'
+      fullPath: '/api/agent/connectors'
+      preLoaderRoute: typeof ApiAgentConnectorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/credits': {
+      id: '/api/agent/credits'
+      path: '/api/agent/credits'
+      fullPath: '/api/agent/credits'
+      preLoaderRoute: typeof ApiAgentCreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/feedback': {
+      id: '/api/agent/feedback'
+      path: '/api/agent/feedback'
+      fullPath: '/api/agent/feedback'
+      preLoaderRoute: typeof ApiAgentFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/health': {
+      id: '/api/agent/health'
+      path: '/api/agent/health'
+      fullPath: '/api/agent/health'
+      preLoaderRoute: typeof ApiAgentHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/metrics': {
+      id: '/api/agent/metrics'
+      path: '/api/agent/metrics'
+      fullPath: '/api/agent/metrics'
+      preLoaderRoute: typeof ApiAgentMetricsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/model': {
+      id: '/api/agent/model'
+      path: '/api/agent/model'
+      fullPath: '/api/agent/model'
+      preLoaderRoute: typeof ApiAgentModelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/plan': {
+      id: '/api/agent/plan'
+      path: '/api/agent/plan'
+      fullPath: '/api/agent/plan'
+      preLoaderRoute: typeof ApiAgentPlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/projects': {
+      id: '/api/agent/projects'
+      path: '/api/agent/projects'
+      fullPath: '/api/agent/projects'
+      preLoaderRoute: typeof ApiAgentProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/session': {
+      id: '/api/agent/session'
+      path: '/api/agent/session'
+      fullPath: '/api/agent/session'
+      preLoaderRoute: typeof ApiAgentSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/sites': {
+      id: '/api/agent/sites'
+      path: '/api/agent/sites'
+      fullPath: '/api/agent/sites'
+      preLoaderRoute: typeof ApiAgentSitesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/templates': {
+      id: '/api/agent/templates'
+      path: '/api/agent/templates'
+      fullPath: '/api/agent/templates'
+      preLoaderRoute: typeof ApiAgentTemplatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/version': {
+      id: '/api/agent/version'
+      path: '/api/agent/version'
+      fullPath: '/api/agent/version'
+      preLoaderRoute: typeof ApiAgentVersionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/workspace': {
+      id: '/api/agent/workspace'
+      path: '/api/agent/workspace'
+      fullPath: '/api/agent/workspace'
+      preLoaderRoute: typeof ApiAgentWorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/github/callback': {
       id: '/api/github/callback'
       path: '/callback'
@@ -2579,6 +3325,111 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LaunchkitTemplatesSubmitRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agent/stats/shared/$token': {
+      id: '/agent/stats/shared/$token'
+      path: '/agent/stats/shared/$token'
+      fullPath: '/agent/stats/shared/$token'
+      preLoaderRoute: typeof AgentStatsSharedTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/admin/access': {
+      id: '/api/agent/admin/access'
+      path: '/api/agent/admin/access'
+      fullPath: '/api/agent/admin/access'
+      preLoaderRoute: typeof ApiAgentAdminAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/admin/feedback': {
+      id: '/api/agent/admin/feedback'
+      path: '/api/agent/admin/feedback'
+      fullPath: '/api/agent/admin/feedback'
+      preLoaderRoute: typeof ApiAgentAdminFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/admin/limits': {
+      id: '/api/agent/admin/limits'
+      path: '/api/agent/admin/limits'
+      fullPath: '/api/agent/admin/limits'
+      preLoaderRoute: typeof ApiAgentAdminLimitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/admin/stats': {
+      id: '/api/agent/admin/stats'
+      path: '/api/agent/admin/stats'
+      fullPath: '/api/agent/admin/stats'
+      preLoaderRoute: typeof ApiAgentAdminStatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/admin/templates': {
+      id: '/api/agent/admin/templates'
+      path: '/api/agent/admin/templates'
+      fullPath: '/api/agent/admin/templates'
+      preLoaderRoute: typeof ApiAgentAdminTemplatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/cron/sandboxes': {
+      id: '/api/agent/cron/sandboxes'
+      path: '/api/agent/cron/sandboxes'
+      fullPath: '/api/agent/cron/sandboxes'
+      preLoaderRoute: typeof ApiAgentCronSandboxesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/github/push': {
+      id: '/api/agent/github/push'
+      path: '/api/agent/github/push'
+      fullPath: '/api/agent/github/push'
+      preLoaderRoute: typeof ApiAgentGithubPushRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/model/heartbeat': {
+      id: '/api/agent/model/heartbeat'
+      path: '/heartbeat'
+      fullPath: '/api/agent/model/heartbeat'
+      preLoaderRoute: typeof ApiAgentModelHeartbeatRouteImport
+      parentRoute: typeof ApiAgentModelRoute
+    }
+    '/api/agent/model/relay': {
+      id: '/api/agent/model/relay'
+      path: '/relay'
+      fullPath: '/api/agent/model/relay'
+      preLoaderRoute: typeof ApiAgentModelRelayRouteImport
+      parentRoute: typeof ApiAgentModelRoute
+    }
+    '/api/agent/model/turn': {
+      id: '/api/agent/model/turn'
+      path: '/turn'
+      fullPath: '/api/agent/model/turn'
+      preLoaderRoute: typeof ApiAgentModelTurnRouteImport
+      parentRoute: typeof ApiAgentModelRoute
+    }
+    '/api/agent/oauth/$provider': {
+      id: '/api/agent/oauth/$provider'
+      path: '/api/agent/oauth/$provider'
+      fullPath: '/api/agent/oauth/$provider'
+      preLoaderRoute: typeof ApiAgentOauthProviderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/payments/paystack': {
+      id: '/api/agent/payments/paystack'
+      path: '/api/agent/payments/paystack'
+      fullPath: '/api/agent/payments/paystack'
+      preLoaderRoute: typeof ApiAgentPaymentsPaystackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/payments/stripe': {
+      id: '/api/agent/payments/stripe'
+      path: '/api/agent/payments/stripe'
+      fullPath: '/api/agent/payments/stripe'
+      preLoaderRoute: typeof ApiAgentPaymentsStripeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/stats/shared': {
+      id: '/api/agent/stats/shared'
+      path: '/api/agent/stats/shared'
+      fullPath: '/api/agent/stats/shared'
+      preLoaderRoute: typeof ApiAgentStatsSharedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/explorer/$network/address/$hash': {
       id: '/explorer/$network/address/$hash'
       path: '/address/$hash'
@@ -2620,6 +3471,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/hackathons/p/$projectId/edit'
       preLoaderRoute: typeof HackathonsPProjectIdEditRouteImport
       parentRoute: typeof HackathonsRoute
+    }
+    '/api/agent/oauth/$provider/callback': {
+      id: '/api/agent/oauth/$provider/callback'
+      path: '/callback'
+      fullPath: '/api/agent/oauth/$provider/callback'
+      preLoaderRoute: typeof ApiAgentOauthProviderCallbackRouteImport
+      parentRoute: typeof ApiAgentOauthProviderRoute
     }
   }
 }
@@ -2825,6 +3683,35 @@ const LaunchkitMarketplaceRouteChildren: LaunchkitMarketplaceRouteChildren = {
 const LaunchkitMarketplaceRouteWithChildren =
   LaunchkitMarketplaceRoute._addFileChildren(LaunchkitMarketplaceRouteChildren)
 
+interface ApiAgentModelRouteChildren {
+  ApiAgentModelHeartbeatRoute: typeof ApiAgentModelHeartbeatRoute
+  ApiAgentModelRelayRoute: typeof ApiAgentModelRelayRoute
+  ApiAgentModelTurnRoute: typeof ApiAgentModelTurnRoute
+}
+
+const ApiAgentModelRouteChildren: ApiAgentModelRouteChildren = {
+  ApiAgentModelHeartbeatRoute: ApiAgentModelHeartbeatRoute,
+  ApiAgentModelRelayRoute: ApiAgentModelRelayRoute,
+  ApiAgentModelTurnRoute: ApiAgentModelTurnRoute,
+}
+
+const ApiAgentModelRouteWithChildren = ApiAgentModelRoute._addFileChildren(
+  ApiAgentModelRouteChildren,
+)
+
+interface ApiAgentOauthProviderRouteChildren {
+  ApiAgentOauthProviderCallbackRoute: typeof ApiAgentOauthProviderCallbackRoute
+}
+
+const ApiAgentOauthProviderRouteChildren: ApiAgentOauthProviderRouteChildren = {
+  ApiAgentOauthProviderCallbackRoute: ApiAgentOauthProviderCallbackRoute,
+}
+
+const ApiAgentOauthProviderRouteWithChildren =
+  ApiAgentOauthProviderRoute._addFileChildren(
+    ApiAgentOauthProviderRouteChildren,
+  )
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
@@ -2843,6 +3730,13 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartRoute: StartRoute,
   StatusRoute: StatusRoute,
+  AgentAccountRoute: AgentAccountRoute,
+  AgentConnectionsRoute: AgentConnectionsRoute,
+  AgentCookiesRoute: AgentCookiesRoute,
+  AgentCreditsRoute: AgentCreditsRoute,
+  AgentFeedbackRoute: AgentFeedbackRoute,
+  AgentPublishRoute: AgentPublishRoute,
+  AgentUpdatesRoute: AgentUpdatesRoute,
   ApiAccessRoute: ApiAccessRoute,
   ApiAccountRoute: ApiAccountRoute,
   ApiAiRoute: ApiAiRoute,
@@ -2879,14 +3773,46 @@ const rootRouteChildren: RootRouteChildren = {
   LearnTutorialIdRoute: LearnTutorialIdRoute,
   RoutebookTxHashRoute: RoutebookTxHashRoute,
   RoutebookLabelsRoute: RoutebookLabelsRoute,
+  AgentIndexRoute: AgentIndexRoute,
   LaunchkitIndexRoute: LaunchkitIndexRoute,
   LearnIndexRoute: LearnIndexRoute,
   RoutebookIndexRoute: RoutebookIndexRoute,
+  AgentAdminAccessRoute: AgentAdminAccessRoute,
+  AgentAdminFeedbackRoute: AgentAdminFeedbackRoute,
+  AgentAdminLimitsRoute: AgentAdminLimitsRoute,
+  AgentAdminStatsRoute: AgentAdminStatsRoute,
+  AgentAdminTemplatesRoute: AgentAdminTemplatesRoute,
+  ApiAgentBillingRoute: ApiAgentBillingRoute,
+  ApiAgentConnectorsRoute: ApiAgentConnectorsRoute,
+  ApiAgentCreditsRoute: ApiAgentCreditsRoute,
+  ApiAgentFeedbackRoute: ApiAgentFeedbackRoute,
+  ApiAgentHealthRoute: ApiAgentHealthRoute,
+  ApiAgentMetricsRoute: ApiAgentMetricsRoute,
+  ApiAgentModelRoute: ApiAgentModelRouteWithChildren,
+  ApiAgentPlanRoute: ApiAgentPlanRoute,
+  ApiAgentProjectsRoute: ApiAgentProjectsRoute,
+  ApiAgentSessionRoute: ApiAgentSessionRoute,
+  ApiAgentSitesRoute: ApiAgentSitesRoute,
+  ApiAgentTemplatesRoute: ApiAgentTemplatesRoute,
+  ApiAgentVersionRoute: ApiAgentVersionRoute,
+  ApiAgentWorkspaceRoute: ApiAgentWorkspaceRoute,
   LaunchkitAppsIdRoute: LaunchkitAppsIdRoute,
   LaunchkitTemplatesIdRoute: LaunchkitTemplatesIdRoute,
   LaunchkitTemplatesSubmitRoute: LaunchkitTemplatesSubmitRoute,
   LaunchkitAppsIndexRoute: LaunchkitAppsIndexRoute,
   LaunchkitTemplatesIndexRoute: LaunchkitTemplatesIndexRoute,
+  AgentStatsSharedTokenRoute: AgentStatsSharedTokenRoute,
+  ApiAgentAdminAccessRoute: ApiAgentAdminAccessRoute,
+  ApiAgentAdminFeedbackRoute: ApiAgentAdminFeedbackRoute,
+  ApiAgentAdminLimitsRoute: ApiAgentAdminLimitsRoute,
+  ApiAgentAdminStatsRoute: ApiAgentAdminStatsRoute,
+  ApiAgentAdminTemplatesRoute: ApiAgentAdminTemplatesRoute,
+  ApiAgentCronSandboxesRoute: ApiAgentCronSandboxesRoute,
+  ApiAgentGithubPushRoute: ApiAgentGithubPushRoute,
+  ApiAgentOauthProviderRoute: ApiAgentOauthProviderRouteWithChildren,
+  ApiAgentPaymentsPaystackRoute: ApiAgentPaymentsPaystackRoute,
+  ApiAgentPaymentsStripeRoute: ApiAgentPaymentsStripeRoute,
+  ApiAgentStatsSharedRoute: ApiAgentStatsSharedRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

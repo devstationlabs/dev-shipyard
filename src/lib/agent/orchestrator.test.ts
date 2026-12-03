@@ -28,6 +28,84 @@ const GREET = `function greet(name) {
 `;
 
 describe("the agent loop", () => {
+  it("goes on after a reply cut off at the output limit, instead of calling it done", async () => {
+    const workspace = ws();
+    const provider = new MockProvider([
+      { text: "", stopReason: "max_tokens" },
+      {
+        text: "Writing the game in parts.",
+        toolCalls: [
+          { id: "1", name: "write_file", input: { path: "game.js", content: "let t=1;" } },
+        ],
+      },
+      { text: "The tower defense game is built." },
+    ]);
+    const events: AgentEvent[] = [];
+    const result = await new Orchestrator({
+      provider,
+      workspace,
+      autonomy: "autonomous",
+      requestApproval: async () => true,
+      onEvent: (e) => events.push(e),
+    }).run("build the game");
+    expect(provider.turnsUsed).toBe(3);
+    expect(result.filesChanged).toContain("game.js");
+    expect(result.summary).toBe("The tower defense game is built.");
+    expect(events.some((e) => e.kind === "retry")).toBe(true);
+    // The model is told why, in so many words.
+    expect(JSON.stringify(provider.calls[1].messages)).toContain("cut off at the output limit");
+  });
+
+  it("never says Done for a turn where the model produced nothing", async () => {
+    const provider = new MockProvider([{ text: "" }]);
+    const result = await new Orchestrator({
+      provider,
+      workspace: ws(),
+      autonomy: "autonomous",
+      requestApproval: async () => true,
+    }).run("build the game");
+    expect(provider.turnsUsed).toBe(3);
+    expect(result.summary).not.toBe("Done.");
+    expect(result.summary).toContain("nothing was built");
+  });
+
+  it("says what it is doing between batches, and never lets the wallet key out", async () => {
+    const workspace = ws();
+    const provider = new MockProvider([
+      {
+        text: "Setting up a deployer wallet first.",
+        toolCalls: [{ id: "1", name: "create_wallet", input: {} }],
+      },
+      {
+        text: "Checking what was saved.",
+        toolCalls: [
+          { id: "2", name: "run_shell", input: { command: "cat .devstation/wallet.json" } },
+        ],
+      },
+      { text: "The wallet is ready." },
+    ]);
+    const events: AgentEvent[] = [];
+    await new Orchestrator({
+      provider,
+      workspace,
+      autonomy: "autonomous",
+      requestApproval: async () => true,
+      onEvent: (e) => events.push(e),
+    }).run("set up a wallet");
+
+    expect(events.filter((e) => e.kind === "narration").map((e) => e.message)).toEqual([
+      "Setting up a deployer wallet first.",
+      "Checking what was saved.",
+    ]);
+    const key = JSON.parse(readFileSync(join(workspace.root, ".devstation", "wallet.json"), "utf8"))
+      .privateKey as string;
+    const bare = key.slice(2);
+    expect(JSON.stringify(events)).not.toContain(bare);
+    expect(JSON.stringify(provider.calls)).not.toContain(bare);
+    const wallet = events.find((e) => e.tool === "create_wallet" && e.kind === "step.completed");
+    expect(wallet?.message).toMatch(/^Deployer wallet 0x[0-9a-fA-F]{40}$/);
+  });
+
   it("reads a file, patches it, and reports what it did", async () => {
     const workspace = ws({ "greet.js": GREET });
     const provider = new MockProvider([
@@ -64,6 +142,118 @@ describe("the agent loop", () => {
     expect(readFileSync(join(workspace.root, "greet.js"), "utf8")).toContain("name is required");
     expect(result.summary).toContain("guard");
     expect(events.map((e) => e.kind)).toContain("task.completed");
+  });
+
+  it("ends the run on a question for the person, with the choices in the event", async () => {
+    const workspace = ws();
+    const provider = new MockProvider([
+      {
+        text: "Two good ways to host this.",
+        toolCalls: [
+          {
+            id: "1",
+            name: "ask_user",
+            input: {
+              question: "Where should I deploy it?",
+              header: "Hosting",
+              options: [
+                { label: "Vercel (Recommended)", description: "Fast previews" },
+                { label: "Netlify" },
+              ],
+            },
+          },
+        ],
+      },
+      { text: "should never be reached" },
+    ]);
+    const events: AgentEvent[] = [];
+    const result = await new Orchestrator({
+      provider,
+      workspace,
+      onEvent: (e) => events.push(e),
+    }).run("deploy my app");
+
+    expect(provider.calls).toHaveLength(1);
+    expect(result.ok).toBe(true);
+    expect(result.summary).toBe("Where should I deploy it?");
+    const asked = events.find((e) => e.kind === "question");
+    expect(asked?.detail?.options).toEqual([
+      { label: "Vercel (Recommended)", description: "Fast previews" },
+      { label: "Netlify" },
+    ]);
+    const answer = result.messages.find((m) => m.role === "tool") as { content: string };
+    expect(answer.content).toContain("next message");
+  });
+
+  it("runs nothing that comes after the question in the same batch", async () => {
+    const workspace = ws();
+    const provider = new MockProvider([
+      {
+        toolCalls: [
+          {
+            id: "1",
+            name: "ask_user",
+            input: { question: "Which colour?", options: [{ label: "Red" }, { label: "Blue" }] },
+          },
+          { id: "2", name: "write_file", input: { path: "a.txt", content: "x" } },
+        ],
+      },
+    ]);
+    const events: AgentEvent[] = [];
+    const result = await new Orchestrator({
+      provider,
+      workspace,
+      onEvent: (e) => events.push(e),
+    }).run("pick");
+    expect(existsSync(join(workspace.root, "a.txt"))).toBe(false);
+    expect(result.filesChanged).toEqual([]);
+    const last = events.filter((e) => e.kind !== "usage" && e.kind !== "task.completed").at(-1);
+    expect(last?.kind).toBe("question");
+  });
+
+  it("hands an unusable question back to the model instead of asking it", async () => {
+    const workspace = ws();
+    const provider = new MockProvider([
+      { toolCalls: [{ id: "1", name: "ask_user", input: { question: "Which?", options: [] } }] },
+      { text: "Going with the default." },
+    ]);
+    const events: AgentEvent[] = [];
+    await new Orchestrator({ provider, workspace, onEvent: (e) => events.push(e) }).run("go");
+    expect(provider.calls).toHaveLength(2);
+    expect(events.some((e) => e.kind === "question")).toBe(false);
+  });
+
+  it("hides the person's tokens from every event, by their exact values", async () => {
+    const workspace = ws({ "notes.txt": "deploy with token zzz-connector-secret-123 please\n" });
+    const provider = new MockProvider([
+      { toolCalls: [{ id: "1", name: "read_file", input: { path: "notes.txt" } }] },
+      { text: "Saw zzz-connector-secret-123 in the notes." },
+    ]);
+    const events: AgentEvent[] = [];
+    await new Orchestrator({
+      provider,
+      workspace,
+      secrets: ["zzz-connector-secret-123"],
+      onEvent: (e) => events.push(e),
+    }).run("read the notes");
+    const all = JSON.stringify(events);
+    expect(all).not.toContain("zzz-connector-secret-123");
+    expect(all).toContain("[redacted]");
+  });
+
+  it("never hands the person's tokens to the model in a tool's output", async () => {
+    // A token with no recognisable shape (a UUID, as Railway's are): only its
+    // exact value can catch it.
+    const token = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+    const workspace = ws({ "env.txt": `RAILWAY_API_TOKEN=${token}\n` });
+    const provider = new MockProvider([
+      { toolCalls: [{ id: "1", name: "read_file", input: { path: "env.txt" } }] },
+      { text: "done" },
+    ]);
+    await new Orchestrator({ provider, workspace, secrets: [token] }).run("show env");
+    const seen = JSON.stringify(provider.calls[1].messages);
+    expect(seen).not.toContain(token);
+    expect(seen).toContain("[redacted]");
   });
 
   it("feeds a tool's real output back, rather than assuming it worked", async () => {

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, statSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runShell, type ShellResult } from "./shell";
 import {
@@ -260,8 +260,8 @@ export interface CreateArgs {
   pidsLimit: number;
   user: string;
   session: string;
-  /** The workspace's .git directory, when it has one, mounted read-only. */
-  gitDir?: string;
+  /** Mount the workspace's .git read-only over the writable workspace. */
+  protectGit?: boolean;
 }
 
 /**
@@ -285,20 +285,26 @@ export interface CreateArgs {
  *                       unlike the runner's sandbox this cannot be noexec. It
  *                       buys little here anyway: /work must be exec, because
  *                       that is where node_modules/.bin lives.
+ *   .git read-only      the host runs git in this directory, and git runs
+ *                       programs its config names. Nothing in the container
+ *                       may write that config (or plant a .git where there
+ *                       was none) while host git is running alongside it.
  *   sleep <deadline>    the container ends itself if we never get to
  */
-/** The workspace's own .git directory, if it is a real directory. A .git
- *  FILE (worktree, submodule) points outside the workspace, which is not
- *  mounted at all, so there is nothing in the container to protect. */
-export function gitDirOf(workspace: string): string | undefined {
-  const dir = join(workspace, ".git");
+/**
+ * Make sure there is a .git to mount read-only, so the container can neither
+ * edit the real one nor create one of its own for host git to trust later.
+ * A workspace with no repository gets an empty .git directory, which git does
+ * not treat as a repository (it has no HEAD), so discovery and isRepo behave
+ * as before. Returns false only when that could not be arranged.
+ */
+export function guardGitDir(workspace: string): boolean {
+  const dotGit = join(workspace, ".git");
   try {
-    // A directory (a normal repository) or a file (a worktree or submodule's
-    // `gitdir:` pointer). Either is mounted read-only so a command in the
-    // container cannot rewrite it to point git somewhere it controls.
-    return existsSync(dir) ? dir : undefined;
+    if (!existsSync(dotGit)) mkdirSync(dotGit);
+    return true;
   } catch {
-    return undefined;
+    return false;
   }
 }
 
@@ -320,10 +326,9 @@ export function createCommand(args: CreateArgs): string {
     "--read-only",
     "--tmpfs /tmp:rw,exec,nosuid,mode=1777,size=1g",
     `--volume ${quote(`${args.workspace}:/work:rw`)}`,
-    // .git read-only inside the container. The host runs git in this
-    // directory after every turn; a container that could write .git/config or
-    // .git/hooks could make that host-side git run anything it liked.
-    ...(args.gitDir ? [`--volume ${quote(`${args.gitDir}:/work/.git:ro`)}`] : []),
+    ...(args.protectGit
+      ? [`--volume ${quote(`${join(args.workspace, ".git")}:/work/.git:ro`)}`]
+      : []),
     "--workdir /work",
     `--user ${quote(args.user)}`,
     "--env HOME=/tmp",
@@ -373,10 +378,15 @@ export function execCommand(
   command: string,
   timeoutSeconds: number,
   workdir = "/work",
+  /** Variables to copy into the container from the docker client's own
+   *  environment. Named without a value, so a secret such as the deployer
+   *  wallet's key never appears on a command line or in a process listing. */
+  forward: readonly string[] = [],
 ): string {
   return [
     "docker exec",
     `--workdir ${quote(workdir)}`,
+    ...forward.filter((key) => /^[A-Z_][A-Z0-9_]*$/.test(key)).map((key) => `--env ${key}`),
     `--env ${quote(`DEVSTATION_CMD=${command}`)}`,
     quote(name),
     "sh -c",
@@ -457,10 +467,14 @@ export function sandboxExecutor(options: SandboxOptions): Executor {
   let disposed = false;
 
   const create = async (name: string, network: boolean): Promise<string | null> => {
+    // No container without the read-only .git: running one that can rewrite
+    // the config host git obeys is the thing this whole layer exists to stop.
+    if (!guardGitDir(options.workspace)) return null;
     const created = await runShell(
       createCommand({
         name,
         session,
+        protectGit: true,
         workspace: options.workspace,
         image,
         runtime,
@@ -470,7 +484,6 @@ export function sandboxExecutor(options: SandboxOptions): Executor {
         cpus: options.cpus ?? DEFAULTS.cpus,
         pidsLimit: options.pidsLimit ?? DEFAULTS.pidsLimit,
         user,
-        gitDir: gitDirOf(options.workspace),
       }),
       { cwd: options.workspace, timeoutMs: 60_000 },
     );
@@ -573,6 +586,8 @@ export function sandboxExecutor(options: SandboxOptions): Executor {
       // actually stops the process, and this fires well after it.
       const backstopMs = (seconds + 15) * 1000;
       const env = allowedEnv(process.env, opts.env);
+      // What the caller set for this command goes into the container too.
+      const forward = Object.keys(opts.env ?? {});
 
       // A networked command gets its own container, created and destroyed
       // around it. Under gVisor a container created without a network can never
@@ -585,7 +600,7 @@ export function sandboxExecutor(options: SandboxOptions): Executor {
         if (!started) return failedResult(`Could not start a networked sandbox from ${image}.`);
         try {
           return present(
-            await runShell(execCommand(name, command, seconds, workdir), {
+            await runShell(execCommand(name, command, seconds, workdir, forward), {
               cwd: options.workspace,
               timeoutMs: backstopMs,
               signal: opts.signal,
@@ -610,7 +625,7 @@ export function sandboxExecutor(options: SandboxOptions): Executor {
       }
 
       const exec = (name: string) =>
-        runShell(execCommand(name, command, seconds, workdir), {
+        runShell(execCommand(name, command, seconds, workdir, forward), {
           cwd: options.workspace,
           timeoutMs: backstopMs,
           signal: opts.signal,

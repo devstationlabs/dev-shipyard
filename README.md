@@ -9,7 +9,7 @@ DevStation is a complete, onchain developer console for **QIE**. It brings the e
 - **Live app:** <https://devstation.online>
 - **Networks:** QIE Testnet and **QIE Mainnet (default)**, and no other chain. Full chain IDs, RPCs, explorers, and registry addresses are in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 - **Explorer coverage:** both QIE networks are Blockscout-backed, so wallet, deploy, verification, the onchain registries and the built-in Explorer dashboard work on each: see [DEPLOYMENT.md](./DEPLOYMENT.md#explorer-availability-per-chain).
-- **Coding Agent (Roots):** lives on its own site, <https://roots.devstation.online/>, with its own code and deployment; it is not part of this repository. The console's "Coding Agent" link (and the old `/launchkit/coding-agent` and `/launchkit/app-builder` addresses) go there; override with `VITE_CODING_AGENT_URL`.
+- **Coding Agent (formerly Roots):** part of this repository, at <https://console.devstation.online/agent> (APIs under `/api/agent/*`). roots.devstation.online redirects there, as do the old `/launchkit/coding-agent` and `/launchkit/app-builder` addresses. Setup, environment and what it needs: [docs/integration/ROOTS.md](docs/integration/ROOTS.md).
 
 > Originally scaffolded on a TanStack Start template. Now fully wired to the chain: real RPC reads, real deployments, real onchain registries, no mock data on the critical paths.
 

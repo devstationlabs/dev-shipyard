@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runShell, type ShellResult } from "./shell";
+import { shellGitEnv } from "./git";
 import { looksLikeSecret } from "./workspace";
 
 // Where a command actually runs.
@@ -56,6 +57,8 @@ export interface Executor {
   jobOutput?(id: string, maxBytes?: number): Promise<BackgroundJob | null>;
   /** Stop a background command. False when there is no such command. */
   stop?(id: string): Promise<boolean>;
+  /** How many background commands are still running. */
+  running?(): number;
 }
 
 /**
@@ -119,11 +122,54 @@ export function allowedEnv(
  * The real answers are the sandbox and not having secrets to find. This stops
  * the accident and the first thing anyone tries.
  */
+/** Names a glob in a command is checked against: `cat .e?v` is `cat .env`. */
+const SECRET_NAMES = [
+  ".env",
+  ".env.local",
+  ".env.production",
+  "id_rsa",
+  "id_ed25519",
+  ".npmrc",
+  ".netrc",
+  "credentials",
+  "credentials.json",
+  ".git-credentials",
+];
+
+function globMatchesSecret(token: string): boolean {
+  if (!/[*?[]/.test(token)) return false;
+  const base = token.split("/").pop() ?? token;
+  // The shell's test brackets (`[ -d dist ]`, `[[ … ]]`) are words, not
+  // patterns. Treating a lone "[" as one built an invalid expression, and the
+  // error path below refused every command that tested for a file.
+  if (/^[[\]]+$/.test(base)) return false;
+  const source = base
+    .replace(/[.+^${}()|\\]/g, "\\$&")
+    .replace(/\*/g, ".*")
+    .replace(/\?/g, ".");
+  try {
+    const re = new RegExp(`^${source}$`, "i");
+    return SECRET_NAMES.some((name) => re.test(name));
+  } catch {
+    // Not a pattern the shell could expand either (an unclosed bracket):
+    // compare it as plain text.
+    return SECRET_NAMES.includes(base.toLowerCase());
+  }
+}
+
 export function refusedForSecret(command: string): string | null {
+  // Checked twice: as written, and with shell quoting removed, because the
+  // shell joins adjacent quoted pieces into one word, so `cat .en''v` and
+  // `cat .e"n"v` both read .env.
+  const unquoted = command.replace(/\\(.)/g, "$1").replace(/["']/g, "");
+  return secretIn(command) ?? secretIn(unquoted);
+}
+
+function secretIn(command: string): string | null {
   for (const token of command.split(/[\s;&|<>()"']+/)) {
-    const path = token.replace(/^\.\//, "");
+    const path = token.replace(/^\.\//, "").replace(/^(~|\$HOME|\$\{HOME\})\//, "");
     if (!path || path.startsWith("-")) continue;
-    if (looksLikeSecret(path)) {
+    if (looksLikeSecret(path) || globMatchesSecret(path)) {
       return (
         `That command names ${path}, which looks like a credentials file, so it was not run. ` +
         "Ask the user for anything you need from it."
@@ -172,13 +218,25 @@ export function hostExecutor(): Executor {
       const refusal = refusedForSecret(command);
       if (refusal) return Promise.resolve(failedResult(refusal));
       const { network: _network, env, ...rest } = opts;
-      return runShell(command, { ...rest, env: allowedEnv(process.env, env) });
+      // Read-only git runs without asking, so it gets the agent's own git
+      // protection here (see shellGitEnv).
+      const gitGuard = shellGitEnv(command, opts.cwd);
+      if (gitGuard === null) {
+        return Promise.resolve(
+          failedResult("This repository's git config could not be read, so git was not run."),
+        );
+      }
+      return runShell(command, { ...rest, env: { ...allowedEnv(process.env, env), ...gitGuard } });
     },
     async start(command, opts) {
       const refusal = refusedForSecret(command);
       if (refusal) return { ok: false, message: refusal };
       if (process.platform === "win32") {
         return { ok: false, message: "Background commands are not supported on Windows yet." };
+      }
+      const gitGuard = shellGitEnv(command, opts.cwd);
+      if (gitGuard === null) {
+        return { ok: false, message: "This repository's git config could not be read." };
       }
       mkdirSync(logDir, { recursive: true });
       const id = `job-${++count}`;
@@ -189,7 +247,7 @@ export function hostExecutor(): Executor {
         shell: "/bin/sh",
         // Its own process group, so stopping it stops everything it started.
         detached: true,
-        env: allowedEnv(process.env, opts.env),
+        env: { ...allowedEnv(process.env, opts.env), ...gitGuard },
         stdio: ["ignore", fd, fd],
       });
       closeSync(fd);
@@ -219,6 +277,7 @@ export function hostExecutor(): Executor {
       return { id, command: job.command, running: job.running, exitCode: job.exitCode, output };
     },
     stop,
+    running: () => [...jobs.values()].filter((j) => j.running).length,
     async dispose() {
       // Background commands end with the session that started them.
       for (const id of jobs.keys()) await stop(id);

@@ -35,7 +35,7 @@ import { NetworkSelector } from "@/components/web3/NetworkSelector";
 import { Logo } from "@/components/shared/Logo";
 import { useUi } from "@/lib/ui-state";
 import { useTheme } from "@/lib/theme";
-import { CODING_AGENT_URL, hackathonHref, docsHref } from "@/lib/site-hosts";
+import { CODING_AGENT_PATH, hackathonHref, docsHref } from "@/lib/site-hosts";
 import { useConsoleMode } from "@/lib/console-mode";
 import { useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -60,8 +60,7 @@ const NAV = [
       { to: "/learn", label: "Tutorials", icon: GraduationCap },
       { to: "/launchkit/deploy", label: "Deploy", icon: Rocket },
       { to: "/launchkit/plugins", label: "QIE Apps", icon: Puzzle },
-      // Its own site: the link leaves the console.
-      { to: CODING_AGENT_URL, label: "Coding Agent", icon: Bot },
+      { to: CODING_AGENT_PATH, label: "Coding Agent", icon: Bot },
       // My Apps and Projects are reached from the dashboard, not from here.
       // They are personal views of your own work rather than tools, so they
       // belong behind the dashboard that summarises them.
@@ -272,7 +271,7 @@ function SidebarLink({
   active?: boolean;
   onClick?: () => void;
 }) {
-  // The docs and the Coding Agent are their own sites, so these links leave
+  // The docs and the hackathon app are their own sites, so these links leave
   // the console instead of routing inside it.
   const external = /^https?:\/\//.test(to);
   if (external || to.startsWith("/docs")) {

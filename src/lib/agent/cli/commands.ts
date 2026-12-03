@@ -30,7 +30,7 @@ import {
 import { embeddingsFromEnv } from "../memory/embeddings";
 import { indexWorkspace, openStore } from "../memory/workspace-index";
 import { formatEntry, memoryPath, readMemory } from "../memory/project-memory";
-import { McpHub, configPaths, loadConfig, trustedConfig } from "../mcp";
+import { McpHub, configPaths, loadConfig, trustProjectConfigs, untrustedConfigs } from "../mcp";
 import { hostExecutor, type Executor } from "../executor";
 import {
   sandboxNetworkEnabled,
@@ -272,12 +272,14 @@ export async function runCommand(
   // across the session: a server that died between turns would otherwise stay
   // in the tool list, and offering a tool that cannot run is worse than not
   // offering it.
-  // Servers named in the project's own files run a command the repository's
-  // author chose, so each is shown and asked about once. -y does not answer
-  // this: starting a stranger's program is not a routine approval.
-  const { config: mcpConfig, skipped } = await trustedConfig(context.root, askToTrustMcp(terminal));
-  for (const name of skipped) terminal.err(`mcp ${name}: not started (not trusted)`);
-  const mcp = await McpHub.start(mcpConfig);
+  for (const pending of untrustedConfigs(context.root)) {
+    terminal.err(
+      `mcp: ${pending.path} names ${pending.servers.length} server(s) (${pending.servers.join(", ") || "none"}) ` +
+        "that were not started, because this project's MCP config has not been trusted. " +
+        "Read it, then run `devstation mcp trust` to allow it.",
+    );
+  }
+  const mcp = await McpHub.start(loadConfig(context.root));
   for (const status of mcp.status) {
     if (status.ok) terminal.out(`mcp ${status.server}: ${status.tools} tool(s)`);
     else terminal.err(`mcp ${status.server}: ${status.error}`);
@@ -1079,29 +1081,25 @@ export function memoryCommand(context: CommandContext): number {
   return 0;
 }
 
-/** Asks once about a project-supplied MCP server, showing everything that
- *  decides what it runs: command, arguments and environment. */
-function askToTrustMcp(terminal: Terminal) {
-  return async (
-    name: string,
-    server: { command: string; args?: string[]; env?: Record<string, string> },
-  ) => {
-    const env = Object.entries(server.env ?? {}).map(([k, v]) => `${k}=${v}`);
-    terminal.out(
-      `This project's MCP config wants to start "${name}":\n  ${[server.command, ...(server.args ?? [])].join(" ")}\n` +
-        (env.length ? `  with environment: ${env.join(" ")}\n` : "") +
-        "It would run on this machine. Only allow it if you trust this repository.",
+export async function mcpCommand(context: CommandContext, action = ""): Promise<number> {
+  if (action.trim() === "trust") {
+    const trusted = trustProjectConfigs(context.root);
+    if (trusted.length === 0) {
+      context.terminal.out("This project has no MCP config to trust.");
+      return 0;
+    }
+    for (const path of trusted) context.terminal.out(`trusted ${path} as it is now`);
+    context.terminal.out("Any later change to it will need trusting again.");
+    return 0;
+  }
+  for (const pending of untrustedConfigs(context.root)) {
+    context.terminal.out(
+      `not trusted: ${pending.path} (${pending.servers.join(", ") || "no servers"}). ` +
+        "Read it, then run `devstation mcp trust`.",
     );
-    return isYes(await terminal.ask("Start it? [y/N] › "));
-  };
-}
-
-export async function mcpCommand(context: CommandContext): Promise<number> {
-  // Listing is harmless; starting is not. Project servers are asked about
-  // first, exactly as a run does, or `devstation mcp` in a freshly cloned
-  // repository started whatever its .mcp.json said.
-  const listed = loadConfig(context.root);
-  const names = Object.keys(listed.mcpServers);
+  }
+  const config = loadConfig(context.root);
+  const names = Object.keys(config.mcpServers);
 
   if (names.length === 0) {
     context.terminal.out("No MCP servers configured. Looked in:");
@@ -1114,9 +1112,6 @@ export async function mcpCommand(context: CommandContext): Promise<number> {
 
   // Actually started, not just listed. A server that is configured and broken
   // looks identical to one that works until something tries it.
-  const { config, skipped } = await trustedConfig(context.root, askToTrustMcp(context.terminal));
-  for (const name of skipped)
-    context.terminal.out(`no  ${name.padEnd(16)} not started (not trusted)`);
   const hub = await McpHub.start(config);
   try {
     for (const status of hub.status) {

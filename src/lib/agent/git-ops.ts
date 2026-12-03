@@ -79,87 +79,167 @@ export function cloneTargetProblem(target: string): string | null {
   return null;
 }
 
-/**
- * Options a model may pass to a git operation. Everything else that starts
- * with a dash is refused.
+/** The flags each operation may take. Anything else starting with `-` is
+ *  refused.
  *
- * Read-only operations never ask for approval, so their arguments are the
- * whole of the gate. `git log --output=~/.bashrc` writes any file the user can
- * write, `--ext-diff` and `--textconv` run configured programs, and `-c`
- * rewrites configuration for one call. This is an allow-list for the same
- * reason clone's transports are: an option nobody anticipated fails closed.
- */
-const SAFE_FLAG = new RegExp(
-  "^(?:" +
-    [
-      "-\\d+",
-      "-n\\d*",
-      "-p",
-      "-s",
-      "-U\\d+",
-      "--",
-      "--cached",
-      "--staged",
-      "--stat",
-      "--shortstat",
-      "--numstat",
-      "--name-only",
-      "--name-status",
-      "--oneline",
-      "--graph",
-      "--all",
-      "--short",
-      "--porcelain",
-      "--branch",
-      "--patch",
-      "--no-patch",
-      "--abbrev-commit",
-      "--decorate",
-      "--reverse",
-      "--first-parent",
-      "--no-merges",
-      "--merges",
-      "--show-current",
-      "--list",
-      "-a",
-      "-r",
-      "-v",
-      "-vv",
-      "--verbose",
-      "--abbrev-ref",
-      "--short",
-      "--show-toplevel",
-      "--is-inside-work-tree",
-      "--verify",
-      "--max-count=\\d+",
-      "--since=[^\\s]{1,40}",
-      "--until=[^\\s]{1,40}",
-      "--author=[^\\s]{1,100}",
-      "--grep=.{1,200}",
-      "--pretty=[\\w%:.,\\- ]{1,200}",
-      "--format=[\\w%:.,\\- ]{1,200}",
-      "--diff-filter=[ACDMRTUXB]{1,8}",
-      "-m",
-      "-am",
-    ].join("|") +
-    ")$",
-);
+ *  The arguments are shell-quoted, which stops `; curl x | sh` but not git's
+ *  own options, and several of those run programs or write files: `git log
+ *  --output=/home/u/.bashrc --format=...` wrote anywhere on the host as an
+ *  "inspect" that never asked. `--ext-diff`, `--textconv`, `--exec-path`,
+ *  `-c`, `--upload-pack` are the same shape. A deny-list would be one flag
+ *  behind git forever, so this is an allow-list. Values may be attached with
+ *  `=`; a value given as the next argument is positional and passes as one. */
+const FLAGS: Record<Exclude<GitOp, "clone">, readonly string[]> = {
+  status: ["-s", "--short", "--porcelain", "-b", "--branch", "-u", "--untracked-files"],
+  log: [
+    "-n",
+    "--max-count",
+    "--oneline",
+    "--stat",
+    "--shortstat",
+    "--numstat",
+    "--name-only",
+    "--name-status",
+    "-p",
+    "--patch",
+    "--no-patch",
+    "--graph",
+    "--decorate",
+    "--all",
+    "--since",
+    "--until",
+    "--after",
+    "--before",
+    "--author",
+    "--grep",
+    "--format",
+    "--pretty",
+    "--reverse",
+    "--follow",
+    "--no-merges",
+    "--merges",
+    "--abbrev-commit",
+    "--date",
+    "--first-parent",
+    "-S",
+    "-G",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+  ],
+  show: [
+    "--stat",
+    "--shortstat",
+    "--numstat",
+    "--name-only",
+    "--name-status",
+    "--format",
+    "--pretty",
+    "--oneline",
+    "-p",
+    "--patch",
+    "--no-patch",
+    "-s",
+    "--abbrev-commit",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+  ],
+  diff: [
+    "--stat",
+    "--shortstat",
+    "--numstat",
+    "--name-only",
+    "--name-status",
+    "--cached",
+    "--staged",
+    "-U",
+    "--unified",
+    "--word-diff",
+    "--no-color",
+    "-w",
+    "--ignore-all-space",
+    "-b",
+    "--ignore-space-change",
+    "--minimal",
+    "--patience",
+    "--histogram",
+    "--diff-filter",
+    "-M",
+    "--find-renames",
+    "--summary",
+    "--check",
+    "--no-ext-diff",
+    "--no-textconv",
+  ],
+  branch: [
+    "-a",
+    "--all",
+    "-r",
+    "--remotes",
+    "-v",
+    "-vv",
+    "--verbose",
+    "--list",
+    "--show-current",
+    "--merged",
+    "--no-merged",
+    "--contains",
+  ],
+  add: ["-A", "--all", "-u", "--update", "-N", "--intent-to-add", "-n", "--dry-run", "-v"],
+  commit: ["-m", "--message", "-a", "--all", "--allow-empty", "-q", "--quiet"],
+  init: ["-q", "--quiet", "-b", "--initial-branch"],
+  checkout: ["-b", "-q", "--quiet"],
+  "rev-parse": [
+    "--abbrev-ref",
+    "--short",
+    "--verify",
+    "--show-toplevel",
+    "--is-inside-work-tree",
+    "--symbolic-full-name",
+  ],
+};
 
-/** Why these arguments are refused for this operation, or null. Pure. */
-export function gitArgProblem(op: GitOp, args: readonly string[]): string | null {
+/** Short options that take a value, which may be attached (`-n5`). Only these:
+ *  for a boolean option the rest of the argument is more options (`-ac` is
+ *  `-a -c`), so it is checked letter by letter instead. */
+const TAKES_VALUE = new Set(["-n", "-m", "-b", "-U", "-S", "-G", "-M", "-u"]);
+
+export function gitArgsProblem(op: GitOp, args: readonly string[]): string | null {
+  if (op === "clone") return args.length ? "clone takes url and target_dir, not args." : null;
+  const allowed = new Set(FLAGS[op] ?? []);
   let afterSeparator = false;
   for (const raw of args) {
     const arg = String(raw);
     if (arg.length > 500) return "A git argument is implausibly long.";
-    if (/[\0\r\n]/.test(arg) && !(op === "commit")) return "Git arguments cannot contain newlines.";
+    if (/[\0\r\n]/.test(arg) && op !== "commit") return "Git arguments cannot contain newlines.";
     if (afterSeparator) continue;
     if (arg === "--") {
       afterSeparator = true;
       continue;
     }
-    if (!arg.startsWith("-")) continue;
-    if (!SAFE_FLAG.test(arg)) {
-      return `The git option ${JSON.stringify(arg.slice(0, 60))} is not allowed here.`;
+    // %G placeholders make git verify signatures, which runs a program named
+    // by repository config. Caught in any argument, so a format passed as the
+    // value after a bare --format is covered too.
+    if (/%G/.test(arg))
+      return "Signature placeholders (%G…) are not available in git formats here.";
+    if (!arg.startsWith("-") || arg === "-") continue;
+    // -5 is `log -n 5`, and -U3 is `diff -U 3`.
+    if (op === "log" && /^-\d+$/.test(arg)) continue;
+    if (op === "diff" && /^-U\d+$/.test(arg)) continue;
+    const name = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+    if (!arg.startsWith("--") && arg.length > 2 && !allowed.has(name)) {
+      // Short options written the way people type them: an attached value
+      // (`-n5`, `-uno`, `-Sfoo`, `-M50%`) when the option itself is allowed,
+      // or a bundle of allowed single letters (`-am`). Any letter that is not
+      // allowed on its own refuses the whole argument.
+      const head = arg.slice(0, 2);
+      if (allowed.has(head) && TAKES_VALUE.has(head)) continue;
+      const letters = [...arg.slice(1)];
+      if (letters.every((l) => /[a-zA-Z]/.test(l) && allowed.has(`-${l}`))) continue;
+    }
+    if (!allowed.has(name)) {
+      return `git ${op} does not accept ${name} here. Allowed: ${[...allowed].join(" ")}.`;
     }
   }
   return null;
