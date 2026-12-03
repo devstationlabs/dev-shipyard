@@ -37,6 +37,8 @@ const post = (handler: Handler, path: string, owner: string, body: unknown) =>
 
 describe("published apps, the showcase and today's capacity", () => {
   test("a publish is recorded for its owner and counted", async () => {
+    // Other test files publish in the same run, so count from where today is.
+    const before = (await usageToday())?.publish.used ?? 0;
     const res = await post(publish, "/api/publish", ME, {
       owner: ME,
       slug: "tip-jar",
@@ -44,7 +46,7 @@ describe("published apps, the showcase and today's capacity", () => {
     });
     expect(res.status).toBe(200);
     expect((await publishedCounts())?.[ME.toLowerCase()]).toBe(1);
-    expect((await usageToday())?.publish.used).toBe(1);
+    expect((await usageToday())?.publish.used).toBe(before + 1);
   });
 
   test("a failed publish gives the use back", async () => {
