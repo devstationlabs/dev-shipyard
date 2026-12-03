@@ -395,6 +395,21 @@ function WalletCard({ user }: { user: SelfView }) {
     }
   };
 
+  // A failed unlink is said out loud: the page would otherwise refresh and
+  // still show the wallet, with no hint that prizes are still paid to it.
+  const unlink = async () => {
+    setBusy(true);
+    try {
+      await authAction("unlink-wallet");
+      await refresh();
+      toast.success("Wallet unlinked");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not unlink the wallet");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-surface shadow-sm p-5">
       <h2 className="flex items-center gap-2 font-semibold text-foreground">
@@ -419,11 +434,9 @@ function WalletCard({ user }: { user: SelfView }) {
             </button>
           )}
           <button
-            onClick={async () => {
-              await authAction("unlink-wallet").catch(() => {});
-              await refresh();
-            }}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-meta hover:text-foreground"
+            onClick={unlink}
+            disabled={busy}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-meta hover:text-foreground disabled:opacity-60"
           >
             <Unlink className="h-3.5 w-3.5" /> Unlink
           </button>

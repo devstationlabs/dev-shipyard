@@ -1,7 +1,8 @@
 import { TxApprovalDialog } from "./TxApprovalDialog";
 import { addReview } from "@/lib/web3/external-review";
 import { useEffect, useRef, type ReactNode } from "react";
-import { WagmiProvider, useAccount, useConnect, useSignMessage } from "wagmi";
+import { WagmiProvider, useAccount, useConnect, useDisconnect, useSignMessage } from "wagmi";
+import { toast } from "sonner";
 import { wagmiConfig } from "@/lib/wagmi";
 import { setGrantSigner } from "@/lib/agent-access/grant";
 import { useGrantRevocation } from "@/hooks/useGrantRevocation";
@@ -126,19 +127,33 @@ function ExternalWalletReview() {
   // client created while reconnecting binds the provider's request function,
   // so waiting for "connected" could leave that client unreviewed.
   const { connector } = useAccount();
+  const { disconnect } = useDisconnect();
   useEffect(() => {
     if (!connector || connector.id === "devstation-burner") return;
     let cancelled = false;
+    // A wallet whose provider cannot be reached or wrapped would sign with no
+    // DevStation review at all. Say so and put it away rather than carry on
+    // unreviewed.
+    const refuse = (reason: unknown) => {
+      if (cancelled) return;
+      console.error("[devstation] wallet review could not be attached:", reason);
+      toast.error(`${connector.name} was disconnected`, {
+        description:
+          "DevStation could not attach its transaction review to this wallet. Reconnect it, or use the DevStation Wallet.",
+      });
+      disconnect({ connector });
+    };
     void connector
       .getProvider()
       .then((provider) => {
-        if (!cancelled) addReview(provider, connector.name);
+        if (cancelled) return;
+        if (!addReview(provider, connector.name)) refuse(new Error("provider has no request()"));
       })
-      .catch(() => {});
+      .catch(refuse);
     return () => {
       cancelled = true;
     };
-  }, [connector]);
+  }, [connector, disconnect]);
   return null;
 }
 

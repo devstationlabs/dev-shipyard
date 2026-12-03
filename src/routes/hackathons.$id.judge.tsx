@@ -483,7 +483,18 @@ function Winners({ event: e }: { event: EventView; viewer: string | null }) {
     const chainId = w.chainId;
     setBusy(true);
     try {
-      await switchChain(config, { chainId }).catch(() => {});
+      // A refused or failed switch stops here, with the reason, rather than
+      // going on to ask the wallet to pay on whatever network it is on.
+      try {
+        await switchChain(config, { chainId });
+      } catch (err) {
+        const why =
+          (err as { shortMessage?: string; message?: string }).shortMessage ??
+          (err as Error).message;
+        throw new Error(
+          `The wallet did not switch to the payout network; nothing was sent. ${why}`,
+        );
+      }
       let hash: Hex;
       if (w.currency === "QIE") {
         hash = await sendTransaction(config, {
