@@ -60,8 +60,9 @@
 # from src/lib/security/frame-headers.ts (PAGE_SECURITY_HEADERS), which is
 # the source of truth: keep the two in step.
 #
-# The enforced Content-Security-Policy carries ONLY frame-ancestors: that
-# directive closes the clickjacking hole and restricts nothing else. The full
+# The enforced Content-Security-Policy carries frame-ancestors (the
+# clickjacking hole) plus object-src 'none', base-uri 'self' and form-action
+# 'self', none of which restrict scripts or network access. The full
 # script/connect policy is sent REPORT-ONLY (violations go to
 # /api/csp-report): wallet SDKs reach a dozen RPC hosts, solc and Monaco run
 # from blob: workers and WebAssembly needs wasm-unsafe-eval, so it is enforced
@@ -73,13 +74,16 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    content-security-policy = "frame-ancestors 'none'"
+    content-security-policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
     x-frame-options = "DENY"
+    # Every subdomain is served over HTTPS by this site (published apps too).
+    strict-transport-security = "max-age=31536000; includeSubDomains"
+    cross-origin-opener-policy = "same-origin-allow-popups"
     referrer-policy = "strict-origin-when-cross-origin"
     # No page here uses a camera, microphone, geolocation or payment handler.
     permissions-policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
     x-content-type-options = "nosniff"
-    content-security-policy-report-only = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://binaries.soliditylang.org https://esm.sh https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' https: wss:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' https: blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri /api/csp-report"
+    content-security-policy-report-only = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://binaries.soliditylang.org https://esm.sh https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' https: wss:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' https: blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri /api/csp-report"
 
 # The Remix IDE's host rule (every path on ide.devstation.online to the
 # server) is in public/_redirects: Netlify reads that file before the rules

@@ -3,7 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { crossSiteProblem } from "./lib/csrf.server";
-import { withFrameHeaders } from "./lib/security/frame-headers";
+import { scriptNonce, withFrameHeaders } from "./lib/security/frame-headers";
 import { isRemixHostRequest, remixIdeConfig } from "./lib/remix-ide/config";
 import { serveRemixHost } from "./lib/remix-ide/host.server";
 import { publishedAppSlug, servePublishedApp } from "./lib/publish/serve.server";
@@ -68,11 +68,16 @@ export default {
     }
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
+      // The nonce every script on this page is rendered with (router.tsx reads
+      // it from the request context) and that its policy names.
+      const nonce = scriptNonce();
+      const opts = { ...(env && typeof env === "object" ? env : {}), context: { nonce } };
+      const response = await handler.fetch(request, opts, ctx);
       // Pages leave with frame headers (netlify.toml's only reach static files).
       return withFrameHeaders(
         await normalizeCatastrophicSsrResponse(response),
         new URL(request.url).pathname,
+        nonce,
       );
     } catch (error) {
       console.error(error);

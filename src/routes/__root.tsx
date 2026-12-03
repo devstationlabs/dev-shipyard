@@ -140,13 +140,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  // This request's script nonce (server.ts), so the theme script below is one
+  // the Content-Security-Policy names. TanStack's own scripts carry it too.
+  const nonce = useRouter().options.ssr?.nonce;
   return (
     // suppressHydrationWarning: the inline script below switches the class to
     // the saved theme before React hydrates, on purpose.
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
-        {/* Apply the persisted theme before paint to avoid a flash of dark. */}
+        {/* Apply the persisted theme before paint to avoid a flash of dark.
+            suppressHydrationWarning: browsers hide a nonce from the DOM, so
+            the attribute reads empty on hydration by design. */}
         <script
+          nonce={nonce}
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
               "try{if(localStorage.getItem('devstation-theme')==='light'){document.documentElement.classList.add('light');document.documentElement.classList.remove('dark')}}catch(e){}" +
