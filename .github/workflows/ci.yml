@@ -2,23 +2,23 @@ name: CI
 
 on:
   push:
-    # app-builder is where the work happens; main is what deploys. Only main
-    # was listed, so twenty-one commits of agent work -- the sandbox, the
-    # benchmark, the repo flow -- were written, merged and never once run
-    # through this file.
     branches: [main, app-builder]
   pull_request:
+
+# Nothing here writes to the repository or calls the GitHub API.
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to a commit, not a tag: a tag can be moved.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2 (v2.2.0)
         with:
-          # Pinned, and the same as BUN_VERSION in netlify.toml: "latest" in
-          # CI and Netlify's own default let the two drift apart.
+          # The same as BUN_VERSION in netlify.toml.
           bun-version: 1.4.4
 
       - name: Install dependencies
@@ -30,7 +30,7 @@ jobs:
         run: bun run scripts/check-secrets.ts
 
       - name: Typecheck
-        run: bunx tsc --noEmit
+        run: bunx tsc --noEmit -p .
 
       - name: Lint
         run: bun run lint
@@ -38,65 +38,48 @@ jobs:
       - name: Unit tests
         run: bun test
 
-      - name: Build (Vercel preset)
-        run: bun run build
-        env:
-          # Nitro's final bundling step exceeds Node's default ~2GB old-space
-          # heap for this app's dependency graph (wagmi, WalletConnect,
-          # Coinbase/MetaMask SDKs, Monaco): see DEPLOYMENT.md.
-          NODE_OPTIONS: --max-old-space-size=4096
-
       - name: Build (Netlify preset, what production deploys)
-        # Production is the Netlify build. Only the Vercel preset was built
-        # here, so a Netlify-only failure reached production unseen.
         run: bun run build
         env:
           NITRO_PRESET: netlify
           NETLIFY: "true"
+          # Nitro's final bundling step needs more than Node's default heap:
+          # see netlify.toml.
           NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Netlify output is complete
+        # The console's hashed files go to dist/_ds (vite.config.ts), and the
+        # server function to .netlify/functions-internal/server (netlify.toml).
         run: |
-          test -d dist/assets
+          test -d dist/_ds
           test -d .netlify/functions-internal/server
 
-  # Everything that needs a container.
-  #
-  # Split out because it is slower, and separate because of how it used to
-  # fail: the sandbox tests skip themselves when the image is missing, so the
-  # fast job above went green while Phase G's central guarantee -- that the
-  # agent's commands run inside a container -- was never executed at all. A
-  # skip that reads as a pass is worse than a missing test.
+  # The coding agent CLI runs its commands inside a container
+  # (src/lib/agent/sandbox-exec.ts). Those tests skip themselves when the
+  # image is missing, so the image is built and checked here first: a skip
+  # that reads as a pass is worse than a missing test.
   sandbox:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2 (v2.2.0)
         with:
-          # Pinned, and the same as BUN_VERSION in netlify.toml: "latest" in
-          # CI and Netlify's own default let the two drift apart.
           bun-version: 1.4.4
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Build the sandbox image
-        run: docker build -f docker/sandbox.Dockerfile -t devstation-sandbox:1 .
+        run: bun run sandbox:image
 
       - name: Prove the image is there
-        # The tests skip silently without it, so the skip is made loud here
-        # rather than discovered months later.
         run: docker image inspect devstation-sandbox:1 >/dev/null
 
-      - name: Sandbox and runner tests
-        # gVisor is not installed on a GitHub runner, so these run under runc.
-        # That exercises the mount namespace, the uid mapping, the in-container
-        # timeout and the sealed network -- everything except the gVisor kernel
-        # itself, which is the part this cannot check here and which the
-        # production runner's /health reports instead.
+      - name: Sandbox tests
+        # gVisor is not installed on a GitHub runner, so these run under runc:
+        # the mount namespace, the uid mapping, the in-container timeout and
+        # the sealed network, everything except the gVisor kernel itself.
         env:
           DEVSTATION_SANDBOX_RUNTIME: runc
-        run: |
-          bun test ./src/lib/agent/sandbox-exec.test.ts
-          bun test ./services/runner/src
+        run: bun test ./src/lib/agent/sandbox-exec.test.ts
