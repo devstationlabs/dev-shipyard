@@ -6,6 +6,8 @@ import { qieMainnet } from "@/lib/chains";
 import { topupMessage } from "@/lib/sponsor/request-auth";
 import { boundedDeployGas, paddedTopupCost } from "@/lib/sponsor/pricing";
 import { ONCHAIN_WRITE_GAS } from "@/lib/contracts";
+import { newUserId, userStore } from "@/lib/users/store.server";
+import { emptyProfile } from "@/lib/users/model";
 
 // The mainnet gas sponsor against its real handler, with the chain replaced:
 // who is funded, how much, how often, and what stops it.
@@ -16,6 +18,10 @@ let estimate = 200_000n;
 let budgetQie = 5;
 let sendFails: false | "refused" | "dropped" = false;
 let receipt: "success" | "reverted" | "timeout" = "success";
+// The wallet's history. Most tests use a wallet that has sent a mainnet
+// transaction, which makes it eligible (sponsor/eligibility.server.ts).
+let mainnetNonce = 1;
+let testnetNonce: number | "down" = 0;
 const sent: Array<{ to: string; value: bigint }> = [];
 // Signed transactions by their serialized form, so a send can be traced back.
 const signed = new Map<string, { to: string; value: bigint }>();
@@ -30,6 +36,7 @@ mock.module("@/lib/sponsor/wallet.server", () => ({
       estimateGas: async () => estimate,
       getGasPrice: async () => GAS_PRICE,
       getBalance: async () => 0n,
+      getTransactionCount: async () => mainnetNonce,
       waitForTransactionReceipt: async () => {
         if (receipt === "timeout") throw new Error("Timed out while waiting for transaction");
         return { status: receipt };
@@ -67,14 +74,22 @@ mock.module("@/lib/sponsor/wallet.server", () => ({
 }));
 
 // The explorer is a second reading; here it answers with an empty history.
+// QIE Testnet's RPC answers the eligibility check's nonce read.
 const realFetch = globalThis.fetch;
 beforeAll(() => {
-  globalThis.fetch = (async () =>
-    Response.json({
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    const body = typeof init?.body === "string" ? init.body : "";
+    if (body.includes('"eth_getTransactionCount"')) {
+      if (testnetNonce === "down") return new Response("bad gateway", { status: 502 });
+      const { id } = JSON.parse(body) as { id: number };
+      return Response.json({ jsonrpc: "2.0", id, result: `0x${testnetNonce.toString(16)}` });
+    }
+    return Response.json({
       status: "0",
       message: "No transactions found",
       result: [],
-    })) as unknown as typeof fetch;
+    });
+  }) as unknown as typeof fetch;
 });
 afterAll(() => {
   globalThis.fetch = realFetch;
@@ -94,6 +109,8 @@ beforeEach(() => {
   GAS_PRICE = 1_000_000_000n;
   sendFails = false;
   receipt = "success";
+  mainnetNonce = 1;
+  testnetNonce = 0;
   sent.length = 0;
 });
 
@@ -233,5 +250,76 @@ describe("gas sponsor", () => {
     expect(res.status).toBe(502);
     expect(body.ok).toBe(false);
     expect(body.reason).toBe("topup_failed");
+  });
+});
+
+describe("only wallets with history or a verified account are sponsored", () => {
+  it("a wallet made a moment ago is refused, and nothing is sent", async () => {
+    mainnetNonce = 0;
+    testnetNonce = 0;
+    const { res, body } = await ask();
+    expect(res.status).toBe(403);
+    expect(body.reason).toBe("not_eligible");
+    expect(String(body.message)).toContain("QIE Testnet");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("one transaction on QIE Testnet is enough: the instant wallet's own path", async () => {
+    mainnetNonce = 0;
+    testnetNonce = 1;
+    const { body } = await ask();
+    expect(body.toppedUp).toBe(true);
+  });
+
+  it("a wallet linked to a verified hackathon account is sponsored with no history", async () => {
+    mainnetNonce = 0;
+    testnetNonce = 0;
+    const account = privateKeyToAccount(generatePrivateKey());
+    const store = (await userStore())!;
+    const now = Date.now();
+    const user = await store.create({
+      id: newUserId(),
+      email: `sponsor.${now}@example.com`,
+      emailVerified: true,
+      name: "Builder",
+      passwordHash: "scrypt$unused",
+      createdAt: now,
+      updatedAt: now,
+      profile: emptyProfile(),
+      sessionEpoch: 1,
+    });
+    await store.linkWallet(user.id, account.address, now);
+    const { body } = await ask({ account });
+    expect(body.toppedUp).toBe(true);
+  });
+
+  it("an account whose email was never verified does not count", async () => {
+    mainnetNonce = 0;
+    const account = privateKeyToAccount(generatePrivateKey());
+    const store = (await userStore())!;
+    const now = Date.now();
+    const user = await store.create({
+      id: newUserId(),
+      email: `unverified.${now}@example.com`,
+      emailVerified: false,
+      name: "Builder",
+      passwordHash: "scrypt$unused",
+      createdAt: now,
+      updatedAt: now,
+      profile: emptyProfile(),
+      sessionEpoch: 1,
+    });
+    await store.linkWallet(user.id, account.address, now);
+    const { res } = await ask({ account });
+    expect(res.status).toBe(403);
+  });
+
+  it("when the history cannot be read, it says try again rather than no", async () => {
+    mainnetNonce = 0;
+    testnetNonce = "down";
+    const { res, body } = await ask();
+    expect(res.status).toBe(503);
+    expect(body.reason).toBe("unavailable");
+    expect(sent).toHaveLength(0);
   });
 });

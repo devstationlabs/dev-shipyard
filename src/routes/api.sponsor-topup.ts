@@ -12,6 +12,11 @@ import { refundQuota, takeQuota } from "@/lib/records/usage.server";
 import { grantedOwner } from "@/lib/accounts.server";
 import { ledgerFor, takeHistorySlot } from "@/lib/sponsor/ledger.server";
 import { broadcast } from "@/lib/sponsor/broadcast";
+import {
+  liveEligibilityChecks,
+  NOT_ELIGIBLE_MESSAGE,
+  sponsorEligibility,
+} from "@/lib/sponsor/eligibility.server";
 import { boundedDeployGas, MAX_INITCODE_BYTES } from "@/lib/sponsor/pricing";
 import { verifyMessage } from "viem";
 
@@ -30,8 +35,11 @@ import { verifyMessage } from "viem";
 // What bounds it, in the order it is checked:
 //   - a signed-in DevStation session (the grant cookie from /api/access) for
 //     the same wallet, and a signature from the wallet being funded;
-//   - in-memory per-wallet, per-IP (from the platform's own client-IP header)
-//     and global limits: friction, per instance;
+//   - in-memory per-wallet, per-IP (from the platform's own client-IP header;
+//     an IPv6 /64 counts as one) and global limits: friction, per instance;
+//   - the wallet has history: a transaction on QIE Mainnet or Testnet, or a
+//     verified account linked (sponsor/eligibility.server.ts, which explains
+//     why first-time onboarding through the testnet drip is unaffected);
 //   - a ceiling on the code's size, and a gas figure the SERVER computes from
 //     that size (boundedDeployGas): the requester's estimate counts only when
 //     it is lower, so attacker-supplied bytecode cannot size its own payout;
@@ -49,7 +57,8 @@ import { verifyMessage } from "viem";
 //   → { ok: false, reason: "not_configured"|"wrong_chain"|"invalid_body"
 //                          |"unauthorized"|"rate_limited"
 //                          |"budget_exhausted"|"topup_failed"|"too_large"
-//                          |"no_grant"|"wrong_wallet"|"unavailable",
+//                          |"no_grant"|"wrong_wallet"|"unavailable"
+//                          |"not_eligible",
 //       message }
 // GET ?chainId=<id> → { configured, dailyBudgetQie, chainId } for that
 //        specific chain, so the client can decide whether to show the
@@ -269,6 +278,19 @@ export const Route = createFileRoute("/api/sponsor-topup")({
         const { publicClient, walletClient, chain } = clients;
         const cfg = sponsorConfig(chainId);
         const requester = requesterAddress as `0x${string}`;
+
+        // A wallet with no history and no verified account is not sponsored
+        // (sponsor/eligibility.server.ts): fresh wallets are free to make.
+        const eligible = await sponsorEligibility(requester, liveEligibilityChecks(publicClient));
+        if (!eligible.ok) {
+          return eligible.reason === "unavailable"
+            ? fail(
+                "unavailable",
+                "Gas sponsorship cannot check this wallet right now. Try again shortly, or deploy with your own gas.",
+                503,
+              )
+            : fail("not_eligible", NOT_ELIGIBLE_MESSAGE, 403);
+        }
 
         let deployData: `0x${string}`;
         try {

@@ -33,7 +33,8 @@ export interface SponsorError extends Error {
     | "rate_limited"
     | "budget_exhausted"
     | "topup_failed"
-    | "topup_pending";
+    | "topup_pending"
+    | "not_eligible";
 }
 
 // Gas top-up on whichever sponsor-eligible mainnet is active: POSTs the
