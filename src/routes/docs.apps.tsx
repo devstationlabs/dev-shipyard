@@ -25,13 +25,13 @@ function AppsDocs() {
     <DocPage
       title="Apps & Publishing"
       icon={AppWindow}
-      intro={`Every app you build with the Coding Agent is kept, named and reopenable. Publish one and it is live on the web at its own ${APPS_DOMAIN} address.`}
+      intro={`The apps kept in this browser: ones cloned from the Marketplace, ones made with build in the editor's terminal, and ones made with the console's earlier builder. Publish one and it is live on the web at its own ${APPS_DOMAIN} address. Apps built in Roots, the Coding Agent, live on Roots.`}
     >
       <H2>Your apps</H2>
       <P>
         Your apps are listed on your <ConsoleLink to="/activity">dashboard</ConsoleLink> and at{" "}
-        <ConsoleLink to="/launchkit/apps">Apps</ConsoleLink>. From the list you can rename an app or
-        open it back in the builder. Each app has its own page with:
+        <ConsoleLink to="/launchkit/apps">Apps</ConsoleLink>, where you can rename or delete one.
+        Each app has its own page with:
       </P>
       <Bullets
         items={[
@@ -42,8 +42,9 @@ function AppsDocs() {
         ]}
       />
       <Callout>
-        Apps you are building are saved in this browser. Publish an app, push it to GitHub, or list
-        it on the Marketplace to have a copy that lives somewhere else.
+        These apps are saved in this browser only, and Roots cannot open them: it is a separate site
+        with its own storage (see <DocLink to="/docs/coding-agent">Coding Agent</DocLink>). Publish
+        an app, push it to GitHub, or download it to have a copy that lives somewhere else.
       </Callout>
 
       <H2>Publish an app</H2>
@@ -88,14 +89,16 @@ function AppsDocs() {
 
       <H2>Push to GitHub</H2>
       <P>
-        From the builder or the app&apos;s page, push the files to a GitHub repository. Connect
-        GitHub once, pick or name a repository, and the app&apos;s files are committed to it.
+        From the app&apos;s page, push the files to a GitHub repository. Connect GitHub once, name a
+        repository, and the app&apos;s files are committed to it. GitHub asks for its <C>repo</C>{" "}
+        permission, which covers all your repositories: GitHub has nothing narrower that can create
+        a private one. DevStation only writes to the repository you name.
       </P>
 
       <H2>Sell an app</H2>
       <P>
-        Apps can be listed on the Marketplace straight from the Sell page: choose an app you built
-        and it is packaged for you. Buyers get the files as a new app in their own builder. See{" "}
+        Apps can be listed on the Marketplace straight from the Sell page: choose one of your apps
+        and it is packaged for you. Buyers get the files as a new app on their own Apps page. See{" "}
         <DocLink to="/docs/selling">Selling &amp; Earnings</DocLink>.
       </P>
     </DocPage>

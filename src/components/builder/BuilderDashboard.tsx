@@ -34,7 +34,7 @@ import { devstationExplorerBase, slugForChainId } from "@/lib/explorer/network";
 import { shortAddr, timeAgo, withCommas } from "@/lib/explorer/format";
 import { formatWalletAge } from "@/lib/qie/identity";
 import { canPresent } from "@/lib/qie/client";
-import { achievementsFor, type Achievement } from "@/lib/builder/achievements";
+import { achievementsFor, type Achievement, appsBuiltCount } from "@/lib/builder/achievements";
 import { dayStart, mergeTimeline, type ActivityEvent } from "@/lib/builder/activity";
 import {
   formatAmount,
@@ -189,7 +189,7 @@ export function BuilderDashboard({ address, owner }: { address: string; owner: b
       sales: model.sales,
       paidDeploys: model.paidDeploys,
       tipsReceived: model.tipsReceived,
-      appsBuilt: myApps.length,
+      appsBuilt: appsBuiltCount(myApps, data?.sites?.length ?? 0),
       appsPublished: data?.sites?.length ?? 0,
       labels: model.labels.length,
       qieNames: chosenNames,

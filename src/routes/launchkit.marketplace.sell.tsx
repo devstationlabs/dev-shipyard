@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -30,7 +30,7 @@ import {
   type ListingKind,
   type PricingModel,
 } from "@/lib/marketplace/listing";
-import { appUrl } from "@/lib/site-hosts";
+import { appUrl, CODING_AGENT_URL } from "@/lib/site-hosts";
 
 export const Route = createFileRoute("/launchkit/marketplace/sell")({
   head: () => ({ meta: [{ title: "Sell: DevStation Marketplace" }] }),
@@ -380,12 +380,14 @@ function SellPage() {
                   icon={FilePlus2}
                   title="No apps to sell yet"
                   action={
-                    <Link
-                      to="/launchkit/coding-agent"
+                    <a
+                      href={CODING_AGENT_URL}
+                      target="_blank"
+                      rel="noopener"
                       className="rounded bg-primary px-3 py-1.5 font-mono text-xs font-bold text-primary-foreground"
                     >
-                      Open the Coding Agent
-                    </Link>
+                      Open Roots ↗<span className="sr-only"> (opens in a new tab)</span>
+                    </a>
                   }
                 />
               ) : (

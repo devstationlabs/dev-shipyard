@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Check,
-  Code2,
+  ArrowUpRight,
   ExternalLink,
   FileCode2,
   Github,
@@ -21,6 +21,7 @@ import { fetchWithGrant } from "@/lib/agent-access/grant";
 import { PublishDialog } from "@/components/appbuilder/PublishDialog";
 import { usePublishApp } from "@/hooks/usePublishApp";
 import { repoNameFrom } from "@/lib/github";
+import { CODING_AGENT_URL } from "@/lib/site-hosts";
 import { chainConfig } from "@/lib/chains";
 import { slugForChainId } from "@/lib/explorer/network";
 import { shortAddr, timeAgo } from "@/lib/explorer/format";
@@ -66,7 +67,6 @@ function AppDetail() {
 
   const projects = useProjects((s) => s.projects);
   const hydrate = useProjects((s) => s.hydrate);
-  const open = useProjects((s) => s.open);
   const rename = useProjects((s) => s.rename);
   const remove = useProjects((s) => s.remove);
   useEffect(() => hydrate(), [hydrate]);
@@ -169,15 +169,17 @@ function AppDetail() {
         title={project.name}
         subtitle={`${fileCount(project)} files · updated ${timeAgo(new Date(project.updatedAt).toISOString())}`}
         action={
-          <button
-            onClick={() => {
-              open(project.id);
-              void navigate({ to: "/launchkit/app-builder" });
-            }}
+          // Roots is its own site and cannot open an app kept in this
+          // browser; it starts from a prompt or from a GitHub repository.
+          <a
+            href={CODING_AGENT_URL}
+            target="_blank"
+            rel="noopener"
             className="flex items-center gap-1.5 rounded border border-border px-2.5 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
           >
-            <Code2 className="h-3 w-3" /> Open in builder
-          </button>
+            Open Roots <ArrowUpRight className="h-3 w-3" aria-hidden />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
         }
       />
 

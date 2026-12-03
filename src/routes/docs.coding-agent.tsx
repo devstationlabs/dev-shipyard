@@ -3,10 +3,7 @@ import { Bot } from "lucide-react";
 import {
   DocPage,
   H2,
-  H3,
   P,
-  Bullets,
-  Steps,
   Table,
   Callout,
   Code,
@@ -14,139 +11,81 @@ import {
   ConsoleLink,
   DocLink,
 } from "@/components/docs/primitives";
-import { APPS_DOMAIN } from "@/lib/site-hosts";
+import { CODING_AGENT_URL } from "@/lib/site-hosts";
+
+// Roots, the Coding Agent, is its own site with its own code (a separate
+// repository). This page says what it is and how it meets the console; what
+// Roots itself can do is documented, and changes, there.
 
 export const Route = createFileRoute("/docs/coding-agent")({
-  head: () => ({ meta: [{ title: "Coding Agent · DevStation Docs" }] }),
+  head: () => ({ meta: [{ title: "Coding Agent (Roots) · DevStation Docs" }] }),
   component: CodingAgentDocs,
 });
+
+const rootsHost = (() => {
+  try {
+    return new URL(CODING_AGENT_URL).host;
+  } catch {
+    return CODING_AGENT_URL;
+  }
+})();
 
 function CodingAgentDocs() {
   return (
     <DocPage
-      title="Coding Agent"
+      title="Coding Agent (Roots)"
       icon={Bot}
-      intro="One agent for everything: describe what you want and it writes the code, runs it in a sandbox, tests it and shows you the result. It is the DevStation CLI's agent, in your browser. No GitHub account is needed until you choose to push."
+      intro="Roots is DevStation's app builder: describe the app you want in plain English and it builds it. It is a separate site, with its own sign-in and its own storage, linked from the console wherever you see Coding Agent."
     >
-      <H2>Start</H2>
-      <Steps
-        steps={[
-          {
-            title: "Open the Coding Agent and connect a wallet",
-            body: (
-              <P>
-                Open <ConsoleLink to="/launchkit/coding-agent">Coding Agent</ConsoleLink>. The first
-                message asks your wallet for one signature, which costs no gas. It is what lets you
-                come back to your work from any tab.
-              </P>
-            ),
-          },
-          {
-            title: "Choose where to start",
-            body: (
-              <Table
-                head={["Start from", "What happens"]}
-                rows={[
-                  ["Nothing", "An empty workspace."],
-                  [
-                    "A repository",
-                    "Any public GitHub repository, as owner/name or its URL. No sign-in. Private repositories work once GitHub is connected.",
-                  ],
-                  [
-                    "Your files",
-                    "Pick a folder. Text files are copied in; dependencies, build output and binaries are left out.",
-                  ],
-                  ["One of your apps", "Pick it from the project switcher at the top of the chat."],
-                ]}
-              />
-            ),
-          },
-          {
-            title: "Say what you want",
-            body: (
-              <P>
-                “Build a token-gated page for QIE holders”, “write and test an ERC-20 with a
-                faucet”, “fix the failing test in src/total.test.js”. Then keep talking: every
-                message continues in the same workspace, and the agent remembers the conversation.
-              </P>
-            ),
-          },
-        ]}
-      />
-
-      <H2>What it can do</H2>
-      <Bullets
-        items={[
-          "Read, write and edit any file in the workspace.",
-          "Run shell commands: scaffold projects, install packages, run builds, linters and tests.",
-          "Search the web and read documentation pages.",
-          "Build web apps, smart contracts, APIs, scripts, libraries and command-line tools.",
-          "Verify its own work before it says it is done.",
-        ]}
-      />
+      <H2>Open it</H2>
       <P>
-        It works in a sandboxed container on DevStation&apos;s runner, not in your browser, so a run
-        keeps going if you close the tab. Come back and the conversation is where you left it.
+        Go to{" "}
+        <a
+          href={CODING_AGENT_URL}
+          target="_blank"
+          rel="noopener"
+          className="text-primary hover:underline"
+        >
+          {rootsHost}
+        </a>
+        . The Coding Agent entries in the console sidebar, on the start screen and on the Apps page
+        open it in a new tab. The old console addresses <C>/launchkit/coding-agent</C> and{" "}
+        <C>/launchkit/app-builder</C> redirect there, so existing links still work.
       </P>
 
-      <H2>The panel beside the chat</H2>
+      <H2>Roots and the console</H2>
       <Table
-        head={["Tab", "Shows"]}
+        head={["", "Where it lives"]}
         rows={[
+          ["Building an app from an idea", "Roots"],
+          ["Writing, compiling and deploying contracts yourself", "The console's editor"],
           [
-            "Preview",
-            "Anything with a web page, rebuilt after each turn: a static index.html, or a project whose npm run build writes to dist/.",
-          ],
-          ["Files", "Every file in the workspace. Files changed in the last turn are highlighted."],
-          [
-            "Activity",
-            "Each command and edit of the latest turn, and what the work has cost so far.",
-          ],
-        ]}
-      />
-
-      <H2>When you are happy with it</H2>
-      <Table
-        head={["Action", "Needs"]}
-        rows={[
-          ["Download", "Nothing. A zip of every file."],
-          [
-            "Publish",
+            "Apps cloned from the Marketplace, made with build in the editor's terminal, or made with the earlier in-console builder",
             <>
-              A wallet. Puts the built page live at <C>&lt;name&gt;.{APPS_DOMAIN}</C>.
+              The console&apos;s <ConsoleLink to="/launchkit/apps">Apps</ConsoleLink> page, in the
+              browser they were made in
             </>,
           ],
-          ["Push", "GitHub. Creates a new repository with the files."],
-          [
-            "Pull request",
-            "GitHub, and a workspace that started from a repository. Opens a branch against it.",
-          ],
-          ["Sell", "A wallet. List it on the Marketplace."],
+          ["Any contract on QIE, deployed from either", "The console's explorer"],
         ]}
       />
       <P>
-        Push and pull request ask you to connect GitHub the first time, then bring you straight
-        back. The agent may suggest pushing or publishing; it cannot do either itself. You confirm
-        with a button and your own account does it.
+        Nothing else is shared: Roots keeps its own projects and sign-in, and the console keeps its
+        own.
       </P>
 
-      <Callout title="Nothing reaches GitHub without you">
-        The agent never holds a GitHub credential. Your GitHub session stays on DevStation&apos;s
-        server, and it is only used when you press Push or Open pull request.
+      <Callout title="Apps from the earlier builder do not move to Roots">
+        Before Roots, the console had a builder of its own, and the apps made with it are saved in
+        the browser that made them. Roots cannot see that storage, so they cannot be opened there.
+        They are still listed on the Apps page, where each one can be downloaded, pushed to GitHub,
+        published or sold.
       </Callout>
 
-      <H3>Limits</H3>
-      <Bullets
-        items={[
-          "An import or upload can bring in up to 12 MB of text.",
-          "Previews build projects of up to 200 files and 2 MB; larger ones can be downloaded and run locally.",
-          "A single turn stops after about 20 minutes or 60 steps.",
-          "Workspaces are kept for three days after you last used them, and are recreated from your saved files after that.",
-        ]}
-      />
-
-      <H2>The same agent in your terminal</H2>
-      <P>For work on your own machine, with your own tools, install the CLI:</P>
+      <H2>An agent in your terminal</H2>
+      <P>
+        For work on your own machine, with your own tools, the DevStation CLI has a coding agent of
+        its own:
+      </P>
       <Code code={`npm install -g @devstationlabs/cli\ndevstation`} />
       <P>
         See <DocLink to="/docs/cli/install">Install the CLI</DocLink>.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { buildHeatmap, dayStart, mergeTimeline } from "./activity";
-import { achievementsFor, tierProgress, type BuilderFacts } from "./achievements";
+import { achievementsFor, appsBuiltCount, tierProgress, type BuilderFacts } from "./achievements";
 
 const DAY = 86_400_000;
 // A Wednesday, 2026-09-16 12:00 UTC.
@@ -91,6 +91,22 @@ describe("achievements", () => {
     expect(byId["shipper"].earned).toBe(false);
     expect(byId["shipper"].current).toBe(4);
     expect(byId["shipper"].target).toBe(10);
+  });
+
+  it("App builder takes an app with something in it, not an empty project", () => {
+    const empty = { files: {} };
+    const built = { files: { "index.html": "<p>hi</p>" } };
+    // A click on "New app" used to make an empty project, and earn the badge.
+    expect(appsBuiltCount([empty, empty], 0)).toBe(0);
+    expect(appsBuiltCount([empty, built], 0)).toBe(1);
+    // Apps built in Roots are only visible here once published.
+    expect(appsBuiltCount([], 2)).toBe(2);
+    expect(appsBuiltCount([built], 1)).toBe(1);
+    const badge = (n: number) =>
+      achievementsFor({ ...none, appsBuilt: n }).find((a) => a.id === "app-builder")!;
+    expect(badge(0).earned).toBe(false);
+    expect(badge(1).earned).toBe(true);
+    expect(badge(1).description).not.toContain("Coding Agent");
   });
 });
 

@@ -16,6 +16,7 @@ export interface BuilderFacts {
   sales: number;
   paidDeploys: number;
   tipsReceived: number;
+  /** Apps with something in them: see appsBuiltCount. */
   appsBuilt: number;
   appsPublished: number;
   labels: number;
@@ -46,6 +47,21 @@ function goal(
   return { id, group, title, description, current, target, earned: current >= target };
 }
 
+/**
+ * Apps this builder has actually built, as far as DevStation can see: the
+ * apps kept in this browser that have files in them, or the apps published
+ * to the apps domain, whichever is more. An empty project is not an app (the
+ * Apps page used to make one on a click, and the badge came with it), and
+ * apps built in Roots are only visible here once published.
+ */
+export function appsBuiltCount(
+  localApps: ReadonlyArray<{ files: Record<string, unknown> }>,
+  published: number,
+): number {
+  const withFiles = localApps.filter((a) => Object.keys(a.files).length > 0).length;
+  return Math.max(withFiles, published);
+}
+
 export function achievementsFor(f: BuilderFacts): Achievement[] {
   const rank = f.leaderboardRank;
   return [
@@ -65,7 +81,7 @@ export function achievementsFor(f: BuilderFacts): Achievement[] {
       "app-builder",
       "ship",
       "App builder",
-      "Build an app with the Coding Agent.",
+      `Build an app: publish one to ${APPS_DOMAIN}, or keep one with files in this browser.`,
       f.appsBuilt,
       1,
     ),
