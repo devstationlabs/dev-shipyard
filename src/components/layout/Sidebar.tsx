@@ -60,7 +60,7 @@ const NAV = [
       { to: "/launchkit/ai", label: "Code with AI", icon: Sparkles },
       { to: "/learn", label: "Tutorials", icon: GraduationCap },
       { to: "/launchkit/deploy", label: "Deploy", icon: Rocket },
-      { to: "/launchkit/plugins", label: "Plugins", icon: Puzzle },
+      { to: "/launchkit/plugins", label: "QIE Apps", icon: Puzzle },
       // Its own site: the link leaves the console.
       { to: CODING_AGENT_URL, label: "Coding Agent", icon: Bot },
       // My Apps and Projects are reached from the dashboard, not from here.

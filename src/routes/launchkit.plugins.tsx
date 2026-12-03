@@ -54,7 +54,7 @@ export const Route = createFileRoute("/launchkit/plugins")({
       .optional()
       .catch(undefined),
   }),
-  head: () => ({ meta: [{ title: "Plugins: DevStation" }] }),
+  head: () => ({ meta: [{ title: "QIE Apps: DevStation" }] }),
   component: () => (
     <ClientOnly fallback={null}>
       <PluginsPage />
@@ -141,7 +141,7 @@ function PluginsPage() {
     <div className="flex h-[calc(100dvh-49px)] min-h-[480px] md:h-dvh">
       {/* Left: the list, or a slim rail. */}
       <aside
-        aria-label="Plugins"
+        aria-label="QIE Apps"
         className={cn(
           "hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 motion-reduce:transition-none md:flex",
           collapsed ? "w-[84px]" : "w-64",
@@ -159,11 +159,11 @@ function PluginsPage() {
             onClick={() => setSheetOpen(false)}
           />
           <aside
-            aria-label="Plugins"
+            aria-label="QIE Apps"
             className="absolute inset-y-0 left-0 flex w-[82%] max-w-[300px] flex-col border-r border-border bg-surface shadow-2xl animate-in slide-in-from-left duration-200 motion-reduce:animate-none"
           >
             <div className="flex h-12 items-center justify-between border-b border-border px-3">
-              <span className="text-sm font-semibold text-foreground">Plugins</span>
+              <span className="text-sm font-semibold text-foreground">QIE Apps</span>
               <button
                 onClick={() => setSheetOpen(false)}
                 aria-label="Close the list"
@@ -474,7 +474,7 @@ function ManageView({
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-4xl px-4 pb-16 pt-6 md:px-8">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">Plugins</h2>
+        <h2 className="text-xl font-semibold tracking-tight text-foreground">QIE Apps</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           QIE tools inside DevStation: swap, lend, names and test QIE, next to your code.
         </p>

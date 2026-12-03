@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { AlertTriangle, Copy, Check, Eye, KeyRound, Wallet } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Copy, Check, Eye, KeyRound, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { useConnect } from "wagmi";
 import { useBurner } from "@/lib/burner/store";
@@ -93,12 +93,49 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
+  // Leaving is always possible, except while the new seed phrase is on screen
+  // (it is shown once: "I've saved it" closes) or while a step is running.
+  const canClose = mode !== "backup" && !busy;
+  useEffect(() => {
+    if (!canClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canClose, onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded border border-border bg-surface p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
+      onClick={(e) => {
+        if (canClose && e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="devstation-wallet-title"
+        className="w-full max-w-md rounded border border-border bg-surface p-6"
+      >
         <div className="mb-4 flex items-center gap-2">
           <Wallet className="h-4 w-4 text-primary" />
-          <h2 className="font-mono text-base font-bold text-foreground">DevStation Wallet</h2>
+          <h2
+            id="devstation-wallet-title"
+            className="font-mono text-base font-bold text-foreground"
+          >
+            DevStation Wallet
+          </h2>
+          {canClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="-mr-2 ml-auto inline-flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {mode === "menu" && (
