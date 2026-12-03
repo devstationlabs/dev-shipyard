@@ -9,6 +9,8 @@
 // (POST /user/repos) and read the signed-in account (GET /user). That is what
 // collapses the flow to "connect once, then push".
 
+import { githubFetch, readGithub } from "./github-fetch";
+
 const API = "https://api.github.com";
 
 export interface GithubUser {
@@ -26,7 +28,7 @@ export interface PushTarget {
 // --- API -------------------------------------------------------------------
 
 async function gh<T>(token: string, path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
+  const res = await githubFetch(`${API}${path}`, {
     ...init,
     headers: {
       accept: "application/vnd.github+json",
@@ -43,7 +45,7 @@ async function gh<T>(token: string, path: string, init?: RequestInit): Promise<T
     // hunting for a problem GitHub already named.
     throw new Error(body?.message || `GitHub request failed (${res.status})`);
   }
-  return (await res.json()) as T;
+  return (await readGithub(() => res.json())) as T;
 }
 
 /** The signed-in account. An OAuth token can always read this, which is why
@@ -71,11 +73,15 @@ async function ensureRepo(
   name: string,
   isPrivate: boolean,
 ): Promise<{ owner: string; name: string; url: string; defaultBranch: string; empty: boolean }> {
-  const existing = await fetch(`${API}/repos/${owner}/${name}`, {
+  const existing = await githubFetch(`${API}/repos/${owner}/${name}`, {
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
   });
   if (existing.ok) {
-    const r = (await existing.json()) as { default_branch: string; html_url: string; size: number };
+    const r = (await readGithub(() => existing.json())) as {
+      default_branch: string;
+      html_url: string;
+      size: number;
+    };
     return {
       owner,
       name,
@@ -159,11 +165,11 @@ export async function pushApp(params: {
 
   let parents: string[] = [];
   if (!repo.empty) {
-    const ref = await fetch(`${API}${base}/git/ref/heads/${repo.defaultBranch}`, {
+    const ref = await githubFetch(`${API}${base}/git/ref/heads/${repo.defaultBranch}`, {
       headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
     });
     if (ref.ok) {
-      const r = (await ref.json()) as { object: { sha: string } };
+      const r = (await readGithub(() => ref.json())) as { object: { sha: string } };
       parents = [r.object.sha];
     }
   }
@@ -178,7 +184,7 @@ export async function pushApp(params: {
   });
 
   const refPath = `${base}/git/refs/heads/${repo.defaultBranch}`;
-  const updated = await fetch(`${API}${refPath}`, {
+  const updated = await githubFetch(`${API}${refPath}`, {
     method: "PATCH",
     headers: {
       authorization: `Bearer ${token}`,

@@ -22,6 +22,15 @@ export const PATTERNS: Array<{ name: string; re: RegExp }> = [
   { name: "AWS access key", re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: "Slack token", re: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/ },
   { name: "Private key block", re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
+  { name: "Resend key", re: /\bre_[A-Za-z0-9]{6,12}_[A-Za-z0-9]{20,}\b/ },
+  // A raw wallet key is 64 hex digits, the same shape as a transaction hash,
+  // and the repository is full of those (docs, explorer fixtures). So it is
+  // only flagged where the line names it as a key: SPONSOR_PRIVATE_KEY=…,
+  // privateKey: "0x…", "secret": "…".
+  {
+    name: "Raw private key",
+    re: /(?:priv(?:ate)?[_ -]?key|secret|_PK\b|mnemonic|seed)["'`]?\s*[:=]\s*["'`]?(?:0x)?[0-9a-fA-F]{64}(?![0-9a-fA-F])/i,
+  },
 ];
 
 const SKIP =

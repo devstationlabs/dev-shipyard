@@ -61,7 +61,22 @@ export const Route = createFileRoute("/api/github")({
         const token = openSession(readCookie(request.headers.get("cookie"), COOKIE_NAME));
         if (!token) return Response.json({ configured: true, user: null });
 
-        const user = await githubUser(token);
+        let user: Awaited<ReturnType<typeof githubUser>>;
+        try {
+          user = await githubUser(token);
+        } catch (e) {
+          // GitHub is slow or down: that is not a revoked token, so the
+          // session cookie stays and the page is told why.
+          return Response.json(
+            {
+              configured: true,
+              user: null,
+              unavailable: true,
+              message: e instanceof Error ? e.message : "GitHub could not be reached.",
+            },
+            { status: 503 },
+          );
+        }
         if (!user) {
           // The token was revoked on GitHub's side. Drop the cookie rather than
           // leaving the UI claiming a connection that no longer works.

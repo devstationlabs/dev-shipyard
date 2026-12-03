@@ -13,7 +13,12 @@
 // anything over the size cap, is carried through untouched because the commit
 // builds on the base tree.
 
+import { githubFetch, readGithub } from "./github-fetch";
+
 const API = "https://api.github.com";
+/** fetchTarball downloads a whole repository, so it gets longer than the
+ *  10 s every other GitHub call gets. */
+const TARBALL_TIMEOUT_MS = 20_000;
 
 export interface RepoSummary {
   owner: string;
@@ -38,7 +43,7 @@ export interface PullRequest {
 }
 
 async function gh<T>(token: string, path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
+  const res = await githubFetch(`${API}${path}`, {
     ...init,
     headers: {
       accept: "application/vnd.github+json",
@@ -52,7 +57,7 @@ async function gh<T>(token: string, path: string, init?: RequestInit): Promise<T
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message || `GitHub request failed (${res.status})`);
   }
-  return (await res.json()) as T;
+  return (await readGithub(() => res.json())) as T;
 }
 
 /** Split "owner/name", a GitHub URL, or a clone URL into its two parts.
@@ -133,18 +138,24 @@ export async function fetchTarball(
   name: string,
   ref: string,
 ): Promise<Buffer> {
-  const res = await fetch(`${API}/repos/${owner}/${name}/tarball/${encodeURIComponent(ref)}`, {
-    headers: {
-      accept: "application/vnd.github+json",
-      authorization: `Bearer ${token}`,
-      "x-github-api-version": "2022-11-28",
+  const res = await githubFetch(
+    `${API}/repos/${owner}/${name}/tarball/${encodeURIComponent(ref)}`,
+    {
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${token}`,
+        "x-github-api-version": "2022-11-28",
+      },
+      redirect: "follow",
     },
-    redirect: "follow",
-  });
+    // A whole repository: longer than one API call, still inside the host's
+    // function limit.
+    TARBALL_TIMEOUT_MS,
+  );
   if (!res.ok) {
     throw new Error(`Could not download ${owner}/${name} at ${ref} (${res.status}).`);
   }
-  return Buffer.from(await res.arrayBuffer());
+  return Buffer.from(await readGithub(() => res.arrayBuffer()));
 }
 
 /** Where a branch starts from: the tip commit of `ref` and its tree. */

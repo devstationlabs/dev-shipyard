@@ -16,7 +16,7 @@ export function githubMessage(e: unknown, fallback: string): string {
     // Node's socket error codes: ECONNRESET, ENOTFOUND, ETIMEDOUT...
     /\bE[A-Z]{3,}\b/.test(message);
   if (internal) {
-    console.error("[devstation] repo-agent GitHub call failed:", e);
+    console.error("[devstation] GitHub call failed:", e);
     return fallback;
   }
   return message;

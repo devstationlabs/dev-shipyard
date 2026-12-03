@@ -5,6 +5,7 @@ import { codeMessage, mailConfigured, sendMail } from "@/lib/mail.server";
 import { normaliseEmail, validEmail } from "@/lib/users/model";
 import { codesMatch, hashWalletCode, newCode } from "@/lib/users/store.server";
 import { hasSessionSecret } from "@/lib/session-secret.server";
+import { GithubUnavailableError, githubFetch, readGithub } from "@/lib/github-fetch";
 
 // The wallet behind a request, and what it is linked to: one GitHub account
 // and one verified email, both kept in the console's own store.
@@ -323,18 +324,36 @@ export interface GithubUser {
   name: string | null;
 }
 
-/** Who a GitHub token belongs to. Null when GitHub rejects it, which is how a
- *  revoked token is told from a working one. */
+/** Who a GitHub token belongs to. Null when GitHub rejects it (401), which is
+ *  how a revoked token is told from a working one. When GitHub cannot be
+ *  reached, times out (10 s) or fails on its side, throws
+ *  GithubUnavailableError instead: that says nothing about the token, and
+ *  treating it as "revoked" signed people out of GitHub whenever it was
+ *  slow. */
 export async function githubUser(token: string): Promise<GithubUser | null> {
-  const res = await fetch("https://api.github.com/user", {
-    headers: {
-      authorization: `Bearer ${token}`,
-      accept: "application/vnd.github+json",
-      "x-github-api-version": "2022-11-28",
-    },
-  }).catch(() => null);
-  if (!res || !res.ok) return null;
-  const u = (await res.json().catch(() => null)) as {
+  let res: Response;
+  try {
+    res = await githubFetch("https://api.github.com/user", {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28",
+      },
+    });
+  } catch (e) {
+    if (e instanceof GithubUnavailableError) throw e;
+    console.error("[devstation] GitHub /user failed:", e);
+    throw new GithubUnavailableError();
+  }
+  if (res.status === 401) return null;
+  if (!res.ok) {
+    console.error(`[devstation] GitHub /user answered ${res.status}`);
+    throw new GithubUnavailableError();
+  }
+  const u = (await readGithub(() => res.json()).catch((e) => {
+    if (e instanceof GithubUnavailableError) throw e;
+    return null;
+  })) as {
     id?: number;
     login?: string;
     avatar_url?: string;

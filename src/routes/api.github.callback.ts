@@ -12,6 +12,7 @@ import {
   stateValid,
 } from "@/lib/github-oauth.server";
 import { githubUser, grantedOwner, linkGithub } from "@/lib/accounts.server";
+import { GithubTimeoutError, githubFetch, readGithub } from "@/lib/github-fetch";
 
 // Where GitHub sends the user back. Exchanges the code for a token, stores it
 // in an httpOnly cookie, and returns to the page they started from.
@@ -51,7 +52,8 @@ export const Route = createFileRoute("/api/github/callback")({
           return back("bad_state");
         }
 
-        const res = await fetch("https://github.com/login/oauth/access_token", {
+        let timedOut = false;
+        const res = await githubFetch("https://github.com/login/oauth/access_token", {
           method: "POST",
           headers: { accept: "application/json", "content-type": "application/json" },
           body: JSON.stringify({
@@ -60,10 +62,15 @@ export const Route = createFileRoute("/api/github/callback")({
             code,
             redirect_uri: callbackUrl(request),
           }),
-        }).catch(() => null);
+        }).catch((e) => {
+          timedOut = e instanceof GithubTimeoutError;
+          if (!timedOut) console.error("[devstation] GitHub token exchange failed:", e);
+          return null;
+        });
+        if (timedOut) return back("github_timeout");
         if (!res || !res.ok) return back("exchange_failed");
 
-        const body = (await res.json().catch(() => null)) as {
+        const body = (await readGithub(() => res.json()).catch(() => null)) as {
           access_token?: string;
           error?: string;
         } | null;
@@ -74,7 +81,11 @@ export const Route = createFileRoute("/api/github/callback")({
         // claim cookie rides back from GitHub with it.
         const owner = await grantedOwner(request);
         if (!owner) return back("connect_wallet");
-        const user = await githubUser(body.access_token);
+        const user = await githubUser(body.access_token).catch((e) =>
+          e instanceof GithubTimeoutError ? ("timeout" as const) : ("down" as const),
+        );
+        if (user === "timeout") return back("github_timeout");
+        if (user === "down") return back("github_unreachable");
         if (!user) return back("no_account");
         const linked = await linkGithub(owner, { id: user.id, login: user.login });
         if (!linked.ok) return back(linked.error);

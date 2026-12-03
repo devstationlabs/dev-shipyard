@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { COOKIE_NAME, openSession, readCookie } from "@/lib/github-oauth.server";
 import { pushApp, repoNameFrom } from "@/lib/github";
+import { githubMessage } from "@/lib/github-errors";
 import { accountOf, githubUser, grantedOwner } from "@/lib/accounts.server";
 
 // Pushes an app to GitHub using the signed-in session.
@@ -11,7 +12,10 @@ import { accountOf, githubUser, grantedOwner } from "@/lib/accounts.server";
 // the repo name; it never sees, and never needs, the token.
 
 const FILES_LIMIT = 300;
-const TOTAL_BYTES_LIMIT = 8 * 1024 * 1024;
+/** Netlify refuses a request body over 6 MB before it reaches the function,
+ *  so the files (plus the JSON around them) have to fit under that. */
+const TOTAL_BYTES_LIMIT = 5 * 1024 * 1024;
+const BODY_BYTES_LIMIT = 6 * 1024 * 1024;
 
 const body = z.object({
   repoName: z.string().min(1).max(120),
@@ -38,7 +42,16 @@ export const Route = createFileRoute("/api/github/push")({
         if (!owner) {
           return fail("no_grant", "Connect a wallet and sign once to push. It costs no gas.", 401);
         }
-        const user = await githubUser(token);
+        let user: Awaited<ReturnType<typeof githubUser>>;
+        try {
+          user = await githubUser(token);
+        } catch (e) {
+          return fail(
+            "unreachable",
+            e instanceof Error ? e.message : "GitHub could not be reached.",
+            502,
+          );
+        }
         if (!user) return fail("not_signed_in", "Connect your GitHub account first.", 401);
         const account = await accountOf(owner);
         if (!account) {
@@ -54,6 +67,9 @@ export const Route = createFileRoute("/api/github/push")({
           );
         }
 
+        if (Number(request.headers.get("content-length") ?? 0) > BODY_BYTES_LIMIT) {
+          return fail("too_large", "That app is too large to push (at most 5 MB of files).", 413);
+        }
         const parsed = body.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return fail("invalid_body", "Malformed push request.", 400);
 
@@ -66,7 +82,9 @@ export const Route = createFileRoute("/api/github/push")({
           (n, c) => n + Buffer.byteLength(c),
           0,
         );
-        if (bytes > TOTAL_BYTES_LIMIT) return fail("too_large", "That app is too large.", 413);
+        if (bytes > TOTAL_BYTES_LIMIT) {
+          return fail("too_large", "That app is too large to push (at most 5 MB of files).", 413);
+        }
 
         try {
           const target = await pushApp({
@@ -78,10 +96,15 @@ export const Route = createFileRoute("/api/github/push")({
           });
           return Response.json({ ok: true, repo: target });
         } catch (e) {
-          // GitHub's own message is the useful one: "name already exists on
-          // this account", "Repository creation failed", so it is passed
-          // through rather than replaced with something generic.
-          return fail("github", e instanceof Error ? e.message : "Push failed.", 400);
+          // GitHub's own short message is the useful one ("name already
+          // exists on this account") and passes through; anything that looks
+          // like a network or runtime error is logged and replaced
+          // (github-errors.ts), since it can describe the server.
+          return fail(
+            "github",
+            githubMessage(e, "The push to GitHub failed. Try again in a minute."),
+            400,
+          );
         }
       },
     },

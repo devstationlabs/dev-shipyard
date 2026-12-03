@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Github, Mail, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { fetchWithGrant } from "@/lib/agent-access/grant";
+import { GITHUB_SCOPE_NOTE } from "@/lib/github-scope";
 import { Loading } from "@/components/shared/Loading";
 
 // What this wallet is linked to: one GitHub account, one verified email.
@@ -153,6 +154,9 @@ export function AccountPanel({ returnTo = "/activity" }: { returnTo?: string }) 
               </a>
             )}
           </div>
+          {!linkedLogin && github?.configured !== false && (
+            <p className="font-mono text-[10.5px] text-meta">{GITHUB_SCOPE_NOTE}</p>
+          )}
           {signedInAs && signedInAs !== linkedLogin && (
             <p className="font-mono text-[10.5px] text-warning">
               This browser is signed in to @{signedInAs}, which is not linked to this wallet.
