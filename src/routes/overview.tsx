@@ -97,7 +97,8 @@ function Overview() {
   const address = mounted && account.isConnected ? account.address : undefined;
   const [range, setRange] = useState<Range>(30);
   const [net, setNet] = useState<NetFilter>("all");
-  const [compare, setCompare] = useState(true);
+  // The trend chart always shows the previous period beside this one.
+  const compare = true;
 
   const stats = useCombinedDeployStats();
   // The figures come worked out from the server (cached a minute per range
@@ -201,26 +202,6 @@ function Overview() {
             [String(qieTestnet.id), "Testnet"],
           ]}
         />
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={compare}
-            onClick={() => setCompare((c) => !c)}
-            className={cn(
-              "relative h-[18px] w-8 shrink-0 rounded-full p-0 transition-colors",
-              compare ? "bg-primary" : "bg-surface-2 ring-1 ring-inset ring-border",
-            )}
-          >
-            <span
-              className={cn(
-                "absolute left-0 top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow transition-transform",
-                compare ? "translate-x-[16px]" : "translate-x-[2px]",
-              )}
-            />
-          </button>
-          Compare to previous
-        </label>
         {stats.updatedAt > 0 && (
           <span className="text-xs text-meta md:ml-auto">
             Updated {formatDistanceToNow(stats.updatedAt, { addSuffix: true })}
