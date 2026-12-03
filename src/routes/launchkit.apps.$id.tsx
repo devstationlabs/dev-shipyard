@@ -21,6 +21,7 @@ import { fetchWithGrant } from "@/lib/agent-access/grant";
 import { PublishDialog } from "@/components/appbuilder/PublishDialog";
 import { usePublishApp } from "@/hooks/usePublishApp";
 import { repoNameFrom } from "@/lib/github";
+import { GITHUB_SCOPE_NOTE } from "@/lib/github-scope";
 import { CODING_AGENT_URL } from "@/lib/site-hosts";
 import { chainConfig } from "@/lib/chains";
 import { slugForChainId } from "@/lib/explorer/network";
@@ -369,6 +370,9 @@ function AppDetail() {
               >
                 <Github className="h-3 w-3" /> Connect GitHub
               </a>
+              <p className="mt-1.5 font-mono text-[10.5px] leading-relaxed text-meta">
+                {GITHUB_SCOPE_NOTE}
+              </p>
             </>
           ) : (
             <>

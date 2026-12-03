@@ -462,6 +462,7 @@ What one request, and one day, may cost:
 | `AI_MAX_INPUT_CHARS`       | `200000`   | Largest prompt (all messages together) a request may send; the system prompt has a smaller ceiling of its own.                        |
 | `AI_TOKENS_PER_WALLET_DAY` | `400000`   | Daily AI token budget (input and output) per wallet.                                                                                  |
 | `AI_TOKENS_GLOBAL_DAY`     | `20000000` | Daily AI token budget for everyone together. With it spent, the proxy refuses until 00:00 UTC.                                        |
+| `USAGE_CAP_TOKENS_IP`      | `4000000`  | Daily AI token budget per network (one IP address, or one IPv6 /64), so many fresh wallets on one connection share a budget.          |
 
 A request reserves its largest possible cost against both budgets before
 the provider is called and settles to the provider's reported usage when the
