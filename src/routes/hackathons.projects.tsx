@@ -7,6 +7,7 @@ import { ProjectCard } from "@/components/hackathon-app/ProjectCard";
 import { PageIntro } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { Cover } from "@/components/hackathon-app/Cover";
+import { ProjectLogo } from "@/components/hackathon-app/ProjectLogo";
 import { Person } from "@/components/hackathon-app/Person";
 import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
 import { cn } from "@/lib/utils";
@@ -211,9 +212,12 @@ function GalleryCard({ p, prize }: { p: ProjectSummary; prize?: string }) {
           )}
         </div>
         <div className="flex flex-1 flex-col p-5">
-          <h3 className="text-lg font-medium tracking-tight text-foreground group-hover:text-primary">
-            {p.title}
-          </h3>
+          <div className="flex min-w-0 items-center gap-3">
+            <ProjectLogo logo={p.logo} title={p.title} className="h-10 w-10 text-base" />
+            <h3 className="min-w-0 truncate text-lg font-medium tracking-tight text-foreground group-hover:text-primary">
+              {p.title}
+            </h3>
+          </div>
           {p.tagline && (
             <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.tagline}</p>
           )}

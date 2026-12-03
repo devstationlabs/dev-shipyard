@@ -197,12 +197,13 @@ export const Route = createFileRoute("/api/project-images")({
         if (!mayDeleteImage(img, me, project))
           return fail(403, "Only whoever uploaded it, or the project's team, can delete an image.");
         await tombstoneImage(id, img, Date.now());
-        // Take it off the project's screenshots too, so no page shows a hole.
+        // Take it off the project's screenshots and logo too, so no page shows a hole.
         const url = `/api/project-images?id=${id}`;
-        if (hackStore && project?.images.includes(url))
+        if (hackStore && project && (project.images.includes(url) || project.logo === url))
           await changeProject(hackStore, project.id, (p) => ({
             ...p,
             images: p.images.filter((x) => x !== url),
+            logo: p.logo === url ? "" : (p.logo ?? ""),
           })).catch((err) => console.error("project-images: project not updated:", err));
         return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
       },

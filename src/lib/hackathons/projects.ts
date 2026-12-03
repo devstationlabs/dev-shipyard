@@ -87,6 +87,19 @@ export const projectInputSchema = z.object({
   appUrl: optionalUrl,
   repoUrl: optionalUrl,
   videoUrl: optionalUrl,
+  /** The project's logo: an image uploaded to DevStation, or "" for none. */
+  logo: z
+    .union([
+      z
+        .string()
+        .trim()
+        .regex(
+          /^\/api\/project-images\?id=img-[a-z0-9]{16,40}$/,
+          "Upload the logo here: links to images elsewhere are not used",
+        ),
+      z.literal(""),
+    ])
+    .default(""),
   /** Screenshots: images uploaded to DevStation, or https links. */
   images: z
     .array(z.union([z.string().regex(/^\/api\/project-images\?id=img-[a-z0-9]{16,40}$/), httpsUrl]))
@@ -143,6 +156,7 @@ export function viewProject(p: Project, viewer: string | null, shown: ProjectSub
     feedback: owner || member ? (p.feedback ?? "") : "",
     contact: p.contact ?? { name: "", telegram: "", discord: "", x: "" },
     projectX: p.projectX ?? "",
+    logo: p.logo ?? "",
   };
 }
 export type ProjectView = NonNullable<ReturnType<typeof viewProject>>;
@@ -159,6 +173,8 @@ export function projectSummary(p: Project) {
     members: p.members,
     builtWith: p.builtWith,
     image: p.images[0] ?? "",
+    // Only when set, so summaries of projects without one stay as they were.
+    ...(p.logo ? { logo: p.logo } : {}),
     likeCount: p.likes.length,
     hackathons: p.submissions.length,
     updatedAt: p.updatedAt,
@@ -423,11 +439,14 @@ export function uploadedImagesIn(text: string): string[] {
   return [...new Set(found)];
 }
 
-/** Every uploaded image a project uses: its screenshots and those in its
- *  description. */
-export function projectImageUrls(p: Pick<ProjectInput, "images" | "description">): string[] {
+/** Every uploaded image a project uses: its logo, its screenshots and those
+ *  in its description. */
+export function projectImageUrls(
+  p: Pick<ProjectInput, "images" | "description"> & { logo?: string },
+): string[] {
   return [
     ...new Set([
+      ...(p.logo && UPLOADED_IMAGE.test(p.logo) ? [p.logo] : []),
       ...p.images.filter((u) => UPLOADED_IMAGE.test(u)),
       ...uploadedImagesIn(p.description),
     ]),

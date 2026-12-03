@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ImagePlus, Loader2, Plus, UploadCloud, User, Users, X } from "lucide-react";
+import { ImagePlus, Loader2, Plus, Trash2, UploadCloud, User, Users, X } from "lucide-react";
 import { useMe } from "@/lib/users/client";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/hackathons/projects";
 import { card } from "./summit-styles";
 import { TeamAvatar } from "./Teams";
+import { ProjectLogo } from "./ProjectLogo";
 import { cn } from "@/lib/utils";
 
 // Creating or editing a project: what it is, how it was built, where to see
@@ -41,6 +42,7 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
     appUrl: project?.appUrl ?? "",
     repoUrl: project?.repoUrl ?? "",
     videoUrl: project?.videoUrl ?? "",
+    logo: project?.logo ?? "",
     images: project?.images ?? [],
     chainId: (project?.chainId ?? 0) as 0 | 1983 | 1990,
     contract: project?.contract ?? "",
@@ -181,6 +183,15 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
     <div className="space-y-4">
       <section className={cn(card, "space-y-5 p-6")}>
         <h2 className="text-lg font-medium text-foreground">The basics</h2>
+        <Field label="Logo" hint="Square works best. PNG, JPEG, WebP or GIF, up to 3 MB." group>
+          <ProjectLogoField
+            value={form.logo}
+            saved={project?.logo ?? ""}
+            title={form.title}
+            projectId={project?.id}
+            onChange={set("logo")}
+          />
+        </Field>
         <Field label="Project name">
           <input
             className={inputCls}
@@ -573,6 +584,94 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
           Cancel
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Uploading, replacing or removing a project's logo. An upload replaced or
+ *  removed before the project is saved is deleted again. */
+function ProjectLogoField({
+  value,
+  saved,
+  title,
+  projectId,
+  onChange,
+}: {
+  value: string;
+  saved: string;
+  title: string;
+  projectId?: string;
+  onChange: (logo: string) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const discard = (url: string) => {
+    if (url && url !== saved) void deleteProjectImage(url).catch(() => undefined);
+  };
+  const upload = async (file: File | undefined) => {
+    setError(null);
+    if (!file) return;
+    const problem = imageFileProblem(file);
+    if (problem) return setError(problem);
+    setUploading(true);
+    try {
+      const url = await uploadProjectImage(file, projectId);
+      discard(value);
+      onChange(url);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-4">
+        <div className="relative">
+          <ProjectLogo logo={value} title={title} className="h-20 w-20 text-2xl" />
+          {uploading && (
+            <span className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/40">
+              <Loader2 className="h-5 w-5 animate-spin text-white" />
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <label
+            className={cn(
+              ghostCls,
+              "cursor-pointer",
+              uploading && "pointer-events-none opacity-60",
+            )}
+          >
+            <UploadCloud className="h-4 w-4" />
+            {uploading ? "Uploading…" : value ? "Change logo" : "Upload logo"}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="sr-only"
+              disabled={uploading}
+              onChange={(e) => {
+                void upload(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {value && !uploading && (
+            <button
+              type="button"
+              onClick={() => {
+                discard(value);
+                onChange("");
+              }}
+              className={ghostCls}
+            >
+              <Trash2 className="h-4 w-4" /> Remove
+            </button>
+          )}
+        </div>
+      </div>
+      {error && <p className="text-sm text-danger">{error}</p>}
     </div>
   );
 }

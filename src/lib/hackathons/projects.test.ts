@@ -383,6 +383,28 @@ describe("project comments and images", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("keeps an uploaded logo, refuses outside links, and drops it when deleted", async () => {
+    const logo = (await upload("ana", id, PNG)).body.url as string;
+    const saved = await P("ana", { action: "update", id, project: { ...draft, logo } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.project.logo).toBe(logo);
+    const outside = await P("ana", {
+      action: "update",
+      id,
+      project: { ...draft, logo: "https://example.com/logo.png" },
+    });
+    expect(outside.status).toBe(400);
+    const gone = await images.DELETE({
+      request: new Request(`https://hackathon.example${logo}`, {
+        method: "DELETE",
+        headers: { cookie: sessions.ana },
+      }),
+    });
+    expect(gone.status).toBe(200);
+    const page = await P("ana", undefined, `?id=${id}`);
+    expect(page.body.project.logo).toBe("");
+  });
+
   it("takes comments once published, with replies", async () => {
     // A draft is private: strangers do not see it, and its team cannot
     // comment until it is published.

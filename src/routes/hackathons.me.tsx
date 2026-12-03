@@ -10,6 +10,7 @@ import { relative, day } from "@/lib/hackathons/format";
 import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
 import { Cover } from "@/components/hackathon-app/Cover";
+import { ProjectLogo } from "@/components/hackathon-app/ProjectLogo";
 import { StatusPill } from "@/components/hackathon-app/StatusPill";
 import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
 import { Loading } from "@/components/shared/Loading";
@@ -144,9 +145,12 @@ function MyProjects() {
                     </span>
                     {p.role === "member" && <span className="text-xs text-meta">Teammate</span>}
                   </div>
-                  <h3 className="mt-3 text-lg font-medium text-foreground group-hover:text-primary">
-                    {p.title}
-                  </h3>
+                  <div className="mt-3 flex min-w-0 items-center gap-3">
+                    <ProjectLogo logo={p.logo} title={p.title} className="h-10 w-10 text-base" />
+                    <h3 className="min-w-0 truncate text-lg font-medium text-foreground group-hover:text-primary">
+                      {p.title}
+                    </h3>
+                  </div>
                   {p.tagline && (
                     <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.tagline}</p>
                   )}

@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ProjectLogo } from "@/components/hackathon-app/ProjectLogo";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -165,9 +166,18 @@ function ProjectBody({
                   </span>
                 )}
               </div>
-              <h1 className="mt-3 text-balance text-4xl font-medium tracking-tight text-foreground sm:text-5xl">
-                {p.title}
-              </h1>
+              <div className="mt-3 flex min-w-0 items-center gap-4">
+                {p.logo && (
+                  <ProjectLogo
+                    logo={p.logo}
+                    title={p.title}
+                    className="h-14 w-14 sm:h-16 sm:w-16"
+                  />
+                )}
+                <h1 className="min-w-0 text-balance break-words text-4xl font-medium tracking-tight text-foreground sm:text-5xl">
+                  {p.title}
+                </h1>
+              </div>
               {p.tagline && (
                 <p className="mt-3 max-w-2xl text-lg text-muted-foreground">{p.tagline}</p>
               )}

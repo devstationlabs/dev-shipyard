@@ -193,7 +193,7 @@ async function deleteUploads(
       const id = imageIdOf(url);
       if (id) {
         ids.add(id);
-        if (p.owner !== me && p.images.includes(url)) where.set(id, p);
+        if (p.owner !== me && (p.images.includes(url) || p.logo === url)) where.set(id, p);
       }
     }
   for (const id of ids) {
@@ -206,6 +206,7 @@ async function deleteUploads(
       await changeProject(store, p.id, (cur) => ({
         ...cur,
         images: cur.images.filter((x) => x !== url),
+        logo: cur.logo === url ? "" : (cur.logo ?? ""),
       })).catch(unlessGone);
   }
   await forgetUploads(store, me);
