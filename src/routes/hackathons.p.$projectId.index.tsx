@@ -57,6 +57,8 @@ import { relative, when } from "@/lib/hackathons/format";
 import { cn } from "@/lib/utils";
 import { LoadFailed } from "@/components/hackathon-app/LoadFailed";
 import { Loading } from "@/components/shared/Loading";
+import { copyText } from "@/lib/clipboard";
+import { DialogPanel } from "@/components/shared/Dialog";
 
 // A project's page (a Devpost project, a DoraHacks BUIDL): what it is, the
 // team, where to see it, the hackathons it was entered in and what it won.
@@ -202,9 +204,8 @@ function ProjectBody({
                 </span>
               )}
               <button
-                onClick={() => {
-                  void navigator.clipboard?.writeText(window.location.href);
-                  toast.success("Link copied");
+                onClick={async () => {
+                  if (await copyText(window.location.href)) toast.success("Link copied");
                 }}
                 className={pill.light}
               >
@@ -563,11 +564,10 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
   );
   const loading = list.isLoading || mine.isLoading;
   return (
-    <div
+    <DialogPanel
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 backdrop-blur-sm sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Submit to a hackathon"
+      label="Submit to a hackathon"
+      onClose={onClose}
       onClick={onClose}
     >
       <div className={cn(card, "w-full max-w-lg p-6")} onClick={(e) => e.stopPropagation()}>
@@ -634,7 +634,7 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
           )}
         </div>
       </div>
-    </div>
+    </DialogPanel>
   );
 }
 

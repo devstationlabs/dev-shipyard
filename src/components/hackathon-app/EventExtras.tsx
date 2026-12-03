@@ -11,6 +11,7 @@ import { MAX_TEAM, type EventView, type RegistrationInput } from "@/lib/hackatho
 import { eventRegistrationFromTeam } from "@/lib/hackathons/teams";
 import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
+import { DialogPanel } from "@/components/shared/Dialog";
 
 // The parts of a hackathon's page beyond its overview: the tab bar,
 // registering (solo, as a new team or as one of your standing teams), the
@@ -234,11 +235,10 @@ export function RegisterDialog({
     </button>
   );
   return (
-    <div
+    <DialogPanel
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 backdrop-blur-sm sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Register for ${e.title}`}
+      label={`Register for ${e.title}`}
+      onClose={onClose}
       onClick={onClose}
     >
       <div
@@ -378,7 +378,7 @@ export function RegisterDialog({
               : "Register and invite"}
         </button>
       </div>
-    </div>
+    </DialogPanel>
   );
 }
 

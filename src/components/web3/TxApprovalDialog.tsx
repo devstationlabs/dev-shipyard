@@ -31,6 +31,7 @@ import { qieTestnet } from "@/lib/chains";
 import { selectorNames } from "@/lib/burner/selector-names";
 import { devStationContract, explainDevStationCall } from "@/lib/devstation-contracts";
 import { explainPluginCall, officialPluginContract } from "@/lib/plugins/known";
+import { useDialog } from "@/hooks/useDialog";
 
 // DevStation Wallet's approval screen.
 //
@@ -58,15 +59,6 @@ export function TxApprovalDialog() {
 
   useEffect(() => registerApprovalDialog(), []);
 
-  useEffect(() => {
-    if (!current) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") answer(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [current, answer]);
-
   if (!current) return null;
   return <ApprovalCard key={current.id} request={current} onAnswer={answer} />;
 }
@@ -91,6 +83,9 @@ function ApprovalCard({
     const t = setTimeout(() => setArmed(true), ARM_DELAY_MS);
     return () => clearTimeout(t);
   }, []);
+  // Escape rejects. Focus goes to the card itself, never to Approve, stays
+  // inside it, and goes back to the page when it is answered.
+  const { dialogProps } = useDialog({ onClose: () => onAnswer(false) });
   const unreadable = details.kind === "typed-data" && !!details.typed?.unreadable;
   const isTx = details.kind === "deploy" || details.kind === "call" || details.kind === "transfer";
   const isSwitch = details.kind === "switch-network";
@@ -116,13 +111,12 @@ function ApprovalCard({
             : PenLine;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-3 backdrop-blur-sm sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="tx-approval-title"
-    >
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-surface shadow-2xl">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-3 backdrop-blur-sm sm:p-4">
+      <div
+        {...dialogProps}
+        aria-labelledby="tx-approval-title"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-surface shadow-2xl focus:outline-none"
+      >
         {/* Who is asking: DevStation's own wallet, on which network. */}
         <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
           <LogoMark className="h-6 w-6" />

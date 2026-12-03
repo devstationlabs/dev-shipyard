@@ -24,6 +24,8 @@ import { useProjectRegistry } from "@/hooks/useProjectRegistry";
 import { useActiveChain } from "@/hooks/useActiveChain";
 import { qieMainnet } from "@/lib/chains";
 import { txErrorMessage } from "@/lib/web3/tx-error";
+import { copyText } from "@/lib/clipboard";
+import { DialogPanel } from "@/components/shared/Dialog";
 
 export const Route = createFileRoute("/launchkit/projects")({
   head: () => ({ meta: [{ title: "My Projects: DevStation" }] }),
@@ -142,7 +144,7 @@ function ProjectsPage() {
   );
 
   // Reachable any time, not only on the screen you saw right after deploying.
-  const copySubmission = () => {
+  const copySubmission = async () => {
     const text = generateSubmission({
       projectName: projects[0]?.name ?? "",
       developer: address ?? "",
@@ -159,8 +161,9 @@ function ProjectsPage() {
           : undefined,
       })),
     });
-    void navigator.clipboard.writeText(text);
-    toast.success("Submission copied: fill in the repo, demo and description");
+    if (await copyText(text)) {
+      toast.success("Submission copied: fill in the repo, demo and description");
+    }
   };
 
   return (
@@ -218,8 +221,8 @@ function ProjectsPage() {
             </Link>
           </div>
         ) : (
-          <div className="overflow-hidden rounded border border-border bg-surface">
-            <table className="w-full font-mono text-xs">
+          <div className="overflow-x-auto rounded border border-border bg-surface">
+            <table className="w-full min-w-[720px] font-mono text-xs">
               <thead>
                 <tr className="border-b border-border bg-surface-2 text-meta">
                   <th className="px-3 py-2 text-left font-normal uppercase tracking-wider text-[10.5px]">
@@ -304,19 +307,30 @@ function ProjectsPage() {
             className="flex-1 bg-background/60 backdrop-blur-sm"
             onClick={() => setSelected(null)}
           />
-          <aside className="w-full max-w-md overflow-y-auto border-l border-border bg-surface p-6">
+          <DialogPanel
+            as="aside"
+            onClose={() => setSelected(null)}
+            labelledBy="project-details-title"
+            className="w-full max-w-md overflow-y-auto border-l border-border bg-surface p-6"
+          >
             <div className="mb-4 flex items-start justify-between">
               <div>
                 <div className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
                   Project
                 </div>
-                <h2 className="font-mono text-lg font-bold text-foreground">{selected.name}</h2>
+                <h2
+                  id="project-details-title"
+                  className="font-mono text-lg font-bold text-foreground"
+                >
+                  {selected.name}
+                </h2>
               </div>
               <button
+                aria-label="Close the details"
                 onClick={() => setSelected(null)}
                 className="rounded p-1 text-meta hover:text-foreground"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
 
@@ -436,7 +450,7 @@ function ProjectsPage() {
                 Remove from History
               </button>
             </div>
-          </aside>
+          </DialogPanel>
         </div>
       )}
       {/* Interact panel */}
@@ -446,20 +460,31 @@ function ProjectsPage() {
             className="flex-1 bg-background/60 backdrop-blur-sm"
             onClick={() => setInteract(null)}
           />
-          <aside className="w-full max-w-md overflow-y-auto border-l border-border bg-surface p-5">
+          <DialogPanel
+            as="aside"
+            onClose={() => setInteract(null)}
+            labelledBy="project-interact-title"
+            className="w-full max-w-md overflow-y-auto border-l border-border bg-surface p-5"
+          >
             <div className="mb-4 flex items-start justify-between">
               <div>
                 <div className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
                   Interact
                 </div>
-                <h2 className="font-mono text-lg font-bold text-foreground">{interact.name}</h2>
+                <h2
+                  id="project-interact-title"
+                  className="font-mono text-lg font-bold text-foreground"
+                >
+                  {interact.name}
+                </h2>
                 <AddressChip address={interact.address} showLabel={false} full />
               </div>
               <button
+                aria-label="Close"
                 onClick={() => setInteract(null)}
                 className="rounded p-1 text-meta hover:text-foreground"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
             {interact.abi && interact.abi.length > 0 ? (
@@ -471,7 +496,7 @@ function ProjectsPage() {
             ) : (
               <p className="font-mono text-xs text-meta">No ABI stored for this contract</p>
             )}
-          </aside>
+          </DialogPanel>
         </div>
       )}
     </div>

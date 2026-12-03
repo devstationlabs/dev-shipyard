@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { WalletText } from "@/components/builder/BuilderName";
 import { LABEL_CATEGORIES } from "@/lib/labels/categories";
 import { txErrorMessage } from "@/lib/web3/tx-error";
+import { useDialog } from "@/hooks/useDialog";
 
 export const Route = createFileRoute("/routebook/labels")({
   head: () => ({ meta: [{ title: "Label Registry: DevStation Routebook" }] }),
@@ -120,8 +121,8 @@ function LabelRegistry() {
         </div>
 
         {/* Table */}
-        <div className="overflow-hidden rounded border border-border bg-surface">
-          <table className="w-full font-mono text-xs">
+        <div className="overflow-x-auto rounded border border-border bg-surface">
+          <table className="w-full min-w-[640px] font-mono text-xs">
             <thead className="bg-surface-2 text-meta">
               <tr>
                 <th className="px-3 py-2 text-left text-[10.5px] font-normal uppercase tracking-wider">
@@ -209,6 +210,7 @@ function SubmitLabelModal({ onClose }: { onClose: () => void }) {
   const [cat, setCat] = useState("DeFi");
   const [desc, setDesc] = useState("");
   const [busy, setBusy] = useState(false);
+  const { dialogProps, titleId } = useDialog({ onClose: busy ? undefined : onClose });
 
   const submit = async () => {
     if (!addr || !name) {
@@ -244,11 +246,16 @@ function SubmitLabelModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded border border-border bg-surface p-6">
+      <div
+        {...dialogProps}
+        className="w-full max-w-md rounded border border-border bg-surface p-6 focus:outline-none"
+      >
         <div className="mb-4 flex items-start justify-between">
-          <h2 className="font-mono text-base font-bold text-foreground">Submit a Contract Label</h2>
-          <button onClick={onClose} className="text-meta hover:text-foreground">
-            <X className="h-4 w-4" />
+          <h2 id={titleId} className="font-mono text-base font-bold text-foreground">
+            Submit a Contract Label
+          </h2>
+          <button aria-label="Close" onClick={onClose} className="text-meta hover:text-foreground">
+            <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
 

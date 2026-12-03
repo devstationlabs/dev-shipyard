@@ -76,6 +76,9 @@ import type { CompileOutput as Compiled } from "@/lib/compiler";
 import { PluginDock, usePluginDock } from "@/components/plugins/PluginDock";
 import { usePluginStore, usePlugins } from "@/lib/plugins/store";
 import { pluginListLines, routePluginCommand } from "@/lib/plugins/terminal";
+import { copyText } from "@/lib/clipboard";
+import { DialogPanel } from "@/components/shared/Dialog";
+import { useDialog } from "@/hooks/useDialog";
 
 export const Route = createFileRoute("/launchkit/editor")({
   validateSearch: z.object({
@@ -444,10 +447,10 @@ function EditorPage() {
     const link = await shareWorkspace(terminalContext(termPrint));
     setSharing(false);
     if (!link) return toast.error("The project could not be shared: see the terminal.");
-    try {
-      await navigator.clipboard.writeText(link);
+    // Not copied: the link is still shown, so it can be copied by hand.
+    if (await copyText(link, { onError: () => {} })) {
       toast.success("Share link copied", { description: link });
-    } catch {
+    } else {
       toast.success("Share link ready", { description: link });
     }
   };
@@ -800,6 +803,7 @@ function EditorPage() {
               </span>
               <div className="flex gap-0.5">
                 <button
+                  aria-label="New file"
                   onClick={() => newFileIn("")}
                   title="New file"
                   className="rounded p-1 text-meta hover:text-foreground"
@@ -807,6 +811,7 @@ function EditorPage() {
                   <FilePlus className="h-3 w-3" />
                 </button>
                 <button
+                  aria-label="New folder"
                   onClick={() => newFolderIn("")}
                   title="New folder"
                   className="rounded p-1 text-meta hover:text-foreground"
@@ -814,6 +819,7 @@ function EditorPage() {
                   <FolderPlus className="h-3 w-3" />
                 </button>
                 <button
+                  aria-label="Import file(s)"
                   onClick={() => fileInputRef.current?.click()}
                   title="Import file(s)"
                   className="rounded p-1 text-meta hover:text-foreground"
@@ -821,6 +827,7 @@ function EditorPage() {
                   <Upload className="h-3 w-3" />
                 </button>
                 <button
+                  aria-label="Import folder"
                   onClick={() => folderInputRef.current?.click()}
                   title="Import folder"
                   className="rounded p-1 text-meta hover:text-foreground"
@@ -828,6 +835,7 @@ function EditorPage() {
                   <FolderInput className="h-3 w-3" />
                 </button>
                 <button
+                  aria-label="Import from GitHub"
                   onClick={() => setGithubOpen(true)}
                   title="Import from GitHub"
                   className="rounded p-1 text-meta hover:text-foreground"
@@ -835,6 +843,7 @@ function EditorPage() {
                   <Github className="h-3 w-3" />
                 </button>
                 <button
+                  aria-label="Hide files"
                   onClick={() => setSidebarCollapsed(true)}
                   title="Hide files"
                   className="rounded p-1 text-meta hover:text-foreground"
@@ -1062,13 +1071,18 @@ function EditorPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           onClick={() => setPendingApply(null)}
         >
-          <div
+          <DialogPanel
+            onClose={() => setPendingApply(null)}
+            labelledBy="replace-file-title"
             className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-[#0d1117]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
-              <Wrench className="h-4 w-4 text-primary" />
-              <span className="font-mono text-xs font-semibold text-foreground">
+              <Wrench className="h-4 w-4 text-primary" aria-hidden />
+              <span
+                id="replace-file-title"
+                className="font-mono text-xs font-semibold text-foreground"
+              >
                 Replace {ws.activePath}?
               </span>
             </div>
@@ -1093,7 +1107,7 @@ function EditorPage() {
                 Replace file
               </button>
             </div>
-          </div>
+          </DialogPanel>
         </div>
       )}
     </div>
@@ -1307,18 +1321,34 @@ function FileTree({
         >
           {isDir && (
             <>
-              <button onClick={() => onNewFile(node.path)} title="New file" className={iconBtn}>
+              <button
+                aria-label="New file"
+                onClick={() => onNewFile(node.path)}
+                title="New file"
+                className={iconBtn}
+              >
                 <FilePlus className="h-3 w-3" />
               </button>
-              <button onClick={() => onNewFolder(node.path)} title="New folder" className={iconBtn}>
+              <button
+                aria-label="New folder"
+                onClick={() => onNewFolder(node.path)}
+                title="New folder"
+                className={iconBtn}
+              >
                 <FolderPlus className="h-3 w-3" />
               </button>
             </>
           )}
-          <button onClick={() => onRename(node.path)} title="Rename" className={iconBtn}>
+          <button
+            aria-label="Rename"
+            onClick={() => onRename(node.path)}
+            title="Rename"
+            className={iconBtn}
+          >
             <Pencil className="h-3 w-3" />
           </button>
           <button
+            aria-label="Delete"
             onClick={() => onDelete(node.path, isDir)}
             title="Delete"
             className="rounded p-0.5 text-meta hover:text-danger"
@@ -1356,16 +1386,16 @@ function GithubImportDialog({
 }) {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const { dialogProps } = useDialog<HTMLFormElement>({ onClose: busy ? undefined : onClose });
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="gh-import-title"
     >
       <form
-        className="w-full max-w-md rounded-lg border border-border bg-surface p-4"
+        {...dialogProps}
+        aria-labelledby="gh-import-title"
+        className="w-full max-w-md rounded-lg border border-border bg-surface p-4 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1431,11 +1461,10 @@ function AppPreviewModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3"
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="app-preview-title"
     >
-      <div
+      <DialogPanel
+        onClose={onClose}
+        labelledBy="app-preview-title"
         className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-border bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
@@ -1483,7 +1512,7 @@ function AppPreviewModal({
           chainName="QIE Testnet"
           className="flex min-h-0 flex-1 flex-col"
         />
-      </div>
+      </DialogPanel>
     </div>
   );
 }

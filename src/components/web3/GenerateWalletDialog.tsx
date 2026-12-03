@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, Copy, Check, Eye, KeyRound, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { useConnect } from "wagmi";
 import { useBurner } from "@/lib/burner/store";
 import { mnemonicError } from "@/lib/burner/vault";
-import { copySensitive } from "@/lib/clipboard";
+import { useDialog } from "@/hooks/useDialog";
+import { useCopy } from "@/hooks/useCopy";
 
 type Mode = "menu" | "create" | "backup" | "unlock" | "import";
 
@@ -96,14 +97,9 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
   // Leaving is always possible, except while the new seed phrase is on screen
   // (it is shown once: "I've saved it" closes) or while a step is running.
   const canClose = mode !== "backup" && !busy;
-  useEffect(() => {
-    if (!canClose) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [canClose, onClose]);
+  // Focus stays inside while it is open and goes back where it was after;
+  // Escape closes it only when leaving is allowed.
+  const { dialogProps, titleId } = useDialog({ onClose: canClose ? onClose : undefined });
 
   return (
     <div
@@ -113,17 +109,12 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
       }}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="devstation-wallet-title"
-        className="w-full max-w-md rounded border border-border bg-surface p-6"
+        {...dialogProps}
+        className="w-full max-w-md rounded border border-border bg-surface p-6 focus:outline-none"
       >
         <div className="mb-4 flex items-center gap-2">
           <Wallet className="h-4 w-4 text-primary" />
-          <h2
-            id="devstation-wallet-title"
-            className="font-mono text-base font-bold text-foreground"
-          >
+          <h2 id={titleId} className="font-mono text-base font-bold text-foreground">
             DevStation Wallet
           </h2>
           {canClose && (
@@ -133,7 +124,7 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
               aria-label="Close"
               className="-mr-2 ml-auto inline-flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden />
             </button>
           )}
         </div>
@@ -257,7 +248,7 @@ export function GenerateWalletDialog({ onClose }: { onClose: () => void }) {
 
 function BackupView({ mnemonic, onDone }: { mnemonic: string; onDone: () => void }) {
   const [revealed, setRevealed] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const [saved, setSaved] = useState(false);
 
   return (
@@ -290,11 +281,9 @@ function BackupView({ mnemonic, onDone }: { mnemonic: string; onDone: () => void
         )}
       </div>
       <button
-        onClick={() => {
-          void copySensitive(mnemonic);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
+        // Sensitive: cleared from the clipboard again after 30s where the
+        // browser allows it. "Copied" only once the browser took it.
+        onClick={() => void copy(mnemonic, { sensitive: true })}
         className="flex items-center gap-1 font-mono text-[11px] text-meta hover:text-primary"
       >
         {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}

@@ -33,6 +33,7 @@ import { PERMISSIONS, type Permission, type PluginManifest } from "@/lib/plugins
 import { fetchManifest, usePluginStore, usePlugins, type PluginEntry } from "@/lib/plugins/store";
 import { useWorkspaceStore } from "@/lib/workspace-store";
 import { LISTED_PLUGINS } from "@/lib/plugins/listed";
+import { DialogPanel } from "@/components/shared/Dialog";
 
 // Plugins: QIE's tools inside DevStation. The official ones come installed;
 // partners publish a manifest and anyone can add it by URL (or by an
@@ -91,6 +92,16 @@ function PluginsPage() {
   const plugins = usePlugins();
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Which of the two the list button drives, for its aria-expanded: the rail
+  // on wide screens, the sheet on phones.
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const q = window.matchMedia("(min-width: 768px)");
+    const sync = () => setWide(q.matches);
+    sync();
+    q.addEventListener("change", sync);
+    return () => q.removeEventListener("change", sync);
+  }, []);
 
   const official = plugins.filter((x) => x.official);
   const added = plugins.filter((x) => !x.official);
@@ -126,13 +137,6 @@ function PluginsPage() {
     } else setSheetOpen((o) => !o);
   };
 
-  useEffect(() => {
-    if (!sheetOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheetOpen(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOpen]);
-
   const list = (rail: boolean) => (
     <PluginList official={official} added={added} selected={view} rail={rail} onSelect={select} />
   );
@@ -141,6 +145,7 @@ function PluginsPage() {
     <div className="flex h-[calc(100dvh-49px)] min-h-[480px] md:h-dvh">
       {/* Left: the list, or a slim rail. */}
       <aside
+        id="qie-apps-list"
         aria-label="QIE Apps"
         className={cn(
           "hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 motion-reduce:transition-none md:flex",
@@ -158,8 +163,11 @@ function PluginsPage() {
             className="absolute inset-0 bg-black/50 animate-in fade-in duration-200 motion-reduce:animate-none"
             onClick={() => setSheetOpen(false)}
           />
-          <aside
-            aria-label="QIE Apps"
+          <DialogPanel
+            as="aside"
+            id="qie-apps-sheet"
+            onClose={() => setSheetOpen(false)}
+            label="QIE Apps"
             className="absolute inset-y-0 left-0 flex w-[82%] max-w-[300px] flex-col border-r border-border bg-surface shadow-2xl animate-in slide-in-from-left duration-200 motion-reduce:animate-none"
           >
             <div className="flex h-12 items-center justify-between border-b border-border px-3">
@@ -173,7 +181,7 @@ function PluginsPage() {
               </button>
             </div>
             {list(false)}
-          </aside>
+          </DialogPanel>
         </div>
       )}
 
@@ -182,8 +190,10 @@ function PluginsPage() {
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-2.5">
           <button
             onClick={toggleList}
-            aria-label="Show or hide the plugin list"
-            title="Plugin list"
+            aria-label="Show or hide the QIE Apps list"
+            aria-expanded={wide ? !collapsed : sheetOpen}
+            aria-controls={wide ? "qie-apps-list" : "qie-apps-sheet"}
+            title="QIE Apps list"
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
           >
             <Menu className="h-4 w-4" />

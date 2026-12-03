@@ -6,6 +6,7 @@ import { LogoMark } from "@/components/shared/Logo";
 import { useTheme } from "@/lib/theme";
 import { consoleHref, siteHref } from "@/lib/site-hosts";
 import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
+import { DialogPanel } from "@/components/shared/Dialog";
 
 // The documentation site. In production it is docs.devstation.online, with its
 // own header, navigation and search, and no console chrome around it.
@@ -78,7 +79,11 @@ function DocsLayout() {
 
       {navOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="flex w-80 max-w-[85%] flex-col overflow-y-auto border-r border-border bg-background p-5">
+          <DialogPanel
+            onClose={() => setNavOpen(false)}
+            label="Documentation menu"
+            className="flex w-80 max-w-[85%] flex-col overflow-y-auto border-r border-border bg-background p-5"
+          >
             <div className="mb-6 flex items-center justify-between">
               <span className="flex items-center gap-2 text-sm font-semibold">
                 <LogoMark className="h-6 w-6" /> Documentation
@@ -92,8 +97,9 @@ function DocsLayout() {
               </button>
             </div>
             <DocNavList path={path} />
-          </div>
+          </DialogPanel>
           <button
+            tabIndex={-1}
             className="flex-1 bg-background/70 backdrop-blur-sm"
             onClick={() => setNavOpen(false)}
             aria-label="Close menu overlay"
@@ -310,8 +316,17 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center bg-background/70 px-4 pt-[12vh] backdrop-blur-sm">
-      <button className="absolute inset-0" onClick={onClose} aria-label="Close search" />
-      <div className="relative w-full max-w-xl overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
+      <button
+        tabIndex={-1}
+        className="absolute inset-0"
+        onClick={onClose}
+        aria-label="Close search"
+      />
+      <DialogPanel
+        onClose={onClose}
+        label="Search the documentation"
+        className="relative w-full max-w-xl overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+      >
         <div className="flex items-center gap-3 border-b border-border px-4">
           <Search className="h-4 w-4 text-meta" />
           <input
@@ -319,7 +334,6 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setCursor((c) => Math.min(c + 1, results.length - 1));
@@ -371,7 +385,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ul>
-      </div>
+      </DialogPanel>
     </div>
   );
 }

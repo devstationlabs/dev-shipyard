@@ -27,6 +27,7 @@ import { FEATURED_HACKATHONS, featuredPhase } from "@/lib/hackathons/featured";
 import { truncateAddress } from "@/lib/wallet";
 import { cn } from "@/lib/utils";
 import { Loading } from "@/components/shared/Loading";
+import { DialogPanel } from "@/components/shared/Dialog";
 
 // DevStation Hackathons' home (hackathon.devstation.online): every hackathon
 // and bounty, like Devpost's and DoraHacks' lists. Featured events on top,
@@ -460,12 +461,16 @@ function Browse() {
           className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-sm lg:hidden"
           onClick={() => setFiltersOpen(false)}
         >
-          <div
+          <DialogPanel
+            onClose={() => setFiltersOpen(false)}
+            labelledBy="hackathon-filters-title"
             className="max-h-[80vh] w-full overflow-y-auto rounded-t-3xl bg-surface p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-medium text-foreground">Filters</h2>
+              <h2 id="hackathon-filters-title" className="text-lg font-medium text-foreground">
+                Filters
+              </h2>
               <button
                 onClick={() => setFiltersOpen(false)}
                 aria-label="Close"
@@ -481,7 +486,7 @@ function Browse() {
             >
               Show {shown.length} {shown.length === 1 ? "result" : "results"}
             </button>
-          </div>
+          </DialogPanel>
         </div>
       )}
     </div>

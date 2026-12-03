@@ -27,6 +27,7 @@ import { chainConfig } from "@/lib/chains";
 import { cn } from "@/lib/utils";
 import { truncateAddress, truncateHash } from "@/lib/wallet";
 import { Loading } from "@/components/shared/Loading";
+import { useDialog } from "@/hooks/useDialog";
 
 // Remix IDE, inside DevStation.
 //
@@ -523,21 +524,15 @@ function MainnetAsk({ onAnswer }: { onAnswer: (ok: boolean) => void }) {
     const t = setTimeout(() => setArmed(true), ARM_DELAY_MS);
     return () => clearTimeout(t);
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onAnswer(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onAnswer]);
+  // Escape is "Stay on Testnet"; focus is kept inside and handed back after.
+  const { dialogProps } = useDialog({ onClose: () => onAnswer(false) });
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="remix-mainnet-title"
-    >
-      <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-4 shadow-2xl">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
+      <div
+        {...dialogProps}
+        aria-labelledby="remix-mainnet-title"
+        className="w-full max-w-sm rounded-xl border border-border bg-surface p-4 shadow-2xl focus:outline-none"
+      >
         <h2 id="remix-mainnet-title" className="font-mono text-sm font-bold text-foreground">
           Switch to QIE Mainnet?
         </h2>
