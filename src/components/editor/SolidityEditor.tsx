@@ -273,7 +273,24 @@ export function SolidityEditor({ value, filename, onChange, diagnostics, gotoLin
       language={languageForPath(filename)}
       path={filename}
       value={value}
-      theme="vs-dark"
+      theme="devstation-dark"
+      beforeMount={(m) => {
+        // VS Code's dark theme on DevStation's page colour (#191919).
+        m.editor.defineTheme("devstation-dark", {
+          base: "vs-dark",
+          inherit: true,
+          rules: [],
+          colors: {
+            "editor.background": "#191919",
+            "editorGutter.background": "#191919",
+            "minimap.background": "#191919",
+            "editorWidget.background": "#202020",
+            "editorWidget.border": "#333333",
+            "editor.lineHighlightBackground": "#202020",
+            "editor.lineHighlightBorder": "#00000000",
+          },
+        });
+      }}
       onChange={(v) => onChange(v ?? "")}
       onMount={(ed) => {
         editorRef.current = ed;

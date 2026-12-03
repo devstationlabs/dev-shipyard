@@ -89,7 +89,7 @@ export function EditorTerminal({ lines, onClear, onCollapse, onCommand }: Props)
   };
 
   return (
-    <div className="flex h-full flex-col border-t border-border bg-[#0a0e13]">
+    <div className="flex h-full flex-col border-t border-border bg-[#191919]">
       {/* Header */}
       <div className="flex h-[28px] shrink-0 items-center justify-between border-b border-border px-3">
         <span className="font-mono text-[10.5px] uppercase tracking-wider text-amber-500">

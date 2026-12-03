@@ -12,9 +12,9 @@ import { OFFICIAL_BRANDS, type PluginBrand } from "./brand";
 
 const CSS = String.raw`
 :root {
-  --bg:#0a0e13; --surface:#0d1117; --surface-2:#161b22; --surface-3:#1b2330;
-  --border:#1e2a38; --border-strong:#2b3a4e;
-  --fg:#e2e8f0; --muted:#94a3b8; --faint:#64748b;
+  --bg:#191919; --surface:#202020; --surface-2:#2a2a2a; --surface-3:#303030;
+  --border:#333333; --border-strong:#444444;
+  --fg:#ececec; --muted:#a3a3a3; --faint:#737373;
   --primary:#e67e22; --primary-fg:#ffffff;
   --accent:#e67e22; --accent-2:#d35400; --accent-ink:#ffffff;
   --accent-soft:color-mix(in srgb, var(--accent) 14%, transparent);

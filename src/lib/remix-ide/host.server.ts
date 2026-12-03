@@ -137,7 +137,7 @@ export async function serveRemixHost(
     } catch (error) {
       console.error("Remix host:", error);
       return new Response(
-        '<!doctype html><meta charset=utf-8><title>Remix IDE</title><body style="font:14px system-ui;padding:2rem;background:#0d1117;color:#c9d1d9">Remix IDE could not be loaded just now. Reload to try again.</body>',
+        '<!doctype html><meta charset=utf-8><title>Remix IDE</title><body style="font:14px system-ui;padding:2rem;background:#191919;color:#ececec">Remix IDE could not be loaded just now. Reload to try again.</body>',
         {
           status: 502,
           headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },

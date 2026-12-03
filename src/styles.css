@@ -108,29 +108,30 @@
   --cat-other: #6b7280;
   --radius: 4px;
 
-  --background: oklch(0.165 0.013 240); /* #0a0e13 */
-  --surface: oklch(0.19 0.014 240); /* #0d1117 */
-  --surface-2: oklch(0.225 0.013 240); /* #161b22 */
-  --border: oklch(0.285 0.018 240); /* #1e2a38 */
-  --input: oklch(0.19 0.014 240);
+  /* Neutral dark greys built on #191919 (the page), no blue tint. */
+  --background: #191919;
+  --surface: #202020;
+  --surface-2: #2a2a2a;
+  --border: #333333;
+  --input: #202020;
   --ring: oklch(0.7 0.16 55);
 
-  --foreground: oklch(0.93 0.012 250); /* #e2e8f0 */
-  --muted: oklch(0.225 0.013 240);
-  --muted-foreground: oklch(0.7 0.025 250); /* #94a3b8 */
-  --meta: oklch(0.52 0.02 250); /* #4a5568 */
+  --foreground: #ececec;
+  --muted: #2a2a2a;
+  --muted-foreground: #a3a3a3;
+  --meta: #7a7a7a;
 
-  --card: oklch(0.19 0.014 240);
-  --card-foreground: oklch(0.93 0.012 250);
-  --popover: oklch(0.19 0.014 240);
-  --popover-foreground: oklch(0.93 0.012 250);
+  --card: #202020;
+  --card-foreground: #ececec;
+  --popover: #202020;
+  --popover-foreground: #ececec;
 
   --primary: oklch(0.69 0.17 55); /* #e67e22 amber */
   --primary-foreground: oklch(0.98 0 0);
   --primary-hover: oklch(0.62 0.18 50); /* #d35400 */
 
-  --secondary: oklch(0.225 0.013 240);
-  --secondary-foreground: oklch(0.93 0.012 250);
+  --secondary: #2a2a2a;
+  --secondary-foreground: #ececec;
 
   --accent: oklch(0.69 0.17 55);
   --accent-foreground: oklch(0.98 0 0);
@@ -143,7 +144,7 @@
   --code: oklch(0.83 0.1 235); /* #7dd3fc */
   --code-string: oklch(0.85 0.16 150); /* #86efac */
   --code-number: oklch(0.78 0.13 20); /* #fca5a5 */
-  --code-comment: oklch(0.52 0.02 250);
+  --code-comment: #7a7a7a;
 
   --cat-token: oklch(0.7 0.1 195);
   --cat-defi: oklch(0.78 0.15 70);
@@ -152,8 +153,8 @@
   --cat-nft: oklch(0.75 0.18 350);
   --cat-custom: oklch(0.7 0.15 240);
 
-  --sidebar: oklch(0.19 0.014 240);
-  --sidebar-foreground: oklch(0.93 0.012 250);
+  --sidebar: #202020;
+  --sidebar-foreground: #ececec;
 
   color-scheme: dark;
 }
@@ -483,12 +484,12 @@ html.summit-app body {
   --paper-line: oklch(0.84 0.014 78);
 }
 html.light .ds-landing {
-  --paper: oklch(0.2 0.014 240);
-  --paper-2: oklch(0.235 0.014 240);
-  --paper-3: oklch(0.27 0.015 240);
-  --paper-ink: oklch(0.93 0.012 250);
-  --paper-muted: oklch(0.7 0.025 250);
-  --paper-line: oklch(0.33 0.018 240);
+  --paper: #191919;
+  --paper-2: #222222;
+  --paper-3: #2a2a2a;
+  --paper-ink: #ececec;
+  --paper-muted: #a3a3a3;
+  --paper-line: #3a3a3a;
 }
 
 /* Bevelled corners, Dispatch's signature edge. */

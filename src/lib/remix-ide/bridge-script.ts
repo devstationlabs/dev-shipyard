@@ -77,7 +77,7 @@ export const DEVSTATION_WALLET_RDNS = "online.devstation.wallet";
 const ICON =
   "data:image/svg+xml," +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0d1117"/><path d="M20 14h14c9.4 0 16 7 16 18s-6.6 18-16 18H20z" fill="none" stroke="#f7931a" stroke-width="6"/><path d="M27 25h6c4 0 7 3 7 7s-3 7-7 7h-6z" fill="#f7931a"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#191919"/><path d="M20 14h14c9.4 0 16 7 16 18s-6.6 18-16 18H20z" fill="none" stroke="#f7931a" stroke-width="6"/><path d="M27 25h6c4 0 7 3 7 7s-3 7-7 7h-6z" fill="#f7931a"/></svg>',
   );
 
 /** QIE's networks as chainid.network lists chains. Remix names networks from

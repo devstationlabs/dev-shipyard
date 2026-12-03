@@ -345,7 +345,7 @@ function SellPage() {
                 }}
                 spellCheck={false}
                 rows={18}
-                className={`${field} bg-[#0d1117] leading-relaxed`}
+                className={`${field} bg-[#202020] leading-relaxed`}
               />
               <div className="flex flex-wrap items-center gap-3">
                 <button

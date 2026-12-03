@@ -671,7 +671,7 @@ function EditorPage() {
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: "calc(100vh - 0px)" }}>
       {/* === TOOLBAR === */}
-      <div className="flex h-[44px] shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap border-b border-border bg-[#0d1117] px-3 [&>*]:shrink-0">
+      <div className="flex h-[44px] shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap border-b border-border bg-[#202020] px-3 [&>*]:shrink-0">
         {/* Compiler version */}
         <select
           value={version}
@@ -796,7 +796,7 @@ function EditorPage() {
       <div className="flex flex-1 overflow-hidden">
         {/* File explorer */}
         {!sidebarCollapsed && (
-          <aside className="flex w-[200px] shrink-0 flex-col border-r border-border bg-[#0d1117]">
+          <aside className="flex w-[200px] shrink-0 flex-col border-r border-border bg-[#202020]">
             <div className="flex items-center justify-between border-b border-border px-2 py-1.5">
               <span className="font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground">
                 Files
@@ -926,7 +926,7 @@ function EditorPage() {
           <div
             onPointerDown={onPointerDown}
             onDoubleClick={resetTermHeight}
-            className="flex h-[6px] shrink-0 cursor-row-resize items-center justify-center bg-[#1e2a38] hover:bg-primary/30"
+            className="flex h-[6px] shrink-0 cursor-row-resize items-center justify-center bg-[#333333] hover:bg-primary/30"
           >
             <GripHorizontal className="h-3 w-3 text-meta" />
           </div>
@@ -935,7 +935,7 @@ function EditorPage() {
           {!terminalCollapsed && (
             <div style={{ height: terminalHeight }} className="flex shrink-0 flex-col">
               {/* Tab bar */}
-              <div className="flex shrink-0 items-center gap-1 border-t border-border bg-[#0a0e13] px-2 pt-1">
+              <div className="flex shrink-0 items-center gap-1 border-t border-border bg-[#191919] px-2 pt-1">
                 <BottomTab
                   active={bottomTab === "terminal"}
                   onClick={() => setBottomTab("terminal")}
@@ -970,7 +970,7 @@ function EditorPage() {
           )}
           {terminalCollapsed && (
             <div
-              className="flex h-[28px] shrink-0 cursor-pointer items-center justify-between border-t border-border bg-[#0a0e13] px-3"
+              className="flex h-[28px] shrink-0 cursor-pointer items-center justify-between border-t border-border bg-[#191919] px-3"
               onClick={toggleTerminal}
             >
               <span className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
@@ -986,7 +986,7 @@ function EditorPage() {
           <>
             <div
               onPointerDown={onAiDragStart}
-              className="flex w-[6px] shrink-0 cursor-col-resize items-center justify-center bg-[#1e2a38] hover:bg-primary/30"
+              className="flex w-[6px] shrink-0 cursor-col-resize items-center justify-center bg-[#333333] hover:bg-primary/30"
             >
               <GripVertical className="h-3 w-3 text-meta" />
             </div>
@@ -1074,7 +1074,7 @@ function EditorPage() {
           <DialogPanel
             onClose={() => setPendingApply(null)}
             labelledBy="replace-file-title"
-            className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-[#0d1117]"
+            className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-[#202020]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
@@ -1153,7 +1153,7 @@ function BottomTab({
       onClick={onClick}
       className={cn(
         "flex items-center rounded-t px-3 py-1 font-mono text-[10.5px] uppercase tracking-wider transition",
-        active ? "bg-[#0a0e13] text-foreground" : "text-meta hover:text-foreground",
+        active ? "bg-[#191919] text-foreground" : "text-meta hover:text-foreground",
       )}
     >
       {children}
@@ -1171,14 +1171,14 @@ function InspectorPanel({
 }) {
   if (findings.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#0a0e13] font-mono text-[11px] text-meta">
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#191919] font-mono text-[11px] text-meta">
         <ShieldCheck className="h-5 w-5 text-success" />
         No findings yet.
       </div>
     );
   }
   return (
-    <div className="h-full space-y-2 overflow-y-auto bg-[#0a0e13] p-3">
+    <div className="h-full space-y-2 overflow-y-auto bg-[#191919] p-3">
       {findings.map((f, i) => (
         <FindingCard key={`${f.code}-${i}`} finding={f} onJump={onJump} />
       ))}
@@ -1292,8 +1292,8 @@ function FileTree({
     <div>
       <div
         className={cn(
-          "group flex cursor-pointer items-center gap-1 rounded px-1 py-1 font-mono text-[11px] transition hover:bg-[#161b22]",
-          node.path === activePath && "bg-[#1e2a38]",
+          "group flex cursor-pointer items-center gap-1 rounded px-1 py-1 font-mono text-[11px] transition hover:bg-[#2a2a2a]",
+          node.path === activePath && "bg-[#333333]",
         )}
         style={pad}
         onClick={() => (isDir ? setOpen((o) => !o) : onOpen(node.path))}

@@ -55,10 +55,10 @@ function shortDate(d: string): string {
   return `${months[Number(m)] ?? m} ${Number(day)}`;
 }
 
-const axisTick = { fontSize: 10, fill: "#7a8694", fontFamily: "monospace" };
+const axisTick = { fontSize: 10, fill: "#8a8a8a", fontFamily: "monospace" };
 const tooltipStyle = {
-  background: "#0a0e13",
-  border: "1px solid #1f2933",
+  background: "#191919",
+  border: "1px solid #333333",
   borderRadius: 6,
   fontSize: 11,
   fontFamily: "monospace",

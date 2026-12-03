@@ -302,7 +302,7 @@ function Footer() {
     },
   ];
   return (
-    <footer className="bg-[#0b0b0e] text-white">
+    <footer className="bg-[#191919] text-white">
       <div className="mx-auto max-w-6xl px-4 pb-8 pt-14 sm:px-6">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>

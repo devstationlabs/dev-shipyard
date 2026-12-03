@@ -78,7 +78,7 @@ export function Markdown({ text, className }: { text: string; className?: string
               </code>
             ),
           pre: ({ children }) => (
-            <pre className="my-4 overflow-x-auto rounded-xl bg-[#0b0b0e] p-4 text-[13.5px] leading-relaxed text-white/90">
+            <pre className="my-4 overflow-x-auto rounded-xl bg-[#191919] p-4 text-[13.5px] leading-relaxed text-white/90">
               {children}
             </pre>
           ),
