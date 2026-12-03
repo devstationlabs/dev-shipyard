@@ -26,6 +26,82 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
   };
 }
 
+/** What the configured key is, without revealing it. Only two are right for
+ *  this server: a secret key (sb_secret_…) or a legacy service_role JWT. */
+export type KeyKind = "secret" | "service_role" | "anon" | "publishable" | "not_a_key" | "missing";
+
+export function keyKind(k: string = key()): KeyKind {
+  if (!k) return "missing";
+  if (k.startsWith("sb_secret_")) return "secret";
+  if (k.startsWith("sb_publishable_")) return "publishable";
+  const parts = k.split(".");
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
+        role?: unknown;
+      };
+      if (payload.role === "service_role") return "service_role";
+      if (payload.role === "anon") return "anon";
+    } catch {
+      /* not a JWT */
+    }
+  }
+  // Anything else, the JWT signing secret included (a long base64 string),
+  // is not something Supabase accepts as an API key.
+  return "not_a_key";
+}
+
+export const KEY_FIX =
+  "Set SUPABASE_SERVICE_ROLE_KEY in Netlify to the project's secret key (Supabase: Project Settings, API Keys, Secret keys: sb_secret_…), then redeploy.";
+
+/** Whether the database accepts this server's key: one cheap request. */
+export async function probeDb(
+  env: NodeJS.ProcessEnv = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: boolean; detail: string }> {
+  const base = String(env.SUPABASE_URL ?? "").replace(/\/+$/, "");
+  const k = String(env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+  const kind = keyKind(k);
+  if (kind === "missing")
+    return { ok: false, detail: `SUPABASE_SERVICE_ROLE_KEY is not set. ${KEY_FIX}` };
+  if (kind === "anon" || kind === "publishable") {
+    return {
+      ok: false,
+      detail: `SUPABASE_SERVICE_ROLE_KEY holds the public key, which cannot read DevStation's tables. ${KEY_FIX}`,
+    };
+  }
+  if (kind === "not_a_key") {
+    return {
+      ok: false,
+      detail: `SUPABASE_SERVICE_ROLE_KEY is not an API key (the JWT signing secret is a common mix-up). ${KEY_FIX}`,
+    };
+  }
+  if (!base) return { ok: false, detail: "SUPABASE_URL is not set." };
+  try {
+    const res = await fetcher(`${base}/rest/v1/platform_access?select=id&limit=1`, {
+      method: "HEAD",
+      headers: {
+        apikey: k,
+        ...(kind === "secret" ? {} : { authorization: `Bearer ${k}` }),
+      },
+      signal: AbortSignal.timeout(4_000),
+    });
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        detail: `The database rejected SUPABASE_SERVICE_ROLE_KEY (${res.status}). ${KEY_FIX}`,
+      };
+    }
+    if (!res.ok) return { ok: false, detail: `The database answered ${res.status}.` };
+    return {
+      ok: true,
+      detail: kind === "secret" ? "connected (secret key)" : "connected (service_role key)",
+    };
+  } catch {
+    return { ok: false, detail: "The database could not be reached." };
+  }
+}
+
 export class DbError extends Error {}
 
 async function call(path: string, init: RequestInit = {}): Promise<unknown> {

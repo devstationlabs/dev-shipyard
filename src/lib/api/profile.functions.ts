@@ -282,7 +282,7 @@ export async function readDeployerProfile(data: { chainId: number; address: stri
 /** A wallet's ProjectRegistry entries for the Projects page (see
  *  readRegistryDeployments). Times in milliseconds. */
 export const getRegistryDeployments = createServerFn({ method: "GET" })
-  .inputValidator(addressInput)
+  .validator(addressInput)
   .handler(async ({ data }) => {
     const read = await readRegistryDeployments(data.chainId, data.address);
     if (!read) return { available: false as const };
@@ -618,5 +618,5 @@ function isSupportedChain(chainId: number): boolean {
 }
 
 export const getLeaderboard = createServerFn({ method: "GET" })
-  .inputValidator(leaderboardInput)
+  .validator(leaderboardInput)
   .handler(({ data }) => readLeaderboard(data));

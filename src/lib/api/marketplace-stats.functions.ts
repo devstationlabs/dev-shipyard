@@ -17,7 +17,7 @@ export interface ListingStats {
 }
 
 export const getMarketplaceStats = createServerFn({ method: "GET" })
-  .inputValidator(z.object({ chainId: z.number().int().positive() }))
+  .validator(z.object({ chainId: z.number().int().positive() }))
   .handler(async ({ data }) => {
     const [{ readListingActivity }, { marketplaceEvents }] = await Promise.all([
       import("@/lib/api/marketplace-activity.server"),
@@ -56,7 +56,7 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Counts one clone or download, once a day per person (the records do that):
  *  the signed-in wallet when there is one, otherwise the client address. */
 export const recordMarketplaceActivity = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     z.object({
       listing: z.string().regex(LISTING_ID),
       action: z.enum(["clone", "download"]),
@@ -89,7 +89,7 @@ export const recordMarketplaceActivity = createServerFn({ method: "POST" })
  *  lib/marketplace/mainnet-only.ts. Catalog id (m-<chain>-<n>) -> the
  *  Mainnet listing's catalog id (m-<n>). */
 export const getMainnetOnlyListings = createServerFn({ method: "GET" })
-  .inputValidator(z.object({ chainId: z.union([z.literal(1990), z.literal(1983)]) }))
+  .validator(z.object({ chainId: z.union([z.literal(1990), z.literal(1983)]) }))
   .handler(async ({ data }): Promise<{ copies: Record<string, string>; available: boolean }> => {
     const { mainnetOnlyListings } = await import("@/lib/marketplace/listing-files");
     try {

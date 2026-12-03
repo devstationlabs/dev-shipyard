@@ -35,7 +35,7 @@ const actions = z.discriminatedUnion("action", [
 
 const NOT_SET_UP = [
   "not_configured",
-  "Add SUPABASE_SERVICE_ROLE_KEY to the Vercel project.",
+  "Add SUPABASE_SERVICE_ROLE_KEY (the secret key) to the Netlify environment variables.",
   503,
 ] as const;
 

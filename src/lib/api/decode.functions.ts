@@ -261,7 +261,7 @@ const decodeInput = z.object({
 // execution route (via callTracer when the RPC supports it, otherwise a single
 // top-level call), and a human-readable revert reason on failure.
 export const decodeTransaction = createServerFn({ method: "POST" })
-  .inputValidator(decodeInput)
+  .validator(decodeInput)
   .handler(
     async ({
       data,

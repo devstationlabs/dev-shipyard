@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ResizeHandle, useResizable } from "./ResizeHandle";
+import { ResizeHandle } from "./ResizeHandle";
+import { useResizable } from "@/hooks/useResizable";
 import {
   ArrowLeftRight,
   Bot,

@@ -1,6 +1,7 @@
 import { runnerIsolation } from "@/lib/coding-agent/runner-health.server";
 import { sandboxHostEnabled } from "@/lib/orchestrator/sandbox.server";
 import { oauthConfigured } from "@/lib/db/oauth.server";
+import { probeDb } from "@/lib/db/admin.server";
 
 // What /api/health reports: whether this deployment has what the Coding Agent
 // needs in production, without saying what any value is. Each check names its
@@ -22,7 +23,10 @@ export interface Health {
   checks: HealthCheck[];
 }
 
-export async function readiness(env: NodeJS.ProcessEnv = process.env): Promise<Health> {
+export async function readiness(
+  env: NodeJS.ProcessEnv = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<Health> {
   const production = env.NODE_ENV === "production";
   const checks: HealthCheck[] = [];
   const has = (k: string) => Boolean(env[k] && env[k]!.trim());
@@ -60,14 +64,16 @@ export async function readiness(env: NodeJS.ProcessEnv = process.env): Promise<H
       : "No ANTHROPIC_API_KEY or OPENROUTER_API_KEY: premium models are unavailable.",
   });
 
-  const db = has("SUPABASE_SERVICE_ROLE_KEY") && has("SUPABASE_URL");
+  // Set is not enough: a wrong key (the JWT signing secret is an easy
+  // mistake) left every database call failing while this said "configured".
+  const db = await probeDb(env, fetcher);
   checks.push({
     name: "database",
-    ok: db,
+    ok: db.ok,
     required: production,
-    detail: db
-      ? "configured"
-      : "SUPABASE_SERVICE_ROLE_KEY is not set: plans, credit, connected accounts and stats are off.",
+    detail: db.ok
+      ? db.detail
+      : `${db.detail} Until then plans, credit, connected accounts and stats are off.`,
   });
 
   // Sign-in is the DevStation account session (lib/users), sealed with the

@@ -20,7 +20,7 @@ const input = z.object({
 });
 
 export const getExplorerData = createServerFn({ method: "GET" })
-  .inputValidator(input)
+  .validator(input)
   .handler(async ({ data }) => {
     const { chainId, path } = data;
     // explorerApiUrl is the boundary: it decodes the path to a fixed point,

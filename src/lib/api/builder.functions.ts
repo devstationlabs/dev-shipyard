@@ -521,7 +521,7 @@ async function buildOverview(address: string): Promise<Omit<BuilderOverview, "si
 }
 
 export const getBuilderOverview = createServerFn({ method: "GET" })
-  .inputValidator(input)
+  .validator(input)
   .handler(async ({ data }) => {
     // Server-only modules, loaded here so none of them reaches the browser.
     const [server, limits, claims] = await Promise.all([
