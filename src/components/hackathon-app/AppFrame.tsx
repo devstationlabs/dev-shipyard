@@ -155,6 +155,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const hero = opensOnHero(pathname);
+  // The footer belongs to the landing page only; every other page ends with its content.
+  const landing = pathname.replace(/\/+$/, "") === "/hackathons";
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 24);
@@ -263,7 +265,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
         )}
       </header>
       <main className={cn("flex-1", !hero && "pt-16")}>{children}</main>
-      <Footer />
+      {landing && <Footer />}
     </div>
   );
 }
