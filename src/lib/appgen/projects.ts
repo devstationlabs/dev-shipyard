@@ -64,7 +64,7 @@ export interface AppProject {
   repo?: { owner: string; name: string; url: string; pushedAt: number } | null;
   /** Contract the app was wired to, if any. */
   attached?: ProjectAttachment | null;
-  /** The Coding Agent workspace on the runner that holds this project. */
+  /** Left by the retired hosted Coding Agent; still read so old saves parse. */
   workspaceId?: string | null;
   /** How many of that workspace's turns this project has already recorded. */
   workspaceTurns?: number;

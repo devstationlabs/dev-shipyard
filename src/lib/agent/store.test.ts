@@ -12,18 +12,10 @@ import {
   setGrantStore,
   type ProtectedAction,
 } from "./authorization";
-import {
-  __resetDecisions,
-  createDecisionRequest,
-  pendingDecisions,
-  setDecisionStore,
-  submitDecision,
-} from "./decisions";
 
 // The bug this phase exists to close: jobs were persisted atomically to disk
-// while grants and decisions lived in module-level Maps. Restart the runner
-// mid-question and the job came back still waiting, with nothing left to
-// answer it.
+// while grants lived in module-level Maps. Restart the process mid-task and
+// the job came back still waiting, with nothing left to authorize it.
 //
 // "Restarting" here means pointing the store at the same file again, which
 // clears the working set and forces a reload. That is exactly what a new
@@ -38,7 +30,6 @@ function tempDir(): string {
 
 afterEach(() => {
   __resetGrants();
-  __resetDecisions();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -145,104 +136,5 @@ describe("grants across a restart", () => {
     // Failing closed: an unreadable store grants nothing rather than throwing
     // on the first request after a bad write.
     expect(checkAuthorization(grant.id, action).ok).toBe(false);
-  });
-});
-
-describe("decisions across a restart", () => {
-  const path = () => join(tempDir(), "decisions.json");
-
-  function ask() {
-    return createDecisionRequest({
-      taskId: "task-1",
-      question: "Allow file.delete on app/app.js?",
-      type: "confirmation",
-      required: true,
-      riskLevel: "medium",
-      options: [
-        { id: "approve", label: "Allow", value: "approve" },
-        { id: "decline", label: "Do not allow", value: "decline" },
-      ],
-    });
-  }
-
-  it("still has the question the user was halfway through answering", () => {
-    const p = path();
-    setDecisionStore(fileStore(p));
-    const req = ask();
-
-    setDecisionStore(fileStore(p)); // restart
-    const pending = pendingDecisions("task-1");
-    expect(pending).toHaveLength(1);
-    expect(pending[0].id).toBe(req.id);
-  });
-
-  it("accepts the answer in a process that never saw the question asked", () => {
-    const p = path();
-    setDecisionStore(fileStore(p));
-    const req = ask();
-
-    setDecisionStore(fileStore(p));
-    const result = submitDecision({
-      requestId: req.id,
-      taskId: "task-1",
-      clientRequestId: "click-1",
-      selectedOptionIds: ["approve"],
-    });
-    expect(result.ok).toBe(true);
-  });
-
-  it("replays a repeated answer rather than applying it twice", () => {
-    const p = path();
-    setDecisionStore(fileStore(p));
-    const req = ask();
-    const first = submitDecision({
-      requestId: req.id,
-      taskId: "task-1",
-      clientRequestId: "click-1",
-      selectedOptionIds: ["approve"],
-    });
-    expect(first.ok && first.replayed).toBe(false);
-
-    // Idempotency that forgets across a restart is not idempotency: the retry a
-    // dropped connection provokes is exactly when the process has just bounced.
-    setDecisionStore(fileStore(p));
-    const again = submitDecision({
-      requestId: req.id,
-      taskId: "task-1",
-      clientRequestId: "click-1",
-      selectedOptionIds: ["approve"],
-    });
-    expect(again.ok).toBe(true);
-    if (again.ok) {
-      expect(again.replayed).toBe(true);
-      expect(again.response.responseId).toBe(first.ok ? first.response.responseId : "");
-    }
-  });
-
-  it("expires a question that lapsed while the process was down", () => {
-    const p = path();
-    setDecisionStore(fileStore(p));
-    const req = createDecisionRequest({
-      taskId: "task-1",
-      question: "Allow it?",
-      type: "confirmation",
-      required: true,
-      riskLevel: "medium",
-      expiresAt: Date.now() + 1_000,
-      options: [{ id: "approve", label: "Allow", value: "approve" }],
-    });
-
-    setDecisionStore(fileStore(p));
-    expect(pendingDecisions("task-1", Date.now() + 2_000)).toHaveLength(0);
-    const late = submitDecision(
-      {
-        requestId: req.id,
-        taskId: "task-1",
-        clientRequestId: "click-late",
-        selectedOptionIds: ["approve"],
-      },
-      Date.now() + 2_000,
-    );
-    expect(late.ok).toBe(false);
   });
 });

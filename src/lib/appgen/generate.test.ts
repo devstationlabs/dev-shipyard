@@ -186,16 +186,6 @@ describe("generateApp, vite target", () => {
     expect(pkg.scripts.build).toBe("vite build");
   });
 
-  it("keeps the runner's warm image in step with the pinned versions", () => {
-    // The image pre-installs exactly this set. If they drift, every job pays
-    // for a cold install, which took 175s against a 180s phase deadline.
-    const warm = JSON.parse(
-      fs.readFileSync(path.join(process.cwd(), "services/runner/warm-package.json"), "utf8"),
-    ) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
-    expect(warm.dependencies).toEqual({ ...VITE_DEPS.dependencies });
-    expect(warm.devDependencies).toEqual({ ...VITE_DEPS.devDependencies });
-  });
-
   it("builds with relative asset paths, for the sandboxed preview", () => {
     // The preview iframe has an opaque origin, so an absolute /assets/… path
     // resolves against nothing and the page renders blank.

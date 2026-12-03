@@ -276,13 +276,6 @@ function AppDetail() {
           <Row label="Source size">
             {totalBytes < 1024 ? `${totalBytes} B` : `${(totalBytes / 1024).toFixed(1)} KB`}
           </Row>
-          <Row label="Build output">
-            {project.dist && Object.keys(project.dist).length ? (
-              `${Object.keys(project.dist).length} files`
-            ) : (
-              <span className="text-meta">not built yet</span>
-            )}
-          </Row>
           <div className="mt-2 max-h-40 overflow-auto rounded border border-border bg-surface-2 p-2">
             {Object.keys(project.files ?? {}).length === 0 ? (
               <p className="font-mono text-[10.5px] text-meta">No files yet.</p>

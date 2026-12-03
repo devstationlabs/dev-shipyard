@@ -7,12 +7,6 @@
 //
 // That last part is the difference between "the preview is blank" and a fix:
 // the agent is told the actual exception, so it does not have to guess.
-//
-// When a build runner is configured the same idea goes further: the project is
-// installed, linted, built and driven in a real browser, and whatever fails
-// comes back as another message for the model to repair from. A build error, a
-// lint error and a failing Playwright test are all just tool output, handled
-// the way compile errors already are elsewhere in DevStation.
 
 import { chatStream, type ChatMessage } from "../ai";
 import {
@@ -48,59 +42,8 @@ import type { PreviewError } from "./preview";
 /** How many auto-repair rounds a single turn may take before handing back. */
 export const MAX_REPAIR_ROUNDS = 2;
 
-/** Enough of a failing log to diagnose from. The useful part of a build, type
- *  or test failure is almost always at the end, so this keeps the tail. */
-const LOG_TAIL_CHARS = 2500;
-
-export interface BuildPhaseResult {
-  phase: string;
-  ok: boolean;
-  log: string;
-}
-
-export interface BuildOutcome {
-  ok: boolean;
-  phases: BuildPhaseResult[];
-  /** The built site, when the build succeeded. */
-  dist: Record<string, string> | null;
-  /** Set when the build could not be attempted: no runner configured, rate
-   *  limited, unreachable. Not a failure of the app, so it is reported to the
-   *  user rather than fed back to the model as something to fix. */
-  unavailable?: string;
-}
-
-/** Turn a failed job into something the model can act on.
- *
- *  Only the first failing phase is reported. Later phases were never run, and
- *  a lint error printed underneath a build error just buries the thing that
- *  actually has to be fixed first. */
-export function buildFeedback(outcome: BuildOutcome): string | null {
-  if (outcome.ok || outcome.unavailable) return null;
-  const failed = outcome.phases.find((p) => !p.ok);
-  if (!failed) return null;
-
-  const log = failed.log.trim();
-  const tail = log.length > LOG_TAIL_CHARS ? `…\n${log.slice(log.length - LOG_TAIL_CHARS)}` : log;
-
-  const what: Record<string, string> = {
-    install: "Installing the dependencies failed",
-    lint: "The linter rejected the code",
-    typecheck: "Type checking failed",
-    build: "The build failed",
-    test: "The browser test failed",
-  };
-  return [
-    `${what[failed.phase] ?? `The ${failed.phase} step failed`}. Fix it and return the full contents of every file you change.`,
-    "",
-    "```",
-    tail || "(no output)",
-    "```",
-  ].join("\n");
-}
-
 /** An action the turn wants to take, named for the tool that would carry it
- *  out. Only the two the pipeline actually performs today: it writes files, and
- *  it runs the build. Phase 4 widens this to the full registry. */
+ *  out: a file it wants to write, or a tool call the model proposed. */
 export interface GateCall {
   /** A tool name. Not narrowed to the ones this pipeline performs itself: the
    *  model can propose anything, and an unrecognised name has to reach the
@@ -140,22 +83,14 @@ export interface TurnInput {
    *  the conversation: a greeting must never reach the build pipeline. */
   mode?: TurnMode;
   /** Consulted before the turn does anything with an effect: every file it
-   *  wants to write, and the build itself. A refusal does not throw: the
+   *  wants to write, and every tool call. A refusal does not throw: the
    *  reason is fed back to the model as feedback, so a blocked call becomes a
    *  repair round rather than a dead turn.
    *
-   *  Left unset in the browser, where a gate could only ever be advisory. The
-   *  runner supplies one backed by the policy engine, which is where
-   *  enforcement has to live to mean anything. */
+   *  Left unset in the browser, where a gate could only ever be advisory. */
   gate?: (call: GateCall) => Promise<GateDecision> | GateDecision;
-  /** Runs the project's real toolchain. Absent when no build runner is
-   *  configured, in which case static validation is the only feedback there
-   *  is, which is exactly how this worked before, and still works. */
-  runBuild?: (files: Record<string, string>) => Promise<BuildOutcome>;
-  /** How to reach the model. Injected for the same reason runBuild is: the
-   *  identical turn logic has to run in two places. In the browser it posts to
-   *  /api/ai; inside the build runner it calls the provider directly, because
-   *  a turn that lives in the page dies the moment the page is refreshed. */
+  /** How to reach the model. Injected so tests can stub it; in the browser it
+   *  posts to /api/ai. */
   chat?: (opts: {
     system: string;
     messages: ChatMessage[];
@@ -181,8 +116,6 @@ export interface TurnResult {
   /** Prose the model wrote alongside the code. */
   reply: string;
   repaired: number;
-  /** The last build attempt, when one was made. */
-  build?: BuildOutcome;
 }
 
 /** Per-file ceiling in the briefing. Generated apps sit well under this; a
@@ -378,7 +311,6 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   const handoffs: TurnResult["handoffs"] = [];
   let issues: ValidationIssue[] = [];
   let repaired = 0;
-  let build: BuildOutcome | undefined;
 
   // A review is one pass: ask, read the answer, stop. No files, no build, no
   // repair rounds: there is nothing to repair.
@@ -512,12 +444,8 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         if (inspected !== null) {
           output = inspected;
         } else if (call.name === "run_build" || call.name === "run_tests") {
-          if (!input.runBuild) {
-            output = "No build runner is configured, so this could not be run.";
-          } else {
-            build = await input.runBuild(files);
-            output = buildFeedback(build) ?? "It installs, builds and the tests pass.";
-          }
+          output =
+            "Builds and tests cannot be run here. The app is checked statically and runs in the live preview.";
         } else {
           output = `There is no tool called "${call.name}".`;
         }
@@ -632,28 +560,6 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       : null;
     const problem = [issuesForModel(issues), refusalNote].filter(Boolean).join("\n\n") || null;
 
-    // Static checks first. They are instant and catch the obvious breakages,
-    // so there is no sense spending a minute of build time to be told the
-    // same thing more slowly.
-    if (!problem && input.runBuild) {
-      const decision: GateDecision = input.gate
-        ? await input.gate({ name: "run_build", args: {} })
-        : { ok: true };
-      if (!decision.ok) {
-        // Refused builds stop the round rather than repairing: there is no
-        // feedback to repair against, and retrying would refuse identically.
-        report("validating", decision.message);
-        break;
-      }
-      report("validating", "Installing dependencies, building and running the tests…");
-      build = await input.runBuild(files);
-      const failure = buildFeedback(build);
-      if (!failure) break;
-      if (round === MAX_REPAIR_ROUNDS) break;
-      repaired++;
-      messages.push({ role: "user", content: failure });
-      continue;
-    }
     if (!problem) break;
 
     if (round === MAX_REPAIR_ROUNDS) break; // hand back with issues surfaced
@@ -670,7 +576,6 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
     issues,
     reply: stripToolCalls(stripDeleteMarkers(stripStatusMarkers(stripCodeBlocks(reply)))),
     repaired,
-    build,
   };
 }
 

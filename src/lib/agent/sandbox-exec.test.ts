@@ -24,8 +24,8 @@ import { hostExecutor } from "./executor";
 // is where the security-relevant flags are asserted, so a change to them shows
 // up as a failing test in a diff rather than as a string nobody reads.
 //
-// The second half drives real Docker and skips when it is not there, following
-// services/runner/src/sandbox.test.ts exactly.
+// The second half drives real Docker and skips when it is not there; CI builds
+// the image first so the skip cannot pass for a run.
 
 describe("the flags, with no daemon needed", () => {
   const base = {

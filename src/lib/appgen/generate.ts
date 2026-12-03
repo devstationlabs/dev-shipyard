@@ -13,9 +13,8 @@
 //            folder serves the preview, the downloaded zip and a live
 //            deployment. Works with no infrastructure whatsoever.
 //   "vite": the same modules as a real project: dependencies from npm, a
-//            bundler, and a toolchain the agent can actually run. Needs the
-//            build runner (services/runner), so it is only offered when one is
-//            configured.
+//            bundler and a toolchain. The console itself only generates
+//            "esm"; this shape is kept for projects built outside it.
 //
 // The application files are byte-for-byte identical between the two. They
 // import bare specifiers ("preact/hooks", "viem") and relative paths, which an
@@ -35,12 +34,7 @@ export const CDN_VERSIONS = {
 } as const;
 
 /** npm dependencies for the "vite" target, pinned to the same versions the
- *  import map uses so an app behaves identically whichever way it was built.
- *
- *  Mirrored in services/runner/warm-package.json, which pre-installs exactly
- *  this set into the runner image. Change these and that file together, or
- *  every job pays for a cold install, which took 175s against a 180s phase
- *  deadline when it was measured. */
+ *  import map uses so an app behaves identically whichever way it was built. */
 export const VITE_DEPS = {
   dependencies: {
     preact: CDN_VERSIONS.preact,
@@ -77,8 +71,7 @@ export interface GenerateSpec {
   nativeSymbol: string;
   /** Directory the files are written under, inside the workspace. */
   dir?: string;
-  /** Defaults to "esm", which needs nothing to run. The App Builder asks for
-   *  "vite" when the deployment has a build runner. */
+  /** Defaults to "esm", which needs nothing to run. */
   target?: BuildTarget;
 }
 

@@ -4,8 +4,7 @@
 // Email from the console: verification and password-reset codes for
 // DevStation Hackathons accounts.
 //
-// Resend over HTTPS, as the runner does (services/runner/src/mail.ts): no mail
-// server to run, and mail from a verified domain rather than a fresh IP that
+// Resend over HTTPS: no mail server to run, and mail from a verified domain rather than a fresh IP that
 // lands in spam. Without RESEND_API_KEY nothing is sent and the caller is told
 // so. Only on a developer's machine (never on a deployment, see deployed.ts)
 // is the message printed to the server log instead, so accounts can be tried

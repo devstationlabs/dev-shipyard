@@ -10,9 +10,9 @@ import { preflight } from "@/lib/agent/tools";
 
 /** A model that answers with a scaffold that actually validates.
  *
- *  It has to validate: runTurn only reaches the build step when static checks
- *  find nothing, so a stub app with issues makes every build assertion below
- *  pass for the wrong reason. Hand-written markup got that wrong once already. */
+ *  It has to validate: a stub app with issues sends the turn into repair
+ *  rounds, and the assertions below would pass for the wrong reason.
+ *  Hand-written markup got that wrong once already. */
 const SCAFFOLD = blankScaffold("app", "esm");
 
 function stubChat(seen: { systems: string[]; messages: string[][] }) {
@@ -115,49 +115,11 @@ describe("runTurn gate", () => {
     expect(followUp).toContain("were refused");
     expect(followUp).toContain("app.js is off limits.");
   });
-
-  it("never runs the build when the gate refuses it", async () => {
-    const { chat } = recorder();
-    let built = 0;
-    const result = await runTurn({
-      prompt: "build it",
-      files: {},
-      history: [],
-      mode: "build",
-      chat,
-      gate: (call): GateDecision =>
-        call.name === "run_build" ? { ok: false, message: "Builds are paused." } : { ok: true },
-      runBuild: async () => {
-        built++;
-        return { ok: true } as never;
-      },
-    });
-    expect(built).toBe(0);
-    expect(result.build).toBeUndefined();
-  });
-
-  it("runs the build when the gate allows it", async () => {
-    const { chat } = recorder();
-    let built = 0;
-    await runTurn({
-      prompt: "build it",
-      files: {},
-      history: [],
-      mode: "build",
-      chat,
-      gate: () => ({ ok: true }),
-      runBuild: async () => {
-        built++;
-        return { ok: true } as never;
-      },
-    });
-    expect(built).toBe(1);
-  });
 });
 
-describe("the calls the runner actually proposes", () => {
-  // The runner's gate forwards straight into preflight, so these are the exact
-  // shapes that path produces. If the argument names drift, the policy engine
+describe("the calls a gate is offered", () => {
+  // A gate backed by the policy engine forwards straight into preflight, so
+  // these are the exact shapes that path produces. If the argument names drift, the policy engine
   // stops seeing real resources and the whole boundary quietly goes slack.
   const ctx = { taskId: "t1", userId: "0xabc", projectId: "p1" as const };
 

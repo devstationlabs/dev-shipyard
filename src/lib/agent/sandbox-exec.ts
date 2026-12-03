@@ -13,10 +13,8 @@ import { detectManifests, type Ecosystem } from "./project";
 
 // Running the agent's commands inside a container.
 //
-// A different problem from the sandbox in services/runner, which takes a file
-// map in and hands a tar back and never mounts anything from the host. The
-// agent edits a directory that has to persist and still be there when the
-// container is gone, so this one bind-mounts the workspace. That single
+// The agent edits a directory that has to persist and still be there when the
+// container is gone, so this sandbox bind-mounts the workspace. That single
 // difference drives almost everything below.
 //
 // WHAT IT PROTECTS, precisely, because a sandbox people misunderstand is worse
@@ -76,9 +74,8 @@ export function runtimeFor(env: NodeJS.ProcessEnv = process.env): string {
 /**
  * Everything is slower under a user-space kernel.
  *
- * The agent's timeouts were all measured on the host. services/runner's
- * limits.ts already records 1.4-3.2x for the same work under gVisor, and it
- * widened its install timeout for exactly this reason. Without scaling, every
+ * The agent's timeouts were all measured on the host. The same work was
+ * measured at 1.4-3.2x under gVisor. Without scaling, every
  * install in the sandbox times out and the first week of using it is spent
  * bisecting timeouts that were never wrong.
  */
@@ -412,8 +409,7 @@ const DEFAULTS = {
   pidsLimit: 512,
 };
 
-/** Containers left behind by a run that was killed rather than finished.
- *  services/runner's sandbox.test.ts learned this the hard way; inherit it. */
+/** Containers left behind by a run that was killed rather than finished. */
 export async function sweepStale(cwd = process.cwd()): Promise<number> {
   const list = await runShell(`docker ps -aq --filter ${quote(`label=${LABEL}=1`)}`, {
     cwd,

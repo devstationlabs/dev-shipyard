@@ -15,7 +15,6 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "bun test ./src",
-    "test:runner": "bun test ./services/runner/src",
     "devstation": "bun run src/lib/agent/cli/index.ts",
     "cli:build": "bun run scripts/build-cli.ts",
     "cli:bundle": "bun run scripts/build-cli.ts --bundle",

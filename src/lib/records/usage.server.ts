@@ -36,7 +36,6 @@ export type Service =
   | "sponsor"
   | "publish"
   | "qiefaucet"
-  | "build"
   | "share"
   | "plugins"
   | "mail";
@@ -46,7 +45,6 @@ export const SERVICES: readonly Service[] = [
   "sponsor",
   "publish",
   "qiefaucet",
-  "build",
   "share",
   "plugins",
   "mail",
@@ -64,7 +62,6 @@ export const SHARDS: Record<Service, number> = {
   drip: 1,
   sponsor: 1,
   qiefaucet: 1,
-  build: 2,
   share: 2,
   plugins: 1,
   mail: 1,
@@ -88,9 +85,7 @@ export const DEFAULT_CAPS: Record<Service, Caps> = {
   // one wallet. Requests from DevStation's servers share one set of IPs at
   // QIE, so a flood here would get every DevStation user refused there.
   qiefaucet: { global: 60, perWallet: 1, perIp: 2 },
-  // The runner's build minutes, project snapshots in Blobs, and plugin
-  // submissions someone reviews by hand.
-  build: { global: 600, perWallet: 60, perIp: 40 },
+  // Project snapshots in Blobs, and plugin submissions someone reviews by hand.
   share: { global: 2000, perWallet: 100, perIp: 60 },
   plugins: { global: 100, perWallet: 10, perIp: 5 },
   // Every email the hackathon app sends (sign-in codes, notices, comment
@@ -153,11 +148,6 @@ const MESSAGES: Record<Service, Record<"global" | "wallet" | "ip", string>> = {
     global: "Publishing has reached today's capacity. Try again after 00:00 UTC.",
     wallet: "This wallet has published as many times as it can today.",
     ip: "This connection has published as many times as it can today.",
-  },
-  build: {
-    global: "Builds have reached today's capacity. Try again after 00:00 UTC.",
-    wallet: "This wallet has used today's builds. They reset at 00:00 UTC.",
-    ip: "This connection has used today's builds. They reset at 00:00 UTC.",
   },
   share: {
     global: "Sharing has reached today's capacity. Try again after 00:00 UTC.",

@@ -1,9 +1,6 @@
-// Marketplace clones and downloads, kept by the console itself when the
-// runner is not reachable (it used to be the only place they were counted,
-// so a console without the runner showed "Missing: Clones").
+// Marketplace clones and downloads, kept by the console itself.
 //
-// The same rule as the runner (services/runner/src/activity.ts): one count
-// per person, per listing, per action, per UTC day.
+// One count per person, per listing, per action, per UTC day.
 
 import { docStore, utcDay } from "./doc-store.server";
 

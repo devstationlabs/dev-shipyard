@@ -8,8 +8,7 @@
 // then SHA-256. Key order in an object is not canonical, so it is never
 // hashed directly.
 //
-// Web Crypto only, no Node imports: this file runs in the browser, in Bun and
-// on the runner.
+// Web Crypto only, no Node imports: this file runs in the browser and in Bun.
 
 export type Bundle = Record<string, string>;
 

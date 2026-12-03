@@ -4,13 +4,9 @@
     "src/**/*.tsx",
     "vite.config.ts",
     "eslint.config.js",
-    // The runner is real, deployed code. Leaving it out of typechecking let a
-    // missing import ship: tsc passed, and the service crashed on every job
-    // POST with "RATE_LIMIT_GLOBAL is not defined".
-    "services/**/*.ts",
-    // Same reasoning as the runner, learned the same way: the benchmark and
-    // the scripts were outside the program, so `tsc --noEmit` passed while
-    // bench/runner/run.ts pushed an object missing a required field.
+    // The benchmark and the scripts are typechecked too: while they were
+    // outside the program, `tsc --noEmit` passed while bench/runner/run.ts
+    // pushed an object missing a required field.
     "bench/**/*.ts",
     "scripts/**/*.ts",
     // The Netlify Edge Function in front of published apps.

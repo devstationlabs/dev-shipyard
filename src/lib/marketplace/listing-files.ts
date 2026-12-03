@@ -10,8 +10,8 @@
 // server, which verified it with a signature before calling this.
 //
 // Where the bytes live is not this module's business: the console keeps them
-// in Netlify Blobs (or on disk off Netlify), the runner on its own disk. Both
-// pass a ListingStore. Nothing here imports Node, so either can use it.
+// in Netlify Blobs (or on disk off Netlify) and passes a ListingStore. Nothing
+// here imports Node.
 
 import {
   BaseError,

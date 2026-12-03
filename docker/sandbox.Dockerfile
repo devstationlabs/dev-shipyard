@@ -1,9 +1,7 @@
 # The image the coding agent's commands run inside.
 #
-# Deliberately not the same image as services/runner/Dockerfile. That one is
-# built for the app-generation pipeline: node, npm and a Chromium for Playwright,
-# with a warm node_modules baked in. This one has to be able to build and test
-# whatever project somebody points the agent at, which is a different job.
+# It has to be able to build and test whatever project somebody points the
+# agent at.
 #
 # What is here, and what is not. node, bun, python3 and git cover the large
 # majority of what people open an agent on, and git is here because a project's
