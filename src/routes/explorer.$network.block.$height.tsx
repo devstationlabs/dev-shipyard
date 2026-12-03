@@ -47,6 +47,7 @@ function BlockPage() {
         <h1 className="font-mono text-lg font-bold text-foreground">Block #{withCommas(n)}</h1>
         <div className="flex items-center gap-1">
           <Link
+            aria-label="Previous block"
             to="/explorer/$network/block/$height"
             params={{ network: slug, height: String(n - 1) }}
             className="rounded border border-border p-1 text-meta hover:border-primary hover:text-primary"
@@ -54,6 +55,7 @@ function BlockPage() {
             <ChevronLeft className="h-3.5 w-3.5" />
           </Link>
           <Link
+            aria-label="Next block"
             to="/explorer/$network/block/$height"
             params={{ network: slug, height: String(n + 1) }}
             className="rounded border border-border p-1 text-meta hover:border-primary hover:text-primary"

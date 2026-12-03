@@ -56,6 +56,7 @@ import { starterArgs } from "@/lib/starters";
 import { parseTemplateArgs } from "@/lib/template-args";
 import { LogoLoader } from "@/components/shared/LogoLoader";
 import { carryParams, clip } from "@/lib/hackathons/carry";
+import { copyText } from "@/lib/clipboard";
 
 const search = z.object({
   template: z.string().optional(),
@@ -961,9 +962,8 @@ function DeployWizard() {
               title="Hackathon submission"
               action={
                 <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(submission);
-                    toast.success("Submission copied to clipboard");
+                  onClick={async () => {
+                    if (await copyText(submission)) toast.success("Submission copied to clipboard");
                   }}
                   className="flex items-center gap-1 rounded border border-primary px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/10"
                   title="Pre-filled from your deployment. Add your GitHub and demo URL."

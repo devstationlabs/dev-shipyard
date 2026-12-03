@@ -23,6 +23,7 @@ import { slugForChainId } from "@/lib/explorer/network";
 import { parseArgs } from "@/lib/abiArgParser";
 import { AbiInput, type AbiParam } from "@/components/editor/AbiInput";
 import { cn } from "@/lib/utils";
+import { useCopy } from "@/hooks/useCopy";
 
 interface AbiFunction {
   name: string;
@@ -518,6 +519,7 @@ function FormattedValue({
         {value}
         <CopyBtn text={value} />
         <Link
+          aria-label="View on DevStation explorer"
           to="/explorer/$network/address/$hash"
           params={{ network: slugForChainId(chainId), hash: value }}
           className="text-primary hover:underline"
@@ -580,17 +582,18 @@ function short(hash: string): string {
 }
 
 function CopyBtn({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy(1200);
   return (
     <button
-      onClick={() => {
-        navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
-      }}
+      onClick={() => void copy(text)}
+      aria-label={copied ? "Copied" : "Copy"}
       className="text-meta hover:text-foreground"
     >
-      {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+      {copied ? (
+        <Check className="h-3 w-3 text-success" aria-hidden />
+      ) : (
+        <Copy className="h-3 w-3" aria-hidden />
+      )}
     </button>
   );
 }

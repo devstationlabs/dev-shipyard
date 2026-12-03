@@ -23,6 +23,7 @@ import { decodeTransaction, type TraceInfo } from "@/lib/api/decode.functions";
 import { storage } from "@/lib/storage";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { copyText } from "@/lib/clipboard";
 
 export const Route = createFileRoute("/routebook/$txHash")({
   // Every transaction is decoded LIVE from the QIE RPC. We try each supported
@@ -174,9 +175,8 @@ function TxView() {
         action={
           <div className="flex gap-2">
             <button
-              onClick={() => {
-                navigator.clipboard.writeText(window.location.href);
-                toast.success("Route URL copied");
+              onClick={async () => {
+                if (await copyText(window.location.href)) toast.success("Route URL copied");
               }}
               className="flex items-center gap-1 rounded border border-border px-2.5 py-1.5 font-mono text-xs text-muted-foreground hover:border-primary hover:text-primary"
             >
@@ -561,8 +561,8 @@ function GasBreakdown({
         })}
       </div>
 
-      <div className="overflow-hidden rounded border border-border bg-surface">
-        <table className="w-full font-mono text-xs">
+      <div className="overflow-x-auto rounded border border-border bg-surface">
+        <table className="w-full min-w-[520px] font-mono text-xs">
           <thead className="bg-surface-2 text-meta">
             <tr>
               <th className="px-3 py-2 text-left text-[10.5px] font-normal uppercase tracking-wider">

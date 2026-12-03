@@ -177,6 +177,7 @@ function DynamicList({
             className={inputCls}
           />
           <button
+            aria-label="Remove this item"
             type="button"
             onClick={() => write(items.filter((_, j) => j !== i))}
             className="shrink-0 rounded border border-border p-1 text-meta hover:text-danger"

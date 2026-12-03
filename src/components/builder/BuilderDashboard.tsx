@@ -51,6 +51,7 @@ import { AccountPanel } from "./AccountPanel";
 import { summarize, type Deployment, type Listing, type Model } from "./dashboard-model";
 import { APPS_DOMAIN } from "@/lib/site-hosts";
 import { Loading } from "@/components/shared/Loading";
+import { useCopy } from "@/hooks/useCopy";
 
 // A builder's dashboard and public profile, in one component.
 //
@@ -1421,32 +1422,28 @@ function marketplaceSub(model: Model): string {
 }
 
 function CopyAddress({ address }: { address: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
     <button
-      onClick={() => {
-        void navigator.clipboard.writeText(address);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
+      onClick={() => void copy(address)}
       className="inline-flex items-center gap-1 hover:text-primary"
       title={address}
     >
       {shortAddr(address)}
-      {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+      {copied ? (
+        <Check className="h-3 w-3 text-success" aria-hidden />
+      ) : (
+        <Copy className="h-3 w-3" aria-hidden />
+      )}
     </button>
   );
 }
 
 function ShareProfile({ address }: { address: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
     <button
-      onClick={() => {
-        void navigator.clipboard.writeText(`${window.location.origin}/dev/${address}`);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
+      onClick={() => void copy(`${window.location.origin}/dev/${address}`)}
       className="inline-flex items-center gap-1 hover:text-primary"
     >
       {copied ? <Check className="h-3 w-3 text-success" /> : <Share2 className="h-3 w-3" />}

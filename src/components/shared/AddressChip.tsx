@@ -1,5 +1,4 @@
 import { Copy, ExternalLink, Check } from "lucide-react";
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { truncateAddress } from "@/lib/wallet";
 import { useActiveChain } from "@/hooks/useActiveChain";
@@ -7,6 +6,7 @@ import { slugForChainId } from "@/lib/explorer/network";
 import { useLabelLookup } from "@/hooks/useContractLabels";
 import { useQieName } from "@/hooks/useQieIdentity";
 import { cn } from "@/lib/utils";
+import { useCopy } from "@/hooks/useCopy";
 
 interface Props {
   address: string;
@@ -16,7 +16,6 @@ interface Props {
 }
 
 export function AddressChip({ address, showLabel = true, full = false, className }: Props) {
-  const [copied, setCopied] = useState(false);
   const { chainId } = useActiveChain();
   const network = slugForChainId(chainId);
   // Real on-chain names from ContractLabelRegistry. useAllLabels underneath is
@@ -38,11 +37,7 @@ export function AddressChip({ address, showLabel = true, full = false, className
       ? { name: qie.full, verified: false, community: false }
       : undefined;
 
-  const copy = () => {
-    navigator.clipboard.writeText(address);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
+  const { copied, copy } = useCopy();
 
   return (
     <span className={cn("inline-flex items-center gap-1.5 font-mono text-xs", className)}>
@@ -62,11 +57,15 @@ export function AddressChip({ address, showLabel = true, full = false, className
         <span className="text-foreground">{full ? address : truncateAddress(address)}</span>
       )}
       <button
-        onClick={copy}
+        onClick={() => void copy(address)}
         className="text-meta transition hover:text-muted-foreground"
-        aria-label="Copy address"
+        aria-label={copied ? "Address copied" : "Copy address"}
       >
-        {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+        {copied ? (
+          <Check className="h-3 w-3 text-success" aria-hidden />
+        ) : (
+          <Copy className="h-3 w-3" aria-hidden />
+        )}
       </button>
       <Link
         to="/explorer/$network/address/$hash"

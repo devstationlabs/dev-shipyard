@@ -1,6 +1,6 @@
 import { Copy, Check } from "lucide-react";
-import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { useCopy } from "@/hooks/useCopy";
 
 interface Props {
   code: string;
@@ -17,7 +17,7 @@ export function CodeBlock({
   className,
   maxHeight,
 }: Props) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const lines = code.split("\n");
 
   return (
@@ -32,14 +32,14 @@ export function CodeBlock({
           {language}
         </span>
         <button
-          onClick={() => {
-            navigator.clipboard.writeText(code);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          }}
+          onClick={() => void copy(code)}
           className="flex items-center gap-1 font-mono text-[10.5px] text-meta transition hover:text-foreground"
         >
-          {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+          {copied ? (
+            <Check className="h-3 w-3 text-success" aria-hidden />
+          ) : (
+            <Copy className="h-3 w-3" aria-hidden />
+          )}
           {copied ? "copied" : "copy"}
         </button>
       </div>

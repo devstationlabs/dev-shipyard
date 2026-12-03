@@ -24,6 +24,7 @@ import { useAiIntake } from "@/lib/ai-intake";
 import { useEditorIntake } from "@/lib/editor-intake";
 import { contractNameOf } from "@/lib/solidity-name";
 import { cn } from "@/lib/utils";
+import { useCopy } from "@/hooks/useCopy";
 
 interface Props {
   /** Optional current file the user can attach as context. */
@@ -186,6 +187,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
         )}
         <div className="ml-auto flex items-center gap-0.5">
           <button
+            aria-label="New chat"
             onClick={handleNewChat}
             title="New chat"
             className="rounded p-1 text-meta hover:text-foreground"
@@ -193,6 +195,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
             <Plus className="h-3.5 w-3.5" />
           </button>
           <button
+            aria-label="Chat history"
             onClick={() => {
               setHistoryOpen((o) => !o);
               setSettingsOpen(false);
@@ -206,6 +209,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
             <History className="h-3.5 w-3.5" />
           </button>
           <button
+            aria-label="AI settings"
             onClick={() => {
               setSettingsOpen((o) => !o);
               setHistoryOpen(false);
@@ -299,6 +303,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
           />
           {busy ? (
             <button
+              aria-label="Stop"
               onClick={stop}
               className="rounded border border-border p-2 text-meta hover:text-danger"
               title="Stop"
@@ -307,6 +312,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
             </button>
           ) : (
             <button
+              aria-label="Send"
               onClick={send}
               disabled={!configured || !input.trim()}
               className="rounded bg-primary p-2 text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
@@ -356,9 +362,10 @@ function SessionsPanel({
               </span>
             </button>
             <button
+              aria-label="Delete chat"
               onClick={() => onDelete(s.id)}
               title="Delete chat"
-              className="shrink-0 text-meta opacity-0 transition group-hover:opacity-100 hover:text-danger"
+              className="shrink-0 text-meta opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:text-danger"
             >
               <Trash2 className="h-3 w-3" />
             </button>
@@ -458,7 +465,7 @@ function renderContent(content: string, onUseCode?: (code: string) => void) {
 }
 
 function CodeChunk({ code, onUseCode }: { code: string; onUseCode?: (code: string) => void }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy(1200);
   const navigate = useNavigate();
   const setPending = useEditorIntake((s) => s.setPending);
 
@@ -475,14 +482,15 @@ function CodeChunk({ code, onUseCode }: { code: string; onUseCode?: (code: strin
         <span className="font-mono text-[9.5px] uppercase tracking-wider text-meta">solidity</span>
         <div className="flex gap-2">
           <button
-            onClick={() => {
-              navigator.clipboard.writeText(code);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            }}
+            onClick={() => void copy(code)}
+            aria-label={copied ? "Code copied" : "Copy code"}
             className="flex items-center gap-1 text-[9.5px] text-meta hover:text-foreground"
           >
-            {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+            {copied ? (
+              <Check className="h-3 w-3 text-success" aria-hidden />
+            ) : (
+              <Copy className="h-3 w-3" aria-hidden />
+            )}
           </button>
           <button
             onClick={openInEditor}

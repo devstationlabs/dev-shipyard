@@ -30,6 +30,7 @@ import { contractNameOf } from "@/lib/solidity-name";
 import { cn } from "@/lib/utils";
 import { ContractInteractor } from "@/components/editor/ContractInteractor";
 import { carryParams } from "@/lib/hackathons/carry";
+import { useCopy } from "@/hooks/useCopy";
 
 // Autonomous build surface for the Code with AI page: the AI generates,
 // compiles, auto-fixes, and (with the user's wallet) deploys a contract,
@@ -79,6 +80,7 @@ export function AgentChat({ className }: { className?: string }) {
         <div className="ml-auto flex items-center gap-2">
           {timeline.length > 0 && !running && (
             <button
+              aria-label="Clear run"
               onClick={reset}
               title="Clear run"
               className="rounded p-1 text-meta hover:text-foreground"
@@ -177,6 +179,7 @@ export function AgentChat({ className }: { className?: string }) {
           />
           {running ? (
             <button
+              aria-label="Stop"
               onClick={stop}
               className="rounded border border-border p-2 text-meta hover:text-danger"
               title="Stop"
@@ -185,6 +188,7 @@ export function AgentChat({ className }: { className?: string }) {
             </button>
           ) : (
             <button
+              aria-label="Run"
               onClick={submit}
               disabled={!configured || !input.trim()}
               className="rounded bg-primary p-2 text-primary-foreground hover:bg-primary-hover disabled:opacity-40"
@@ -269,7 +273,7 @@ function renderAgentText(text: string) {
 }
 
 function CodeChunk({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy(1200);
   const navigate = useNavigate();
   const setPending = useEditorIntake((s) => s.setPending);
 
@@ -293,14 +297,15 @@ function CodeChunk({ code }: { code: string }) {
             <FileCode2 className="h-3 w-3" /> editor
           </button>
           <button
-            onClick={() => {
-              navigator.clipboard.writeText(code);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            }}
+            onClick={() => void copy(code)}
+            aria-label={copied ? "Code copied" : "Copy code"}
             className="flex items-center gap-1 text-[9.5px] text-meta hover:text-foreground"
           >
-            {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+            {copied ? (
+              <Check className="h-3 w-3 text-success" aria-hidden />
+            ) : (
+              <Copy className="h-3 w-3" aria-hidden />
+            )}
           </button>
         </div>
       </div>
@@ -460,14 +465,10 @@ function StepCard({ step, explorerSlug }: { step: ToolStep; explorerSlug: string
 }
 
 function CopyInline({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy(1200);
   return (
     <button
-      onClick={() => {
-        navigator.clipboard.writeText(value);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
-      }}
+      onClick={() => void copy(value)}
       className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
       title={`Copy ${label.toLowerCase()}`}
     >
@@ -475,7 +476,11 @@ function CopyInline({ label, value }: { label: string; value: string }) {
       <span className="text-foreground">
         {value.slice(0, 10)}…{value.slice(-6)}
       </span>
-      {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+      {copied ? (
+        <Check className="h-3 w-3 text-success" aria-hidden />
+      ) : (
+        <Copy className="h-3 w-3" aria-hidden />
+      )}
     </button>
   );
 }

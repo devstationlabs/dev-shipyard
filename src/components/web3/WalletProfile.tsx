@@ -3,7 +3,7 @@ import { Copy, Check, Eye, EyeOff, Lock, Trash2, Wallet, Fuel } from "lucide-rea
 import { toast } from "sonner";
 import { useAccount, useBalance, useConnect } from "wagmi";
 import { useBurner } from "@/lib/burner/store";
-import { copySensitive } from "@/lib/clipboard";
+import { useCopy } from "@/hooks/useCopy";
 import { chainConfig, gasLink } from "@/lib/chains";
 import { useActiveChain } from "@/hooks/useActiveChain";
 import { useQusdcBalance } from "@/hooks/useQusdc";
@@ -240,7 +240,7 @@ function BurnerControls() {
   const [password, setPassword] = useState("");
   const [seed, setSeed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
 
   const reveal = async () => {
     if (!password) return toast.error("Enter your password to reveal the seed");
@@ -305,11 +305,9 @@ function BurnerControls() {
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={() => {
-                void copySensitive(seed);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
+              // Sensitive: cleared from the clipboard again after 30s where
+              // the browser allows it.
+              onClick={() => void copy(seed, { sensitive: true })}
               className="flex items-center gap-1 font-mono text-[11px] text-meta hover:text-primary"
             >
               {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}

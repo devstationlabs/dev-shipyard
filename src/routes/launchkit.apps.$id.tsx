@@ -202,6 +202,7 @@ function AppDetail() {
                   className="rounded border border-primary bg-background px-2 py-0.5 font-mono text-[11px] text-foreground focus:outline-none"
                 />
                 <button
+                  aria-label="Save name"
                   onClick={() => {
                     rename(project.id, draft);
                     setEditing(false);
@@ -211,6 +212,7 @@ function AppDetail() {
                   <Check className="h-3 w-3" />
                 </button>
                 <button
+                  aria-label="Cancel rename"
                   onClick={() => setEditing(false)}
                   className="text-meta hover:text-foreground"
                 >
@@ -221,6 +223,7 @@ function AppDetail() {
               <span className="flex items-center justify-end gap-1.5">
                 {project.name}
                 <button
+                  aria-label="Rename"
                   onClick={() => {
                     setDraft(project.name);
                     setEditing(true);

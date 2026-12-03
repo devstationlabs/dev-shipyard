@@ -63,6 +63,7 @@ import {
 } from "@/lib/marketplace/per-deploy";
 import { compile, DEFAULT_SOLC_VERSION } from "@/lib/compiler";
 import { Loading } from "@/components/shared/Loading";
+import { useCopy } from "@/hooks/useCopy";
 
 export const Route = createFileRoute("/launchkit/marketplace/$listingId")({
   head: () => ({ meta: [{ title: "Listing: DevStation Marketplace" }] }),
@@ -144,14 +145,10 @@ function BackLink() {
 }
 
 function ShareButton() {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
     <button
-      onClick={() => {
-        void navigator.clipboard.writeText(window.location.href);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
+      onClick={() => void copy(window.location.href)}
       className="inline-flex items-center justify-center gap-1.5 rounded border border-border px-3 py-2 font-mono text-xs text-muted-foreground transition hover:border-primary hover:text-primary"
     >
       {copied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}

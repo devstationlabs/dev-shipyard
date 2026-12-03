@@ -25,6 +25,7 @@ import { paddedTopupCost, isSponsorEligibleChain } from "@/lib/sponsor/pricing";
 import type { TerminalLine } from "@/components/shared/TerminalOutput";
 import { txErrorMessage } from "@/lib/web3/tx-error";
 import { deployReceiptProblem } from "@/lib/web3/deploy-receipt";
+import { useCopy } from "@/hooks/useCopy";
 
 /** How long to wait for a deploy to be mined before saying it was not. */
 const DEPLOY_RECEIPT_TIMEOUT_MS = 180_000;
@@ -362,7 +363,7 @@ export function DeployPanel({
     encodedCtorArgs,
   ]);
 
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
 
   return (
     <div className="fixed inset-y-0 right-0 z-50 w-[400px] max-w-[92vw] border-l border-border bg-surface shadow-lg">
@@ -370,7 +371,11 @@ export function DeployPanel({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="font-mono text-sm font-bold text-primary">Deploy</h2>
-          <button onClick={onClose} className="text-meta hover:text-foreground">
+          <button
+            aria-label="Close the deploy panel"
+            onClick={onClose}
+            className="text-meta hover:text-foreground"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -504,11 +509,7 @@ export function DeployPanel({
               <div className="break-all font-mono text-[11px] text-foreground">{deployed.addr}</div>
               <div className="flex gap-2">
                 <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(deployed.addr);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  }}
+                  onClick={() => void copy(deployed.addr)}
                   className="flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-foreground"
                 >
                   {copied ? (

@@ -97,6 +97,7 @@ export function EditorTerminal({ lines, onClear, onCollapse, onCommand }: Props)
         </span>
         <div className="flex gap-1">
           <button
+            aria-label="Clear"
             onClick={onClear}
             title="Clear"
             className="rounded p-1 text-meta hover:text-foreground"
@@ -104,6 +105,7 @@ export function EditorTerminal({ lines, onClear, onCollapse, onCommand }: Props)
             <Trash2 className="h-3 w-3" />
           </button>
           <button
+            aria-label="Collapse"
             onClick={onCollapse}
             title="Collapse"
             className="rounded p-1 text-meta hover:text-foreground"

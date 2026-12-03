@@ -9,6 +9,7 @@ import { useActiveChain } from "@/hooks/useActiveChain";
 import { useQusdcBalance } from "@/hooks/useQusdc";
 import { ConnectModal } from "./ConnectModal";
 import { useQieName } from "@/hooks/useQieIdentity";
+import { useCopy } from "@/hooks/useCopy";
 
 // Native balance below this (in QIE) is treated as "too low for gas".
 const LOW_GAS_THRESHOLD = 0.01;
@@ -28,7 +29,7 @@ export function WalletPanel({ compact = false }: { compact?: boolean } = {}) {
   const qusdc = useQusdcBalance(address, chainId);
   // The connected wallet by its .qie name, when it holds one.
   const qieName = useQieName(address);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const [showConnect, setShowConnect] = useState(false);
   // The wallet reconnects in the browser, sometimes before the page has
   // hydrated: render the server's "Connect" state until mounted, so the two
@@ -38,9 +39,7 @@ export function WalletPanel({ compact = false }: { compact?: boolean } = {}) {
 
   const copyAddr = () => {
     if (!address) return;
-    navigator.clipboard.writeText(address);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    void copy(address);
   };
 
   if (!mounted || !isConnected || !address) {

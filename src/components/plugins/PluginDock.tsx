@@ -147,6 +147,7 @@ export function PluginDock({
           })}
         </div>
         <Link
+          aria-label="Manage plugins"
           to="/launchkit/plugins"
           className="rounded-[8px] p-1.5 text-meta transition-colors hover:bg-surface-2 hover:text-foreground"
           title="Manage plugins"

@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { Copy, Check, CheckCircle2, XCircle, FileCode2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQieName } from "@/hooks/useQieIdentity";
 import { shortHash, shortAddr } from "@/lib/explorer/format";
 import { useExplorerNetwork } from "@/lib/explorer/network";
 import { Loading } from "@/components/shared/Loading";
+import { useCopy } from "@/hooks/useCopy";
 
 /* ── Links to explorer detail pages (network-scoped to the URL) ── */
 
@@ -100,18 +100,19 @@ export function TokenLink({
 /* ── Copy-to-clipboard ── */
 
 export function CopyBtn({ value, className }: { value: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy(1200);
   return (
     <button
-      onClick={() => {
-        navigator.clipboard.writeText(value);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
-      }}
+      onClick={() => void copy(value)}
       className={cn("text-meta transition hover:text-foreground", className)}
       title="Copy"
+      aria-label={copied ? "Copied" : "Copy"}
     >
-      {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+      {copied ? (
+        <Check className="h-3 w-3 text-success" aria-hidden />
+      ) : (
+        <Copy className="h-3 w-3" aria-hidden />
+      )}
     </button>
   );
 }
