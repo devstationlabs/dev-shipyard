@@ -301,10 +301,6 @@ export const getRegistryDeployments = createServerFn({ method: "GET" })
     };
   });
 
-export const getDeployerProfile = createServerFn({ method: "GET" })
-  .inputValidator(addressInput)
-  .handler(({ data }) => readDeployerProfile(data));
-
 const leaderboardInput = z.object({
   chainId: qieChainId,
   limit: z.number().int().min(1).max(100).default(25),

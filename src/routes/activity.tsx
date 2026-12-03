@@ -1,5 +1,3 @@
-import { ComingSoon } from "@/components/shared/ComingSoon";
-import { isComingSoon } from "@/lib/coming-soon";
 import { createFileRoute } from "@tanstack/react-router";
 import { useAccount } from "wagmi";
 import { LayoutDashboard } from "lucide-react";
@@ -12,11 +10,7 @@ import { BuilderDashboard } from "@/components/builder/BuilderDashboard";
 
 export const Route = createFileRoute("/activity")({
   head: () => ({ meta: [{ title: "Dashboard: DevStation" }] }),
-  // Gated on the shared map, never on a flag local to this file: the sidebar
-  // badge reads the same entry, so the two cannot disagree. DashboardPage stays
-  // referenced, so removing the map entry is all it takes to bring it back.
-  component: () =>
-    isComingSoon("/activity") ? <ComingSoon path="/activity" /> : <DashboardPage />,
+  component: DashboardPage,
 });
 
 function DashboardPage() {

@@ -6,9 +6,6 @@
 // src/routes/api.ai.ts). The browser never holds a provider key.
 
 import { fetchWithGrant } from "@/lib/agent-access/grant";
-import { isAiConfigured } from "./ai-settings";
-
-export { isAiConfigured };
 export type { AiProvider } from "./ai-settings";
 
 export interface ChatMessage {

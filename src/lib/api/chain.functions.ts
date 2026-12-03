@@ -10,7 +10,6 @@ import {
 } from "@/lib/contracts";
 import { explorerTxList } from "@/lib/api/explorer-txlist.server";
 import { registryIndex } from "@/lib/api/registry-index.server";
-import { deploymentRows, type EcosystemDeployment } from "@/lib/api/deployment-feed.server";
 import { registrations, type ExplorerTx } from "@/lib/api/registry-history";
 import { TtlCache } from "@/lib/api/ttl-cache";
 import { withDeadline } from "@/lib/deadline";
@@ -205,50 +204,6 @@ export const getChainPriceHistory = createServerFn({ method: "GET" })
     );
   });
 
-// Ecosystem-wide deployment stats, read from the onchain ProjectRegistry:
-//   - totalContracts: the registry's totalDeployments counter (every recorded deploy)
-//   - totalUsers:     distinct wallets that recorded a deployment, counted from
-//     the registry's successful recordDeployment transactions (the registry
-//     contract doesn't track unique deployers itself, so we derive it from the
-//     explorer-indexed tx history).
-
-const statsInput = z.object({
-  chainId: qieChainId,
-  registry: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
-});
-
-export const getEcosystemStats = createServerFn({ method: "GET" })
-  .inputValidator(statsInput)
-  .handler(async ({ data }) => {
-    const { chainId, registry } = data;
-
-    // Total contracts: the authoritative onchain counter.
-    let totalContracts = 0;
-    try {
-      const client = clientFor(chainId);
-      const total = await bounded(
-        client.readContract({
-          address: registry as `0x${string}`,
-          abi: projectRegistryAbi,
-          functionName: "totalDeployments",
-        }),
-      );
-      totalContracts = Number(total as bigint);
-    } catch {
-      /* leave 0 if the registry is unreachable */
-    }
-
-    // Total users: unique senders of successful recordDeployment txs, from the
-    // explorer's indexed tx list (the node's getLogs is range-limited on QIE).
-    let totalUsers = 0;
-    const txs = await registryTxs(chainId, registry).catch(() => null);
-    if (txs) {
-      totalUsers = new Set(registrations(txs, registry).map((r) => r.tx.from.toLowerCase())).size;
-    }
-
-    return { chainId, totalContracts, totalUsers };
-  });
-
 // Combined ecosystem stats across every configured chain, so the
 // Overview/landing show one universal number rather than a per-chain figure:
 //   - totalContracts: sum of each chain's onchain totalDeployments counter
@@ -371,23 +326,6 @@ export const getTemplateDeployCounts = createServerFn({ method: "GET" })
       counts[args.templateId] = (counts[args.templateId] ?? 0) + 1;
     }
     return { chainId, counts };
-  });
-
-// Every contract deployed through DevStation on this chain, decoded from the
-// registry's successful recordDeployment transactions. Newest first.
-export type { EcosystemDeployment };
-
-export const getAllDeployments = createServerFn({ method: "GET" })
-  .inputValidator(templateStatsInput)
-  .handler(async ({ data }) => {
-    const { chainId, registry } = data;
-    const list = await registryTxList(chainId, registry).catch(() => null);
-    return {
-      chainId,
-      deployments: deploymentRows(list?.txs ?? [], registry),
-      /** The explorer cap cut off the oldest deploys, or it did not answer. */
-      partial: list === null || list.partial,
-    };
   });
 
 // Every contract label, as the ContractLabelRegistry holds it, with whether

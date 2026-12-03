@@ -112,9 +112,3 @@ export const useAiSettings = create<AiSettings>(() => ({ ...SETTINGS }));
 export function getAiSettings(): AiSettings {
   return useAiSettings.getState();
 }
-
-/** The proxy decides whether AI is available; the browser always asks it.
- *  A deployment without FORTYTWO_API_KEY answers 501 with a clear message. */
-export function isAiConfigured(): boolean {
-  return true;
-}

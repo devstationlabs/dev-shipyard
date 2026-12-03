@@ -5,7 +5,7 @@ import { getPublicClient } from "wagmi/actions";
 import { projectRegistryAbi } from "@/lib/abis/projectRegistry";
 import { projectRegistryAddress, isContractConfigured, ONCHAIN_WRITE_GAS } from "@/lib/contracts";
 import { useNetworkPref } from "@/lib/active-chain";
-import { getEcosystemStats, getCombinedEcosystemStats } from "@/lib/api/chain.functions";
+import { getCombinedEcosystemStats } from "@/lib/api/chain.functions";
 import { getRegistryDeployments } from "@/lib/api/profile.functions";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { mergeProjects } from "@/lib/registry-merge";
@@ -199,30 +199,6 @@ export function useProjectRegistry() {
     onChain,
     /** False when neither the registry nor the explorer answered. */
     registryReachable: !registryRead || registryRead.available,
-  };
-}
-
-// App-wide deployment stats for the Overview, read from the onchain registry:
-//  - totalContracts: the ProjectRegistry totalDeployments counter
-//  - totalUsers:     distinct wallets that recorded a deployment, counted from
-//    the registry's successful recordDeployment txs (see getEcosystemStats).
-export function useGlobalDeployStats() {
-  const selectedChainId = useNetworkPref((s) => s.preferredChainId);
-  const registry = projectRegistryAddress(selectedChainId);
-  const onChain = isContractConfigured(registry);
-
-  const { data } = useQuery({
-    queryKey: ["ecosystem-stats", selectedChainId, registry],
-    queryFn: () => getEcosystemStats({ data: { chainId: selectedChainId, registry } }),
-    enabled: onChain,
-    refetchInterval: 30_000,
-    staleTime: 20_000,
-  });
-
-  return {
-    onChain,
-    totalDeployments: data ? data.totalContracts : null,
-    uniqueDeployers: data ? data.totalUsers : 0,
   };
 }
 

@@ -1,6 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ComingSoon } from "@/components/shared/ComingSoon";
-import { isComingSoon } from "@/lib/coming-soon";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { Trophy, Users } from "lucide-react";
@@ -27,12 +25,7 @@ import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/leaderboard")({
   validateSearch: z.object({ period: z.enum(["all", "30d", "7d", "hackathon"]).optional() }),
-  // Gated on the shared map, never on a flag local to this file: the
-  // sidebar badge reads the same entry, so the two cannot disagree.
-  // LeaderboardPage stays referenced, so removing the map entry is all it takes
-  // to bring the page back.
-  component: () =>
-    isComingSoon("/leaderboard") ? <ComingSoon path="/leaderboard" /> : <LeaderboardPage />,
+  component: LeaderboardPage,
 });
 
 function LeaderboardPage() {

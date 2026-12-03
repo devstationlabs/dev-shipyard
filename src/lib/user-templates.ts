@@ -74,8 +74,3 @@ export const useUserTemplates = create<UserTemplatesStore>((set, get) => ({
     set({ templates: next });
   },
 }));
-
-// Non-reactive lookup for loaders/route components.
-export function getUserTemplate(id: string): Template | undefined {
-  return useUserTemplates.getState().templates.find((t) => t.id === id);
-}
