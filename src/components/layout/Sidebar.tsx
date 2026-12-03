@@ -26,6 +26,7 @@ import {
   Sparkles,
   Sun,
   Tags,
+  Wallet,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ const HACKATHON_URL = hackathonHref();
 
 const NAV = [
   { to: "/overview", label: "Overview", icon: Home, exact: true },
+  { to: "/wallet", label: "Wallet", icon: Wallet },
   { to: "/explorer", label: "Explorer", icon: Compass },
   { to: "/activity", label: "Dashboard", icon: LayoutDashboard },
   { to: "/leaderboard", label: "Leaderboard", icon: Trophy },

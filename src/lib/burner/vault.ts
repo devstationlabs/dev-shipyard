@@ -107,8 +107,10 @@ export function derivationForm(mnemonic: string): string {
   return mnemonic.trim().split(/\s+/).filter(Boolean).join(" ");
 }
 
-export function accountFromMnemonic(mnemonic: string): HDAccount {
-  return mnemonicToAccount(derivationForm(mnemonic));
+/** The wallet's account at `index` on the standard path (m/44'/60'/0'/0/index).
+ *  Index 0 is the wallet's first account, the one its vault records. */
+export function accountFromMnemonic(mnemonic: string, index = 0): HDAccount {
+  return mnemonicToAccount(derivationForm(mnemonic), { addressIndex: index });
 }
 
 /** Canonical form of a pasted phrase: lower-case words separated by single
