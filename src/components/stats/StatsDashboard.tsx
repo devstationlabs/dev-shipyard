@@ -24,6 +24,7 @@ import {
   YAxis,
 } from "recharts";
 import { LogoMark } from "@/components/shared/Logo";
+import { AgentFrame, AgentSidebar } from "@/components/coding-agent/AgentSidebar";
 import { findModel } from "@/lib/coding-agent/models";
 import { cn } from "@/lib/utils";
 
@@ -958,24 +959,33 @@ export function Shell({
   back?: boolean;
   children: ReactNode;
 }) {
-  return (
-    <div className="viz min-h-dvh bg-background text-foreground">
+  // Read after the first render, so the server's and the browser's agree.
+  const [current, setCurrent] = useState<string | undefined>(undefined);
+  useEffect(() => setCurrent(sidebarPage()), []);
+  const page = (sidebarShown: boolean) => (
+    <div
+      className={cn(
+        "viz bg-background text-foreground",
+        back ? "h-full overflow-y-auto" : "min-h-dvh",
+      )}
+    >
       <style>{VIZ_TOKENS}</style>
-      <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-          <a href="/agent" className="flex items-center gap-2.5">
+      <header className="agent-glass sticky top-0 z-20 border-b border-border">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6">
+          <a href="/agent" className={cn("flex items-center gap-2.5", sidebarShown && "lg:hidden")}>
             <LogoMark className="h-7 w-7" />
             <span className="text-[14.5px] font-semibold">DevStation</span>
-            <span className="rounded-md border border-border px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {label}
-            </span>
           </a>
+          <span className="agent-label rounded-full border border-border px-2.5 py-1">{label}</span>
           <div className="ml-auto flex items-center gap-2">
             {controls}
             {back && (
               <a
                 href="/agent"
-                className="hidden items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] text-muted-foreground hover:text-foreground sm:inline-flex"
+                className={cn(
+                  "hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-surface-2 hover:text-foreground sm:inline-flex",
+                  sidebarShown && "lg:hidden",
+                )}
               >
                 <ArrowLeft className="h-4 w-4" /> App
               </a>
@@ -986,6 +996,28 @@ export function Shell({
       <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6">{children}</main>
     </div>
   );
+  // A shared page of figures (no back) is for anyone: no app around it.
+  if (!back) return page(false);
+  return (
+    <AgentFrame
+      sidebar={(fold) => (
+        <AgentSidebar
+          current={current}
+          onFold={fold}
+          onSignIn={() => window.location.assign("/agent")}
+        />
+      )}
+    >
+      {(menu) => page(menu.visible)}
+    </AgentFrame>
+  );
+}
+
+/** Which of the sidebar's entries the open page is. */
+function sidebarPage(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  const page = window.location.pathname.replace(/^\/agent\/?/, "").split("/")[0];
+  return page || undefined;
 }
 
 /** Why a page has no figures to show. */

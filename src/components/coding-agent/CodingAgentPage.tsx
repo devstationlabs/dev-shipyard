@@ -28,6 +28,7 @@ import { CodePane } from "@/components/coding-agent/CodePane";
 import { Composer, ToolChip } from "@/components/coding-agent/Composer";
 import { BuildersDialog, GithubDialog } from "@/components/coding-agent/dialogs";
 import { AppDrawer } from "@/components/coding-agent/AppDrawer";
+import { AgentFrame, AgentSidebar } from "@/components/coding-agent/AgentSidebar";
 import { AuthSheet } from "@/components/coding-agent/AuthSheet";
 import { templateFiles, type AppTemplate } from "@/lib/coding-agent/app-templates";
 import { templateSnapshot, type CommunityTemplate } from "@/lib/coding-agent/community-templates";
@@ -437,6 +438,10 @@ export function CodingAgentPage() {
       .getState()
       .hydrate()
       .then(() => useProjects.setState({ activeId: projectInAddress() }));
+    // ?tab=templates (the sidebar's link from another page) opens on them.
+    if (new URLSearchParams(window.location.search).get("tab") === "templates") {
+      setHomeTab("templates");
+    }
     const onBack = () => useProjects.setState({ activeId: projectInAddress() });
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
@@ -1233,6 +1238,7 @@ export function CodingAgentPage() {
           onAccount={() => goTo("/account")}
           onNews={openNews}
           newsDot={newsDot}
+          onSignIn={() => setSheet("auth")}
           onClose={() => setSheet(null)}
         />
       )}
@@ -1285,155 +1291,178 @@ export function CodingAgentPage() {
     </MenuItem>
   );
 
+  // The sidebar on a wide screen: projects as threads, and the rest of the app.
+  const sidebar = (fold: () => void) => (
+    <AgentSidebar
+      activeId={activeId}
+      onOpen={openProject}
+      onNew={newProject}
+      onTemplates={() => {
+        newProject();
+        setHomeTab("templates");
+      }}
+      onNews={openNews}
+      newsDot={newsDot}
+      onSignIn={() => setSheet("auth")}
+      onFold={fold}
+    />
+  );
+
   // ---------------------------------------------------------------- landing
 
   if (!project) {
     const startIcon =
       starter.kind === "github" ? Github : starter.kind === "files" ? FolderUp : Box;
     return (
-      <div className="h-dvh">
-        {picturePicker}
-        <input
-          ref={folderInput}
-          type="file"
-          multiple
-          className="hidden"
-          // @ts-expect-error -- non-standard, supported by every current browser
-          webkitdirectory=""
-          onChange={async (e) => {
-            if (!e.target.files?.length) return;
-            const read = await readUploads(e.target.files);
-            e.target.value = "";
-            const count = Object.keys(read.files).length;
-            if (count === 0) return toast.error("None of those files could be read as text.");
-            setStarter({ kind: "files", files: read.files, label: `${count} files` });
-            toast.success(
-              `${count} files ready${read.skipped ? `, ${read.skipped} left out` : ""}.`,
-            );
-          }}
-        />
-        <Landing
-          projects={projects}
-          tab={homeTab}
-          onTab={setHomeTab}
-          onOpen={openProject}
-          onRemix={remixProject}
-          onDelete={deleteProject}
-          onTemplate={openTemplate}
-          onCommunityTemplate={(t) => void openCommunityTemplate(t)}
-          onMenu={() => setSheet("drawer")}
-          onNews={openNews}
-          onAccount={() => goTo("/account")}
-          onSignIn={() => setSheet("auth")}
-          newsDot={newsDot}
-          composer={
-            <Composer
-              variant="hero"
-              autoFocus
-              value={input}
-              onChange={setInput}
-              onSend={() => void send()}
-              sending={sending}
-              canSend={!(starter.kind === "github" && !repoInput.trim())}
-              placeholder="Describe the app you want to build…"
-              trailing={<ModeButton value={mode} onClick={() => setSheet("mode")} />}
-              notice={signInNotice}
-              attachments={pictures.map((p) => p.thumb)}
-              onAttach={(files) => void addPictures(files)}
-              onRemoveAttachment={(i) => setPictures((p) => p.filter((_, j) => j !== i))}
-              tools={
-                <>
-                  <Dropdown
-                    label="Start from"
-                    triggerClassName="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-foreground/85 transition hover:border-primary/40 hover:text-foreground"
-                    trigger={() => <Plus className="h-4 w-4" />}
-                  >
-                    {(close) => (
-                      <>
-                        <MenuLabel>Add</MenuLabel>
-                        {pictureItem(close)}
-                        <MenuLabel>Start from</MenuLabel>
-                        <MenuItem
-                          icon={Box}
-                          onClick={() => {
-                            close();
-                            setStarter({ kind: "blank" });
-                          }}
+      <AgentFrame sidebar={sidebar}>
+        {(menu) => (
+          <div className="h-full min-h-0">
+            {picturePicker}
+            <input
+              ref={folderInput}
+              type="file"
+              multiple
+              className="hidden"
+              // @ts-expect-error -- non-standard, supported by every current browser
+              webkitdirectory=""
+              onChange={async (e) => {
+                if (!e.target.files?.length) return;
+                const read = await readUploads(e.target.files);
+                e.target.value = "";
+                const count = Object.keys(read.files).length;
+                if (count === 0) return toast.error("None of those files could be read as text.");
+                setStarter({ kind: "files", files: read.files, label: `${count} files` });
+                toast.success(
+                  `${count} files ready${read.skipped ? `, ${read.skipped} left out` : ""}.`,
+                );
+              }}
+            />
+            <Landing
+              projects={projects}
+              tab={homeTab}
+              onTab={setHomeTab}
+              onOpen={openProject}
+              onRemix={remixProject}
+              onDelete={deleteProject}
+              onTemplate={openTemplate}
+              onCommunityTemplate={(t) => void openCommunityTemplate(t)}
+              onMenu={() => menu.open(() => setSheet("drawer"))}
+              sidebarShown={menu.visible}
+              onSuggest={(prompt) => setInput(prompt)}
+              onNews={openNews}
+              onAccount={() => goTo("/account")}
+              onSignIn={() => setSheet("auth")}
+              newsDot={newsDot}
+              composer={
+                <Composer
+                  variant="hero"
+                  autoFocus
+                  value={input}
+                  onChange={setInput}
+                  onSend={() => void send()}
+                  sending={sending}
+                  canSend={!(starter.kind === "github" && !repoInput.trim())}
+                  placeholder="Describe the app you want to build…"
+                  trailing={<ModeButton value={mode} onClick={() => setSheet("mode")} />}
+                  notice={signInNotice}
+                  attachments={pictures.map((p) => p.thumb)}
+                  onAttach={(files) => void addPictures(files)}
+                  onRemoveAttachment={(i) => setPictures((p) => p.filter((_, j) => j !== i))}
+                  tools={
+                    <>
+                      <Dropdown
+                        label="Start from"
+                        triggerClassName="flex h-8 w-8 items-center justify-center rounded-full border border-border text-foreground/85 transition hover:border-primary/40 hover:text-foreground"
+                        trigger={() => <Plus className="h-4 w-4" />}
+                      >
+                        {(close) => (
+                          <>
+                            <MenuLabel>Add</MenuLabel>
+                            {pictureItem(close)}
+                            <MenuLabel>Start from</MenuLabel>
+                            <MenuItem
+                              icon={Box}
+                              onClick={() => {
+                                close();
+                                setStarter({ kind: "blank" });
+                              }}
+                            >
+                              Nothing: a blank workspace
+                            </MenuItem>
+                            <MenuItem
+                              icon={Github}
+                              onClick={() => {
+                                close();
+                                setStarter({ kind: "github", repo: repoInput });
+                              }}
+                            >
+                              A GitHub repository
+                            </MenuItem>
+                            <MenuItem
+                              icon={FolderUp}
+                              onClick={() => {
+                                close();
+                                folderInput.current?.click();
+                              }}
+                            >
+                              A folder on this computer
+                            </MenuItem>
+                          </>
+                        )}
+                      </Dropdown>
+                      <ModelButton value={model} onClick={() => setSheet("model")} />
+                      {starter.kind !== "blank" && (
+                        <ToolChip
+                          icon={startIcon}
+                          active
+                          onClick={() => setStarter({ kind: "blank" })}
+                          title="Start blank instead"
                         >
-                          Nothing: a blank workspace
-                        </MenuItem>
-                        <MenuItem
-                          icon={Github}
-                          onClick={() => {
-                            close();
-                            setStarter({ kind: "github", repo: repoInput });
-                          }}
-                        >
-                          A GitHub repository
-                        </MenuItem>
-                        <MenuItem
-                          icon={FolderUp}
-                          onClick={() => {
-                            close();
-                            folderInput.current?.click();
-                          }}
-                        >
-                          A folder on this computer
-                        </MenuItem>
-                      </>
-                    )}
-                  </Dropdown>
-                  <ModelButton value={model} onClick={() => setSheet("model")} />
-                  {starter.kind !== "blank" && (
-                    <ToolChip
-                      icon={startIcon}
-                      active
-                      onClick={() => setStarter({ kind: "blank" })}
-                      title="Start blank instead"
-                    >
-                      {starter.kind === "github" ? "Repository" : starter.label}
-                      <X className="h-3.5 w-3.5 opacity-70" />
-                    </ToolChip>
-                  )}
-                </>
+                          {starter.kind === "github" ? "Repository" : starter.label}
+                          <X className="h-3.5 w-3.5 opacity-70" />
+                        </ToolChip>
+                      )}
+                    </>
+                  }
+                />
+              }
+              below={
+                starter.kind === "github" ? (
+                  <div className="rounded-2xl border border-border bg-surface p-3">
+                    <input
+                      autoFocus
+                      value={repoInput}
+                      onChange={(e) => {
+                        setRepoInput(e.target.value);
+                        setStarter({ kind: "github", repo: e.target.value });
+                      }}
+                      placeholder="owner/name or https://github.com/owner/name"
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-[12.5px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
+                    />
+                    <p className="mt-2 text-[11.5px] text-meta">
+                      Public repositories need no sign-in. For a private one, connect GitHub from
+                      Push first.
+                    </p>
+                  </div>
+                ) : starter.kind === "files" ? (
+                  <p className="px-2 text-[12px] text-meta">
+                    {starter.label} will be copied into the workspace.
+                  </p>
+                ) : null
+              }
+              footer={
+                <a
+                  href={docsHref("/docs/cli/install")}
+                  className="inline-flex items-center gap-1.5 text-[12px] text-meta hover:text-muted-foreground"
+                >
+                  <Terminal className="h-3.5 w-3.5" /> The same agent runs in your terminal
+                </a>
               }
             />
-          }
-          below={
-            starter.kind === "github" ? (
-              <div className="rounded-2xl border border-border bg-surface p-3">
-                <input
-                  autoFocus
-                  value={repoInput}
-                  onChange={(e) => {
-                    setRepoInput(e.target.value);
-                    setStarter({ kind: "github", repo: e.target.value });
-                  }}
-                  placeholder="owner/name or https://github.com/owner/name"
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-[12.5px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none"
-                />
-                <p className="mt-2 text-[11.5px] text-meta">
-                  Public repositories need no sign-in. For a private one, connect GitHub from Push
-                  first.
-                </p>
-              </div>
-            ) : starter.kind === "files" ? (
-              <p className="px-2 text-[12px] text-meta">
-                {starter.label} will be copied into the workspace.
-              </p>
-            ) : null
-          }
-          footer={
-            <a
-              href={docsHref("/docs/cli/install")}
-              className="inline-flex items-center gap-1.5 text-[12px] text-meta hover:text-muted-foreground"
-            >
-              <Terminal className="h-3.5 w-3.5" /> The same agent runs in your terminal
-            </a>
-          }
-        />
-        {overlays}
-      </div>
+            {overlays}
+          </div>
+        )}
+      </AgentFrame>
     );
   }
 
@@ -1817,9 +1846,15 @@ export function CodingAgentPage() {
         />
       </div>
       {(shownTab === "activity" || shownTab === "code") && (
-        // Activity and the code, as two tabs of one page.
+        // Activity and the code, as two tabs of one page. A larger screen
+        // switches them from the top bar.
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 gap-1 border-b border-border px-3 py-2">
+          <div
+            className={cn(
+              "flex shrink-0 gap-1 border-b border-border px-3 py-2",
+              !mobile && "hidden",
+            )}
+          >
             {(["activity", "code"] as const).map((v) => (
               <button
                 key={v}
@@ -1936,7 +1971,7 @@ export function CodingAgentPage() {
     </>
   );
 
-  const header = (
+  const header = (menu?: { visible: boolean; open: (drawer: () => void) => void }) => (
     <TopBar
       project={project}
       mobile={mobile}
@@ -1949,7 +1984,8 @@ export function CodingAgentPage() {
       canPublish={!!publishSource && hasFiles}
       chatOpen={chatOpen}
       onToggleChat={() => setChatOpen((v) => !v)}
-      onMenu={() => setSheet("drawer")}
+      onMenu={() => (menu ? menu.open(() => setSheet("drawer")) : setSheet("drawer"))}
+      sidebarShown={menu?.visible ?? false}
       onMore={() => setSheet("more")}
       onShare={() => (user ? setDialog("builders") : setSheet("auth"))}
       onPublish={openPublish}
@@ -1968,7 +2004,7 @@ export function CodingAgentPage() {
         {pane === "preview" ? (
           <BackToChatButton onClick={() => setPane("chat")} title={project.name} />
         ) : (
-          header
+          header()
         )}
         <div className={cn("min-h-0 flex-1", pane !== "chat" && "hidden")}>{chat}</div>
         <div className={cn("min-h-0 flex-1", pane === "chat" && "hidden")}>{workbench}</div>
@@ -1988,17 +2024,21 @@ export function CodingAgentPage() {
   }
 
   return (
-    <div className="flex h-dvh flex-col">
-      {header}
-      <SplitLayout
-        className="min-h-0 flex-1"
-        chat={chat}
-        preview={workbench}
-        chatCollapsed={!chatOpen}
-      />
-      {dialogs}
-      {picturePicker}
-      <FeedbackPopup projects={projects} current={project} />
-    </div>
+    <AgentFrame sidebar={sidebar}>
+      {(menu) => (
+        <div className="flex h-full min-h-0 flex-col">
+          {header(menu)}
+          <SplitLayout
+            className="min-h-0 flex-1"
+            chat={chat}
+            preview={workbench}
+            chatCollapsed={!chatOpen}
+          />
+          {dialogs}
+          {picturePicker}
+          <FeedbackPopup projects={projects} current={project} />
+        </div>
+      )}
+    </AgentFrame>
   );
 }

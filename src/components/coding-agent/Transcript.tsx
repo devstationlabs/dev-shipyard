@@ -55,7 +55,7 @@ import { Dropdown, MenuItem } from "./primitives";
 // works, and its reply.
 
 /** The reading size of the agent's prose, the Claude app's. */
-const PROSE = "text-[16px] leading-[1.7]";
+const PROSE = "text-[14.5px] leading-[1.75]";
 
 const ICON: Record<ToolKind, React.ComponentType<{ className?: string }>> = {
   read: FileText,
@@ -126,7 +126,7 @@ export function UserMessage({
         </div>
       )}
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-[20px] bg-surface-2 px-4 py-2.5 text-[16px] leading-[1.6] text-foreground">
+        <div className="max-w-[85%] rounded-[18px] rounded-br-md border border-border bg-surface-2 px-4 py-2.5 text-[14.5px] leading-[1.6] text-foreground">
           <p className={cn("whitespace-pre-wrap break-words", long && !open && "line-clamp-6")}>
             {text}
           </p>
@@ -258,24 +258,40 @@ export function ChangedFiles({
   onOpenFile: (path: string) => void;
 }) {
   const [all, setAll] = useState(false);
-  const shown = all ? paths : paths.slice(0, 6);
+  const shown = all ? paths : paths.slice(0, 5);
   return (
-    <div className="flex flex-wrap gap-1.5 pt-0.5">
-      {shown.map((p) => (
-        <button
-          key={p}
-          onClick={() => onOpenFile(p)}
-          title={p}
-          className="inline-flex max-w-[14rem] items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11.5px] text-muted-foreground transition hover:border-primary/50 hover:text-foreground"
-        >
-          <FileCode2 className="h-3 w-3 shrink-0 text-success" />
-          <span className="truncate">{p.split("/").pop()}</span>
-        </button>
-      ))}
+    <div className="overflow-hidden rounded-xl border border-border bg-surface/60">
+      <p className="flex items-center gap-2 border-b border-border px-3 py-2 text-[12.5px] text-muted-foreground">
+        <FileCode2 className="h-3.5 w-3.5 text-primary" />
+        <span className="flex-1">
+          {paths.length} file{paths.length === 1 ? "" : "s"} changed
+        </span>
+      </p>
+      <ul>
+        {shown.map((p) => {
+          const slash = p.lastIndexOf("/");
+          return (
+            <li key={p}>
+              <button
+                onClick={() => onOpenFile(p)}
+                title={p}
+                className="group flex w-full items-center gap-2 px-3 py-1.5 text-left font-mono text-[11.5px] transition hover:bg-surface-2/60"
+              >
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success/80" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">
+                  {slash > 0 && <span className="text-meta">{p.slice(0, slash + 1)}</span>}
+                  <span className="text-foreground/90">{p.slice(slash + 1)}</span>
+                </span>
+                <ChevronRight className="h-3 w-3 shrink-0 text-meta opacity-0 transition group-hover:opacity-100" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       {paths.length > shown.length && (
         <button
           onClick={() => setAll(true)}
-          className="rounded-md px-1.5 py-0.5 font-mono text-[11.5px] text-meta hover:text-foreground"
+          className="w-full border-t border-border px-3 py-1.5 text-left font-mono text-[11px] text-meta hover:text-foreground"
         >
           +{paths.length - shown.length} more
         </button>
@@ -341,28 +357,42 @@ function WorkRow({ groups, current }: { groups: WorkGroup[]; current?: boolean }
   const shared = steps.filter((s) => s.media);
   return (
     <div>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="group flex max-w-full items-center gap-1.5 text-left text-[14.5px] text-muted-foreground transition hover:text-foreground"
-      >
-        {running && <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />}
-        <span className="truncate">{workLabel(groups)}</span>
-        {failed > 0 && <span className="shrink-0 text-danger">· {failed} failed</span>}
-        <ChevronRight
-          className={cn("h-4 w-4 shrink-0 text-meta transition", open && "rotate-90")}
-        />
-      </button>
-      {current && running && !open && (
-        <p className="mt-0.5 truncate text-[13px] text-meta">{running.title}</p>
-      )}
-      {open && (
-        <div className="mt-1.5 space-y-0.5 border-l-2 border-border pl-2.5">
-          {steps.map((s) => (
-            <StepRow key={s.id} step={s} />
-          ))}
-        </div>
-      )}
+      <div className="overflow-hidden rounded-xl border border-border bg-surface/60">
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="group flex w-full max-w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-muted-foreground transition hover:bg-surface-2/50 hover:text-foreground"
+        >
+          {running ? (
+            <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+          ) : (
+            <span
+              aria-hidden
+              className={cn(
+                "h-1.5 w-1.5 shrink-0 rounded-full",
+                failed ? "bg-danger" : "bg-success",
+              )}
+            />
+          )}
+          <span className="min-w-0 flex-1 truncate">{workLabel(groups)}</span>
+          {failed > 0 && <span className="shrink-0 text-danger">{failed} failed</span>}
+          <ChevronRight
+            className={cn("h-3.5 w-3.5 shrink-0 text-meta transition", open && "rotate-90")}
+          />
+        </button>
+        {current && running && !open && (
+          <p className="truncate border-t border-border px-3 py-1.5 font-mono text-[11.5px] text-meta">
+            {running.title}
+          </p>
+        )}
+        {open && (
+          <div className="space-y-0.5 border-t border-border px-3 py-2">
+            {steps.map((s) => (
+              <StepRow key={s.id} step={s} />
+            ))}
+          </div>
+        )}
+      </div>
       {groups.some((g) => g.kind === "wallet") && (
         <FundCard steps={groups.filter((g) => g.kind === "wallet").flatMap((g) => g.steps)} />
       )}

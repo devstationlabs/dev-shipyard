@@ -654,11 +654,7 @@ function PublishPage() {
                       ? "Available"
                       : (slugState.message ?? "Not available")}
                 </p>
-                <ShowcaseSwitch
-                  checked={listIt}
-                  disabled={!!busy}
-                  onChange={setListIt}
-                />
+                <ShowcaseSwitch checked={listIt} disabled={!!busy} onChange={setListIt} />
                 <button
                   onClick={() => void publish()}
                   disabled={!!busy || !slugState?.ok}

@@ -103,21 +103,7 @@ export function forgetSite(site: Pick<Site, "slug" | "custom_domain">): void {
   if (site.custom_domain) cache.delete(`domain:${site.custom_domain}`);
 }
 
-/** Who holds this address as an agent site: null when nobody does (or the
- *  agent's database is not set up), undefined when it could not be read.
- *  Never throws. */
-export async function agentSiteOwner(slug: string): Promise<string | null | undefined> {
-  if (!dbConfigured()) return null;
-  try {
-    const [row] = await select<Pick<Site, "owner">>(
-      "sites",
-      `slug=eq.${encodeURIComponent(slug)}&select=owner`,
-    );
-    return row?.owner ?? null;
-  } catch {
-    return undefined;
-  }
-}
+export { agentSiteOwner } from "./site-owner.server";
 
 export function siteBySlug(slug: string): Promise<Site | null> {
   return cached(`slug:${slug}`, async () => {

@@ -1,5 +1,6 @@
 import {
   Activity,
+  Code2,
   Ellipsis,
   Eye,
   LoaderCircle,
@@ -69,6 +70,7 @@ export function TopBar({
   chatOpen,
   onToggleChat,
   onMenu,
+  sidebarShown = false,
   onMore,
   onShare,
   onPublish,
@@ -85,6 +87,8 @@ export function TopBar({
   chatOpen: boolean;
   onToggleChat: () => void;
   onMenu: () => void;
+  /** The sidebar is beside the page (a wide screen): no menu button there. */
+  sidebarShown?: boolean;
   onMore: () => void;
   onShare: () => void;
   onPublish: () => void;
@@ -124,20 +128,46 @@ export function TopBar({
   }
 
   return (
-    <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-3">
-      <RoundButton onClick={onMenu} label="Menu" icon={Menu} />
+    <div className="agent-glass relative z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
+      <RoundButton
+        onClick={onMenu}
+        label="Menu"
+        icon={Menu}
+        className={cn(sidebarShown && "lg:hidden")}
+      />
       <button
         onClick={onToggleChat}
         title={chatOpen ? "Hide the chat" : "Show the chat"}
-        className={cn(ghostButton, "px-2")}
+        aria-label={chatOpen ? "Hide the chat" : "Show the chat"}
+        className={cn(ghostButton, "h-9 w-9 px-0")}
       >
         {chatOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
       </button>
-      <div className="min-w-0 max-w-[18rem]">
-        <p className="truncate text-[14px] font-semibold text-foreground">{project.name}</p>
-        <p className={cn("truncate text-[11px]", running ? "text-primary" : "text-meta")}>
-          {subtitle}
-        </p>
+      <div className="flex min-w-0 max-w-[20rem] items-center gap-2.5">
+        <span
+          aria-hidden
+          className={cn(
+            "h-2 w-2 shrink-0 rounded-full",
+            running
+              ? "animate-pulse bg-primary shadow-[0_0_10px_rgb(230_126_34/0.8)]"
+              : project.liveUrl
+                ? "bg-success"
+                : "bg-meta/60",
+          )}
+        />
+        <div className="min-w-0">
+          <p className="truncate text-[13.5px] font-semibold leading-5 text-foreground">
+            {project.name}
+          </p>
+          <p
+            className={cn(
+              "truncate font-mono text-[10.5px] leading-4",
+              running ? "text-primary" : "text-meta",
+            )}
+          >
+            {subtitle}
+          </p>
+        </div>
       </div>
 
       <div className="flex flex-1 justify-center">
@@ -153,20 +183,28 @@ export function TopBar({
                 <LoaderCircle className="h-3 w-3 animate-spin text-primary" />
               ) : undefined,
             },
-            { value: "activity", label: "Activity", icon: Activity },
+            { value: "code", label: `Code${fileCount ? ` · ${fileCount}` : ""}`, icon: Code2 },
+            {
+              value: "activity",
+              label: "Activity",
+              icon: Activity,
+              badge: running ? (
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label="working" />
+              ) : undefined,
+            },
           ]}
         />
       </div>
 
-      <button onClick={onShare} className={ghostButton} title="Invite builders">
+      <button onClick={onShare} className={cn(ghostButton, "h-9")} title="Invite builders">
         <Users className="h-4 w-4" />
-        <span className="hidden lg:inline">Share</span>
+        <span className="hidden xl:inline">Share</span>
       </button>
       <RoundButton onClick={onMore} label="Project options" icon={Ellipsis} />
       <button
         onClick={onPublish}
         disabled={!canPublish || running}
-        className={cn(primaryButton, "ml-1 rounded-full px-4")}
+        className={cn(primaryButton, "ml-1 h-9 px-4 text-[13px]")}
         title={canPublish ? "Publish" : "There is no built web page to publish yet"}
       >
         <Rocket className="h-3.5 w-3.5" />

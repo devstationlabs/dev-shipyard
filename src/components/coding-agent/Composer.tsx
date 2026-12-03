@@ -329,7 +329,7 @@ export function Composer({
 
   if (hero) {
     return (
-      <div className="rounded-3xl border border-border bg-surface shadow-2xl shadow-black/25 transition focus-within:border-primary/50">
+      <div className="agent-glass rounded-[22px] border border-border shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6),0_0_0_1px_rgb(255_255_255/0.03)_inset] transition focus-within:border-primary/45 focus-within:shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6),0_0_0_4px_rgb(230_126_34/0.08)]">
         {notice && <div className="border-b border-border px-5 py-2">{notice}</div>}
         {listeningBar && <div className="px-5 pt-3">{listeningBar}</div>}
         {pictures && <div className="px-4 pt-3">{pictures}</div>}
@@ -342,7 +342,7 @@ export function Composer({
             onClick={send}
             disabled={disabled}
             title="Send (Enter)"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition hover:bg-primary-hover disabled:bg-primary/20 disabled:text-primary-foreground/50"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_18px_-6px_rgb(230_126_34/0.8)] transition hover:bg-primary-hover disabled:bg-surface-2 disabled:text-meta disabled:shadow-none"
           >
             {sending ? (
               <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -360,7 +360,7 @@ export function Composer({
       {notice && <div className="mb-2 px-2">{notice}</div>}
       {listeningBar && <div className="mb-2 px-3">{listeningBar}</div>}
       {pictures && <div className="mb-2 px-2">{pictures}</div>}
-      <div className="flex items-end gap-1 rounded-[28px] border border-border bg-surface-2 py-1.5 pl-1.5 pr-1.5 shadow-xl shadow-black/25 transition focus-within:border-primary/50">
+      <div className="agent-glass flex items-end gap-1 rounded-[26px] border border-border py-1.5 pl-1.5 pr-1.5 shadow-[0_18px_44px_-18px_rgb(0_0_0/0.65)] transition focus-within:border-primary/45">
         {plus}
         <div className="min-w-0 flex-1 px-1">{textarea}</div>
         {/* While listening the microphone stays, as the way to stop. */}
@@ -422,7 +422,7 @@ export function ToolChip({
       onClick={onClick}
       title={title}
       className={cn(
-        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] transition",
+        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] transition",
         !children && "w-8 justify-center px-0",
         active
           ? "border-primary/50 bg-primary/10 text-primary"

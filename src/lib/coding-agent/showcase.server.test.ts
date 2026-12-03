@@ -157,10 +157,7 @@ describe("agent records", () => {
     agentSites = new Set(["todo"]);
     const store = (await docStore("records"))!;
     await store.set("apps/index", {
-      apps: [
-        record({}),
-        record({ siteId: "site-gone", url: "https://gone.devstation.online" }),
-      ],
+      apps: [record({}), record({ siteId: "site-gone", url: "https://gone.devstation.online" })],
     });
     refreshApps();
     expect((await appsOf(ACCOUNT))!.map((a) => a.siteId)).toEqual(["site-todo"]);

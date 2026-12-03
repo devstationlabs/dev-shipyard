@@ -24,6 +24,9 @@ export default tseslint.config(
       // nobody wrote.
       "dist-cli",
       "packages/cli/devstation.js",
+      // The Coding Agent's server, bundled by scripts/build-agent-server.ts
+      // before the vite build.
+      "src/lib/orchestrator/agent-server.gen.mjs",
       // Marketplace listings' own files: the software buyers get, written for
       // its own stack. The paid ones are hashed on chain, so they must not be
       // rewritten either.

@@ -179,7 +179,9 @@ export function ModelButton({
       title="Select model"
       className={cn(
         "inline-flex shrink-0 items-center gap-2 border border-border text-foreground/90 transition hover:border-primary/40 hover:text-foreground",
-        compact ? "h-8 rounded-full px-3 text-[12px]" : "h-8 rounded-lg px-2.5 text-[12.5px]",
+        compact
+          ? "h-8 rounded-full px-3 text-[12px]"
+          : "h-8 rounded-full bg-surface-2/50 px-3 text-[12.5px]",
       )}
     >
       <ModelLogo id={value} className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
@@ -205,7 +207,9 @@ export function ModeButton({
       title="Build or plan first"
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 border border-border text-foreground/90 transition hover:border-primary/40 hover:text-foreground",
-        compact ? "h-8 rounded-full px-3 text-[12px]" : "h-8 rounded-lg px-2.5 text-[12.5px]",
+        compact
+          ? "h-8 rounded-full px-3 text-[12px]"
+          : "h-8 rounded-full bg-surface-2/50 px-3 text-[12.5px]",
         value === "plan" && "border-primary/50 text-primary",
       )}
     >

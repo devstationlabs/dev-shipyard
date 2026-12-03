@@ -188,6 +188,10 @@ function RootComponent() {
   // The Coding Agent (/agent): inside the console, with its own waitlist and
   // its own storage consent (lib/consent.ts covers only the agent's keys).
   const isAgent = pathname === "/agent" || pathname.startsWith("/agent/");
+  // Its look (styles.css, html.agent-app) on <html>, so portals have it too.
+  useEffect(() => {
+    document.documentElement.classList.toggle("agent-app", isAgent);
+  }, [isAgent]);
 
   // A page transition cut short by the next navigation rejects with an
   // AbortError ("Transition was skipped"). That is expected, not a failure.
@@ -228,7 +232,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <NavProgress />
       <Web3Provider>
-        {isLanding || isDocs || isRemixPlugin || isHackathonApp ? (
+        {isLanding || isDocs || isRemixPlugin || isHackathonApp || isAgent ? (
           <Outlet />
         ) : (
           <AppShell>

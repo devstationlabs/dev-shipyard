@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUpRight, Bell, Ellipsis, Globe, Menu } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  Coins,
+  Ellipsis,
+  Globe,
+  Layers,
+  LayoutTemplate,
+  Menu,
+  Sparkles,
+} from "lucide-react";
 import { LogoMark } from "@/components/shared/Logo";
 import { firstName, initials, useAuth } from "@/hooks/useAuth";
 import type { AppProject } from "@/lib/coding-agent/projects";
@@ -22,6 +33,50 @@ import {
 
 export type HomeTab = "recent" | "templates";
 
+/** Ready-made asks under the box, one tap to fill it. */
+const SUGGESTIONS: { label: string; prompt: string; icon: typeof Coins }[] = [
+  {
+    label: "Token dashboard",
+    icon: Coins,
+    prompt:
+      "Build a dashboard for an ERC-20 token on QIE: its supply, the top holders and recent transfers, read from the chain.",
+  },
+  {
+    label: "NFT mint page",
+    icon: Sparkles,
+    prompt:
+      "Build an NFT mint page with a Solidity contract for QIE: connect a wallet, show the price and how many are left, and mint.",
+  },
+  {
+    label: "Landing page",
+    icon: LayoutTemplate,
+    prompt:
+      "Build a one-page landing site for a new product, with a hero, three features, pricing and an email waitlist form.",
+  },
+  {
+    label: "Staking app",
+    icon: Layers,
+    prompt:
+      "Build a staking app: a Solidity contract that pays rewards over time, its tests, and a page to stake, see rewards and withdraw.",
+  },
+];
+
+/** How it works, shown until the first project. */
+const STEPS = [
+  {
+    title: "Describe it",
+    body: "Say what the app should do, in plain words, or start from a template.",
+  },
+  {
+    title: "Watch it build",
+    body: "The agent writes, runs and tests the code in its own sandbox, and shows the live preview.",
+  },
+  {
+    title: "Publish",
+    body: "Put it at its own address on DevStation, push it to GitHub, or list it on the showcase.",
+  },
+];
+
 export function Landing({
   composer,
   below,
@@ -39,6 +94,8 @@ export function Landing({
   onSignIn,
   newsDot,
   footer,
+  sidebarShown = false,
+  onSuggest,
 }: {
   composer: ReactNode;
   below?: ReactNode;
@@ -56,6 +113,10 @@ export function Landing({
   onSignIn: () => void;
   newsDot?: boolean;
   footer?: ReactNode;
+  /** The sidebar is beside the page (a wide screen): it has the menu and logo. */
+  sidebarShown?: boolean;
+  /** Put a ready-made ask in the box. */
+  onSuggest?: (prompt: string) => void;
 }) {
   const account = useAuth((s) => s.account);
   const recent = [...projects].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -74,14 +135,23 @@ export function Landing({
   const community = useCommunityTemplates();
 
   return (
-    <div data-agent-home className="h-full overflow-y-auto">
-      <header className="sticky top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-background/85 px-3 py-2.5 backdrop-blur sm:px-5">
+    <div data-agent-home className="relative h-full overflow-y-auto">
+      <header className="sticky top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-background/70 px-3 py-2.5 backdrop-blur-md sm:px-5">
         <div>
-          <RoundButton onClick={onMenu} label="Menu" icon={Menu} className="bg-transparent" />
+          <RoundButton
+            onClick={onMenu}
+            label="Menu"
+            icon={Menu}
+            className={cn("bg-transparent", sidebarShown && "lg:hidden")}
+          />
         </div>
-        <a href="/agent" className="flex items-center gap-2" aria-label="DevStation Coding Agent">
+        <a
+          href="/agent"
+          className={cn("flex items-center gap-2", sidebarShown && "lg:invisible")}
+          aria-label="DevStation Coding Agent"
+        >
           <LogoMark className="h-7 w-7 sm:h-8 sm:w-8" />
-          <span className="text-[18.5px] font-semibold tracking-tight text-foreground sm:text-[21.5px]">
+          <span className="text-[18.5px] font-semibold tracking-tight text-foreground sm:text-[20.5px]">
             Dev<span className="text-primary">Station</span>
           </span>
         </a>
@@ -97,14 +167,14 @@ export function Landing({
             <button
               onClick={onAccount}
               aria-label="Your account"
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-2 text-[13.5px] font-semibold text-foreground/85"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-primary/80 to-primary-hover text-[12.5px] font-semibold text-primary-foreground"
             >
               {initials(account)}
             </button>
           ) : (
             <button
               onClick={onSignIn}
-              className="h-9 whitespace-nowrap rounded-full bg-foreground px-3.5 text-[13px] font-medium text-background hover:opacity-85"
+              className="h-9 whitespace-nowrap rounded-full bg-foreground px-4 text-[13px] font-medium text-background hover:opacity-85"
             >
               Sign in
             </button>
@@ -112,37 +182,90 @@ export function Landing({
         </div>
       </header>
 
-      <section className="mx-auto w-full max-w-3xl px-4 pb-10 pt-[6vh] sm:px-6">
-        <h1
-          className={cn(
-            "text-center text-[33.5px] font-semibold leading-[1.1] tracking-tight text-foreground transition-opacity duration-500 sm:text-[47.5px]",
-            hello ? "opacity-100" : "opacity-0",
+      <section className="relative isolate">
+        <div className="agent-grid -z-10" aria-hidden />
+        <div className="agent-glow -z-10" aria-hidden />
+        <div className="mx-auto w-full max-w-3xl px-4 pb-12 pt-[5vh] sm:px-6">
+          <div className="flex justify-center">
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/60 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground backdrop-blur">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_8px_rgb(230_126_34/0.9)]" />
+              Coding Agent
+              <span className="text-meta">·</span>
+              <span className="text-meta">apps and contracts on QIE</span>
+            </span>
+          </div>
+          <h1
+            className={cn(
+              "mt-6 text-center text-[34px] font-semibold leading-[1.08] tracking-[-0.03em] text-foreground transition-opacity duration-500 sm:text-[50px]",
+              hello ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {hello?.hello ?? "Hi there"}
+            <span className="text-primary">{hello?.mark ?? "."}</span>
+            <br />
+            <span className="bg-gradient-to-b from-foreground to-foreground/55 bg-clip-text text-transparent">
+              {hello?.ask ?? "What will you build next?"}
+            </span>
+          </h1>
+          <p className="mx-auto mt-4 max-w-lg text-center text-[14px] leading-6 text-muted-foreground">
+            Describe it. The agent writes the code in a sandbox of its own, runs it, and shows you
+            the live app. Publish it to its own address when it is ready.
+          </p>
+          <div className="mt-8">{composer}</div>
+          {below && <div className="mt-2">{below}</div>}
+          {onSuggest && (
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => onSuggest(s.prompt)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/50 px-3 py-1.5 text-[12.5px] text-muted-foreground backdrop-blur transition hover:border-primary/40 hover:text-foreground"
+                >
+                  <s.icon className="h-3.5 w-3.5 text-primary/90" />
+                  {s.label}
+                </button>
+              ))}
+            </div>
           )}
-        >
-          {hello?.hello ?? "Hi there"}
-          <span className="text-primary">{hello?.mark ?? "."}</span>
-          <br />
-          {hello?.ask ?? "What will you build next?"}
-        </h1>
-        <div className="mt-9">{composer}</div>
-        {below && <div className="mt-2">{below}</div>}
+          {recent.length === 0 && (
+            <ol className="mt-12 grid gap-3 sm:grid-cols-3">
+              {STEPS.map((step, i) => (
+                <li
+                  key={step.title}
+                  className="rounded-2xl border border-border bg-surface/50 p-4 backdrop-blur"
+                >
+                  <span className="font-mono text-[10.5px] text-primary">0{i + 1}</span>
+                  <p className="mt-1.5 text-[13.5px] font-medium text-foreground">{step.title}</p>
+                  <p className="mt-1 text-[12.5px] leading-5 text-muted-foreground">{step.body}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       </section>
 
-      <div className="border-y border-border">
-        <div className="mx-auto flex w-full max-w-6xl items-center px-4 sm:px-6">
-          <TabButton active={tab === "recent"} onClick={() => onTab("recent")}>
-            Recent
-          </TabButton>
-          <TabButton active={tab === "templates"} onClick={() => onTab("templates")}>
-            Templates
-          </TabButton>
+      <div className="sticky top-[60px] z-10 border-y border-border bg-background/80 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-2.5 sm:px-6">
+          <span className="agent-label hidden sm:inline">Your work</span>
+          <div className="inline-flex items-center rounded-full border border-border bg-surface/70 p-0.5">
+            <TabButton active={tab === "recent"} onClick={() => onTab("recent")}>
+              Recent
+              {recent.length > 0 && (
+                <span className="ml-1.5 font-mono text-[10.5px] text-meta">{recent.length}</span>
+              )}
+            </TabButton>
+            <TabButton active={tab === "templates"} onClick={() => onTab("templates")}>
+              Templates
+            </TabButton>
+          </div>
         </div>
       </div>
 
       <section className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6">
         {tab === "recent" ? (
           recent.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-border px-6 py-14 text-center">
+            <div className="rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-14 text-center">
               <p className="text-[15.5px] font-medium text-foreground">Nothing here yet</p>
               <p className="mx-auto mt-1 max-w-sm text-[13.5px] leading-6 text-muted-foreground">
                 Describe something above, or start from a template. Every project you start shows up
@@ -232,7 +355,7 @@ function TemplateCard({
       className="group cursor-pointer rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
       aria-label={`Open the ${name} template`}
     >
-      <div className="relative overflow-hidden rounded-2xl border border-border transition group-hover:border-primary/40">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-surface shadow-lg shadow-black/20 transition group-hover:-translate-y-0.5 group-hover:border-primary/40">
         {picture}
         {badge && (
           <span className="absolute left-2.5 top-2.5 rounded-full bg-background/90 px-2 py-0.5 text-[11.5px] font-medium text-foreground shadow-sm backdrop-blur">
@@ -243,7 +366,7 @@ function TemplateCard({
           Open <ArrowUpRight className="h-3 w-3" />
         </span>
       </div>
-      <p className="mt-3 text-[15.5px] font-semibold text-foreground">{name}</p>
+      <p className="mt-3 text-[14.5px] font-semibold text-foreground">{name}</p>
       {blurb && <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{blurb}</p>}
     </div>
   );
@@ -261,13 +384,15 @@ function TabButton({
   return (
     <button
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        "relative px-3 py-3.5 text-[14.5px] transition sm:px-4",
-        active ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+        "inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] transition",
+        active
+          ? "bg-surface-2 font-medium text-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.06)_inset]"
+          : "text-muted-foreground hover:text-foreground",
       )}
     >
       {children}
-      {active && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />}
     </button>
   );
 }
@@ -288,17 +413,17 @@ function ProjectCard({
     <div>
       <button
         onClick={onOpen}
-        className="block w-full overflow-hidden rounded-2xl border border-border transition hover:border-primary/40"
+        className="block w-full overflow-hidden rounded-2xl border border-border bg-surface shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:border-primary/40"
       >
         <ProjectThumb project={project} />
       </button>
       <div className="mt-3 flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-[17.5px] font-semibold text-foreground">
+          <p className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
             <span className="truncate">{project.name}</span>
             {project.liveUrl && <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />}
           </p>
-          <p className="mt-0.5 truncate text-[13.5px] text-muted-foreground">
+          <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
             {project.role === "builder" || project.shared
               ? "Shared with you"
               : project.source?.repo
@@ -345,13 +470,17 @@ function ProjectCard({
         </Dropdown>
       </div>
       <div className="mt-2 flex items-center justify-between">
-        <p className="text-[12.5px] text-meta">{ago(project.updatedAt)}</p>
+        <p className="font-mono text-[11px] text-meta">
+          {project.liveUrl ? <span className="text-success">● live</span> : <span>○ draft</span>}
+          <span className="mx-1.5">·</span>
+          {ago(project.updatedAt)}
+        </p>
         <button
           onClick={onOpen}
           aria-label={`Open ${project.name}`}
-          className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground text-background transition hover:opacity-85"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground transition hover:border-primary/40 hover:bg-surface-2"
         >
-          <ArrowRight className="h-5 w-5" />
+          Open <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

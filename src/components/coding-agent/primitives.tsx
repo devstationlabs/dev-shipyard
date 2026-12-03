@@ -324,7 +324,7 @@ export function RoundButton({
       title={label}
       aria-label={label}
       className={cn(
-        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-foreground/85 transition hover:bg-border/70 hover:text-foreground",
+        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface/70 text-foreground/85 transition hover:border-primary/30 hover:bg-surface-2 hover:text-foreground",
         className,
       )}
     >
@@ -349,7 +349,7 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   return (
-    <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5">
+    <div className="inline-flex items-center rounded-full border border-border bg-surface/70 p-0.5">
       {options.map((o) => {
         const active = o.value === value;
         const Icon = o.icon;
@@ -361,16 +361,16 @@ export function Segmented<T extends string>({
             title={o.label}
             aria-pressed={active}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md transition",
-              size === "sm" ? "px-1.5 py-1" : "px-2.5 py-1",
+              "inline-flex items-center gap-1.5 rounded-full transition",
+              size === "sm" ? "px-2 py-1" : "px-3 py-1.5",
               active
-                ? "bg-surface-2 text-foreground shadow-sm"
+                ? "bg-surface-2 text-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.06)_inset]"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             {Icon && <Icon className="h-3.5 w-3.5" />}
             {!o.hideLabel && (
-              <span className={cn("text-[11.5px]", Icon && "hidden sm:inline")}>{o.label}</span>
+              <span className={cn("text-[12px]", Icon && "hidden sm:inline")}>{o.label}</span>
             )}
             {o.badge}
           </button>
@@ -392,10 +392,10 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 }
 
 export const inputClass =
-  "w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-[12.5px] text-foreground placeholder:text-meta focus:border-primary focus:outline-none";
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] text-foreground placeholder:text-meta transition focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/15";
 
 export const primaryButton =
-  "inline-flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-[12.5px] font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-40";
+  "inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[12.5px] font-medium text-primary-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.08)_inset,0_6px_20px_-8px_rgb(230_126_34/0.6)] transition hover:bg-primary-hover disabled:opacity-40 disabled:shadow-none";
 
 export const ghostButton =
-  "inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] text-muted-foreground transition hover:bg-surface-2 hover:text-foreground disabled:opacity-40";
+  "inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12.5px] text-muted-foreground transition hover:bg-surface-2 hover:text-foreground disabled:opacity-40";

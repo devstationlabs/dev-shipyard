@@ -104,7 +104,7 @@ async function pruneDead(store: DocStore): Promise<void> {
   // An app the Coding Agent published (lib/hosting) is not in this store but
   // has an address all the same: dead only if neither store has it, and
   // never on a lookup that failed. Loaded when needed: it is server-only.
-  const { agentSiteOwner } = await import("@/lib/hosting/sites.server");
+  const { agentSiteOwner } = await import("@/lib/hosting/site-owner.server");
   await Promise.all(
     slugs.map(async (s) => {
       if ((await readSite(store, s).catch(() => undefined)) !== null) return;

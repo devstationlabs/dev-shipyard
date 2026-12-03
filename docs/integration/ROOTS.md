@@ -4,13 +4,13 @@ The Coding Agent used to be a separate app, "Roots", at roots.devstation.online
 (its own repository, deployed on Vercel). It now lives in this repository and
 on the same Netlify site as the console:
 
-| What                     | Where                                                                                    |
-| ------------------------ | ---------------------------------------------------------------------------------------- |
-| The agent                | https://console.devstation.online/agent                                                  |
-| Its other pages          | `/agent/credits`, `/agent/publish`, `/agent/connections`, `/agent/account`, `/agent/admin/*`, … |
-| Its APIs                 | `/api/agent/*`                                                                           |
-| roots.devstation.online  | Redirects (301) to `/agent` on the console, keeping the path and query                   |
-| Its docs                 | https://docs.devstation.online/coding-agent (`src/routes/docs.coding-agent.tsx`)         |
+| What                    | Where                                                                                           |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| The agent               | https://console.devstation.online/agent                                                         |
+| Its other pages         | `/agent/credits`, `/agent/publish`, `/agent/connections`, `/agent/account`, `/agent/admin/*`, … |
+| Its APIs                | `/api/agent/*`                                                                                  |
+| roots.devstation.online | Redirects (301) to `/agent` on the console, keeping the path and query                          |
+| Its docs                | https://docs.devstation.online/coding-agent (`src/routes/docs.coding-agent.tsx`)                |
 
 Nothing is connected to the old Roots deployment any more. The old repository
 was only read during the merge and was not changed.
@@ -43,6 +43,31 @@ was only read during the merge and was not changed.
   then, credit comes only from an admin (`/agent/admin/access`) or from each
   account's free daily allowance.
 
+## The interface
+
+/agent is an app of its own inside the console, laid out as an agent
+workspace. The design direction came from the "Coderia" template on the Framer
+marketplace (an AI coding agent layout), rebuilt in DevStation's colours and
+type, not copied:
+
+- **Sidebar** (`src/components/coding-agent/AgentSidebar.tsx`): new project,
+  search, templates, the projects as threads, credits, connected accounts,
+  updates, feedback, docs and the way back to the DevStation console. It stays
+  beside the page on a wide screen, can be folded away, and is the phone's
+  menu.
+- **Home:** a prompt-first hero (greeting, the message box, ready-made asks,
+  three steps for a first visit) over a faint grid with an orange glow, then
+  your projects and templates.
+- **Workspace:** the conversation on the left, with each batch of work and the
+  changed files shown as cards. The live preview, the code and the activity
+  sit on the right, switched from the top bar, with Publish beside them.
+- **Pages** (credits, account, publish, connections, updates, admin) sit in
+  the same frame.
+
+The look is scoped to the agent: the root layout puts `agent-app` on `<html>`
+while an /agent page is open (`src/styles.css`), so the rest of the console
+is unchanged.
+
 ## Netlify limits, and the model relay
 
 Netlify stops a request after 60 seconds, streamed or not. A premium model call
@@ -73,7 +98,7 @@ sandboxes and relay output older than an hour.
 
 ## Vercel Sandbox: why it still works with the Vercel deployment deleted
 
-The old Roots *website* was a Vercel deployment. The *sandboxes* are a separate
+The old Roots _website_ was a Vercel deployment. The _sandboxes_ are a separate
 Vercel product (Vercel Sandbox), driven over Vercel's API with a token. The
 DevStation server on Netlify creates, wakes, snapshots and deletes them
 (`src/lib/orchestrator/sandbox.server.ts`). Each sandbox starts the agent server
@@ -110,8 +135,8 @@ the old Roots project.
    row-level security that keeps them server-only, and the public `sites`
    storage bucket used for published apps.
 3. On Netlify, set `SUPABASE_URL` (the project URL) and
-   `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API → service_role, or a
-   `sb_secret_…` key). Both are server-only. **Never** put them in a `VITE_`
+   `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API → service*role, or a
+   `sb_secret*…`key). Both are server-only. **Never** put them in a`VITE\_`
    variable.
 
 Supabase Auth is not used: sign-in is DevStation's own accounts. You do not
@@ -121,28 +146,28 @@ need Supabase's email templates or SMTP.
 
 Required for the agent to run:
 
-| Variable                                                                   | What it is                                                                    |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `SESSION_SECRET`                                                           | Already set for DevStation accounts. Also signs turn passes and relay jobs.   |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`                                | The agent's Supabase project (above).                                         |
-| `SANDBOX_VERCEL_TOKEN`, `SANDBOX_VERCEL_TEAM_ID`, `SANDBOX_VERCEL_PROJECT_ID` | Vercel Sandbox (above).                                                      |
-| `FORTYTWO_API_KEY`                                                         | The free default model.                                                       |
-| `CONNECTOR_KEY`                                                            | 64 hex characters; seals connected-account tokens (`openssl rand -hex 32`).    |
-| `CRON_SECRET`                                                              | At least 16 characters; authorises the daily sweep.                           |
-| `ADMIN_EMAILS`                                                             | Comma-separated emails that may open `/agent/admin/*`.                        |
+| Variable                                                                      | What it is                                                                  |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `SESSION_SECRET`                                                              | Already set for DevStation accounts. Also signs turn passes and relay jobs. |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`                                   | The agent's Supabase project (above).                                       |
+| `SANDBOX_VERCEL_TOKEN`, `SANDBOX_VERCEL_TEAM_ID`, `SANDBOX_VERCEL_PROJECT_ID` | Vercel Sandbox (above).                                                     |
+| `FORTYTWO_API_KEY`                                                            | The free default model.                                                     |
+| `CONNECTOR_KEY`                                                               | 64 hex characters; seals connected-account tokens (`openssl rand -hex 32`). |
+| `CRON_SECRET`                                                                 | At least 16 characters; authorises the daily sweep.                         |
+| `ADMIN_EMAILS`                                                                | Comma-separated emails that may open `/agent/admin/*`.                      |
 
 Optional:
 
-| Variable                                                          | What it does                                                                   |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`                         | Premium models.                                                                |
-| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`            | "Connect GitHub" (push, pull requests, import). Callback: `https://console.devstation.online/api/agent/oauth/github/callback`. |
-| `VERCEL_OAUTH_*`, `RAILWAY_OAUTH_*`                               | Other connected accounts. Callbacks follow the same `/api/agent/oauth/<provider>/callback` pattern. |
-| `AGENT_MODEL_RELAY`                                               | `on` or `off` to override the relay's automatic choice.                         |
-| `AGENT_PAYMENTS_ENABLED`                                          | `true` switches buying back on (also needs `STRIPE_*` or `PAYSTACK_*`).        |
-| `FREE_DAILY_USD`, `BILLING_MARKUP`                                | The free allowance and the margin on premium calls.                            |
-| `SANDBOX_TIMEOUT_MINUTES`                                         | How long a sandbox stays up after each message (default 45).                   |
-| `AGENT_HOST`, `RUNNER_URL`, `RUNNER_TOKEN`                        | Use a runner you host instead of Vercel Sandbox.                               |
+| Variable                                               | What it does                                                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`              | Premium models.                                                                                                                |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | "Connect GitHub" (push, pull requests, import). Callback: `https://console.devstation.online/api/agent/oauth/github/callback`. |
+| `VERCEL_OAUTH_*`, `RAILWAY_OAUTH_*`                    | Other connected accounts. Callbacks follow the same `/api/agent/oauth/<provider>/callback` pattern.                            |
+| `AGENT_MODEL_RELAY`                                    | `on` or `off` to override the relay's automatic choice.                                                                        |
+| `AGENT_PAYMENTS_ENABLED`                               | `true` switches buying back on (also needs `STRIPE_*` or `PAYSTACK_*`).                                                        |
+| `FREE_DAILY_USD`, `BILLING_MARKUP`                     | The free allowance and the margin on premium calls.                                                                            |
+| `SANDBOX_TIMEOUT_MINUTES`                              | How long a sandbox stays up after each message (default 45).                                                                   |
+| `AGENT_HOST`, `RUNNER_URL`, `RUNNER_TOKEN`             | Use a runner you host instead of Vercel Sandbox.                                                                               |
 
 Publishing uses the console's existing `NETLIFY_SITE_TOKEN`, so there is
 nothing new to set for it.

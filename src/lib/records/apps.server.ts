@@ -199,7 +199,7 @@ let liveCache: { at: number; apps: PublishedApp[] } | null = null;
  *  it does or the lookup failed, false only when it answered none. */
 async function agentSiteHeld(slug: string): Promise<boolean> {
   try {
-    const { agentSiteOwner } = await import("@/lib/hosting/sites.server");
+    const { agentSiteOwner } = await import("@/lib/hosting/site-owner.server");
     return (await agentSiteOwner(slug)) !== null;
   } catch {
     return true;
