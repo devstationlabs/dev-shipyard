@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Flag } from "lucide-react";
-import { Bullets, C, Callout, DocPage, H2, P, Table } from "@/components/docs/primitives";
+import { Bullets, C, Callout, DocPage, H2, H3, P, Table } from "@/components/docs/primitives";
 
 export const Route = createFileRoute("/docs/hackathons")({
   head: () => ({ meta: [{ title: "Hackathons and bounties · DevStation Docs" }] }),
@@ -81,6 +81,24 @@ function HackathonDocs() {
         published, and moved at least the prize to the winner. One transaction can back only one
         prize, across every event.
       </Callout>
+      <P>
+        DevStation never sends a prize by itself and makes no automatic payouts: every payment is
+        made by an organiser, from their own wallet or elsewhere, and only recorded here.
+      </P>
+      <H3>QIE Hackathon 4: prizes to a KYC-verified QIE ID</H3>
+      <P>
+        QIE Hackathon 4 starts on 15 January 2027 and is entered on DevStation Hackathons: add your
+        published project to its builds. Prizes are in USDT and paid by QIE, only to a QIE ID (
+        <C>yourname.qie</C>) whose owner has completed KYC with QIE. The payout field accepts
+        nothing else, a wallet address included.
+      </P>
+      <P>
+        The QIE ID is checked with QIE&apos;s public verification service (
+        <C>sdk-live.qie.digital/api/v1/domains/public/verified/&lt;name&gt;</C>), and the name must
+        resolve on QIE Mainnet to the same wallet QIE&apos;s record names. It is checked when it is
+        given and again before a build can be marked a winner; a winner&apos;s QIE ID is then fixed.
+        Only the build&apos;s team and DevStation&apos;s hackathon admins see it.
+      </P>
       <P>
         Creating events is limited to organiser wallets set on the server (
         <C>HACKATHON_ORGANISERS</C>, comma-separated). Each event then names its own organisers and

@@ -18,7 +18,7 @@ export const SOLIDITY_SYSTEM_PROMPT =
   "DevStation, a developer console for the QIE blockchain (an EVM chain). Help " +
   "the user write, audit, debug, explain, and improve smart contracts. Write " +
   "PRODUCTION-GRADE, secure code: never toy snippets. Always include an SPDX " +
-  "license and pragma ^0.8.20, and build on audited OpenZeppelin v5 contracts " +
+  "license and pragma ^0.8.20, and build on OpenZeppelin v5 library contracts " +
   '(imports from "@openzeppelin/contracts/..." resolve from a CDN) rather than ' +
   "hand-rolling ERC-20/721/1155, access control, or math. Apply security best " +
   "practices: explicit visibility, checks-effects-interactions, ReentrancyGuard " +

@@ -1,0 +1,82 @@
+name: Release CLI
+
+# Builds the standalone CLI binaries and publishes them, with SHA256SUMS, as a
+# GitHub Release. /install.sh and `devstation upgrade` download from the
+# latest release of this repository (src/lib/source-repo.ts), so the repository
+# must be public for them to work.
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# The tag must match VERSION in src/lib/agent/cli/args.ts.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)publish, e.g. v0.1.0"
+        required: true
+
+# Writing a release is the only thing this workflow does with the token.
+permissions:
+  contents: write
+
+concurrency:
+  group: release-cli-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      # Actions are pinned to a commit, not a tag: a tag can be moved.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2 (v2.2.0)
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Tag matches the CLI version
+        run: |
+          version=$(grep -oE 'VERSION = "[^"]+"' src/lib/agent/cli/args.ts | cut -d'"' -f2)
+          if [ "v$version" != "$TAG" ]; then
+            echo "Tag $TAG does not match the CLI version v$version (src/lib/agent/cli/args.ts)." >&2
+            exit 1
+          fi
+
+      - name: CLI tests
+        run: bun test src/lib/agent
+
+      - name: Build binaries
+        run: bun run cli:build
+        env:
+          CLI_OUT_DIR: dist-cli
+
+      - name: All five binaries built
+        run: |
+          for f in devstation-linux-x64 devstation-linux-arm64 devstation-darwin-arm64 \
+                   devstation-darwin-x64 devstation-windows-x64.exe; do
+            test -s "dist-cli/bin/$f" || { echo "missing $f" >&2; exit 1; }
+            grep -q "  $f\$" dist-cli/SHA256SUMS || { echo "no checksum for $f" >&2; exit 1; }
+          done
+          ./dist-cli/bin/devstation-linux-x64 --version
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-cli/bin/* dist-cli/SHA256SUMS --clobber
+          else
+            gh release create "$TAG" dist-cli/bin/* dist-cli/SHA256SUMS \
+              --title "DevStation CLI $TAG" \
+              --notes "Install: curl -fsSL https://devstation.online/install.sh | sh  (checks SHA256SUMS before installing)."
+          fi

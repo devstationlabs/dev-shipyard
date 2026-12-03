@@ -14,6 +14,20 @@ import { maySubmit, type Project } from "./projects";
 /** The most builds one featured event keeps. */
 export const FEATURED_BUILDS_MAX = 2000;
 
+/** Where a build's prize is paid, for an event that pays only a KYC-verified
+ *  QIE ID (featured.ts `payoutTo`). Checked with QIE when given, and again
+ *  before the build is marked a winner (lib/qie/kyc.ts). */
+export interface BuildPayout {
+  /** "label.qie" */
+  qieId: string;
+  /** The wallet it resolved to on QIE Mainnet when checked. */
+  address: string;
+  /** When QIE last reported it KYC-verified. */
+  verifiedAt: number;
+  /** Who gave it. */
+  by: string;
+}
+
 export interface FeaturedBuildLink {
   projectId: string;
   /** Who added it (owner or teammate). */
@@ -21,6 +35,7 @@ export interface FeaturedBuildLink {
   at: number;
   /** Set by the admins; missing means SUBMITTED. */
   status?: Exclude<BuildStatus, "submitted">;
+  payout?: BuildPayout;
 }
 
 export interface FeaturedBuildSettings {
@@ -52,7 +67,13 @@ export interface FeaturedBuild {
   status: BuildStatus;
   /** The project's first screenshot, "" when it has none. */
   image: string;
+  /** Where the prize is paid: shown only to admins and the build's team. */
+  payout?: Omit<BuildPayout, "by">;
 }
+
+/** Whether adding a build to `h` needs a KYC-verified QIE ID for the prize. */
+export const needsPayoutId = (h: Pick<FeaturedHackathon, "payoutTo">) =>
+  h.payoutTo === "kyc-qie-id";
 
 /** The id a featured event's build is recorded under on the project. */
 export const featuredSubmissionId = (eventId: string) => `featured-${eventId}`;
@@ -115,6 +136,15 @@ export function buildOf(
     builtWith: p.builtWith,
     status: link.status ?? "submitted",
     image: p.images[0] ?? "",
+    ...(link.payout
+      ? {
+          payout: {
+            qieId: link.payout.qieId,
+            address: link.payout.address,
+            verifiedAt: link.payout.verifiedAt,
+          },
+        }
+      : {}),
   };
 }
 
@@ -131,6 +161,12 @@ export function viewBuilds(
 ) {
   const buildsPublic = settings.buildsPublic === true;
   const sorted = [...all].sort((a, b) => b.build.submittedAt - a.build.submittedAt);
+  // Where a prize is paid is for the admins and the build's own team only.
+  const bare = (b: FeaturedBuild): FeaturedBuild => {
+    if (!b.payout) return b;
+    const { payout: _payout, ...rest } = b;
+    return rest;
+  };
   return {
     buildsPublic,
     admin,
@@ -140,7 +176,7 @@ export function viewBuilds(
     builds: admin
       ? sorted.map((x) => x.build)
       : buildsPublic
-        ? sorted.filter((x) => x.build.status !== "submitted").map((x) => x.build)
+        ? sorted.filter((x) => x.build.status !== "submitted").map((x) => bare(x.build))
         : [],
     mine: sorted.filter((x) => onTeam(x.project, viewer)).map((x) => x.build),
   };

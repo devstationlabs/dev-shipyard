@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { QIE_HACKATHON_3, featuredPhase, featuredWinners } from "./featured";
+import {
+  FEATURED_HACKATHONS,
+  QIE_HACKATHON_3,
+  QIE_HACKATHON_4,
+  featuredDeadline,
+  featuredPhase,
+  featuredWinners,
+} from "./featured";
 
 describe("QIE Hackathon 3.0 listing", () => {
   const h = QIE_HACKATHON_3;
@@ -11,11 +18,26 @@ describe("QIE Hackathon 3.0 listing", () => {
     expect(h.prizePool.total).toBe("$17,000");
   });
 
-  it("is open until the deadline, judging until winners, then ended", () => {
-    expect(featuredPhase(h, Date.parse("2026-07-15T00:00:00Z"))).toBe("upcoming");
-    expect(featuredPhase(h, Date.parse("2026-10-01T00:00:00Z"))).toBe("open");
-    expect(featuredPhase(h, Date.parse("2026-12-02T09:00:00Z"))).toBe("judging");
-    expect(featuredPhase(h, Date.parse("2026-12-11T00:00:00Z"))).toBe("ended");
+  it("is closed: listed as ended whatever the dates say", () => {
+    expect(h.closed).toBe(true);
+    for (const at of ["2026-10-01T00:00:00Z", "2026-12-02T09:00:00Z", "2027-02-01T00:00:00Z"])
+      expect(featuredPhase(h, Date.parse(at))).toBe("ended");
+  });
+
+  it("carries no payout dates or milestone payout terms", () => {
+    const text = JSON.stringify(h);
+    expect(text).not.toMatch(
+      /December 10|10 December|Dec 10[^,]*payout|50%|phase-1 payout|50\/50/i,
+    );
+    expect(h.faq.some((f) => /payout/i.test(f.question))).toBe(false);
+  });
+
+  it("would be open until the deadline, judging until winners, then ended", () => {
+    const open = { ...h, closed: false };
+    expect(featuredPhase(open, Date.parse("2026-07-15T00:00:00Z"))).toBe("upcoming");
+    expect(featuredPhase(open, Date.parse("2026-10-01T00:00:00Z"))).toBe("open");
+    expect(featuredPhase(open, Date.parse("2026-12-02T09:00:00Z"))).toBe("judging");
+    expect(featuredPhase(open, Date.parse("2026-12-11T00:00:00Z"))).toBe("ended");
   });
 
   it("reads QIE's published winners in order, keeping only http(s) links", async () => {
@@ -45,5 +67,32 @@ describe("QIE Hackathon 3.0 listing", () => {
     expect(await featuredWinners(h, down)).toEqual([]);
     const empty = (async () => Response.json({ submissions: [] })) as unknown as typeof fetch;
     expect(await featuredWinners(h, empty)).toEqual([]);
+  });
+});
+
+describe("QIE Hackathon 4 listing", () => {
+  const h = QIE_HACKATHON_4;
+
+  it("is listed first and starts on 15 January 2027", () => {
+    expect(FEATURED_HACKATHONS[0]).toBe(h);
+    expect(featuredPhase(h, Date.parse("2026-12-20T00:00:00Z"))).toBe("upcoming");
+    expect(featuredPhase(h, Date.parse("2027-01-14T22:59:00Z"))).toBe("upcoming");
+    expect(featuredPhase(h, Date.parse("2027-01-15T00:00:00Z"))).toBe("open");
+  });
+
+  it("stays open until QIE announces a deadline, which is never guessed", () => {
+    expect(h.dates.submissionDeadline).toBeUndefined();
+    expect(featuredDeadline(h)).toBe(Infinity);
+    expect(featuredPhase(h, Date.parse("2027-06-01T00:00:00Z"))).toBe("open");
+    expect(h.prizePool.total).toBeUndefined();
+    expect(h.grandPrizes).toEqual([]);
+  });
+
+  it("pays USDT, by QIE, only to a KYC-verified QIE ID, entered on DevStation", () => {
+    expect(h.prizePool.currency).toBe("USDT");
+    expect(h.payoutTo).toBe("kyc-qie-id");
+    expect(h.entry).toBe("devstation");
+    expect(h.prizePool.payoutModel).toMatch(/KYC/);
+    expect(h.prizePool.payoutModel).toMatch(/never sends prizes/);
   });
 });

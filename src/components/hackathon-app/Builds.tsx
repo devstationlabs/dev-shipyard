@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Lock, Search, Star, Trophy, Undo2 } from "lucide-react";
 import { inputCls } from "@/components/hackathons/bits";
 import type { FeaturedHackathon } from "@/lib/hackathons/featured";
-import { takesBuilds } from "@/lib/hackathons/featured-builds";
+import { needsPayoutId, takesBuilds } from "@/lib/hackathons/featured-builds";
 import type { BuildStatus } from "@/lib/hackathons/model";
 import {
   featuredBuildsAction,
@@ -282,8 +282,10 @@ export function FeaturedBuilds({ h }: { h: FeaturedHackathon }) {
   return (
     <>
       <SectionHead eyebrow="Builds" title="What builders made.">
-        Projects their teams added from DevStation. Prize entries are still made on{" "}
-        {h.organiser.name}'s site.
+        Projects their teams added from DevStation.{" "}
+        {h.entry === "devstation"
+          ? `Judging and prizes are ${h.organiser.name}'s.`
+          : `Prize entries are still made on ${h.organiser.name}'s site.`}
       </SectionHead>
       <div className="mx-auto mt-10 max-w-5xl space-y-5">
         {v?.admin && (
@@ -352,13 +354,17 @@ export function FeaturedBuilds({ h }: { h: FeaturedHackathon }) {
                     showEvent={false}
                     showStatus
                     note={
-                      !mine.has(b.id) || v.admin
-                        ? undefined
-                        : !v.buildsPublic
-                          ? PRIVATE_NOTE
-                          : b.status === "submitted"
-                            ? UNLISTED_NOTE
-                            : undefined
+                      v.admin && needsPayoutId(h)
+                        ? b.payout
+                          ? `Prize to ${b.payout.qieId} (${b.payout.address.slice(0, 6)}…${b.payout.address.slice(-4)}), KYC checked ${new Date(b.payout.verifiedAt).toLocaleDateString()}`
+                          : "No payout QIE ID: cannot be marked a winner"
+                        : !mine.has(b.id) || v.admin
+                          ? undefined
+                          : !v.buildsPublic
+                            ? PRIVATE_NOTE
+                            : b.status === "submitted"
+                              ? UNLISTED_NOTE
+                              : undefined
                     }
                     actions={
                       v.admin ? (

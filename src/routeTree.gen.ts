@@ -12,14 +12,18 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as ExplorerRouteImport } from './routes/explorer'
 import { Route as HackathonsRouteImport } from './routes/hackathons'
+import { Route as InstallDotshRouteImport } from './routes/install[.]sh'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
 import { Route as OverviewRouteImport } from './routes/overview'
 import { Route as RemixPluginRouteImport } from './routes/remix-plugin'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as ApiAccessRouteImport } from './routes/api.access'
@@ -83,6 +87,7 @@ import { Route as HackathonsSigninRouteImport } from './routes/hackathons.signin
 import { Route as HackathonsSignupRouteImport } from './routes/hackathons.signup'
 import { Route as HackathonsTermsRouteImport } from './routes/hackathons.terms'
 import { Route as HackathonsVerifyRouteImport } from './routes/hackathons.verify'
+import { Route as LaunchkitIndexRouteImport } from './routes/launchkit.index'
 import { Route as LaunchkitAiRouteImport } from './routes/launchkit.ai'
 import { Route as LaunchkitAppBuilderRouteImport } from './routes/launchkit.app-builder'
 import { Route as LaunchkitCodingAgentRouteImport } from './routes/launchkit.coding-agent'
@@ -153,6 +158,11 @@ const AnalyticsRoute = AnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsRoute = DocsRouteImport.update({
   id: '/docs',
   path: '/docs',
@@ -166,6 +176,11 @@ const ExplorerRoute = ExplorerRouteImport.update({
 const HackathonsRoute = HackathonsRouteImport.update({
   id: '/hackathons',
   path: '/hackathons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InstallDotshRoute = InstallDotshRouteImport.update({
+  id: '/install.sh',
+  path: '/install.sh',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LeaderboardRoute = LeaderboardRouteImport.update({
@@ -183,6 +198,11 @@ const RemixPluginRoute = RemixPluginRouteImport.update({
   path: '/remix-plugin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -191,6 +211,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const ShowcaseRoute = ShowcaseRouteImport.update({
   id: '/showcase',
   path: '/showcase',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StartRoute = StartRouteImport.update({
@@ -508,6 +533,11 @@ const HackathonsVerifyRoute = HackathonsVerifyRouteImport.update({
   path: '/verify',
   getParentRoute: () => HackathonsRoute,
 } as any)
+const LaunchkitIndexRoute = LaunchkitIndexRouteImport.update({
+  id: '/launchkit/',
+  path: '/launchkit/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LaunchkitAiRoute = LaunchkitAiRouteImport.update({
   id: '/launchkit/ai',
   path: '/launchkit/ai',
@@ -794,14 +824,18 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/analytics': typeof AnalyticsRoute
+  '/dashboard': typeof DashboardRoute
   '/docs': typeof DocsRouteWithChildren
   '/explorer': typeof ExplorerRouteWithChildren
   '/hackathons': typeof HackathonsRouteWithChildren
+  '/install.sh': typeof InstallDotshRoute
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/remix-plugin': typeof RemixPluginRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/settings': typeof SettingsRoute
   '/showcase': typeof ShowcaseRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
@@ -877,6 +911,7 @@ export interface FileRoutesByFullPath {
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
   '/hackathons/': typeof HackathonsIndexRoute
+  '/launchkit/': typeof LaunchkitIndexRoute
   '/learn/': typeof LearnIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -924,11 +959,15 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/analytics': typeof AnalyticsRoute
+  '/dashboard': typeof DashboardRoute
+  '/install.sh': typeof InstallDotshRoute
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/remix-plugin': typeof RemixPluginRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/settings': typeof SettingsRoute
   '/showcase': typeof ShowcaseRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
@@ -1002,6 +1041,7 @@ export interface FileRoutesByTo {
   '/docs': typeof DocsIndexRoute
   '/explorer': typeof ExplorerIndexRoute
   '/hackathons': typeof HackathonsIndexRoute
+  '/launchkit': typeof LaunchkitIndexRoute
   '/learn': typeof LearnIndexRoute
   '/routebook': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -1050,14 +1090,18 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/analytics': typeof AnalyticsRoute
+  '/dashboard': typeof DashboardRoute
   '/docs': typeof DocsRouteWithChildren
   '/explorer': typeof ExplorerRouteWithChildren
   '/hackathons': typeof HackathonsRouteWithChildren
+  '/install.sh': typeof InstallDotshRoute
   '/leaderboard': typeof LeaderboardRoute
   '/overview': typeof OverviewRoute
   '/remix-plugin': typeof RemixPluginRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/settings': typeof SettingsRoute
   '/showcase': typeof ShowcaseRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/status': typeof StatusRoute
   '/api/access': typeof ApiAccessRoute
@@ -1133,6 +1177,7 @@ export interface FileRoutesById {
   '/docs/': typeof DocsIndexRoute
   '/explorer/': typeof ExplorerIndexRoute
   '/hackathons/': typeof HackathonsIndexRoute
+  '/launchkit/': typeof LaunchkitIndexRoute
   '/learn/': typeof LearnIndexRoute
   '/routebook/': typeof RoutebookIndexRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -1182,14 +1227,18 @@ export interface FileRouteTypes {
     | '/'
     | '/activity'
     | '/analytics'
+    | '/dashboard'
     | '/docs'
     | '/explorer'
     | '/hackathons'
+    | '/install.sh'
     | '/leaderboard'
     | '/overview'
     | '/remix-plugin'
+    | '/robots.txt'
     | '/settings'
     | '/showcase'
+    | '/sitemap.xml'
     | '/start'
     | '/status'
     | '/api/access'
@@ -1265,6 +1314,7 @@ export interface FileRouteTypes {
     | '/docs/'
     | '/explorer/'
     | '/hackathons/'
+    | '/launchkit/'
     | '/learn/'
     | '/routebook/'
     | '/api/github/callback'
@@ -1312,11 +1362,15 @@ export interface FileRouteTypes {
     | '/'
     | '/activity'
     | '/analytics'
+    | '/dashboard'
+    | '/install.sh'
     | '/leaderboard'
     | '/overview'
     | '/remix-plugin'
+    | '/robots.txt'
     | '/settings'
     | '/showcase'
+    | '/sitemap.xml'
     | '/start'
     | '/status'
     | '/api/access'
@@ -1390,6 +1444,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/explorer'
     | '/hackathons'
+    | '/launchkit'
     | '/learn'
     | '/routebook'
     | '/api/github/callback'
@@ -1437,14 +1492,18 @@ export interface FileRouteTypes {
     | '/'
     | '/activity'
     | '/analytics'
+    | '/dashboard'
     | '/docs'
     | '/explorer'
     | '/hackathons'
+    | '/install.sh'
     | '/leaderboard'
     | '/overview'
     | '/remix-plugin'
+    | '/robots.txt'
     | '/settings'
     | '/showcase'
+    | '/sitemap.xml'
     | '/start'
     | '/status'
     | '/api/access'
@@ -1520,6 +1579,7 @@ export interface FileRouteTypes {
     | '/docs/'
     | '/explorer/'
     | '/hackathons/'
+    | '/launchkit/'
     | '/learn/'
     | '/routebook/'
     | '/api/github/callback'
@@ -1568,14 +1628,18 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActivityRoute: typeof ActivityRoute
   AnalyticsRoute: typeof AnalyticsRoute
+  DashboardRoute: typeof DashboardRoute
   DocsRoute: typeof DocsRouteWithChildren
   ExplorerRoute: typeof ExplorerRouteWithChildren
   HackathonsRoute: typeof HackathonsRouteWithChildren
+  InstallDotshRoute: typeof InstallDotshRoute
   LeaderboardRoute: typeof LeaderboardRoute
   OverviewRoute: typeof OverviewRoute
   RemixPluginRoute: typeof RemixPluginRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
   SettingsRoute: typeof SettingsRoute
   ShowcaseRoute: typeof ShowcaseRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartRoute: typeof StartRoute
   StatusRoute: typeof StatusRoute
   ApiAccessRoute: typeof ApiAccessRoute
@@ -1614,6 +1678,7 @@ export interface RootRouteChildren {
   LearnTutorialIdRoute: typeof LearnTutorialIdRoute
   RoutebookTxHashRoute: typeof RoutebookTxHashRoute
   RoutebookLabelsRoute: typeof RoutebookLabelsRoute
+  LaunchkitIndexRoute: typeof LaunchkitIndexRoute
   LearnIndexRoute: typeof LearnIndexRoute
   RoutebookIndexRoute: typeof RoutebookIndexRoute
   LaunchkitAppsIdRoute: typeof LaunchkitAppsIdRoute
@@ -1646,6 +1711,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnalyticsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs': {
       id: '/docs'
       path: '/docs'
@@ -1665,6 +1737,13 @@ declare module '@tanstack/react-router' {
       path: '/hackathons'
       fullPath: '/hackathons'
       preLoaderRoute: typeof HackathonsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/install.sh': {
+      id: '/install.sh'
+      path: '/install.sh'
+      fullPath: '/install.sh'
+      preLoaderRoute: typeof InstallDotshRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/leaderboard': {
@@ -1688,6 +1767,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RemixPluginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -1700,6 +1786,13 @@ declare module '@tanstack/react-router' {
       path: '/showcase'
       fullPath: '/showcase'
       preLoaderRoute: typeof ShowcaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/start': {
@@ -2142,6 +2235,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/hackathons/verify'
       preLoaderRoute: typeof HackathonsVerifyRouteImport
       parentRoute: typeof HackathonsRoute
+    }
+    '/launchkit/': {
+      id: '/launchkit/'
+      path: '/launchkit'
+      fullPath: '/launchkit/'
+      preLoaderRoute: typeof LaunchkitIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/launchkit/ai': {
       id: '/launchkit/ai'
@@ -2729,14 +2829,18 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
   AnalyticsRoute: AnalyticsRoute,
+  DashboardRoute: DashboardRoute,
   DocsRoute: DocsRouteWithChildren,
   ExplorerRoute: ExplorerRouteWithChildren,
   HackathonsRoute: HackathonsRouteWithChildren,
+  InstallDotshRoute: InstallDotshRoute,
   LeaderboardRoute: LeaderboardRoute,
   OverviewRoute: OverviewRoute,
   RemixPluginRoute: RemixPluginRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
   SettingsRoute: SettingsRoute,
   ShowcaseRoute: ShowcaseRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartRoute: StartRoute,
   StatusRoute: StatusRoute,
   ApiAccessRoute: ApiAccessRoute,
@@ -2775,6 +2879,7 @@ const rootRouteChildren: RootRouteChildren = {
   LearnTutorialIdRoute: LearnTutorialIdRoute,
   RoutebookTxHashRoute: RoutebookTxHashRoute,
   RoutebookLabelsRoute: RoutebookLabelsRoute,
+  LaunchkitIndexRoute: LaunchkitIndexRoute,
   LearnIndexRoute: LearnIndexRoute,
   RoutebookIndexRoute: RoutebookIndexRoute,
   LaunchkitAppsIdRoute: LaunchkitAppsIdRoute,

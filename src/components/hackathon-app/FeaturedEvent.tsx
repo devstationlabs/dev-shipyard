@@ -36,11 +36,12 @@ import {
 } from "./summit";
 import { card, pill, tint } from "./summit-styles";
 
-// A hackathon run on its organiser's own platform, shown in full and laid out
+// A hackathon run by its organiser (QIE), shown in full and laid out
 // like an event site: hero, why, tracks, timeline, prizes, judging, rules,
-// builds, resources for building on QIE, FAQ and a closing countdown. Every
-// call to act (register, sign in, submit) goes to the organiser's site; the
-// Builds section lists DevStation projects their teams added.
+// builds, resources for building on QIE, FAQ and a closing countdown. For an
+// event run on the organiser's site every call to act goes there; for one
+// entered here (`entry: "devstation"`) it opens the Builds tab, where teams
+// add their DevStation project.
 
 const PHASE_TEXT: Record<FeaturedPhase, string> = {
   upcoming: "Opens soon",
@@ -49,7 +50,7 @@ const PHASE_TEXT: Record<FeaturedPhase, string> = {
   ended: "Ended",
 };
 
-const SECTIONS = [
+const ALL_SECTIONS = [
   ["about", "About"],
   ["tracks", "Tracks"],
   ["timeline", "Timeline"],
@@ -59,6 +60,15 @@ const SECTIONS = [
   ["build", "Resources"],
   ["faq", "FAQ"],
 ] as const;
+
+/** The sections this event has content for. */
+function sectionsOf(h: FeaturedHackathon) {
+  const empty: Record<string, boolean> = {
+    tracks: h.tracks.length === 0,
+    judging: h.judging.length === 0,
+  };
+  return ALL_SECTIONS.filter(([id]) => !empty[id]);
+}
 
 function useNow(everyMs = 60_000) {
   const [now, setNow] = useState(() => Date.now());
@@ -123,7 +133,9 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
     staleTime: 5 * 60_000,
   });
   const next = h.timeline.find((m) => Date.parse(m.end) > now);
-  const year = new Date(h.dates.submissionDeadline).getFullYear();
+  const year = new Date(h.dates.submissionDeadline ?? h.dates.registrationOpens).getFullYear();
+  const SECTIONS = sectionsOf(h);
+  const enter = () => openSection("builds");
   const ticketTop = `${h.title} · ${year}`;
 
   return (
@@ -159,7 +171,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
             {h.summary}
           </p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <RegisterButton h={h} phase={phase} />
+            <RegisterButton h={h} phase={phase} onEnter={enter} />
             <a
               href={h.officialUrl}
               target="_blank"
@@ -175,11 +187,18 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
           items={[
             {
               icon: <CalendarDays />,
-              text: `${shortDate(h.dates.registrationOpens)} – ${shortDate(h.dates.winnersAnnounced)}, ${year}`,
+              text: h.dates.winnersAnnounced
+                ? `${shortDate(h.dates.registrationOpens)} – ${shortDate(h.dates.winnersAnnounced)}, ${year}`
+                : `From ${shortDate(h.dates.registrationOpens)}, ${year}`,
             },
             { icon: <Globe />, text: h.chains.join(", ") },
-            { icon: <Coins />, text: `${h.prizePool.total} in ${h.prizePool.currency}` },
-            { icon: <Trophy />, text: `${h.tracks.length} tracks` },
+            {
+              icon: <Coins />,
+              text: h.prizePool.total
+                ? `${h.prizePool.total} in ${h.prizePool.currency}`
+                : `Prizes in ${h.prizePool.currency}`,
+            },
+            ...(h.tracks.length ? [{ icon: <Trophy />, text: `${h.tracks.length} tracks` }] : []),
             ...(h.participants !== undefined
               ? [{ icon: <Users />, text: participantsLabel(h.participants) }]
               : []),
@@ -255,10 +274,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
 
           {/* About */}
           <Band id="about">
-            <SectionHead
-              eyebrow={`Why ${h.title}`}
-              title="Ship on Mainnet, launch to real users, prove traction."
-            >
+            <SectionHead eyebrow={`Why ${h.title}`} title={h.about.title}>
               {h.summary}
             </SectionHead>
             <div className="mt-14">
@@ -266,14 +282,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
             </div>
             <div className="mt-14 grid gap-4 lg:grid-cols-[1fr_1.1fr]">
               <div className={cn(card, "grid divide-y divide-border")}>
-                {[
-                  [
-                    "Deploy on Mainnet",
-                    "Ship a live product on QIE Mainnet, not just a prototype.",
-                  ],
-                  ["Prove real traction", "Win by showing usage, growth and measurable activity."],
-                  ["Milestone payouts", "Half on winning, half on 90-day traction milestones."],
-                ].map(([t, d], i) => (
+                {h.about.points.map(([t, d], i) => (
                   <div key={t} className="flex gap-4 p-5">
                     <span className="font-mono text-xs text-primary">0{i + 1}</span>
                     <div>
@@ -302,79 +311,86 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
           </Band>
 
           {/* Tracks */}
-          <Band id="tracks" white>
-            <SectionHead
-              eyebrow={`${h.tracks.length} tracks`}
-              title="Pick a lane, and build something people use."
-            >
-              Each track has its own category prize on top of the grand prizes. The examples are
-              starting points, not limits.
-            </SectionHead>
-            <div className="mt-12 flex flex-wrap justify-center gap-3">
-              {h.tracks.map((t, i) => {
-                const c = tint(i);
-                return (
-                  <div
-                    key={t.name}
-                    className="flex w-full flex-col rounded-2xl p-5 sm:w-[calc(50%_-_6px)] lg:w-[calc(33.333%_-_8px)]"
-                    style={{ background: c.bg }}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-base"
-                        style={{ background: c.ink }}
-                        aria-hidden
-                      >
-                        {t.emoji}
-                      </span>
-                      <span className="font-mono text-xs" style={{ color: c.ink }}>
-                        0{i + 1}
-                      </span>
-                    </div>
-                    <h3 className="mt-6 text-lg font-medium text-foreground">{t.name}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                      {t.description}
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-1.5">
-                      {t.examples.map((x) => (
+          {h.tracks.length > 0 && (
+            <Band id="tracks" white>
+              <SectionHead
+                eyebrow={`${h.tracks.length} tracks`}
+                title="Pick a lane, and build something people use."
+              >
+                {h.tracks.some((t) => t.prize)
+                  ? "Each track has its own category prize on top of the grand prizes. "
+                  : ""}
+                The examples are starting points, not limits.
+              </SectionHead>
+              <div className="mt-12 flex flex-wrap justify-center gap-3">
+                {h.tracks.map((t, i) => {
+                  const c = tint(i);
+                  return (
+                    <div
+                      key={t.name}
+                      className="flex w-full flex-col rounded-2xl p-5 sm:w-[calc(50%_-_6px)] lg:w-[calc(33.333%_-_8px)]"
+                      style={{ background: c.bg }}
+                    >
+                      <div className="flex items-center justify-between">
                         <span
-                          key={x}
-                          className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs text-foreground"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-base"
+                          style={{ background: c.ink }}
+                          aria-hidden
                         >
-                          {x}
+                          {t.emoji}
                         </span>
-                      ))}
-                    </div>
-                    {t.prize && (
-                      <div
-                        className="mt-auto flex items-center justify-between border-t pt-3 text-sm"
-                        style={{ borderColor: "rgba(11,11,14,0.08)", marginTop: "1.25rem" }}
-                      >
-                        <span className="text-muted-foreground">Category prize</span>
-                        <span className="font-mono font-medium" style={{ color: c.ink }}>
-                          {t.prize}
+                        <span className="font-mono text-xs" style={{ color: c.ink }}>
+                          0{i + 1}
                         </span>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </Band>
+                      <h3 className="mt-6 text-lg font-medium text-foreground">{t.name}</h3>
+                      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                        {t.description}
+                      </p>
+                      <div className="mt-4 flex flex-wrap gap-1.5">
+                        {t.examples.map((x) => (
+                          <span
+                            key={x}
+                            className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs text-foreground"
+                          >
+                            {x}
+                          </span>
+                        ))}
+                      </div>
+                      {t.prize && (
+                        <div
+                          className="mt-auto flex items-center justify-between border-t pt-3 text-sm"
+                          style={{ borderColor: "rgba(11,11,14,0.08)", marginTop: "1.25rem" }}
+                        >
+                          <span className="text-muted-foreground">Category prize</span>
+                          <span className="font-mono font-medium" style={{ color: c.ink }}>
+                            {t.prize}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Band>
+          )}
 
           {/* Timeline */}
           <Band id="timeline">
             <SectionHead
               eyebrow="Timeline"
-              title={`${shortDate(h.dates.registrationOpens)} to ${shortDate(h.dates.winnersAnnounced)}.`}
+              title={
+                h.dates.winnersAnnounced
+                  ? `${shortDate(h.dates.registrationOpens)} to ${shortDate(h.dates.winnersAnnounced)}.`
+                  : `From ${shortDate(h.dates.registrationOpens)}.`
+              }
             >
-              Build for four months, submit by the deadline, demo to the judges, then hear the
-              results.
+              {h.timelineIntro}
             </SectionHead>
             <div className={cn(card, "mx-auto mt-12 max-w-4xl p-3 sm:p-4")}>
               {h.timeline.map((m, i) => {
                 const done = Date.parse(m.end) < now;
-                const current = next === m;
+                const current = next === m && phase !== "upcoming";
                 const c = tint(i);
                 return (
                   <div key={m.label} className="flex gap-3 py-1.5 sm:gap-5">
@@ -408,9 +424,17 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
 
           {/* Prizes */}
           <Band id="prizes" white>
-            <SectionHead eyebrow="Prizes" title={`${h.prizePool.total} for the teams that ship.`}>
-              Grand prizes, a prize for each track and special awards, all paid in{" "}
-              {h.prizePool.currency}.
+            <SectionHead
+              eyebrow="Prizes"
+              title={
+                h.prizePool.total
+                  ? `${h.prizePool.total} for the teams that ship.`
+                  : `Prizes in ${h.prizePool.currency}.`
+              }
+            >
+              {h.grandPrizes.length
+                ? `Grand prizes, a prize for each track and special awards, all paid in ${h.prizePool.currency}.`
+                : `${h.organiser.name} announces the prize amounts.`}
             </SectionHead>
             <div className="mt-12 grid items-stretch gap-4 md:grid-cols-3">
               {h.grandPrizes.map((p, i) => (
@@ -426,11 +450,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
                   )}
                   details={
                     <ul className="space-y-2 text-sm">
-                      {[
-                        `Paid in ${h.prizePool.currency}`,
-                        `Half on ${shortDate(h.dates.winnersAnnounced)}`,
-                        "Half after 3 traction milestones in 90 days",
-                      ].map((x) => (
+                      {h.prizeNotes.map((x) => (
                         <li key={x} className="flex items-center gap-2">
                           <Check
                             className={cn("h-3.5 w-3.5", i === 0 ? "text-primary" : "text-meta")}
@@ -456,40 +476,51 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
               ))}
             </div>
             <div className="mt-6 grid gap-4 md:grid-cols-2">
-              <div className={cn(card, "p-6")}>
-                <h3 className="text-[15.5px] font-medium text-foreground">Track prizes</h3>
-                <ul className="mt-3 divide-y divide-border">
-                  {h.tracks.map((t, i) => (
-                    <li
-                      key={t.name}
-                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                    >
-                      <span className="flex items-center gap-2.5 text-foreground">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ background: tint(i).ink }}
-                        />
-                        {t.name}
-                      </span>
-                      <span className="font-mono font-medium text-foreground">{t.prize}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className={cn(card, "p-6")}>
-                <h3 className="text-[15.5px] font-medium text-foreground">Special awards</h3>
-                <ul className="mt-3 divide-y divide-border">
-                  {h.specialAwards.map((a) => (
-                    <li
-                      key={a.place}
-                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                    >
-                      <span className="text-foreground">{a.place}</span>
-                      <span className="font-mono font-medium text-foreground">{a.amount}</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-4 rounded-xl bg-surface-2 p-3.5 text-sm text-muted-foreground">
+              {h.tracks.some((t) => t.prize) && (
+                <div className={cn(card, "p-6")}>
+                  <h3 className="text-[15.5px] font-medium text-foreground">Track prizes</h3>
+                  <ul className="mt-3 divide-y divide-border">
+                    {h.tracks.map((t, i) => (
+                      <li
+                        key={t.name}
+                        className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                      >
+                        <span className="flex items-center gap-2.5 text-foreground">
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ background: tint(i).ink }}
+                          />
+                          {t.name}
+                        </span>
+                        <span className="font-mono font-medium text-foreground">{t.prize}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className={cn(card, "p-6", !h.tracks.some((t) => t.prize) && "md:col-span-2")}>
+                {h.specialAwards.length > 0 && (
+                  <>
+                    <h3 className="text-[15.5px] font-medium text-foreground">Special awards</h3>
+                    <ul className="mt-3 divide-y divide-border">
+                      {h.specialAwards.map((a) => (
+                        <li
+                          key={a.place}
+                          className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                        >
+                          <span className="text-foreground">{a.place}</span>
+                          <span className="font-mono font-medium text-foreground">{a.amount}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                <p
+                  className={cn(
+                    "rounded-xl bg-surface-2 p-3.5 text-sm text-muted-foreground",
+                    h.specialAwards.length > 0 && "mt-4",
+                  )}
+                >
                   <span className="font-medium text-foreground">How prizes are paid: </span>
                   {h.prizePool.payoutModel}
                 </p>
@@ -498,48 +529,59 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
           </Band>
 
           {/* Judging */}
-          <Band id="judging">
-            <SectionHead eyebrow="Judging" title="Five criteria, weighted.">
-              {h.bonus}
-            </SectionHead>
-            <div className="mx-auto mt-12 grid max-w-5xl gap-4 lg:grid-cols-[1.3fr_1fr]">
-              <div className={cn(card, "p-6")}>
-                <ul className="space-y-5">
-                  {h.judging.map((c, i) => (
-                    <li key={c.name}>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-[15.5px] font-medium text-foreground">{c.name}</span>
-                        <span className="font-mono text-sm text-foreground">{c.weight}%</span>
-                      </div>
-                      <div className="mt-2 h-2 rounded-full bg-surface-2">
-                        <div
-                          className="h-2 rounded-full"
-                          style={{ width: `${(c.weight / 30) * 100}%`, background: tint(i).ink }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-sm text-muted-foreground">{c.description}</p>
-                    </li>
-                  ))}
-                </ul>
+          {h.judging.length > 0 && (
+            <Band id="judging">
+              <SectionHead eyebrow="Judging" title={`${h.judging.length} criteria, weighted.`}>
+                {h.bonus}
+              </SectionHead>
+              <div className="mx-auto mt-12 grid max-w-5xl gap-4 lg:grid-cols-[1.3fr_1fr]">
+                <div className={cn(card, "p-6")}>
+                  <ul className="space-y-5">
+                    {h.judging.map((c, i) => (
+                      <li key={c.name}>
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="text-[15.5px] font-medium text-foreground">
+                            {c.name}
+                          </span>
+                          <span className="font-mono text-sm text-foreground">{c.weight}%</span>
+                        </div>
+                        <div className="mt-2 h-2 rounded-full bg-surface-2">
+                          <div
+                            className="h-2 rounded-full"
+                            style={{
+                              width: `${(c.weight / Math.max(...h.judging.map((j) => j.weight))) * 100}%`,
+                              background: tint(i).ink,
+                            }}
+                          />
+                        </div>
+                        <p className="mt-1.5 text-sm text-muted-foreground">{c.description}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className={cn(card, "p-6")}>
+                  <h3 className="text-[15.5px] font-medium text-foreground">
+                    Disqualified on sight
+                  </h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Every submission is reviewed for originality and effort. No appeal.
+                  </p>
+                  <ul className="mt-4 divide-y divide-border">
+                    {h.antiAbuse.map((r) => (
+                      <li key={r.name} className="py-3">
+                        <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                          <span className="h-1.5 w-1.5 rounded-full bg-danger" /> {r.name}
+                        </div>
+                        <p className="mt-0.5 pl-3.5 text-sm text-muted-foreground">
+                          {r.description}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-              <div className={cn(card, "p-6")}>
-                <h3 className="text-[15.5px] font-medium text-foreground">Disqualified on sight</h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Every submission is reviewed for originality and effort. No appeal.
-                </p>
-                <ul className="mt-4 divide-y divide-border">
-                  {h.antiAbuse.map((r) => (
-                    <li key={r.name} className="py-3">
-                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                        <span className="h-1.5 w-1.5 rounded-full bg-danger" /> {r.name}
-                      </div>
-                      <p className="mt-0.5 pl-3.5 text-sm text-muted-foreground">{r.description}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </Band>
+            </Band>
+          )}
 
           {/* Resources */}
           <Band id="build">
@@ -631,7 +673,7 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
             title={h.tagline}
             actions={
               <>
-                <RegisterButton h={h} phase={phase} />
+                <RegisterButton h={h} phase={phase} onEnter={enter} />
                 <a href={consoleHref("/overview")} className={pill.glass}>
                   <Rocket className="h-4 w-4" /> Build it in DevStation
                 </a>
@@ -641,9 +683,18 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
               next ? { to: Date.parse(next.end), label: `${next.label} ends in` } : undefined
             }
           >
-            Listed on DevStation Hackathons with the details from{" "}
-            {h.officialUrl.replace(/^https:\/\//, "")}. Registration, submission, judging and prizes
-            are {h.organiser.name}'s.
+            {h.entry === "devstation" ? (
+              <>
+                Run by {h.organiser.name}; entries are made on DevStation Hackathons. Judging and
+                prizes are {h.organiser.name}'s, and DevStation never sends prizes.
+              </>
+            ) : (
+              <>
+                Listed on DevStation Hackathons with the details from{" "}
+                {h.officialUrl.replace(/^https:\/\//, "")}. Registration, submission, judging and
+                prizes are {h.organiser.name}'s.
+              </>
+            )}
           </Closing>
         </>
       )}
@@ -667,8 +718,28 @@ function TierLabel({ children }: { children: string }) {
  * organiser closes it, the button says so (with when it closed) rather than
  * sending people to a form that no longer takes them.
  */
-function RegisterButton({ h, phase }: { h: FeaturedHackathon; phase: FeaturedPhase }) {
+function RegisterButton({
+  h,
+  phase,
+  onEnter,
+}: {
+  h: FeaturedHackathon;
+  phase: FeaturedPhase;
+  onEnter: () => void;
+}) {
   const open = phase === "open" || phase === "upcoming";
+  // Entered here: the button opens the builds, where a project is added.
+  if (h.entry === "devstation" || !h.registrationUrl) {
+    if (phase === "ended" || phase === "judging") return null;
+    return (
+      <button type="button" onClick={onEnter} className={pill.primary}>
+        {phase === "upcoming"
+          ? `Opens ${shortDate(h.dates.registrationOpens)}`
+          : "Add your project"}{" "}
+        <ArrowRight className="h-4 w-4" />
+      </button>
+    );
+  }
   if (open) {
     return (
       <a
@@ -696,6 +767,7 @@ function RegisterButton({ h, phase }: { h: FeaturedHackathon; phase: FeaturedPha
 /** Under the buttons once registration has closed: when, and where teams go. */
 function ClosedNote({ h, phase }: { h: FeaturedHackathon; phase: FeaturedPhase }) {
   if (phase === "open" || phase === "upcoming") return null;
+  if (!h.registrationUrl || !h.dates.submissionDeadline) return null;
   const closedOn = new Date(h.dates.submissionDeadline).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",

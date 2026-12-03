@@ -30,13 +30,18 @@ import { StatusPill } from "@/components/hackathon-app/StatusPill";
 import { Markdown } from "@/components/hackathon-app/Markdown";
 import { MediaCarousel } from "@/components/hackathon-app/MediaCarousel";
 import { videoEmbed } from "@/lib/hackathons/projects";
-import { FEATURED_HACKATHONS, type FeaturedHackathon } from "@/lib/hackathons/featured";
-import { takesBuilds } from "@/lib/hackathons/featured-builds";
+import {
+  FEATURED_HACKATHONS,
+  featuredPhase,
+  type FeaturedHackathon,
+} from "@/lib/hackathons/featured";
+import { needsPayoutId, takesBuilds } from "@/lib/hackathons/featured-builds";
 import { Eyebrow } from "@/components/hackathon-app/summit";
 import { card, pill } from "@/components/hackathon-app/summit-styles";
 import { PhaseChip, inputCls } from "@/components/hackathons/bits";
 import {
   featuredBuildsAction,
+  useFeaturedBuilds,
   hackathonAction,
   projectAction,
   useHackathons,
@@ -559,8 +564,12 @@ function SubmitDialog({ project, onClose }: { project: ProjectView; onClose: () 
   const closedToMe = allOpen.length - open.length;
   // Featured events take builds until their deadline; one this project is
   // already in stays listed so it can be removed at any time.
+  // Upcoming ones are listed too, saying when they open.
   const featured = FEATURED_HACKATHONS.filter(
-    (h) => takesBuilds(h, Date.now()) || project.submissions.some((x) => x.eventId === h.id),
+    (h) =>
+      takesBuilds(h, Date.now()) ||
+      featuredPhase(h, Date.now()) === "upcoming" ||
+      project.submissions.some((x) => x.eventId === h.id),
   );
   const loading = list.isLoading || mine.isLoading;
   return (
@@ -688,56 +697,147 @@ function FeaturedOption({ h, project }: { h: FeaturedHackathon; project: Project
   const refresh = useRefreshProjects();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const needsId = needsPayoutId(h);
+  const builds = useFeaturedBuilds(h.id);
+  const mine = builds.data?.mine.find((b) => b.projectId === project.id);
+  const [payoutId, setPayoutId] = useState("");
+  const [editing, setEditing] = useState(false);
   const added = project.submissions.some((x) => x.eventId === h.id);
   const closed = !takesBuilds(h, Date.now());
-  const deadline = new Date(h.dates.submissionDeadline).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-  const change = async (action: "attach" | "detach") => {
+  const deadline = h.dates.submissionDeadline
+    ? new Date(h.dates.submissionDeadline).toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : null;
+  const change = async (action: "attach" | "detach" | "payout-id") => {
     setBusy(true);
     try {
-      const saved = await featuredBuildsAction({ action, id: h.id, projectId: project.id });
+      const saved = await featuredBuildsAction({
+        action,
+        id: h.id,
+        projectId: project.id,
+        ...(action !== "detach" && needsId ? { payoutQieId: payoutId.trim() } : {}),
+      });
       qc.setQueryData(["featured-builds", h.id], saved);
       refresh(project.id);
-      toast.success(action === "attach" ? `Added to ${h.title} builds` : "Removed");
+      setEditing(false);
+      toast.success(
+        action === "attach"
+          ? `Added to ${h.title} builds`
+          : action === "payout-id"
+            ? "Payout QIE ID saved"
+            : "Removed",
+      );
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
       setBusy(false);
     }
   };
+  const where =
+    h.entry === "devstation"
+      ? `Prizes are ${h.organiser.name}'s and paid by them.`
+      : `Prize entries are made on ${h.organiser.name}'s site.`;
+  const showIdField = needsId && !closed && project.published && (!added || editing);
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
-      <span className="min-w-0">
-        <span className="block text-sm font-medium text-foreground">
-          {added ? `In ${h.title} builds` : `Add to ${h.title} builds`}
+    <div className="rounded-xl border border-border px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-foreground">
+            {added ? `In ${h.title} builds` : `Add to ${h.title} builds`}
+          </span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            {closed
+              ? featuredPhase(h, Date.now()) === "upcoming"
+                ? `Builds can be added from ${new Date(h.dates.registrationOpens).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}.`
+                : `Submissions closed${deadline ? ` on ${deadline}` : ""}, so builds can no longer be added. You can still remove it.`
+              : !project.published && !added
+                ? "Publish the project first."
+                : `Builds can be added${deadline ? ` until ${deadline}` : ""} and removed at any time. ${where}`}
+          </span>
         </span>
-        <span className="mt-0.5 block text-xs text-muted-foreground">
-          {closed
-            ? `Submissions closed on ${deadline}, so builds can no longer be added. You can still remove it.`
-            : !project.published && !added
-              ? "Publish the project first."
-              : `Builds can be added until ${deadline} and removed at any time. Prize entries are made on ${h.organiser.name}'s site.`}
-        </span>
-      </span>
-      {added ? (
-        <button
-          disabled={busy}
-          onClick={() => change("detach")}
-          className={cn(pill.light, "shrink-0 px-4 py-2")}
-        >
-          Remove
-        </button>
-      ) : (
-        <button
-          disabled={busy || !project.published}
-          onClick={() => change("attach")}
-          className={cn(pill.primary, "shrink-0 px-4 py-2 disabled:opacity-50")}
-        >
-          <Plus className="h-4 w-4" /> Add
-        </button>
+        {added ? (
+          <button
+            disabled={busy}
+            onClick={() => change("detach")}
+            className={cn(pill.light, "shrink-0 px-4 py-2")}
+          >
+            Remove
+          </button>
+        ) : (
+          <button
+            disabled={busy || !project.published || closed || (needsId && !payoutId.trim())}
+            onClick={() => change("attach")}
+            className={cn(pill.primary, "shrink-0 px-4 py-2 disabled:opacity-50")}
+          >
+            <Plus className="h-4 w-4" /> Add
+          </button>
+        )}
+      </div>
+      {needsId && added && mine?.payout && !editing && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          Prizes go to <span className="font-medium text-foreground">{mine.payout.qieId}</span>, KYC
+          checked with QIE on {new Date(mine.payout.verifiedAt).toLocaleDateString()}.
+          {mine.status !== "winner" && (
+            <button
+              type="button"
+              onClick={() => {
+                setPayoutId(mine.payout?.qieId ?? "");
+                setEditing(true);
+              }}
+              className="font-medium text-foreground underline"
+            >
+              Change
+            </button>
+          )}
+        </p>
+      )}
+      {needsId && added && builds.data && !mine?.payout && !editing && !closed && (
+        <p className="mt-2 text-xs text-warning">
+          No payout QIE ID yet: this build cannot win until it has one.{" "}
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="font-medium text-foreground underline"
+          >
+            Add it
+          </button>
+        </p>
+      )}
+      {showIdField && (
+        <div className="mt-3">
+          <label className="block text-xs font-medium text-foreground" htmlFor={`payout-${h.id}`}>
+            Payout QIE ID
+          </label>
+          <div className="mt-1 flex gap-2">
+            <input
+              id={`payout-${h.id}`}
+              value={payoutId}
+              onChange={(e) => setPayoutId(e.target.value)}
+              placeholder="yourname.qie"
+              autoComplete="off"
+              spellCheck={false}
+              className={cn(inputCls, "flex-1")}
+            />
+            {added && (
+              <button
+                type="button"
+                disabled={busy || !payoutId.trim()}
+                onClick={() => change("payout-id")}
+                className={cn(pill.primary, "shrink-0 px-4 py-2 disabled:opacity-50")}
+              >
+                Save
+              </button>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {h.prizePool.currency} prizes are paid by {h.organiser.name} only to a QIE ID whose
+            owner completed KYC with QIE (id.qie.digital). A wallet address is not accepted.
+            DevStation checks it with QIE now and again before a build can win.
+          </p>
+        </div>
       )}
     </div>
   );

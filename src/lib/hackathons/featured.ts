@@ -4,7 +4,13 @@
 // every fact here is taken from it and credited to it.
 //
 // QIE Hackathon 3.0 (Mainnet Edition), from https://hackathon.qie.digital,
-// read 2 December 2026.
+// read 2 December 2026. Closed: QIE has ended it, so it is listed as ended and
+// carries no payout dates.
+//
+// QIE Hackathon 4 starts on 15 January 2027 and is entered here: builders add
+// their DevStation project to it. Prizes are in USDT and paid by QIE, never by
+// DevStation, and only to a QIE ID (.qie) whose owner completed KYC with QIE.
+// The payout field takes nothing else (lib/qie/kyc.ts).
 
 export interface FeaturedTrack {
   emoji: string;
@@ -36,20 +42,38 @@ export interface FeaturedHackathon {
   summary: string;
   organiser: { name: string; url: string; email?: string };
   officialUrl: string;
-  /** Where people register and sign in: the organiser's site. */
-  registrationUrl: string;
+  /** Where people register and sign in, when that is the organiser's site.
+   *  Absent for an event entered here (`entry: "devstation"`). */
+  registrationUrl?: string;
+  /** Where teams take part: on the organiser's site, or here by adding a
+   *  DevStation project to the event's builds. */
+  entry: "organiser" | "devstation";
+  /** The organiser has closed it: listed as ended whatever the dates say. */
+  closed?: boolean;
+  /** Prizes go only to a QIE ID whose owner completed KYC with QIE: adding a
+   *  build asks for one, and it is checked with QIE (lib/qie/kyc.ts). */
+  payoutTo?: "kyc-qie-id";
   /** The organiser's public winners list, if it has one. */
   winnersApi?: string;
   chains: string[];
   network: "mainnet" | "testnet";
+  /** ISO times. Only the opening is required: dates the organiser has not
+   *  announced are left out, never guessed. */
   dates: {
     registrationOpens: string;
-    submissionDeadline: string;
-    demoStart: string;
-    demoEnd: string;
-    winnersAnnounced: string;
+    submissionDeadline?: string;
+    demoStart?: string;
+    demoEnd?: string;
+    winnersAnnounced?: string;
   };
-  prizePool: { total: string; currency: string; payoutModel: string };
+  /** `total` is left out until the organiser announces it. */
+  prizePool: { total?: string; currency: string; payoutModel: string };
+  /** The "why" section: a heading and up to three points. */
+  about: { title: string; points: Array<[string, string]> };
+  /** Lines under each grand prize. */
+  prizeNotes: string[];
+  /** Under the timeline heading. */
+  timelineIntro: string;
   grandPrizes: FeaturedPrize[];
   specialAwards: FeaturedPrize[];
   tracks: FeaturedTrack[];
@@ -86,6 +110,8 @@ export const QIE_HACKATHON_3: FeaturedHackathon = {
     logo: "/hackathons/qie-gem.svg",
   },
   registrationUrl: "https://hackathon.qie.digital/login",
+  entry: "organiser",
+  closed: true,
   winnersApi: "https://hackathon.qie.digital/api/winners",
   chains: ["QIE Mainnet"],
   network: "mainnet",
@@ -99,9 +125,19 @@ export const QIE_HACKATHON_3: FeaturedHackathon = {
   prizePool: {
     total: "$17,000",
     currency: "USDT",
-    payoutModel:
-      "50% paid on December 10, 2026; the other 50% after the team meets any 3 traction milestones within 90 days.",
+    payoutModel: "Prizes are QIE's and paid by QIE Blockchain. DevStation pays nothing.",
   },
+  about: {
+    title: "Ship on Mainnet, launch to real users, prove traction.",
+    points: [
+      ["Deploy on Mainnet", "Ship a live product on QIE Mainnet, not just a prototype."],
+      ["Prove real traction", "Win by showing usage, growth and measurable activity."],
+      ["Judged by QIE", "QIE's judges review every submission for originality and effort."],
+    ],
+  },
+  prizeNotes: ["Paid in USDT", "Paid by QIE Blockchain"],
+  timelineIntro:
+    "Build for four months, submit by the deadline, demo to the judges, then hear the results.",
   grandPrizes: [
     { place: "1st place", amount: "$5,000 USDT" },
     { place: "2nd place", amount: "$3,000 USDT" },
@@ -212,7 +248,7 @@ export const QIE_HACKATHON_3: FeaturedHackathon = {
       label: "Winners",
       date: "Dec 10",
       end: "2026-12-10T23:59:59+01:00",
-      description: "Winners announced and phase-1 payouts",
+      description: "Winners announced",
     },
   ],
   judging: [
@@ -337,11 +373,6 @@ export const QIE_HACKATHON_3: FeaturedHackathon = {
         "Mainnet deployment, open-source smart contracts, a live public app, a public repository, a demo video, documentation and a team presentation.",
     },
     {
-      question: "How are payouts structured?",
-      answer:
-        "Winners receive 50% on December 10, 2026. The remaining 50% is paid after meeting any 3 traction milestones within 90 days: wallet growth, transaction volume, recurring users, merchants, monthly active usage or revenue.",
-    },
-    {
       question: "What are the judging weights?",
       answer:
         "Innovation 30%, technical quality 25%, user experience 15%, mainnet integration 15% and business potential 15%.",
@@ -371,11 +402,109 @@ export const QIE_HACKATHON_3: FeaturedHackathon = {
     { label: "Prize pool", value: "$17K" },
     { label: "Tracks", value: "5" },
     { label: "Build window", value: "4 months" },
-    { label: "Payout model", value: "50/50" },
+    { label: "Network", value: "Mainnet" },
   ],
 };
 
-export const FEATURED_HACKATHONS: FeaturedHackathon[] = [QIE_HACKATHON_3];
+export const QIE_HACKATHON_4: FeaturedHackathon = {
+  id: "qie-hackathon-4",
+  title: "QIE Hackathon 4",
+  edition: "2027",
+  tagline: "Build on QIE. Get paid to your QIE ID.",
+  summary:
+    "QIE's fourth hackathon starts on 15 January 2027. Build on QIE, add your DevStation project here, and prizes are paid by QIE in USDT to a KYC-verified QIE ID.",
+  organiser: { name: "QIE Blockchain", url: "https://www.qie.digital", email: "info@qie.digital" },
+  officialUrl: "https://hackathon.qie.digital",
+  art: {
+    banner: "/hackathons/qie-hackathon-4.webp",
+    tile: "/hackathons/qie-hackathon-4-tile.webp",
+    logo: "/hackathons/qie-gem.svg",
+  },
+  entry: "devstation",
+  payoutTo: "kyc-qie-id",
+  chains: ["QIE Mainnet"],
+  network: "mainnet",
+  dates: {
+    registrationOpens: "2027-01-15T00:00:00+01:00",
+  },
+  prizePool: {
+    currency: "USDT",
+    payoutModel:
+      "In USDT, paid by QIE Blockchain, only to the QIE ID (.qie) given when the project was added, and only once its owner has completed KYC with QIE. DevStation never sends prizes and never pays out automatically.",
+  },
+  about: {
+    title: "Build on QIE, enter here, get paid to your QIE ID.",
+    points: [
+      ["Build on QIE", "Write, deploy and verify your contracts on QIE with DevStation."],
+      [
+        "Enter on DevStation",
+        "Add your published DevStation project to the hackathon's builds when it opens.",
+      ],
+      [
+        "Paid to a verified QIE ID",
+        "Prizes go only to a .qie ID whose owner completed KYC with QIE.",
+      ],
+    ],
+  },
+  prizeNotes: ["Paid in USDT by QIE", "To a KYC-verified QIE ID"],
+  timelineIntro: "QIE announces the remaining dates, the tracks and the prize amounts.",
+  grandPrizes: [],
+  specialAwards: [],
+  tracks: [],
+  timeline: [
+    {
+      label: "Opens",
+      date: "Jan 15, 2027",
+      end: "2027-01-15T23:59:59+01:00",
+      description: "Projects can be added to the builds from today",
+    },
+  ],
+  judging: [],
+  bonus: "",
+  requirements: [
+    "A published DevStation project",
+    "A QIE ID (.qie) with KYC completed with QIE, for the prize",
+  ],
+  antiAbuse: [],
+  quickstart: QIE_HACKATHON_3.quickstart.filter((q) => !q.title.startsWith("Submit")),
+  ecosystem: QIE_HACKATHON_3.ecosystem,
+  faq: [
+    {
+      question: "When does QIE Hackathon 4 start?",
+      answer: "On 15 January 2027. QIE announces the deadline, tracks and prize amounts.",
+    },
+    {
+      question: "How do we enter?",
+      answer:
+        "Sign in to DevStation Hackathons, publish your project, and add it to QIE Hackathon 4's builds once it opens. You give the QIE ID prizes are paid to when you add it.",
+    },
+    {
+      question: "How are prizes paid?",
+      answer:
+        "In USDT, by QIE Blockchain, only to a QIE ID (.qie) whose owner has completed KYC with QIE. A wallet address is not accepted. DevStation checks the QIE ID with QIE when you add your project and again before a build is marked a winner. DevStation itself never sends prizes.",
+    },
+    {
+      question: "How do I get a QIE ID and complete KYC?",
+      answer:
+        "Claim a .qie name and complete KYC at id.qie.digital, then point the name at your wallet. The payout field accepts it once QIE reports it as verified.",
+    },
+    {
+      question: "Who runs this hackathon?",
+      answer:
+        "QIE Blockchain. Judging and prizes are QIE's; entries are made on DevStation Hackathons. Questions go to info@qie.digital.",
+    },
+  ],
+  links: QIE_HACKATHON_3.links,
+  stats: [
+    { label: "Starts", value: "15 Jan 2027" },
+    { label: "Prizes in", value: "USDT" },
+    { label: "Paid to", value: "QIE ID" },
+    { label: "Network", value: "Mainnet" },
+  ],
+};
+
+/** Newest first. */
+export const FEATURED_HACKATHONS: FeaturedHackathon[] = [QIE_HACKATHON_4, QIE_HACKATHON_3];
 
 export function featuredById(id: string): FeaturedHackathon | null {
   return FEATURED_HACKATHONS.find((h) => h.id === id) ?? null;
@@ -386,10 +515,17 @@ export type FeaturedPhase = "upcoming" | "open" | "judging" | "ended";
 /** Where a featured hackathon is now: open until the submission deadline,
  *  judging until winners are announced, then ended. */
 export function featuredPhase(h: FeaturedHackathon, now = Date.now()): FeaturedPhase {
+  if (h.closed) return "ended";
   if (now < Date.parse(h.dates.registrationOpens)) return "upcoming";
-  if (now <= Date.parse(h.dates.submissionDeadline)) return "open";
-  if (now <= Date.parse(h.dates.winnersAnnounced)) return "judging";
+  // No deadline announced yet: open from the start until there is one.
+  if (!h.dates.submissionDeadline || now <= Date.parse(h.dates.submissionDeadline)) return "open";
+  if (!h.dates.winnersAnnounced || now <= Date.parse(h.dates.winnersAnnounced)) return "judging";
   return "ended";
+}
+
+/** Epoch ms of the submission deadline; Infinity until one is announced. */
+export function featuredDeadline(h: FeaturedHackathon): number {
+  return h.dates.submissionDeadline ? Date.parse(h.dates.submissionDeadline) : Infinity;
 }
 
 export interface FeaturedWinner {

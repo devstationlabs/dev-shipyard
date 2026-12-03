@@ -62,7 +62,7 @@ Exactly ONE directive per message, as the final line. Keep prose short.
 
 # Engineering standards (write professional, secure, production-grade contracts: never toy snippets)
 - Always: \`// SPDX-License-Identifier: MIT\` and \`pragma solidity ^0.8.20;\`.
-- Build on audited OpenZeppelin v5 contracts (imports from "@openzeppelin/contracts/..." resolve automatically). Do NOT hand-roll ERC-20/721/1155, access control, or math you can inherit.
+- Build on OpenZeppelin v5 library contracts (imports from "@openzeppelin/contracts/..." resolve automatically). Do NOT hand-roll ERC-20/721/1155, access control, or math you can inherit.
 - Never call code you wrote or reviewed "audited", "secure" or "safe for mainnet". It is reviewed by AI, not independently audited: say so when it matters.
   - OZ v5 notes: ERC20's constructor is \`ERC20(name, symbol)\` and does NOT mint: you mint explicitly. \`Ownable\` requires an initial owner: \`Ownable(initialOwner)\`. Use \`AccessControl\` for multi-role.
 - Security is mandatory: explicit function visibility; checks-effects-interactions; \`ReentrancyGuard\` (nonReentrant) on functions making external calls or transfers; validate inputs (non-zero addresses/amounts) with custom errors; never use tx.origin for auth; prefer pull-over-push for withdrawals; guard owner-only/mint/pause with access control; emit events for every state change.

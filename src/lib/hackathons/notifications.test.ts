@@ -66,6 +66,8 @@ async function account(who: string) {
 }
 
 beforeAll(async () => {
+  // These tests run in 3.0's submission window, from before QIE closed it.
+  QIE_HACKATHON_3.closed = false;
   setSystemTime(new Date(DURING));
   process.env.SESSION_SECRET ??= "test-secret-for-hackathon-tests-0000000000000";
   process.env.HACKATHON_ORGANISERS = email("admin");
@@ -79,6 +81,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  QIE_HACKATHON_3.closed = true;
   setSystemTime();
 });
 

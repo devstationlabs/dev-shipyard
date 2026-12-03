@@ -13,6 +13,7 @@ import {
   DocLink,
 } from "@/components/docs/primitives";
 import { PUBLIC_SITE_URL } from "@/lib/site-hosts";
+import { releaseAsset } from "@/lib/source-repo";
 
 export const Route = createFileRoute("/docs/cli/install")({
   head: () => ({ meta: [{ title: "Install the CLI · DevStation Docs" }] }),
@@ -68,7 +69,7 @@ function CliInstall() {
       </P>
       <P>Pick a version, or install somewhere else:</P>
       <Code
-        code={`DEVSTATION_VERSION=v0.2.2 curl -fsSL ${PUBLIC_SITE_URL}/install.sh | sh
+        code={`DEVSTATION_VERSION=v0.1.0 curl -fsSL ${PUBLIC_SITE_URL}/install.sh | sh
 DEVSTATION_INSTALL_DIR=/usr/local/bin curl -fsSL ${PUBLIC_SITE_URL}/install.sh | sh`}
       />
 
@@ -76,8 +77,8 @@ DEVSTATION_INSTALL_DIR=/usr/local/bin curl -fsSL ${PUBLIC_SITE_URL}/install.sh |
       <P>Every release carries five binaries and their checksums:</P>
       <Code
         code={`cd /tmp
-curl -fLO https://github.com/devstationlabs/dev-shipyard/releases/latest/download/devstation-linux-x64
-curl -fLO https://github.com/devstationlabs/dev-shipyard/releases/latest/download/SHA256SUMS
+curl -fLO ${releaseAsset("devstation-linux-x64")}
+curl -fLO ${releaseAsset("SHA256SUMS")}
 sha256sum -c SHA256SUMS --ignore-missing
 mkdir -p ~/.devstation/bin
 install -m755 devstation-linux-x64 ~/.devstation/bin/devstation`}

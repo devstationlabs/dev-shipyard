@@ -19,6 +19,7 @@ import type { FeaturedHackathon } from "./featured";
 import {
   FEATURED_BUILDS_MAX,
   buildOf,
+  type BuildPayout,
   type FeaturedBuild,
   type FeaturedBuildLink,
   type FeaturedBuildSettings,
@@ -79,8 +80,11 @@ export async function addBuild(store: DocStore, eventId: string, link: FeaturedB
     if (!items[link.projectId] && Object.keys(items).length >= FEATURED_BUILDS_MAX)
       throw new RuleError(409, "This hackathon has as many builds as it can hold.");
     const was = items[link.projectId];
-    // Adding again keeps when it was first added, and its status.
-    items[link.projectId] = was ? { ...was, by: link.by } : link;
+    // Adding again keeps when it was first added, and its status; a payout
+    // QIE ID given again replaces the old one.
+    items[link.projectId] = was
+      ? { ...was, by: link.by, ...(link.payout ? { payout: link.payout } : {}) }
+      : link;
     return { items };
   });
   invalidateBuilds(store, eventId);
@@ -93,6 +97,32 @@ export async function removeBuild(store: DocStore, eventId: string, projectId: s
     return { items };
   });
   invalidateBuilds(store, eventId);
+}
+
+/** Set where a build's prize is paid (a QIE ID already checked with QIE). */
+export async function setBuildPayout(
+  store: DocStore,
+  eventId: string,
+  projectId: string,
+  payout: BuildPayout,
+) {
+  await store.update<BuildIndex>(buildsKey(eventId), (cur) => {
+    const items = { ...(cur?.items ?? {}) };
+    const was = items[projectId];
+    if (!was) throw new RuleError(404, "That project is not in the builds.");
+    items[projectId] = { ...was, payout };
+    return { items };
+  });
+  invalidateBuilds(store, eventId);
+}
+
+/** One build's link, or null when the project was not added. */
+export async function readBuildLink(
+  store: DocStore,
+  eventId: string,
+  projectId: string,
+): Promise<FeaturedBuildLink | null> {
+  return (await store.get<BuildIndex>(buildsKey(eventId)))?.items[projectId] ?? null;
 }
 
 /** Admins set a build's status (SUBMITTED clears it). */

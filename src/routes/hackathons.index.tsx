@@ -23,7 +23,7 @@ import { useHackathons } from "@/lib/hackathons/client";
 import { SignInHint } from "@/components/hackathons/SignIn";
 import type { EventKind, Phase } from "@/lib/hackathons/model";
 import { carryParams, carrySearch, type Carry } from "@/lib/hackathons/carry";
-import { FEATURED_HACKATHONS, featuredPhase } from "@/lib/hackathons/featured";
+import { FEATURED_HACKATHONS, featuredDeadline, featuredPhase } from "@/lib/hackathons/featured";
 import { truncateAddress } from "@/lib/wallet";
 import { cn } from "@/lib/utils";
 import { Loading } from "@/components/shared/Loading";
@@ -31,9 +31,8 @@ import { DialogPanel } from "@/components/shared/Dialog";
 
 // DevStation Hackathons' home (hackathon.devstation.online): every hackathon
 // and bounty, like Devpost's and DoraHacks' lists. Featured events on top,
-// then search, filters and sort beside the results. QIE Hackathon 3.0 and
-// other events run elsewhere are listed with the rest and open their own
-// pages.
+// then search, filters and sort beside the results. QIE's hackathons
+// (featured.ts) are listed with the rest and open their own pages.
 //
 // Opened from a deploy screen ("Submit to a hackathon"), it carries the
 // contract along and each open event offers "Submit here" with it filled in.
@@ -117,8 +116,10 @@ function useRows(): { rows: Row[]; loading: boolean; error: string | null; canCr
       host: h.organiser.name,
       phase: featuredPhase(h, now),
       startsAt: Date.parse(h.dates.registrationOpens),
-      deadline: Date.parse(h.dates.submissionDeadline),
-      prize: `${h.prizePool.total} ${h.prizePool.currency}`,
+      deadline: featuredDeadline(h),
+      prize: h.prizePool.total
+        ? `${h.prizePool.total} ${h.prizePool.currency}`
+        : `In ${h.prizePool.currency}`,
       // Registration is on the organiser's site: shown only when they gave a number.
       participants: h.participants ?? null,
       entries: null,
@@ -195,7 +196,12 @@ function Browse() {
   const count = (f: (r: Row) => boolean) => rows.filter(f).length;
   const featured = rows
     .filter((r) => r.external || r.phase === "open")
-    .sort((a, b) => Number(b.external) - Number(a.external) || a.deadline - b.deadline)
+    .sort(
+      (a, b) =>
+        Number(b.external) - Number(a.external) ||
+        Number(a.phase === "ended") - Number(b.phase === "ended") ||
+        a.deadline - b.deadline,
+    )
     .slice(0, 3);
   const activeFilters = statuses.length + kinds.length + nets.length;
   const toggle = <T,>(list: T[], v: T, set: (x: T[]) => void) =>
@@ -697,13 +703,17 @@ function ResultRow({ r, carrying }: { r: Row; carrying: Carry | null }) {
                 {upcoming ? "Opens" : r.phase === "open" ? "Closes" : "Closed"}
               </dt>
               <dd className="mt-0.5 font-medium text-foreground">
-                {day(upcoming ? r.startsAt : r.deadline)}
+                {!upcoming && !Number.isFinite(r.deadline)
+                  ? "To be announced"
+                  : day(upcoming ? r.startsAt : r.deadline)}
               </dd>
-              {r.phase !== "ended" && r.phase !== "judging" && (
-                <dd className="text-xs text-meta">
-                  {relative(upcoming ? r.startsAt : r.deadline)}
-                </dd>
-              )}
+              {r.phase !== "ended" &&
+                r.phase !== "judging" &&
+                (upcoming || Number.isFinite(r.deadline)) && (
+                  <dd className="text-xs text-meta">
+                    {relative(upcoming ? r.startsAt : r.deadline)}
+                  </dd>
+                )}
             </div>
             {r.participants === null ? (
               <div>

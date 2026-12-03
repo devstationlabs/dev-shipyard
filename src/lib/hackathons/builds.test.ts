@@ -43,6 +43,8 @@ async function account(name: string) {
 }
 
 beforeAll(async () => {
+  // These tests run in 3.0's submission window, from before QIE closed it.
+  QIE_HACKATHON_3.closed = false;
   setSystemTime(new Date(DURING));
   process.env.SESSION_SECRET ??= "test-secret-for-hackathon-tests-0000000000000";
   process.env.HACKATHON_ORGANISERS = email("admin");
@@ -55,6 +57,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  QIE_HACKATHON_3.closed = true;
   setSystemTime();
 });
 
@@ -599,5 +602,131 @@ describe("project pages show a stranger only the builds that are public", () => 
     expect(events(await P("cai", undefined, `?id=${page}`))).not.toContain(EVENT);
     expect(await count(null)).toBe(0);
     await B("ana", { action: "detach", id: EVENT, projectId: page });
+  });
+});
+
+describe("QIE Hackathon 4: prizes only to a KYC-verified QIE ID", () => {
+  const H4 = "qie-hackathon-4";
+  const OPEN = Date.parse("2027-02-01T12:00:00Z");
+  const WALLET = "0x172083f7f31f82e4b57ba8acf9822c72bb35b174";
+  const B4 = (who: string | null, body?: unknown) =>
+    call(
+      builds,
+      body === undefined ? `/api/featured-builds?id=${H4}` : "/api/featured-builds",
+      who,
+      body,
+    );
+  let pid4 = "";
+  // QIE's KYC service, faked: only kyc.qie is verified; lapsed.qie stops
+  // passing once `lapsed` is set.
+  let lapsed = false;
+  let calls: string[] = [];
+
+  beforeAll(async () => {
+    const { setKycCheck } = await import("@/lib/qie/kyc.server");
+    setKycCheck(async (raw) => {
+      calls.push(raw);
+      const name = raw.trim().toLowerCase();
+      if (name === "kyc.qie" || (name === "lapsed.qie" && !lapsed))
+        return { ok: true, qieId: name, address: WALLET };
+      return { ok: false, message: `${name} has not completed KYC with QIE.` };
+    });
+    setSystemTime(new Date(OPEN));
+    // Months after the other tests: fresh sessions for a builder, a stranger
+    // and an admin.
+    for (const who of ["cai4", "dee4", "admin4"]) await account(who);
+    process.env.HACKATHON_ORGANISERS = `${email("admin")},${email("admin4")}`;
+    pid4 = await project("cai4", `H4 build ${T}`);
+  });
+
+  afterAll(async () => {
+    const { setKycCheck } = await import("@/lib/qie/kyc.server");
+    setKycCheck(null);
+    process.env.HACKATHON_ORGANISERS = email("admin");
+    setSystemTime(new Date(DURING));
+  });
+
+  it("does not take builds before 15 January 2027", async () => {
+    setSystemTime(new Date("2027-01-10T12:00:00Z"));
+    const r = await B4("cai4", {
+      action: "attach",
+      id: H4,
+      projectId: pid4,
+      payoutQieId: "kyc.qie",
+    });
+    expect(r.status).toBe(409);
+    setSystemTime(new Date(OPEN));
+  });
+
+  it("refuses a build with no payout QIE ID, a wallet address, or a name without KYC", async () => {
+    for (const payoutQieId of [undefined, "", WALLET, "nokyc.qie"]) {
+      const r = await B4("cai4", { action: "attach", id: H4, projectId: pid4, payoutQieId });
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(r.status).toBeLessThan(500);
+    }
+    expect((await B4("cai4")).body.mine).toEqual([]);
+  });
+
+  it("adds it with a verified QIE ID, shown to the team and admins only", async () => {
+    calls = [];
+    const r = await B4("cai4", {
+      action: "attach",
+      id: H4,
+      projectId: pid4,
+      payoutQieId: " KYC.qie ",
+    });
+    expect(r.status).toBe(200);
+    expect(calls).toEqual(["KYC.qie"]);
+    expect(r.body.mine[0].payout).toMatchObject({ qieId: "kyc.qie", address: WALLET });
+    const admin = await B4("admin4");
+    expect(admin.body.builds[0].payout.qieId).toBe("kyc.qie");
+    // Public once shortlisted, but never with where the prize goes.
+    expect((await B4("admin4", { action: "visibility", id: H4, public: true })).status).toBe(200);
+    expect(
+      (await B4("admin4", { action: "status", id: H4, projectId: pid4, status: "shortlisted" }))
+        .status,
+    ).toBe(200);
+    const pub = await B4(null);
+    expect(pub.body.builds).toHaveLength(1);
+    expect(pub.body.builds[0].payout).toBeUndefined();
+    const other = await B4("dee4");
+    expect(other.body.builds[0].payout).toBeUndefined();
+  });
+
+  it("lets only the team change it, and only to another verified QIE ID", async () => {
+    const body = { action: "payout-id", id: H4, projectId: pid4, payoutQieId: "lapsed.qie" };
+    expect((await B4("dee4", body)).status).toBe(403);
+    expect((await B4("cai4", { ...body, payoutQieId: "nokyc.qie" })).status).toBe(422);
+    const ok = await B4("cai4", body);
+    expect(ok.status).toBe(200);
+    expect(ok.body.mine[0].payout.qieId).toBe("lapsed.qie");
+  });
+
+  it("re-checks KYC before a build can win", async () => {
+    lapsed = true;
+    const refused = await B4("admin4", {
+      action: "status",
+      id: H4,
+      projectId: pid4,
+      status: "winner",
+    });
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toContain("lapsed.qie");
+    expect(
+      (await B4("cai4", { action: "payout-id", id: H4, projectId: pid4, payoutQieId: "kyc.qie" }))
+        .status,
+    ).toBe(200);
+    const won = await B4("admin4", { action: "status", id: H4, projectId: pid4, status: "winner" });
+    expect(won.status).toBe(200);
+    // A winner's payout QIE ID is fixed.
+    expect(
+      (await B4("cai4", { action: "payout-id", id: H4, projectId: pid4, payoutQieId: "kyc.qie" }))
+        .status,
+    ).toBe(409);
+  });
+
+  it("never records or sends a payout itself", async () => {
+    const r = await B4("admin4", { action: "payout", id: H4, projectId: pid4 });
+    expect(r.status).toBe(400);
   });
 });

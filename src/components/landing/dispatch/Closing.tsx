@@ -4,6 +4,7 @@ import { DEFAULT_CHAIN } from "@/lib/chains";
 import { CODING_AGENT_URL, consoleHref, docsHref } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
 import { BevelButton, Kicker } from "./primitives";
+import { SOURCE_REPO_URL } from "@/lib/source-repo";
 
 // The template's closing call to action (concentric arcs, link columns) and
 // its full-bleed accent band with the giant wordmark, in DevStation amber.
@@ -135,7 +136,7 @@ export function WordmarkFooter() {
           </span>
           <span className="flex items-center gap-5">
             <a
-              href="https://github.com/devstationlabs/dev-shipyard"
+              href={SOURCE_REPO_URL}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-1.5 hover:opacity-75"

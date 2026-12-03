@@ -11,8 +11,12 @@ set -eu
 #
 # POSIX sh on purpose: this runs before anything is installed, and assuming
 # bash is how an installer fails on Alpine and on a fresh macOS.
+#
+# Served by the app at /install.sh (routes/install[.]sh.ts), which fills in the
+# repository from src/lib/source-repo.ts, so it always names the same
+# repository as every other link.
 
-REPO="${DEVSTATION_REPO:-devstationlabs/dev-shipyard}"
+REPO="${DEVSTATION_REPO:-__SOURCE_REPO__}"
 VERSION="${DEVSTATION_VERSION:-latest}"
 INSTALL_DIR="${DEVSTATION_INSTALL_DIR:-$HOME/.devstation/bin}"
 # Set to a directory or file:// URL to install from a local build instead.
@@ -114,7 +118,10 @@ main() {
     # which is the classic way an installer produces "cannot execute".
     curl -fsSL "$url" -o "$tmp/devstation" ||
       die "could not download $url
-Check that a release exists at https://github.com/$REPO/releases"
+No published release was found at https://github.com/$REPO/releases
+(the repository must be public and have a release with the $target binary).
+Nothing was installed. To install from another repository, set
+DEVSTATION_REPO=owner/name; to install a local build, set DEVSTATION_SOURCE."
 
     verify_checksum "$tmp/devstation" "$target" "${url%/*}/SHA256SUMS"
   fi

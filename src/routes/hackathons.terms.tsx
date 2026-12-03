@@ -41,9 +41,17 @@ function Terms() {
       <h2 className="mt-6 text-lg font-semibold">Hackathons</h2>
       <p className="mt-2">
         Each hackathon's organiser sets its rules, judging and prizes and is responsible for paying
-        them. Hackathons listed from another platform (marked with their organiser, such as QIE
-        Hackathon 3.0 by QIE Blockchain) are run entirely by that organiser on their own site:
+        them. DevStation never sends prizes and makes no automatic payouts. Hackathons listed from
+        another platform (marked with their organiser) are run by that organiser on their own site:
         register and submit there, under their terms.
+      </p>
+      <p className="mt-2">
+        QIE Hackathon 4 is run by QIE Blockchain and entered here. Its prizes are paid in USDT by
+        QIE only to a QIE ID (.qie) whose owner has completed KYC with QIE. When you add a project
+        to it, the QIE ID you give is sent to QIE's public verification service to check its KYC
+        status and is resolved on QIE Mainnet; DevStation stores the QIE ID, the wallet it resolves
+        to and when it was checked, and shows them only to your team and DevStation's hackathon
+        admins.
       </p>
       <p className="mt-2">
         Submit only work you and your team made and have the right to share. Organisers may

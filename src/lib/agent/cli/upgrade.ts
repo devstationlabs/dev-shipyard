@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { VERSION } from "./args";
 import type { CommandContext, Terminal } from "./commands";
 import type { Choice } from "./picker";
+import { SOURCE_REPO } from "../../source-repo";
 
 // Keeping the CLI current, the way `claude update` does.
 //
@@ -15,7 +16,7 @@ import type { Choice } from "./picker";
 // request in front of the first prompt.
 
 export const PACKAGE = "@devstationlabs/cli";
-const REPO = "devstationlabs/dev-shipyard";
+const REPO = SOURCE_REPO;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type InstallMethod = "npm" | "binary" | "source";

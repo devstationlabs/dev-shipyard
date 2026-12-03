@@ -7,6 +7,7 @@ import { useTheme } from "@/lib/theme";
 import { consoleHref, siteHref } from "@/lib/site-hosts";
 import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
 import { DialogPanel } from "@/components/shared/Dialog";
+import { SOURCE_REPO_URL } from "@/lib/source-repo";
 
 // The documentation site. In production it is docs.devstation.online, with its
 // own header, navigation and search, and no console chrome around it.
@@ -155,7 +156,7 @@ function DocsHeader({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => 
             CLI
           </Link>
           <a
-            href="https://github.com/devstationlabs/dev-shipyard"
+            href={SOURCE_REPO_URL}
             target="_blank"
             rel="noreferrer"
             className="hover:text-foreground"
@@ -407,7 +408,7 @@ function DocsFooter() {
           Install the CLI
         </Link>
         <a
-          href="https://github.com/devstationlabs/dev-shipyard"
+          href={SOURCE_REPO_URL}
           target="_blank"
           rel="noreferrer"
           className="hover:text-foreground"

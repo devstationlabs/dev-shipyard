@@ -44,6 +44,8 @@ async function account(name: string) {
 
 const realInfo = console.info;
 beforeAll(async () => {
+  // These tests run in 3.0's submission window, from before QIE closed it.
+  QIE_HACKATHON_3.closed = false;
   setSystemTime(new Date(DURING));
   // Mail is logged, not sent, in tests: keep it out of the output.
   console.info = (...args: unknown[]) => {
@@ -62,6 +64,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  QIE_HACKATHON_3.closed = true;
   setSystemTime();
   console.info = realInfo;
 });
