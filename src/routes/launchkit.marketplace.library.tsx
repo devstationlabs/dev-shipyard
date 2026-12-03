@@ -6,7 +6,7 @@ import { useLibrary } from "@/hooks/useMarketplace";
 import { marketItem } from "@/components/marketplace/catalog";
 import { isListed } from "@/lib/marketplace/library";
 import { networkFullName } from "@/lib/marketplace/networks";
-import { EmptyState, ListingListHeader, ListingRow, MarketNav } from "@/components/marketplace/ui";
+import { EmptyState, ListingRow, MarketNav } from "@/components/marketplace/ui";
 import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/launchkit/marketplace/library")({
@@ -29,12 +29,12 @@ function LibraryPage() {
 
   return (
     <div>
+      <MarketNav active="library" />
       <PageHeader
         breadcrumb={["DevStation", "Marketplace", "Library"]}
         title="Your library"
         subtitle="What this wallet has bought"
       />
-      <MarketNav active="library" />
       <div className="space-y-4 px-5 py-6 sm:px-8 lg:px-12">
         {library.address && library.failed.length > 0 && (
           <div
@@ -74,18 +74,15 @@ function LibraryPage() {
             }
           />
         ) : owned.length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-surface">
-            <ListingListHeader />
-            <div className="divide-y divide-border">
-              {owned.map(({ item, listed }) => (
-                <ListingRow
-                  key={item.id}
-                  item={item}
-                  action="Open"
-                  badge={listed ? undefined : "No longer listed"}
-                />
-              ))}
-            </div>
+          <div className="space-y-2.5">
+            {owned.map(({ item, listed }) => (
+              <ListingRow
+                key={item.id}
+                item={item}
+                action="Open"
+                badge={listed ? undefined : "No longer listed"}
+              />
+            ))}
           </div>
         ) : null}
       </div>

@@ -12,6 +12,7 @@ import {
   Rocket,
   ShoppingBag,
   Star,
+  Store,
   Wand2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -28,37 +29,49 @@ import { useMarketDescription } from "@/hooks/useMarketplace";
 import type { CatalogItem } from "./catalog";
 import { BuilderName } from "@/components/builder/BuilderName";
 
-// The marketplace's building blocks. Kept to the app's own tokens (amber
-// primary, mono type, surface and border) so the store reads as part of
-// DevStation rather than a page borrowed from somewhere else.
+// The marketplace's building blocks. The browse page's layout follows the
+// ToolStack directory template (framer.com/marketplace), drawn in the app's
+// own tokens (amber primary, surface and border) so the store still reads as
+// part of DevStation.
 
 export const KIND_STYLE: Record<
   ListingKind,
-  { icon: ComponentType<{ className?: string }>; tone: string; ring: string; glow: string }
+  {
+    icon: ComponentType<{ className?: string }>;
+    tone: string;
+    ring: string;
+    glow: string;
+    /** The solid icon tile's gradient. */
+    tile: string;
+  }
 > = {
   template: {
     icon: FileCode2,
     tone: "text-primary",
     ring: "border-primary/40 bg-primary/10",
     glow: "from-primary/15",
+    tile: "from-primary to-primary-hover",
   },
   app: {
     icon: AppWindow,
     tone: "text-info",
     ring: "border-info/40 bg-info/10",
     glow: "from-info/15",
+    tile: "from-sky-500 to-blue-600",
   },
   skill: {
     icon: Wand2,
     tone: "text-success",
     ring: "border-success/40 bg-success/10",
     glow: "from-success/15",
+    tile: "from-emerald-500 to-green-600",
   },
   "ui-kit": {
     icon: LayoutTemplate,
-    tone: "text-warning",
-    ring: "border-warning/40 bg-warning/10",
-    glow: "from-warning/15",
+    tone: "text-violet-400",
+    ring: "border-violet-400/40 bg-violet-400/10",
+    glow: "from-violet-400/15",
+    tile: "from-violet-500 to-indigo-600",
   },
 };
 
@@ -153,87 +166,199 @@ function useDescription(item: CatalogItem): string {
   return item.description || data || kindInfo(item.kind).blurb;
 }
 
+// --- listings, after the ToolStack directory template ---------------------------
+//
+// A listing reads like an entry in a well-kept directory: a coloured icon
+// tile, the name with one line under it (what it is, who made it), a short
+// description, then a footer with its category and price. Cards in a grid,
+// rows in a list; both open the listing's page, where buying happens.
+
+/** Listed this recently, a listing carries a "New" pill. */
+const NEW_FOR_MS = 14 * 24 * 60 * 60 * 1000;
+
+function isNewListing(item: Pick<CatalogItem, "createdAt">, now = Date.now()): boolean {
+  return item.createdAt > 0 && now - item.createdAt < NEW_FOR_MS;
+}
+
+/** The listing's icon on a solid tile in its kind's colour. */
+export function ListingIcon({
+  kind,
+  size = "md",
+  className,
+}: {
+  kind: ListingKind;
+  size?: "sm" | "md" | "lg";
+  className?: string;
+}) {
+  const style = KIND_STYLE[kind];
+  const Icon = style.icon;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center bg-gradient-to-br text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]",
+        style.tile,
+        size === "sm" && "h-9 w-9 rounded-[9px]",
+        size === "md" && "h-11 w-11 rounded-[11px]",
+        size === "lg" && "h-12 w-12 rounded-[12px]",
+        className,
+      )}
+    >
+      <Icon className={size === "sm" ? "h-[18px] w-[18px]" : "h-[22px] w-[22px]"} />
+    </span>
+  );
+}
+
+/** A small rounded label: a category, a network. */
+export function Pill({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface-2/70 px-2.5 py-[3px] text-[11.5px] text-muted-foreground",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Mainnet or Testnet as a dot in a pill; a built-in deploys to either. */
+function NetworkPill({ chainId }: { chainId: number | null }) {
+  const name = networkShortName(chainId);
+  return (
+    <Pill>
+      {name ? (
+        <span
+          aria-hidden
+          className={cn(
+            "h-1.5 w-1.5 rounded-full",
+            chainId === qieMainnet.id ? "bg-success" : "bg-warning",
+          )}
+        />
+      ) : (
+        <Globe className="h-3 w-3" aria-hidden />
+      )}
+      {name ?? "Any network"}
+    </Pill>
+  );
+}
+
+/** The price as coloured text: free in green, paid in the accent. */
+export function PriceText({
+  item,
+  className,
+}: {
+  item: Pick<CatalogItem, "price" | "currency" | "model">;
+  className?: string;
+}) {
+  const free = item.price === 0n;
+  return (
+    <span
+      className={cn(
+        "whitespace-nowrap text-[14px] font-medium tabular-nums",
+        free ? "text-success" : "text-primary",
+        className,
+      )}
+    >
+      {formatPrice(item.price, item.currency)}
+      {!free && item.model === "per-deploy" && (
+        <span className="ml-1 text-[12px] font-normal opacity-75">/ deploy</span>
+      )}
+    </span>
+  );
+}
+
+/** "Contract template · by DevStation", the line under a listing's name. */
+function Byline({ item }: { item: CatalogItem }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-[12.5px] text-muted-foreground">
+      <span className="shrink-0">{kindInfo(item.kind).singular}</span>
+      {(item.official || item.creator) && <span aria-hidden>·</span>}
+      {item.official ? (
+        <span className="inline-flex min-w-0 items-center gap-1 text-success">
+          <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden />
+          <span className="truncate">DevStation</span>
+        </span>
+      ) : item.creator ? (
+        <span className="min-w-0 truncate">
+          <BuilderName address={item.creator} link={false} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Sales, deploys and clones, each left out while it is zero. */
+function Counts({ item, className }: { item: CatalogItem; className?: string }) {
+  return (
+    <span className={cn("flex items-center gap-2.5 text-[12px] text-meta", className)}>
+      {item.price > 0n && <Stat icon={ShoppingBag} value={item.sales} label="sold" />}
+      {item.kind === "template" && <Stat icon={Rocket} value={item.deploys} label="deploys" />}
+      {item.source === "market" && <Stat icon={Heart} value={item.tips} label="tips" />}
+      <Stat icon={Copy} value={item.clones + item.downloads} label="clones and downloads" />
+    </span>
+  );
+}
+
+function FeaturedMark() {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2 py-[3px] text-[11px] font-medium text-primary"
+      title="Featured"
+    >
+      <Star className="h-3 w-3 fill-current" aria-hidden /> Featured
+    </span>
+  );
+}
+
+function NewMark() {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full border border-primary/40 bg-primary/10 px-2 py-[2px] text-[11px] text-primary">
+      New
+    </span>
+  );
+}
+
+/** A listing as a card: the grid layout, and the "Popular" section. */
 export function ListingCard({ item }: { item: CatalogItem }) {
-  const style = KIND_STYLE[item.kind];
   const description = useDescription(item);
   return (
     <Link
       to="/launchkit/marketplace/$listingId"
       params={{ listingId: item.id }}
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-lg border bg-surface p-3 transition",
-        "hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-[0_8px_30px_-12px] hover:shadow-primary/30",
-        item.featured ? "border-primary/40" : "border-border",
+        "group flex h-full flex-col rounded-[14px] border bg-surface p-5 transition duration-200",
+        "hover:-translate-y-0.5 hover:border-primary/45 hover:bg-surface-2/50 hover:shadow-[0_18px_40px_-24px] hover:shadow-primary/40",
+        item.featured ? "border-primary/35" : "border-border",
       )}
     >
-      <div
-        className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b to-transparent opacity-0 transition group-hover:opacity-100",
-          style.glow,
-        )}
-      />
-      <div className="relative flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
-          <KindBadge kind={item.kind} />
-          {item.source !== "builtin" && <NetworkBadge chainId={item.chainId} />}
+      <div className="flex items-start gap-3">
+        <ListingIcon kind={item.kind} />
+        <div className="min-w-0 flex-1 pt-0.5">
+          <h3 className="truncate text-[15.5px] font-semibold leading-tight text-foreground transition group-hover:text-primary">
+            {item.name}
+          </h3>
+          <div className="mt-1">
+            <Byline item={item} />
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          {item.featured && (
-            <span className="inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[10.5px] font-bold uppercase text-primary-foreground">
-              <Star className="h-3 w-3" /> Featured
-            </span>
-          )}
-          {item.official && (
-            <span
-              className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase text-success"
-              title="Ships with DevStation. Not a third-party audit."
-            >
-              <BadgeCheck className="h-3 w-3" /> Official
-            </span>
-          )}
-        </div>
+        {item.featured ? <FeaturedMark /> : isNewListing(item) ? <NewMark /> : null}
       </div>
 
-      <h3 className="relative mt-2 line-clamp-1 font-mono text-sm font-bold text-foreground">
-        {item.name}
-      </h3>
       <p
-        className="relative mt-1 line-clamp-1 text-[11px] text-muted-foreground"
+        className="mb-4 mt-4 line-clamp-2 min-h-[2.75rem] text-[13.5px] leading-[1.6] text-muted-foreground"
         title={description}
       >
         {description}
       </p>
 
-      {item.tags.length > 0 && (
-        <div className="relative mt-2 flex flex-wrap gap-1">
-          {item.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground"
-            >
-              {tag}
-            </span>
-          ))}
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4">
+        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+          <Pill className="truncate">{item.category || kindInfo(item.kind).label}</Pill>
+          {item.source !== "builtin" && <NetworkPill chainId={item.chainId} />}
         </div>
-      )}
-
-      <div className="relative mt-auto flex items-center justify-between gap-2 border-t border-border pt-2 font-mono text-[10.5px] text-meta">
-        <span className="truncate">
-          {item.official ? (
-            "by DevStation"
-          ) : item.creator ? (
-            <span className="inline-flex min-w-0 items-center gap-1">
-              by <BuilderName address={item.creator} link={false} />
-            </span>
-          ) : null}
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {item.price > 0n && <Stat icon={ShoppingBag} value={item.sales} label="sold" />}
-          {item.kind === "template" && <Stat icon={Rocket} value={item.deploys} label="deploys" />}
-          {item.source === "market" && <Stat icon={Heart} value={item.tips} label="tips" />}
-          <Stat icon={Copy} value={item.clones + item.downloads} label="clones and downloads" />
-          <PriceTag item={item} />
-        </span>
+        <PriceText item={item} />
       </div>
     </Link>
   );
@@ -251,51 +376,15 @@ function Stat({
   // Nothing yet is shown as nothing, not as a 0.
   if (!value) return null;
   return (
-    <span className="inline-flex items-center gap-0.5" title={`${value} ${label}`}>
-      <Icon className="h-3 w-3" /> {value}
+    <span className="inline-flex items-center gap-1 tabular-nums" title={`${value} ${label}`}>
+      <Icon className="h-3 w-3" /> {value.toLocaleString("en-US")}
     </span>
   );
 }
 
-// --- list layout --------------------------------------------------------------
-//
-// The browse page's default: one row per listing, in a single bordered list,
-// with fixed columns on wide screens (creator, sales, deploys, price) so a
-// long list scans like a table. On a phone each row stacks: icon, name and
-// badges on top, then creator, price and the action on one line below.
-
-/** Column headings over the list, on screens wide enough for the columns. */
-export function ListingListHeader() {
-  return (
-    <div className="hidden items-center gap-4 border-b border-border bg-surface-2/40 px-4 py-2 font-mono text-[10.5px] uppercase tracking-wider text-meta lg:flex">
-      <span className="min-w-0 flex-1">Listing</span>
-      <span className="w-40 shrink-0">Creator</span>
-      <span className="w-14 shrink-0 text-right">Sales</span>
-      <span className="w-16 shrink-0 text-right">Deploys</span>
-      <span className="w-44 shrink-0 text-right">Price</span>
-    </div>
-  );
-}
-
-function CreatorText({ item, className }: { item: CatalogItem; className?: string }) {
-  if (item.official) {
-    return (
-      <span className={cn("inline-flex min-w-0 items-center gap-1 text-success", className)}>
-        <BadgeCheck className="h-3 w-3 shrink-0" />
-        <span className="truncate">DevStation</span>
-      </span>
-    );
-  }
-  if (!item.creator) return <span className={cn("text-meta", className)}>–</span>;
-  return (
-    <span className={cn("inline-flex min-w-0 items-center", className)}>
-      <BuilderName address={item.creator} link={false} avatar />
-    </span>
-  );
-}
-
-/** One listing as a row. The whole row opens the listing; buying happens on
- *  its page, which checks access and pays on the listing's own network. */
+/** One listing as a row: the list layout, "Recently listed" and the library.
+ *  On wide screens it runs across: icon and name, a "New" pill, the
+ *  description, category, network and price. On a phone it stacks. */
 export function ListingRow({
   item,
   action,
@@ -308,144 +397,68 @@ export function ListingRow({
   /** A note beside the name, e.g. "No longer listed" in the library. */
   badge?: string;
 }) {
-  const style = KIND_STYLE[item.kind];
-  const Icon = style.icon;
   const description = useDescription(item);
   const paid = item.price > 0n;
-  // A count that cannot apply (sales of something free, deploys of a skill
-  // that has never had one) is a dash, not a zero.
-  const sales = paid ? item.sales : null;
-  const deploys = item.kind === "template" || item.deploys > 0 ? item.deploys : null;
   return (
     <Link
       to="/launchkit/marketplace/$listingId"
       params={{ listingId: item.id }}
       className={cn(
-        "group relative flex flex-col gap-3 px-3 py-3 transition hover:bg-surface-2/60 sm:px-4 lg:flex-row lg:items-center lg:gap-4",
-        item.featured && "bg-primary/[0.03]",
+        "group flex flex-col gap-3 rounded-[14px] border bg-surface px-4 py-4 transition duration-200 sm:px-5 lg:flex-row lg:items-center lg:gap-5",
+        "hover:border-primary/45 hover:bg-surface-2/50",
+        item.featured ? "border-primary/35" : "border-border",
       )}
     >
-      {item.featured && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-primary" />}
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span
-          className={cn(
-            "flex h-10 w-10 shrink-0 items-center justify-center rounded-md border",
-            style.ring,
-          )}
-        >
-          <Icon className={cn("h-5 w-5", style.tone)} />
-        </span>
+      <div className="flex min-w-0 items-center gap-3 lg:w-72 lg:shrink-0">
+        <ListingIcon kind={item.kind} />
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 className="truncate font-mono text-sm font-bold text-foreground group-hover:text-primary">
-              {item.name}
-            </h3>
-            {badge && (
-              <span className="shrink-0 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
-                {badge}
-              </span>
-            )}
-            {item.featured && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-primary-foreground">
-                <Star className="h-2.5 w-2.5" /> Featured
-              </span>
-            )}
-          </div>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground" title={description}>
-            {description}
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <KindBadge kind={item.kind} />
-            <NetworkBadge chainId={item.chainId} />
-            {/* Columns take these over on wide screens. */}
-            <span className="flex items-center gap-2 font-mono text-[10.5px] text-meta lg:hidden">
-              {sales !== null && <Stat icon={ShoppingBag} value={sales} label="sold" />}
-              {deploys !== null && <Stat icon={Rocket} value={deploys} label="deploys" />}
-            </span>
+          <h3 className="truncate text-[15px] font-semibold leading-tight text-foreground transition group-hover:text-primary">
+            {item.name}
+          </h3>
+          <div className="mt-1">
+            <Byline item={item} />
           </div>
         </div>
+        {/* The price sits beside the name until the row is wide enough. */}
+        <PriceText item={item} className="lg:hidden" />
       </div>
 
-      <div className="hidden w-40 shrink-0 font-mono text-[11.5px] text-muted-foreground lg:block">
-        <CreatorText item={item} />
+      <div className="flex min-w-0 flex-1 items-start gap-3 lg:items-center">
+        <div className="flex shrink-0 items-center gap-1.5 empty:hidden">
+          {badge && <Pill>{badge}</Pill>}
+          {item.featured ? <FeaturedMark /> : isNewListing(item) ? <NewMark /> : null}
+        </div>
+        <p
+          className="line-clamp-2 min-w-0 text-[13.5px] leading-[1.55] text-muted-foreground lg:line-clamp-1"
+          title={description}
+        >
+          {description}
+        </p>
       </div>
-      <RowCount value={sales} label="sold" className="w-14" />
-      <RowCount value={deploys} label="deploys" className="w-16" />
 
-      <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5 lg:w-44 lg:shrink-0 lg:justify-end lg:border-0 lg:pt-0">
-        <CreatorText
-          item={item}
-          className="min-w-0 font-mono text-[11px] text-muted-foreground lg:hidden"
-        />
-        <div className="flex shrink-0 items-center gap-2">
-          <PriceTag item={item} />
+      <div className="flex items-center justify-between gap-3 lg:shrink-0 lg:justify-end lg:gap-4">
+        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+          <Pill className="hidden truncate sm:inline-flex">
+            {item.category || kindInfo(item.kind).label}
+          </Pill>
+          <NetworkPill chainId={item.chainId} />
+          <Counts item={item} className="ml-1 xl:ml-2" />
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <PriceText item={item} className="hidden lg:inline" />
           <span
             className={cn(
-              "inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-bold transition",
+              "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-medium transition",
               paid && !action
                 ? "bg-primary text-primary-foreground group-hover:bg-primary-hover"
-                : "border border-border text-foreground group-hover:border-primary group-hover:text-primary",
+                : "border border-border text-foreground group-hover:border-primary/60 group-hover:text-primary",
             )}
           >
             {action ?? (paid ? "Buy" : "View")}
-            <ArrowRight className="h-3 w-3" />
+            <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
           </span>
         </div>
       </div>
-    </Link>
-  );
-}
-
-function RowCount({
-  value,
-  label,
-  className,
-}: {
-  value: number | null;
-  label: string;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "hidden shrink-0 text-right font-mono text-xs tabular-nums lg:block",
-        value ? "text-foreground" : "text-meta",
-        className,
-      )}
-      title={value === null ? undefined : `${value} ${label}`}
-    >
-      {value === null ? "–" : value.toLocaleString("en-US")}
-    </span>
-  );
-}
-
-/** A featured listing, small enough to sit in a strip above the list. */
-export function FeaturedChip({ item }: { item: CatalogItem }) {
-  const style = KIND_STYLE[item.kind];
-  const Icon = style.icon;
-  return (
-    <Link
-      to="/launchkit/marketplace/$listingId"
-      params={{ listingId: item.id }}
-      className="group flex w-64 shrink-0 items-center gap-3 rounded-lg border border-primary/40 bg-surface p-2.5 transition hover:border-primary hover:bg-surface-2/60"
-    >
-      <span
-        className={cn(
-          "flex h-9 w-9 shrink-0 items-center justify-center rounded-md border",
-          style.ring,
-        )}
-      >
-        <Icon className={cn("h-4 w-4", style.tone)} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-mono text-xs font-bold text-foreground group-hover:text-primary">
-          {item.name}
-        </span>
-        <span className="mt-1 flex items-center gap-1.5">
-          <PriceTag item={item} className="px-1.5 text-[11px]" />
-          <NetworkBadge chainId={item.chainId} />
-        </span>
-      </span>
     </Link>
   );
 }
@@ -489,7 +502,8 @@ export function EmptyState({
   );
 }
 
-/** Tabs across the marketplace's own pages. */
+/** The marketplace's own bar, across its pages: where you are, its four
+ *  pages, and the way in for sellers. */
 export function MarketNav({ active }: { active: "browse" | "sell" | "creator" | "library" }) {
   const tabs = [
     { key: "browse", label: "Browse", to: "/launchkit/marketplace" },
@@ -498,21 +512,46 @@ export function MarketNav({ active }: { active: "browse" | "sell" | "creator" | 
     { key: "library", label: "Library", to: "/launchkit/marketplace/library" },
   ] as const;
   return (
-    <nav className="flex gap-1 overflow-x-auto border-b border-border px-5 sm:px-8 lg:px-12">
-      {tabs.map((tab) => (
+    <div className="px-4 pt-4 sm:px-8 sm:pt-5 lg:px-12">
+      <div className="flex items-center gap-2 rounded-[14px] border border-border bg-surface/70 p-1.5 pl-2 backdrop-blur sm:gap-4 sm:pl-3">
         <Link
-          key={tab.key}
-          to={tab.to}
-          className={cn(
-            "-mb-px shrink-0 border-b-2 px-3 py-2.5 font-mono text-xs transition",
-            active === tab.key
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
+          to="/launchkit/marketplace"
+          className="flex shrink-0 items-center gap-2 rounded-md text-[14.5px] font-semibold text-foreground"
         >
-          {tab.label}
+          <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-gradient-to-br from-primary to-primary-hover text-primary-foreground">
+            <Store className="h-4 w-4" aria-hidden />
+          </span>
+          <span className="hidden sm:inline">Marketplace</span>
         </Link>
-      ))}
-    </nav>
+        <nav
+          aria-label="Marketplace"
+          className="flex min-w-0 flex-1 justify-start gap-0.5 overflow-x-auto sm:justify-center"
+        >
+          {tabs.map((tab) => (
+            <Link
+              key={tab.key}
+              to={tab.to}
+              aria-current={active === tab.key ? "page" : undefined}
+              className={cn(
+                "shrink-0 rounded-full px-3 py-1.5 text-[13.5px] transition",
+                active === tab.key
+                  ? "bg-surface-2 text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+        {active !== "sell" && (
+          <Link
+            to="/launchkit/marketplace/sell"
+            className="hidden shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2/80 px-4 py-2 text-[13px] font-medium text-foreground transition hover:border-primary/60 hover:text-primary md:inline-flex"
+          >
+            Start selling <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        )}
+      </div>
+    </div>
   );
 }

@@ -211,12 +211,12 @@ function SellPage() {
 
   const header = (
     <>
+      <MarketNav active="sell" />
       <PageHeader
         breadcrumb={["DevStation", "Marketplace", "Sell"]}
         title="Sell"
         subtitle="Keep 95% of every sale"
       />
-      <MarketNav active="sell" />
     </>
   );
 

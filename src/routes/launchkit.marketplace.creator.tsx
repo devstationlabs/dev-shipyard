@@ -211,12 +211,12 @@ function NetworkSection({
 function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div>
+      <MarketNav active="creator" />
       <PageHeader
         breadcrumb={["DevStation", "Marketplace", "Earnings"]}
         title="Earnings"
         subtitle="Sales, payouts and listings"
       />
-      <MarketNav active="creator" />
       <div className="space-y-6 px-5 py-6 sm:px-8 lg:px-12">{children}</div>
     </div>
   );
