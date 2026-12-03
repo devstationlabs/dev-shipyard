@@ -80,13 +80,25 @@ const call = async (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return { status: res.status, body: (await res.json()) as any };
 };
-const B = (who: string | null, body?: unknown) =>
-  call(
+// Every test file shares one in-memory store, and others (notifications)
+// attach their own projects to the featured event, so this file looks only at
+// the builds of projects it made, whatever order the files run in.
+const ownProjects = new Set<string>();
+const B = async (who: string | null, body?: unknown) => {
+  const r = await call(
     builds,
     body === undefined ? `/api/featured-builds?id=${EVENT}` : "/api/featured-builds",
     who,
     body,
   );
+  if (Array.isArray(r.body?.builds)) {
+    const all = r.body.builds as Array<{ projectId?: string; id?: string }>;
+    const own = all.filter((b) => ownProjects.has(b.projectId ?? b.id ?? ""));
+    if (typeof r.body.count === "number") r.body.count -= all.length - own.length;
+    r.body.builds = own;
+  }
+  return r;
+};
 const P = (who: string | null, body?: unknown, q = "") =>
   call(projects, `/api/projects${q}`, who, body);
 const H = (who: string | null, body?: unknown, q = "") =>
@@ -104,6 +116,7 @@ async function project(who: string, title: string, publish = true): Promise<stri
     },
   });
   expect(r.status).toBe(200);
+  ownProjects.add(r.body.project.id as string);
   if (publish)
     expect(
       (await P(who, { action: "publish", id: r.body.project.id, published: true })).status,

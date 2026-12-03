@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   checkRateLimit,
   clientKeyFromRequest,
@@ -11,10 +11,14 @@ import {
 } from "@/lib/rateLimit.server";
 import { hashIp } from "@/lib/records/usage.server";
 
+// Test files share one process, and others leave buckets behind.
+beforeEach(() => resetRateLimitsForTests());
 afterEach(() => resetRateLimitsForTests());
 
 describe("the in-memory limiter's store", () => {
   test("a flood of per-client keys cannot flush a global bucket", () => {
+    // Synchronous from here, so nothing left by another file can land midway.
+    resetRateLimitsForTests();
     for (let i = 0; i < 3; i++) expect(checkRateLimit("ai:global", 3, 60_000)).toBe(true);
     expect(checkRateLimit("ai:global", 3, 60_000)).toBe(false);
     for (let i = 0; i < MAX_TRACKED_KEYS * 2; i++) checkRateLimit(`ai:ip:10.0.${i}`, 5, 60_000);
