@@ -15,6 +15,7 @@ import { mintTurnPass } from "@/lib/db/turn-token.server";
 import { recordTurn } from "@/lib/db/turns.server";
 import { bumpMetric, dbConfigured, select } from "@/lib/db/admin.server";
 import { publishSite, siteUrl, SITES_DOMAIN } from "@/lib/hosting/sites.server";
+import { recordAgentPublish } from "@/lib/coding-agent/showcase.server";
 import { waitForReach } from "@/lib/hosting/reach.server";
 import {
   addressRoom,
@@ -43,6 +44,7 @@ import {
   holdsClaim,
   openClaims,
   ownerOf,
+  emailOf,
   readCookie,
   withClaim,
 } from "@/lib/coding-agent/claims.server";
@@ -300,6 +302,9 @@ const bodySchema = z.discriminatedUnion("action", [
     id: z.string().min(1).max(80),
     slug: z.string().trim().toLowerCase().min(3).max(40),
     name: z.string().trim().max(120).default(""),
+    /** List it on DevStation's showcase. Left out, a republish keeps the
+     *  app's current choice. */
+    showcase: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("pull_request"),
@@ -784,6 +789,15 @@ export const Route = createFileRoute("/api/agent/workspace")({
           // On Netlify an app's address opens only once the site lists it.
           const address = await registerAgentHost(published.site.slug);
           if (!address.ok) console.error("agent publish: address not registered:", address.message);
+          // On DevStation's showcase and in the builder's apps, under the
+          // wallet or account the same email has (lib/coding-agent/showcase.server.ts).
+          await recordAgentPublish({
+            slug: published.site.slug,
+            name: published.site.name || data.name || published.site.slug,
+            account: owner,
+            email: emailOf(claimsOf(request)),
+            showcase: data.showcase,
+          });
           // Uploaded is not the same as reachable: open the address the way a
           // visitor would and say whether it shows this deploy.
           const reach = await waitForReach(`${published.site.slug}.${SITES_DOMAIN}`, {

@@ -33,6 +33,12 @@ export const RESERVED = new Set([
   "hackathons",
   "devclaw",
   "roots",
+  // DevStation's other products, each at its own path today and kept free
+  // for an address of its own.
+  "marketplace",
+  "showcase",
+  "agent",
+  "agents",
   "blog",
   "dashboard",
   "status",

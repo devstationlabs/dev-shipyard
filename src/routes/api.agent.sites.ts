@@ -1,7 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { dbConfigured, select } from "@/lib/db/admin.server";
-import { fail, requestOwner } from "@/lib/db/request.server";
+import { fail, requestEmail, requestOwner } from "@/lib/db/request.server";
+import {
+  agentShowcaseRecords,
+  recordAgentUnpublish,
+  setAgentShowcase,
+} from "@/lib/coding-agent/showcase.server";
 import { hostFor } from "@/lib/hosting/dns-check.server";
 import {
   SITES_DOMAIN,
@@ -35,6 +40,7 @@ import { checkRateLimit } from "@/lib/rateLimit.server";
 // POST {action: "check_domain"} has its DNS been set up yet
 // POST {action: "remove_domain"}
 // POST {action: "unpublish"}    take a site down
+// POST {action: "showcase"}     list it on DevStation's showcase, or not
 // POST {action: "reach"}        can the site be opened at its address (or its
 //                               own domain) right now, and if not, why
 
@@ -52,6 +58,12 @@ const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("check_domain"), siteId: z.string().uuid() }),
   z.object({ action: z.literal("remove_domain"), siteId: z.string().uuid() }),
   z.object({ action: z.literal("unpublish"), siteId: z.string().uuid() }),
+  z.object({
+    action: z.literal("showcase"),
+    siteId: z.string().uuid(),
+    show: z.boolean(),
+    tagline: z.string().max(200).optional(),
+  }),
   z.object({
     action: z.literal("reach"),
     siteId: z.string().uuid(),
@@ -85,12 +97,19 @@ export const Route = createFileRoute("/api/agent/sites")({
         }`;
         try {
           const rows = await select<Site>("sites", `${filter}&select=*&order=updated_at.desc`);
+          const listed = await agentShowcaseRecords(owner, requestEmail(request)).catch(
+            () => ({}) as Awaited<ReturnType<typeof agentShowcaseRecords>>,
+          );
           return Response.json(
             {
               ok: true,
               sitesDomain: SITES_DOMAIN,
               customDomains: customDomainsEnabled(),
-              sites: rows.map(view),
+              sites: rows.map((s) => ({
+                ...view(s),
+                showcase: listed[s.slug]?.showcase ?? false,
+                tagline: listed[s.slug]?.tagline ?? null,
+              })),
             },
             { headers: { "cache-control": "no-store" } },
           );
@@ -154,7 +173,43 @@ export const Route = createFileRoute("/api/agent/sites")({
           if (data.action === "unpublish") {
             await unpublishSite(site);
             await releaseAgentHost(site.slug);
+            await recordAgentUnpublish(site.slug, owner, requestEmail(request));
             return Response.json({ ok: true });
+          }
+
+          if (data.action === "showcase") {
+            let result = await setAgentShowcase(
+              site.slug,
+              owner,
+              requestEmail(request),
+              data.show,
+              data.tagline,
+            );
+            if (result === "not_found") {
+              // Published before apps were recorded here: record it now.
+              const { recordAgentPublish } = await import("@/lib/coding-agent/showcase.server");
+              await recordAgentPublish({
+                slug: site.slug,
+                name: site.name || site.slug,
+                account: owner,
+                email: requestEmail(request),
+                showcase: data.show,
+              });
+              result = await setAgentShowcase(
+                site.slug,
+                owner,
+                requestEmail(request),
+                data.show,
+                data.tagline,
+              );
+            }
+            if (result === "unavailable") {
+              return fail("unavailable", "The showcase cannot be reached just now.", 503);
+            }
+            if (result !== "ok") {
+              return fail("not_found", "This app could not be listed. Publish it again.", 409);
+            }
+            return Response.json({ ok: true, showcase: data.show });
           }
 
           if (data.action === "reach") {

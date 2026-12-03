@@ -25,6 +25,15 @@ export interface PublishedApp {
   showcase: boolean;
   /** One line the owner wrote for the showcase. */
   tagline?: string;
+  /** Published by the Coding Agent (/agent) rather than the console. */
+  via?: "agent";
+  /** The owner is a DevStation account id (accountAddress of its email), not
+   *  a wallet: an agent builder who has not linked one. Not counted on the
+   *  wallet leaderboard. */
+  account?: true;
+  /** The builder's DevStation name, shown in place of a wallet's name when
+   *  `account` is set. */
+  builder?: string;
 }
 
 interface AppsDoc {
@@ -68,17 +77,31 @@ async function withRetry(what: string, work: () => Promise<unknown>): Promise<vo
 /** Pure: insert or refresh one publish. */
 export function upsertApp(
   doc: AppsDoc | null,
-  app: Omit<PublishedApp, "showcase" | "publishedAt" | "updatedAt">,
+  app: Omit<PublishedApp, "showcase" | "publishedAt" | "updatedAt"> & {
+    showcase?: boolean;
+    /** Earlier owners of the same person (an agent builder's account id,
+     *  before they linked a wallet), whose record this one takes over. */
+    formerOwners?: string[];
+  },
   now: number,
 ): AppsDoc {
   const apps = (doc?.apps ?? []).filter(isHostedRecord);
+  const { showcase, formerOwners, ...rest } = app;
   const i = apps.findIndex((a) => a.siteId === app.siteId);
   if (i >= 0) {
     // Only the wallet that first published a site can refresh its record.
-    if (apps[i].owner !== app.owner) return { apps };
-    apps[i] = { ...apps[i], url: app.url, name: app.name, updatedAt: now };
+    const same = apps[i].owner === app.owner || !!formerOwners?.includes(apps[i].owner);
+    if (!same) return { apps };
+    const { account: _a, builder: _b, ...kept } = apps[i];
+    apps[i] = {
+      ...kept,
+      ...rest,
+      showcase: showcase ?? apps[i].showcase,
+      publishedAt: apps[i].publishedAt,
+      updatedAt: now,
+    };
   } else {
-    apps.push({ ...app, publishedAt: now, updatedAt: now, showcase: false });
+    apps.push({ ...rest, publishedAt: now, updatedAt: now, showcase: showcase ?? false });
   }
   if (apps.length > MAX_APPS) {
     apps.sort((a, b) => Number(b.showcase) - Number(a.showcase) || b.updatedAt - a.updatedAt);
@@ -93,6 +116,12 @@ export async function recordPublished(input: {
   name: string;
   owner: string;
   hosted: "devstation";
+  /** Coding Agent publishes only: see PublishedApp. */
+  via?: "agent";
+  account?: boolean;
+  builder?: string;
+  showcase?: boolean;
+  formerOwners?: string[];
 }): Promise<void> {
   const owner = input.owner.toLowerCase();
   if (!input.url || !SITE_ID.test(input.siteId) || !ADDRESS.test(owner)) return;
@@ -111,6 +140,15 @@ export async function recordPublished(input: {
           name: input.name.slice(0, 80) || "App",
           owner,
           hosted: input.hosted,
+          ...(input.via ? { via: input.via } : {}),
+          ...(input.account ? { account: true as const } : {}),
+          ...(input.account && input.builder?.trim()
+            ? { builder: input.builder.trim().slice(0, 40) }
+            : {}),
+          ...(input.showcase === undefined ? {} : { showcase: input.showcase }),
+          ...(input.formerOwners?.length
+            ? { formerOwners: input.formerOwners.map((o) => o.toLowerCase()) }
+            : {}),
         },
         Date.now(),
       ),
@@ -157,6 +195,17 @@ const SITE_PREFIX = "site-";
 export const LIVENESS_SAMPLE = 10;
 let liveCache: { at: number; apps: PublishedApp[] } | null = null;
 
+/** Whether the Coding Agent's hosting holds a site by this name: true when
+ *  it does or the lookup failed, false only when it answered none. */
+async function agentSiteHeld(slug: string): Promise<boolean> {
+  try {
+    const { agentSiteOwner } = await import("@/lib/hosting/sites.server");
+    return (await agentSiteOwner(slug)) !== null;
+  } catch {
+    return true;
+  }
+}
+
 /** Up to `n` items picked at random. */
 function sample<T>(items: T[], n: number): T[] {
   if (items.length <= n) return items;
@@ -185,10 +234,18 @@ async function allApps(): Promise<PublishedApp[] | null> {
         const site = await readSite(sites, a.siteId.slice(SITE_PREFIX.length)).catch(
           () => undefined,
         );
-        if (site === null || (site && site.owner.toLowerCase() !== a.owner)) {
+        if (site && site.owner.toLowerCase() !== a.owner) {
           gone.add(a.siteId);
           await recordUnpublished(a.siteId, a.owner);
+          return;
         }
+        if (site !== null) return;
+        // Not in the console's store: it may be a Coding Agent app, kept in
+        // the agent's own hosting (lib/hosting). Dropped only when that store
+        // answers that there is no such site; a failed lookup keeps it.
+        if (await agentSiteHeld(a.siteId.slice(SITE_PREFIX.length))) return;
+        gone.add(a.siteId);
+        await recordUnpublished(a.siteId, a.owner);
       }),
     );
   }
@@ -212,6 +269,8 @@ export async function publishedCounts(window?: {
   if (!apps) return null;
   const counts: Record<string, number> = {};
   for (const a of apps) {
+    // An account id is not a wallet: nothing the wallet leaderboard can show.
+    if (a.account) continue;
     if (window?.since !== undefined && a.publishedAt < window.since) continue;
     if (window?.until !== undefined && a.publishedAt >= window.until) continue;
     counts[a.owner] = (counts[a.owner] ?? 0) + 1;
@@ -227,6 +286,10 @@ export interface ShowcaseApp {
   owner: string;
   tagline?: string;
   updatedAt: number;
+  /** Set when `owner` is a DevStation account rather than a wallet: the
+   *  builder's name to show (empty when they have none). */
+  builder?: string;
+  via?: "agent";
 }
 
 export async function showcaseApps(limit = 120): Promise<ShowcaseApp[] | null> {
@@ -236,13 +299,15 @@ export async function showcaseApps(limit = 120): Promise<ShowcaseApp[] | null> {
     .filter((a) => a.showcase)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, limit)
-    .map(({ siteId, url, name, owner, tagline, updatedAt }) => ({
+    .map(({ siteId, url, name, owner, tagline, updatedAt, account, builder, via }) => ({
       siteId,
       url,
       name,
       owner,
       tagline,
       updatedAt,
+      ...(account ? { builder: builder ?? "" } : {}),
+      ...(via ? { via } : {}),
     }));
 }
 

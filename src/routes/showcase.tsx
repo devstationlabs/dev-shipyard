@@ -220,8 +220,14 @@ function AppCard({ app }: { app: ShowcaseApp }) {
         />
       </div>
       {/* Above the card's link, so the builder opens their own page. */}
-      <div className="relative z-10 mt-2 hidden w-fit text-xs text-muted-foreground sm:block">
-        <BuilderName address={app.owner} avatar className="hover:text-primary" />
+      <div className="relative z-10 mt-2 hidden w-fit items-center text-xs text-muted-foreground sm:flex">
+        {app.builder !== undefined ? (
+          // An account, not a wallet: there is no builder page to open.
+          <span className="truncate">{app.builder || "DevStation builder"}</span>
+        ) : (
+          <BuilderName address={app.owner} avatar className="hover:text-primary" />
+        )}
+        {app.via === "agent" && <span className="ml-2 text-meta">· Coding Agent</span>}
       </div>
     </article>
   );

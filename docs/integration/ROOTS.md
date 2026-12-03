@@ -147,18 +147,34 @@ Optional:
 Publishing uses the console's existing `NETLIFY_SITE_TOKEN`, so there is
 nothing new to set for it.
 
-## roots.devstation.online
+## roots.devstation.online, and every app's address
 
-The edge function `netlify/edge-functions/app-hosts.ts` answers every request
-to `roots.<root domain>` with a 301 to `https://console.<root domain>/agent…`.
-`/docs/*` goes to the docs site instead. For that to happen:
+`devstation.online` is on **Netlify DNS**, and its wildcard record
+(`*.devstation.online`) already points at this Netlify site, which serves a
+certificate for any name under it. So every DevStation app has the same kind
+of address, `<name>.devstation.online`, wherever it was published from: the
+console, the marketplace, or the Coding Agent.
 
-1. In Netlify, add `roots.devstation.online` as a domain alias of this site
-   (Domain management → Add a domain alias).
-2. At your DNS host, point `roots` at the site: a CNAME to the site's
-   `*.netlify.app` name, replacing the old record that pointed at Vercel.
+The edge function `netlify/edge-functions/app-hosts.ts` answers
+`roots.<root domain>` with a 301 to `https://console.<root domain>/agent…`
+(`/docs/*` goes to the docs site instead).
 
-Until then, roots.devstation.online goes wherever its DNS points now.
+As of this change, one record still sends `roots` elsewhere: a `CNAME` for
+`roots` inside **Netlify DNS** that points at Vercel (`…vercel-dns-017.com`).
+Deleting the Vercel project does **not** remove it. To finish the move:
+
+1. Delete `roots.devstation.online` (and `*.devstation.online`, if listed) from
+   the old Vercel project's domains.
+2. In Netlify: Domains → devstation.online → DNS records, delete the `roots`
+   CNAME record that points at Vercel. The wildcard then covers `roots`.
+3. Optional: add `roots.devstation.online` as a domain alias of this site
+   (Domain management → Add a domain alias), so its certificate is a named one.
+
+Names kept for DevStation itself (`roots`, `console`, `docs`, `hackathon`,
+`ide`, `marketplace`, `showcase`, `agent`, QIE's product names and others: see
+`RESERVED` in `src/lib/publish/sites.ts`) can never be published as apps, and
+the alias list's clean-up never removes them. The Coding Agent checks names
+against the same list, plus a few of its own.
 
 ## Publishing
 
@@ -176,6 +192,14 @@ to 4 MB. The two stores share the `<name>.devstation.online` addresses:
   aliases. Unpublishing removes it. This uses the same list and cap as the
   console's apps (`src/lib/publish/app-host.server.ts`), and the list's
   clean-up keeps agent apps.
+- **Showcase.** An agent app is recorded with the console's apps
+  (`src/lib/coding-agent/showcase.server.ts`). The publish screen has a
+  "List on the DevStation showcase" switch (on for a first publish). The app
+  is listed under the wallet linked to the same DevStation account (the
+  same email), with its .qie name. If no wallet is linked, it is listed under
+  the account's name. Account-only apps are not counted on the wallet
+  leaderboard. If a builder links a wallet later, their next publish moves
+  the record to the wallet.
 - **Custom domains** (an app at a domain of the user's own) used the Vercel
   API. On Netlify they are off and the publish screen says so.
 

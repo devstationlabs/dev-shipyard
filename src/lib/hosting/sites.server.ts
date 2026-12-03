@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { authoritative, diagnose, hostFor, type DnsRecord } from "./dns-check.server";
 import { dbConfigured, insertReturning, remove, select, update } from "@/lib/db/admin.server";
 import { APPS_DOMAIN } from "@/lib/site-hosts";
+import { normaliseSlug } from "@/lib/publish/sites";
 
 // Coding Agent hosting: an app the agent publishes is served at
 // <slug>.devstation.online. Publishing uploads the project's built files
@@ -72,6 +73,10 @@ export function slugProblem(slug: string): string | null {
     return "Use 3 to 40 lowercase letters, numbers and hyphens, starting and ending with a letter or number.";
   }
   if (RESERVED.has(slug)) return "That name is reserved. Choose another.";
+  // The same names as every other DevStation app: an address the console's
+  // hosts would not serve (a name kept for DevStation or QIE, all digits)
+  // would publish and never open.
+  if (normaliseSlug(slug) !== slug) return "That name is reserved. Choose another.";
   return null;
 }
 

@@ -40,6 +40,8 @@ interface SiteView {
   customDomain: string | null;
   domainVerified: boolean;
   deployedAt: string | null;
+  /** Listed on DevStation's showcase (devstation.online/showcase). */
+  showcase?: boolean;
 }
 
 interface DomainStatus {
@@ -231,6 +233,57 @@ function ReachLine({
   );
 }
 
+/** "List it on the showcase": devstation.online/showcase, under the wallet
+ *  linked to this DevStation account, or the account's name. */
+function ShowcaseSwitch({
+  checked,
+  busy,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="mt-4 flex items-start gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label="List on the DevStation showcase"
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition disabled:opacity-60",
+          checked ? "bg-primary" : "bg-surface-2 ring-1 ring-inset ring-border",
+        )}
+      >
+        <span
+          className={cn(
+            "inline-block h-4 w-4 rounded-full bg-white shadow transition-transform",
+            checked ? "translate-x-[18px]" : "translate-x-0.5",
+          )}
+        />
+      </button>
+      <div className="min-w-0 text-[13px] leading-5">
+        <p className="flex items-center gap-1.5 font-medium text-foreground">
+          List on the DevStation showcase
+          {busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin text-meta" />}
+        </p>
+        <p className="text-muted-foreground">
+          Shown at{" "}
+          <a href="/showcase" className="text-primary hover:underline">
+            /showcase
+          </a>{" "}
+          under the wallet linked to your DevStation account, or your account name.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function PublishPage() {
   const ready = useAuth((s) => s.ready);
   const signedIn = useAuth((s) => !!s.account);
@@ -249,6 +302,8 @@ function PublishPage() {
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [autoChecking, setAutoChecking] = useState(false);
   const [confirmDown, setConfirmDown] = useState(false);
+  /** For a first publish: list it on the showcase too. */
+  const [listIt, setListIt] = useState(true);
   const live = useReach(site?.id ?? null, "site", !!site);
   const domainLive = useReach(
     site?.id ?? null,
@@ -314,6 +369,8 @@ function PublishPage() {
           id: workspace,
           slug: site?.slug ?? slug,
           name: project.name,
+          // A republish keeps the app's current showcase choice.
+          ...(site ? {} : { showcase: listIt }),
         }),
       },
     );
@@ -424,6 +481,19 @@ function PublishPage() {
     toast.success("Unpublished. The address no longer shows the app.");
     useProjects.getState().update(project.id, { liveUrl: null });
     setSite(null);
+  };
+
+  const toggleShowcase = async (show: boolean) => {
+    if (!site) return;
+    setBusy("showcase");
+    const r = await api<{ showcase: boolean }>("/api/agent/sites", {
+      method: "POST",
+      body: JSON.stringify({ action: "showcase", siteId: site.id, show }),
+    });
+    setBusy(null);
+    if (!r.ok) return void toast.error(r.message);
+    setSite({ ...site, showcase: show });
+    toast.success(show ? "Listed on the DevStation showcase." : "Taken off the showcase.");
   };
 
   const deployElsewhere = () => {
@@ -542,6 +612,12 @@ function PublishPage() {
                   )}
                   Publish latest
                 </button>
+                <ShowcaseSwitch
+                  checked={!!site.showcase}
+                  busy={busy === "showcase"}
+                  disabled={!!busy}
+                  onChange={(v) => void toggleShowcase(v)}
+                />
               </>
             ) : (
               <>
@@ -578,6 +654,11 @@ function PublishPage() {
                       ? "Available"
                       : (slugState.message ?? "Not available")}
                 </p>
+                <ShowcaseSwitch
+                  checked={listIt}
+                  disabled={!!busy}
+                  onChange={setListIt}
+                />
                 <button
                   onClick={() => void publish()}
                   disabled={!!busy || !slugState?.ok}

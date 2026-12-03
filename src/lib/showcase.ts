@@ -8,6 +8,11 @@ export interface ShowcaseApp {
   owner: string;
   tagline?: string;
   updatedAt: number;
+  /** Present when `owner` is a DevStation account rather than a wallet (a
+   *  Coding Agent builder who has not linked one): their name, or "". */
+  builder?: string;
+  /** "agent" for an app built and published with the Coding Agent. */
+  via?: "agent";
 }
 
 export type AppSort = "newest" | "name";
