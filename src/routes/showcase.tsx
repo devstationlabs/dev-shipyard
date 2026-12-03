@@ -43,7 +43,7 @@ function ShowcasePage() {
   });
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
@@ -141,7 +141,7 @@ function AppGrid({ apps }: { apps: ShowcaseApp[] }) {
       </p>
 
       {shown.length > 0 ? (
-        <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8">
           {shown.map((a) => (
             <li key={a.siteId} className="min-w-0">
               <AppCard app={a} />
@@ -170,16 +170,16 @@ function Cover({ app }: { app: ShowcaseApp }) {
   return (
     <div
       aria-hidden
-      className="relative flex aspect-[16/10] items-center justify-center overflow-hidden rounded-xl border border-border transition group-hover:border-primary/50"
+      className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-border transition group-hover:border-primary/50 sm:aspect-[16/9]"
       style={{
         background: `linear-gradient(${angle}deg, hsl(${hueA} 45% 16%), hsl(${hueB} 55% 28%))`,
       }}
     >
       <div
-        className="absolute -bottom-12 -right-12 h-44 w-44 rounded-full blur-2xl"
+        className="absolute -bottom-8 -right-8 h-28 w-28 rounded-full blur-2xl"
         style={{ background: `hsl(${hueB} 75% 55% / 0.3)` }}
       />
-      <span className="relative font-mono text-4xl font-bold tracking-tight text-white/90 sm:text-5xl">
+      <span className="relative font-mono text-xl font-bold tracking-tight text-white/90 sm:text-3xl">
         {monogram(app.name)}
       </span>
     </div>
@@ -190,9 +190,9 @@ function AppCard({ app }: { app: ShowcaseApp }) {
   return (
     <article className="group relative">
       <Cover app={app} />
-      <div className="mt-4 flex min-w-0 items-start justify-between gap-3">
+      <div className="mt-2.5 flex min-w-0 items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold text-foreground">
+          <h2 className="truncate text-sm font-semibold text-foreground sm:text-base">
             {/* The whole card opens the app: this link's area covers it. */}
             <a
               href={app.url}
@@ -205,18 +205,21 @@ function AppCard({ app }: { app: ShowcaseApp }) {
             </a>
           </h2>
           {app.tagline && (
-            <p className="mt-1 truncate text-sm text-muted-foreground" title={app.tagline}>
+            <p
+              className="mt-0.5 hidden truncate text-sm text-muted-foreground sm:block"
+              title={app.tagline}
+            >
               {app.tagline}
             </p>
           )}
         </div>
         <ArrowUpRight
-          className="mt-0.5 h-4 w-4 shrink-0 text-meta transition group-hover:text-primary"
+          className="mt-0.5 hidden h-4 w-4 shrink-0 text-meta transition group-hover:text-primary sm:block"
           aria-hidden
         />
       </div>
       {/* Above the card's link, so the builder opens their own page. */}
-      <div className="relative z-10 mt-3 w-fit text-xs text-muted-foreground">
+      <div className="relative z-10 mt-2 hidden w-fit text-xs text-muted-foreground sm:block">
         <BuilderName address={app.owner} avatar className="hover:text-primary" />
       </div>
     </article>
@@ -228,12 +231,12 @@ function AppsSkeleton() {
     <div
       aria-busy="true"
       aria-label="Loading apps"
-      className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3"
+      className="grid grid-cols-3 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8"
     >
       {Array.from({ length: 3 }, (_, i) => (
         <div key={i}>
-          <div className="aspect-[16/10] animate-pulse rounded-xl bg-surface-2" />
-          <div className="mt-4 h-4 w-1/2 animate-pulse rounded bg-surface-2" />
+          <div className="aspect-square animate-pulse rounded-xl bg-surface-2 sm:aspect-[16/9]" />
+          <div className="mt-3 h-4 w-1/2 animate-pulse rounded bg-surface-2" />
           <div className="mt-2 h-3 w-3/4 animate-pulse rounded bg-surface-2" />
         </div>
       ))}
