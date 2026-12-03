@@ -1,8 +1,5 @@
-import { rankBuilders, type ActivityCounts, type BoardEntry } from "@/lib/leaderboard";
-
-// The pure parts of the Showcase page (src/routes/showcase.tsx): combining the
-// two networks' boards, searching and sorting apps, the hero's figures, and
-// the generated covers apps get when no live preview can be framed.
+// The pure parts of the Showcase page (src/routes/showcase.tsx): searching and
+// sorting apps, and the generated covers they are shown with.
 
 export interface ShowcaseApp {
   siteId: string;
@@ -48,50 +45,6 @@ export function sortApps(apps: readonly ShowcaseApp[], sort: AppSort): ShowcaseA
   return out;
 }
 
-/** The most recently updated app: the page's spotlight. */
-export function spotlightApp(apps: readonly ShowcaseApp[]): ShowcaseApp | null {
-  return sortApps(apps, "newest")[0] ?? null;
-}
-
-/**
- * Both QIE networks' boards, added up and ranked again with the leaderboard's
- * own formula. Apps and clones are DevStation's records, the same on both
- * boards, so they are taken once; everything else is per network, so it is
- * added. Every builder is kept: the page decides how many to show.
- */
-export function combineBoards(
-  boards: ReadonlyArray<ReadonlyArray<Pick<BoardEntry, "address" | "counts">>>,
-): BoardEntry[] {
-  const sum: Record<string, Partial<ActivityCounts>> = {};
-  for (const entries of boards) {
-    for (const e of entries) {
-      const cur = (sum[e.address] ??= {});
-      for (const [k, v] of Object.entries(e.counts) as Array<[keyof ActivityCounts, number]>) {
-        cur[k] = k === "apps" || k === "clones" ? Math.max(cur[k] ?? 0, v) : (cur[k] ?? 0) + v;
-      }
-    }
-  }
-  return rankBuilders(sum, Object.keys(sum).length);
-}
-
-export interface ShowcaseStats {
-  apps: number | null;
-  builders: number | null;
-  contracts: number | null;
-}
-
-/** The hero's figures; null where the source has not answered. */
-export function showcaseStats(
-  apps: readonly ShowcaseApp[] | undefined,
-  builders: readonly BoardEntry[] | undefined,
-): ShowcaseStats {
-  return {
-    apps: apps ? apps.length : null,
-    builders: builders ? builders.length : null,
-    contracts: builders ? builders.reduce((n, b) => n + (b.counts.contracts ?? 0), 0) : null,
-  };
-}
-
 function hash(seed: string): number {
   // FNV-1a: small, stable, and spreads similar names apart.
   let h = 0x811c9dc5;
@@ -121,25 +74,4 @@ export function monogram(name: string): string {
   if (words.length === 0) return "?";
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return (words[0][0] + words[1][0]).toUpperCase();
-}
-
-/**
- * Whether a live preview can be framed. Published apps only allow the console
- * itself as a frame ancestor (lib/publish/serve.server.ts), so anywhere else
- * (a preview deploy, localhost) the frame would show the browser's refusal:
- * the generated cover is shown instead.
- */
-export function canFramePreview(
-  url: string,
-  pageOrigin: string | null,
-  consoleOrigin: string,
-  appsDomain: string,
-): boolean {
-  if (!pageOrigin || pageOrigin !== consoleOrigin) return false;
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" && u.hostname.endsWith(`.${appsDomain}`);
-  } catch {
-    return false;
-  }
 }
