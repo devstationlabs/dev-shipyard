@@ -46,12 +46,12 @@ function Terms() {
         register and submit there, under their terms.
       </p>
       <p className="mt-2">
-        QIE Hackathon 4 is run by QIE Blockchain and entered here. Its prizes are paid in USDT by
-        QIE only to a QIE ID (.qie) whose owner has completed KYC with QIE. When you add a project
-        to it, the QIE ID you give is sent to QIE's public verification service to check its KYC
-        status and is resolved on QIE Mainnet; DevStation stores the QIE ID, the wallet it resolves
-        to and when it was checked, and shows them only to your team and DevStation's hackathon
-        admins.
+        QIE Hackathon 4 is run by QIE Blockchain and entered here. Its prizes are paid in QUSDC by
+        QIE only to a QIE ID (.qie) whose owner has completed KYC with QIE. Prizes are not paid in
+        QIE, the native coin of QIE Blockchain. When you add a project to it, the QIE ID you give is
+        sent to QIE's public verification service to check its KYC status and is resolved on QIE
+        Mainnet; DevStation stores the QIE ID, the wallet it resolves to and when it was checked,
+        and shows them only to your team and DevStation's hackathon admins.
       </p>
       <p className="mt-2">
         Submit only work you and your team made and have the right to share. Organisers may

@@ -87,10 +87,14 @@ function HackathonDocs() {
       </P>
       <H3>QIE Hackathon 4: prizes to a KYC-verified QIE ID</H3>
       <P>
-        QIE Hackathon 4 starts on 15 January 2027 and is entered on DevStation Hackathons: add your
-        published project to its builds. Prizes are in USDT and paid by QIE, only to a QIE ID (
-        <C>yourname.qie</C>) whose owner has completed KYC with QIE. The payout field accepts
-        nothing else, a wallet address included.
+        QIE Hackathon 4 runs from 15 January 2027 to 15 July 2027 and is entered on DevStation
+        Hackathons: add your published project to its builds. The official prize pool is 25,000
+        QUSDC, paid by QIE only to a QIE ID (<C>yourname.qie</C>) whose owner has completed KYC with
+        QIE. Prizes are not paid in QIE, the native coin of QIE Blockchain. The payout field accepts
+        nothing else, a wallet address included. 50% of each prize is paid on or shortly after the
+        winner announcement (on or before 5 August 2027); the remaining 50% is paid once the project
+        shows further traction and a clear intent to scale. Every prize is subject to a hard gate of
+        at least 100 real active users.
       </P>
       <P>
         The QIE ID is checked with QIE&apos;s public verification service (

@@ -1,12 +1,11 @@
-// The hackathon DevStation's leaderboard follows. QIE has not published the
-// dates of Hackathon 4 yet: until `start` is set, the leaderboard offers the
-// last 7 and 30 days instead of a hackathon period. Set the dates here (ISO,
-// UTC) when they are announced; nothing else needs to change.
+// The hackathon DevStation's leaderboard follows. Dates are the official
+// QIE Hackathon 4 window (Official Rules v1.1), stored as ISO with a SAST
+// (UTC+2) offset.
 
 export interface Hackathon {
   id: string;
   name: string;
-  /** ISO date-time, UTC. Null until announced. */
+  /** ISO date-time. Null only if a future event has no dates yet. */
   start: string | null;
   end: string | null;
   url: string;
@@ -15,8 +14,8 @@ export interface Hackathon {
 export const CURRENT_HACKATHON: Hackathon = {
   id: "qie-hackathon-4",
   name: "QIE Hackathon 4",
-  start: null,
-  end: null,
+  start: "2027-01-15T00:00:00+02:00",
+  end: "2027-07-15T23:59:59+02:00",
   url: "https://hackathon.qie.digital",
 };
 
