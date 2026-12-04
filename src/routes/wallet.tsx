@@ -30,6 +30,7 @@ import { truncateAddress } from "@/lib/wallet";
 import { formatAmount, formatUsd, usdValue } from "@/lib/wallet/amounts";
 import { QIE_LOGO, knownTokens } from "@/lib/wallet/known-tokens";
 import { cn } from "@/lib/utils";
+import { GasAnchor } from "@/components/web3/GasAnchor";
 
 const TABS = [
   { id: "assets", label: "Assets" },
@@ -214,8 +215,8 @@ function Connected({ address }: { address: `0x${string}` }) {
   return (
     <>
       <section className="rounded border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <div className="font-mono text-[10.5px] uppercase tracking-wider text-meta">
               {label}
             </div>
@@ -238,7 +239,7 @@ function Connected({ address }: { address: `0x${string}` }) {
               )}
             </button>
           </div>
-          <NetworkSelector className="w-full sm:w-48" />
+          <NetworkSelector className="shrink-0 sm:w-48" />
         </div>
 
         <div className="mt-5">
@@ -263,15 +264,13 @@ function Connected({ address }: { address: `0x${string}` }) {
         <div className="mt-5 grid grid-cols-3 gap-2 sm:flex">
           <Action icon={ArrowUpRight} label="Send" onClick={() => setSend("native")} />
           <Action icon={ArrowDownLeft} label="Receive" onClick={() => setReceive(true)} />
-          <a
-            href={gas.url}
-            target="_blank"
-            rel="noreferrer"
+          <GasAnchor
+            gas={gas}
             title={gas.label}
             className="flex flex-col items-center gap-1 rounded border border-border bg-background px-4 py-2 font-mono text-[11px] text-muted-foreground transition hover:border-primary/50 hover:text-foreground sm:flex-row sm:gap-1.5"
           >
             <Fuel className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> Get QIE
-          </a>
+          </GasAnchor>
         </div>
       </section>
 

@@ -10,6 +10,7 @@ import { useQusdcBalance } from "@/hooks/useQusdc";
 import { ConnectModal } from "./ConnectModal";
 import { useQieName } from "@/hooks/useQieIdentity";
 import { useCopy } from "@/hooks/useCopy";
+import { GasAnchor } from "@/components/web3/GasAnchor";
 
 // Native balance below this (in QIE) is treated as "too low for gas".
 const LOW_GAS_THRESHOLD = 0.01;
@@ -109,14 +110,12 @@ export function WalletPanel({ compact = false }: { compact?: boolean } = {}) {
           <TestnetDripButton compact />
         ) : (
           lowGas && (
-            <a
-              href={gas.url}
-              target="_blank"
-              rel="noreferrer"
+            <GasAnchor
+              gas={gas}
               className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-mono text-[10.5px] text-warning hover:bg-warning/20"
             >
               <Fuel className="h-3 w-3" /> {gas.label}
-            </a>
+            </GasAnchor>
           )
         )}
         <button

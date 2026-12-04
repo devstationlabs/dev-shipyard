@@ -62,7 +62,6 @@ const NAV = [
       { to: "/launchkit/editor", label: "Contract Editor", icon: Code2 },
       { to: "/launchkit/remix", label: "Remix IDE", icon: Braces },
       { to: "/launchkit/ai", label: "Code with AI", icon: Sparkles },
-      { to: "/learn", label: "Tutorials", icon: GraduationCap },
       { to: "/launchkit/deploy", label: "Deploy", icon: Rocket },
       { to: "/launchkit/plugins", label: "QIE Apps", icon: Puzzle },
       { to: CODING_AGENT_PATH, label: "Roots", icon: Bot },
@@ -134,7 +133,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <ThemeButton />
       </div>
 
-      <div className="px-3 pb-3">
+      {/* A link in the wallet panel (the swap) closes the phone menu too. */}
+      <div
+        className="px-3 pb-3"
+        onClickCapture={(e) => {
+          if ((e.target as HTMLElement).closest("a")) onNavigate?.();
+        }}
+      >
         <WalletPanel />
       </div>
 

@@ -101,4 +101,3 @@ No code change needed: it's all driven by the `VITE_*` env values.
 ## (Optional) QUSDC balance + DEX
 
 - QUSDC's mainnet address is built in. `VITE_QUSDC_ADDRESS_MAINNET` / `VITE_QUSDC_ADDRESS_TESTNET` override it per network (testnet has no canonical QUSDC, so its balance stays hidden until one is set). Get the address from <https://docs.stable.qie.digital> or the explorer.
-- `VITE_QIE_DEX_URL` defaults to the QIE DEX swap; override only if it changes.
