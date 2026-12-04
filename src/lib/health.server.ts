@@ -87,20 +87,12 @@ export async function readiness(
   });
 
   if (sandboxHostEnabled(env)) {
-    const sandbox =
-      has("VERCEL_OIDC_TOKEN") ||
-      (has("VERCEL_TOKEN") && has("VERCEL_TEAM_ID") && has("VERCEL_PROJECT_ID")) ||
-      (has("SANDBOX_VERCEL_TOKEN") &&
-        has("SANDBOX_VERCEL_TEAM_ID") &&
-        has("SANDBOX_VERCEL_PROJECT_ID")) ||
-      env.VERCEL === "1";
+    const sandbox = await probeSandbox(env, fetcher);
     checks.push({
       name: "agent_host",
-      ok: sandbox,
+      ok: sandbox.ok,
       required: production,
-      detail: sandbox
-        ? "Vercel Sandbox"
-        : "No access to Vercel Sandbox: set SANDBOX_VERCEL_TOKEN, SANDBOX_VERCEL_TEAM_ID and SANDBOX_VERCEL_PROJECT_ID.",
+      detail: sandbox.detail,
     });
   } else {
     const runnerConfigured = has("RUNNER_URL") && has("RUNNER_TOKEN");
@@ -172,4 +164,53 @@ export async function readiness(
   });
 
   return { ok: checks.every((c) => c.ok || !c.required), checks };
+}
+
+/** Whether this server can reach Vercel Sandbox. On Vercel itself (OIDC) the
+ *  platform provides access; with a token, one cheap request checks that the
+ *  token, team and project belong together, so an expired or mistyped token
+ *  shows here instead of in the first agent turn. */
+export async function probeSandbox(
+  env: NodeJS.ProcessEnv,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: boolean; detail: string }> {
+  const v = (k: string) => String(env[k] ?? "").trim();
+  if (v("VERCEL_OIDC_TOKEN") || env.VERCEL === "1") return { ok: true, detail: "Vercel Sandbox" };
+  const [token, team, project, names] = v("SANDBOX_VERCEL_TOKEN")
+    ? [
+        v("SANDBOX_VERCEL_TOKEN"),
+        v("SANDBOX_VERCEL_TEAM_ID"),
+        v("SANDBOX_VERCEL_PROJECT_ID"),
+        "SANDBOX_VERCEL_*",
+      ]
+    : [v("VERCEL_TOKEN"), v("VERCEL_TEAM_ID"), v("VERCEL_PROJECT_ID"), "VERCEL_*"];
+  if (!token || !team || !project) {
+    return {
+      ok: false,
+      detail:
+        "No access to Vercel Sandbox: set SANDBOX_VERCEL_TOKEN, SANDBOX_VERCEL_TEAM_ID and SANDBOX_VERCEL_PROJECT_ID.",
+    };
+  }
+  try {
+    const res = await fetcher(
+      `https://api.vercel.com/v9/projects/${encodeURIComponent(project)}?teamId=${encodeURIComponent(team)}`,
+      { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(4_000) },
+    );
+    if (res.ok) return { ok: true, detail: "Vercel Sandbox (token checked)" };
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        detail: `Vercel rejected the ${names} token (${res.status}): it is wrong, expired, or not a member of that team. Agent turns cannot start.`,
+      };
+    }
+    if (res.status === 404) {
+      return {
+        ok: false,
+        detail: `Vercel has no such project in that team: check the ${names} team and project IDs. Agent turns cannot start.`,
+      };
+    }
+    return { ok: false, detail: `Vercel answered ${res.status} when checking sandbox access.` };
+  } catch {
+    return { ok: false, detail: "Vercel could not be reached to check sandbox access." };
+  }
 }

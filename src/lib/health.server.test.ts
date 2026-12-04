@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { readiness } from "./health.server";
+import { probeSandbox, readiness } from "./health.server";
 
 /** A database that answers with `status`, and records what it was sent. */
 function db(status: number) {
@@ -105,5 +105,55 @@ describe("readiness", () => {
       UPSTASH_REDIS_REST_TOKEN: secret,
     });
     expect(JSON.stringify(h)).not.toContain(secret);
+  });
+});
+
+describe("probeSandbox", () => {
+  const TOKEN = "vercel-token-abcdefghijklmnop";
+  const creds = {
+    SANDBOX_VERCEL_TOKEN: TOKEN,
+    SANDBOX_VERCEL_TEAM_ID: "team_1",
+    SANDBOX_VERCEL_PROJECT_ID: "prj_1",
+  };
+
+  it("trusts Vercel's own access without a request", async () => {
+    const d = db(500);
+    expect((await probeSandbox({ VERCEL_OIDC_TOKEN: "x" }, d.fetcher)).ok).toBe(true);
+    expect(d.seen).toHaveLength(0);
+  });
+
+  it("names the settings when they are missing", async () => {
+    const r = await probeSandbox({ SANDBOX_VERCEL_TOKEN: TOKEN }, db(200).fetcher);
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain("SANDBOX_VERCEL_PROJECT_ID");
+  });
+
+  it("checks the token against the team's project", async () => {
+    const d = db(200);
+    const r = await probeSandbox(creds, d.fetcher);
+    expect(r.ok).toBe(true);
+    expect(d.seen[0].url).toBe("https://api.vercel.com/v9/projects/prj_1?teamId=team_1");
+    expect(d.seen[0].headers.authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("says what is wrong, never echoing the token", async () => {
+    for (const [status, words] of [
+      [401, "rejected"],
+      [403, "rejected"],
+      [404, "no such project"],
+      [500, "answered 500"],
+    ] as const) {
+      const r = await probeSandbox(creds, db(status).fetcher);
+      expect(r.ok).toBe(false);
+      expect(r.detail).toContain(words);
+      expect(r.detail).not.toContain(TOKEN);
+    }
+  });
+
+  it("says when Vercel cannot be reached", async () => {
+    const down = (async () => {
+      throw new Error("ECONNRESET");
+    }) as unknown as typeof fetch;
+    expect((await probeSandbox(creds, down)).detail).toContain("could not be reached");
   });
 });
