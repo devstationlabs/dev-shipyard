@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowDownLeft, ArrowUpRight, Check, Copy, Fuel, Wallet } from "lucide-react";
-import { useAccount, useBalance } from "wagmi";
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  Check,
+  Copy,
+  Fuel,
+  Wallet,
+} from "lucide-react";
+import { useAccount } from "wagmi";
 import { Loading } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { NetworkSelector } from "@/components/web3/NetworkSelector";
@@ -16,19 +24,15 @@ import {
   QieIdSection,
   SettingsSection,
 } from "@/components/wallet/sections";
-import type { WalletAsset } from "@/components/wallet/types";
 import { useActiveChain } from "@/hooks/useActiveChain";
 import { useCopy } from "@/hooks/useCopy";
 import { useQieName } from "@/hooks/useQieIdentity";
-import { useWalletExplorer } from "@/hooks/useWalletExplorer";
+import { useWalletAssets } from "@/hooks/useWalletAssets";
 import { accountLabel } from "@/lib/burner/accounts";
 import { useBurner } from "@/lib/burner/store";
-import { chainById } from "@/lib/active-chain";
-import { gasLink, nativeSymbol } from "@/lib/chains";
-import type { ExStats, ExToken } from "@/lib/explorer/types";
+import { gasLink } from "@/lib/chains";
 import { truncateAddress } from "@/lib/wallet";
-import { formatAmount, formatUsd, usdValue } from "@/lib/wallet/amounts";
-import { QIE_LOGO, knownTokens } from "@/lib/wallet/known-tokens";
+import { formatAmount, formatUsd } from "@/lib/wallet/amounts";
 import { cn } from "@/lib/utils";
 import { GasAnchor } from "@/components/web3/GasAnchor";
 
@@ -48,106 +52,6 @@ export const Route = createFileRoute("/wallet")({
     TABS.some((t) => t.id === s.tab) ? { tab: s.tab as Tab } : {},
   component: WalletPage,
 });
-
-interface TokenBalance {
-  token: ExToken | null;
-  value: string;
-}
-
-/** QIE itself, the network's listed tokens (held or not), then any other
- *  ERC-20 the explorer says the wallet holds. */
-function useWalletAssets(address: `0x${string}` | undefined, chainId: number) {
-  const native = useBalance({
-    address,
-    chainId,
-    query: { enabled: !!address, refetchInterval: 30_000 },
-  });
-  const tokens = useWalletExplorer<TokenBalance[]>(
-    chainId,
-    address ? `/addresses/${address}/token-balances` : null,
-    { refetchInterval: 60_000 },
-  );
-  // Test QIE has no price: Testnet amounts are worth $0.
-  const testnet = chainById(chainId)?.testnet === true;
-  const stats = useWalletExplorer<ExStats>(chainId, testnet ? null : "/stats");
-  const assets = useMemo<WalletAsset[]>(() => {
-    const qiePrice = testnet ? null : (stats.data?.coin_price ?? null);
-    const price = (value: bigint, decimals: number, rate: string | null | undefined) =>
-      testnet ? 0 : usdValue(value, decimals, rate);
-    const balance = native.data?.value ?? 0n;
-    const list: WalletAsset[] = [
-      {
-        key: "native",
-        kind: "native",
-        symbol: nativeSymbol(chainId),
-        name: "QIE",
-        decimals: 18,
-        balance,
-        icon: QIE_LOGO,
-        usd: price(balance, 18, qiePrice),
-      },
-    ];
-    const held = new Map<string, { tok: ExToken; value: bigint; decimals: number }>();
-    for (const t of tokens.data ?? []) {
-      const tok = t.token;
-      if (!tok || tok.type !== "ERC-20" || !/^0x[0-9a-fA-F]{40}$/.test(tok.address)) continue;
-      const decimals = Number(tok.decimals ?? 18);
-      let value: bigint;
-      try {
-        value = BigInt(t.value);
-      } catch {
-        continue;
-      }
-      if (value === 0n || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) continue;
-      held.set(tok.address.toLowerCase(), { tok, value, decimals });
-    }
-    for (const k of knownTokens(chainId)) {
-      const key = k.address.toLowerCase();
-      const h = held.get(key);
-      held.delete(key);
-      const value = h?.value ?? 0n;
-      const rate = h?.tok.exchange_rate ?? (k.pegQie ? qiePrice : k.pegUsd ? "1" : null);
-      list.push({
-        key,
-        kind: "erc20",
-        address: k.address,
-        symbol: k.symbol,
-        name: k.name,
-        decimals: k.decimals,
-        balance: value,
-        icon: k.logo,
-        usd: value === 0n ? 0 : price(value, k.decimals, rate),
-      });
-    }
-    for (const [key, { tok, value, decimals }] of held) {
-      list.push({
-        key,
-        kind: "erc20",
-        address: tok.address as `0x${string}`,
-        symbol: (tok.symbol ?? "TOKEN").slice(0, 12),
-        name: (tok.name ?? truncateAddress(tok.address)).slice(0, 48),
-        decimals,
-        balance: value,
-        icon: tok.icon_url,
-        usd: price(value, decimals, tok.exchange_rate),
-      });
-    }
-    return list;
-  }, [native.data?.value, tokens.data, stats.data?.coin_price, chainId, testnet]);
-  // Held tokens with no market price are left out of the dollar total.
-  const total = assets.reduce((sum, a) => sum + (a.usd ?? 0), 0);
-  const unpriced = assets.filter((a) => a.usd === null && a.balance > 0n).length;
-  const pricesLoading = !testnet && stats.isLoading;
-  return {
-    assets,
-    total,
-    unpriced,
-    testnet,
-    totalLoading: !native.data || tokens.isLoading || pricesLoading,
-    loading: tokens.isLoading || !native.data,
-    failed: tokens.isError,
-  };
-}
 
 function WalletPage() {
   // The wallet lives in this browser: the server and the first client render
@@ -269,7 +173,15 @@ function Connected({ address }: { address: `0x${string}` }) {
             title={gas.label}
             className="flex flex-col items-center gap-1 rounded border border-border bg-background px-4 py-2 font-mono text-[11px] text-muted-foreground transition hover:border-primary/50 hover:text-foreground sm:flex-row sm:gap-1.5"
           >
-            <Fuel className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> Get QIE
+            {gas.plugin ? (
+              <>
+                <ArrowLeftRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> Swap
+              </>
+            ) : (
+              <>
+                <Fuel className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> Get QIE
+              </>
+            )}
           </GasAnchor>
         </div>
       </section>
@@ -299,7 +211,13 @@ function Connected({ address }: { address: `0x${string}` }) {
 
       <div role="tabpanel">
         {tab === "assets" && (
-          <AssetsSection assets={assets} loading={loading} failed={failed} onSend={setSend} />
+          <AssetsSection
+            assets={assets}
+            chainId={chainId}
+            loading={loading}
+            failed={failed}
+            onSend={setSend}
+          />
         )}
         {tab === "nfts" && <NftSection address={address} chainId={chainId} />}
         {tab === "activity" && <ActivitySection address={address} chainId={chainId} />}

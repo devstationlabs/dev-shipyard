@@ -10,4 +10,8 @@ export interface WalletAsset {
   balance: bigint;
   icon?: string | null;
   usd: number | null;
+  /** Dollars per whole token, or null with no price. */
+  price: number | null;
+  /** Added by the person, not listed by DevStation. */
+  custom?: boolean;
 }
