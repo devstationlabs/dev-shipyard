@@ -11,7 +11,6 @@ import {
   AccountsSection,
   ActivitySection,
   AssetsSection,
-  NetworksSection,
   NftSection,
   QieIdSection,
   SettingsSection,
@@ -28,6 +27,7 @@ import { gasLink, nativeSymbol } from "@/lib/chains";
 import type { ExStats, ExToken } from "@/lib/explorer/types";
 import { truncateAddress } from "@/lib/wallet";
 import { formatAmount, formatUsd, usdValue } from "@/lib/wallet/amounts";
+import { QIE_LOGO, knownTokens } from "@/lib/wallet/known-tokens";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -36,7 +36,6 @@ const TABS = [
   { id: "activity", label: "Activity" },
   { id: "qie-id", label: "QIE ID" },
   { id: "accounts", label: "Accounts" },
-  { id: "networks", label: "Networks" },
   { id: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -53,7 +52,8 @@ interface TokenBalance {
   value: string;
 }
 
-/** QIE itself, then each ERC-20 the explorer says the wallet holds. */
+/** QIE itself, the network's listed tokens (held or not), then any other
+ *  ERC-20 the explorer says the wallet holds. */
 function useWalletAssets(address: `0x${string}` | undefined, chainId: number) {
   const native = useBalance({
     address,
@@ -65,23 +65,27 @@ function useWalletAssets(address: `0x${string}` | undefined, chainId: number) {
     address ? `/addresses/${address}/token-balances` : null,
     { refetchInterval: 60_000 },
   );
-  // Test QIE has no price: amounts on Testnet are shown without dollars.
+  // Test QIE has no price: Testnet amounts are worth $0.
   const testnet = chainById(chainId)?.testnet === true;
   const stats = useWalletExplorer<ExStats>(chainId, testnet ? null : "/stats");
   const assets = useMemo<WalletAsset[]>(() => {
-    const symbol = nativeSymbol(chainId);
+    const qiePrice = testnet ? null : (stats.data?.coin_price ?? null);
+    const price = (value: bigint, decimals: number, rate: string | null | undefined) =>
+      testnet ? 0 : usdValue(value, decimals, rate);
     const balance = native.data?.value ?? 0n;
     const list: WalletAsset[] = [
       {
         key: "native",
         kind: "native",
-        symbol,
+        symbol: nativeSymbol(chainId),
         name: "QIE",
         decimals: 18,
         balance,
-        usd: usdValue(balance, 18, stats.data?.coin_price),
+        icon: QIE_LOGO,
+        usd: price(balance, 18, qiePrice),
       },
     ];
+    const held = new Map<string, { tok: ExToken; value: bigint; decimals: number }>();
     for (const t of tokens.data ?? []) {
       const tok = t.token;
       if (!tok || tok.type !== "ERC-20" || !/^0x[0-9a-fA-F]{40}$/.test(tok.address)) continue;
@@ -93,8 +97,29 @@ function useWalletAssets(address: `0x${string}` | undefined, chainId: number) {
         continue;
       }
       if (value === 0n || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) continue;
+      held.set(tok.address.toLowerCase(), { tok, value, decimals });
+    }
+    for (const k of knownTokens(chainId)) {
+      const key = k.address.toLowerCase();
+      const h = held.get(key);
+      held.delete(key);
+      const value = h?.value ?? 0n;
+      const rate = h?.tok.exchange_rate ?? (k.pegQie ? qiePrice : k.pegUsd ? "1" : null);
       list.push({
-        key: tok.address.toLowerCase(),
+        key,
+        kind: "erc20",
+        address: k.address,
+        symbol: k.symbol,
+        name: k.name,
+        decimals: k.decimals,
+        balance: value,
+        icon: k.logo,
+        usd: value === 0n ? 0 : price(value, k.decimals, rate),
+      });
+    }
+    for (const [key, { tok, value, decimals }] of held) {
+      list.push({
+        key,
         kind: "erc20",
         address: tok.address as `0x${string}`,
         symbol: (tok.symbol ?? "TOKEN").slice(0, 12),
@@ -102,18 +127,21 @@ function useWalletAssets(address: `0x${string}` | undefined, chainId: number) {
         decimals,
         balance: value,
         icon: tok.icon_url,
-        usd: testnet ? null : usdValue(value, decimals, tok.exchange_rate),
+        usd: price(value, decimals, tok.exchange_rate),
       });
     }
     return list;
   }, [native.data?.value, tokens.data, stats.data?.coin_price, chainId, testnet]);
-  const total = assets.reduce<number | null>(
-    (sum, a) => (a.usd === null ? sum : (sum ?? 0) + a.usd),
-    null,
-  );
+  // Held tokens with no market price are left out of the dollar total.
+  const total = assets.reduce((sum, a) => sum + (a.usd ?? 0), 0);
+  const unpriced = assets.filter((a) => a.usd === null && a.balance > 0n).length;
+  const pricesLoading = !testnet && stats.isLoading;
   return {
     assets,
     total,
+    unpriced,
+    testnet,
+    totalLoading: !native.data || tokens.isLoading || pricesLoading,
     nativeLoaded: !!native.data,
     loading: tokens.isLoading,
     failed: tokens.isError,
@@ -162,7 +190,8 @@ function Connected({ address }: { address: `0x${string}` }) {
   const { tab = "assets" } = Route.useSearch();
   const navigate = useNavigate({ from: "/wallet" });
   const { chainId } = useActiveChain();
-  const { assets, total, nativeLoaded, loading, failed } = useWalletAssets(address, chainId);
+  const { assets, total, unpriced, testnet, totalLoading, nativeLoaded, loading, failed } =
+    useWalletAssets(address, chainId);
   const qieName = useQieName(address);
   const accounts = useBurner((s) => s.accounts);
   const { copied, copy } = useCopy();
@@ -204,12 +233,15 @@ function Connected({ address }: { address: `0x${string}` }) {
 
         <div className="mt-5">
           <div className="font-mono text-2xl font-bold text-foreground sm:text-3xl">
-            {nativeLoaded ? formatAmount(native.balance, 18) : "…"}{" "}
-            <span className="text-base font-semibold text-muted-foreground">{native.symbol}</span>
+            {totalLoading ? "…" : formatUsd(total)}
           </div>
-          {total !== null && (
-            <div className="mt-0.5 font-mono text-xs text-meta">≈ {formatUsd(total)} in all</div>
-          )}
+          <div className="mt-0.5 font-mono text-xs text-meta">
+            {nativeLoaded ? formatAmount(native.balance, 18) : "…"} {native.symbol}
+            {testnet && " · test tokens have no dollar value"}
+            {!testnet &&
+              unpriced > 0 &&
+              ` · ${unpriced} token${unpriced > 1 ? "s" : ""} without a price`}
+          </div>
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-2 sm:flex">
@@ -258,12 +290,16 @@ function Connected({ address }: { address: `0x${string}` }) {
         {tab === "activity" && <ActivitySection address={address} chainId={chainId} />}
         {tab === "qie-id" && <QieIdSection address={address} />}
         {tab === "accounts" && <AccountsSection />}
-        {tab === "networks" && <NetworksSection />}
         {tab === "settings" && <SettingsSection />}
       </div>
 
       {send && (
-        <SendDialog from={address} assets={assets} initial={send} onClose={() => setSend(null)} />
+        <SendDialog
+          from={address}
+          assets={assets.filter((a) => a.kind === "native" || a.balance > 0n)}
+          initial={send}
+          onClose={() => setSend(null)}
+        />
       )}
       {receive && (
         <ReceiveDialog

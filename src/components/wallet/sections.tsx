@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAccount } from "wagmi";
-import { useActiveChain } from "@/hooks/useActiveChain";
 import { useQieIdentity } from "@/hooks/useQieIdentity";
 import { useWalletExplorer } from "@/hooks/useWalletExplorer";
 import { PASSWORD_NEEDED, useBurner } from "@/lib/burner/store";
@@ -613,65 +612,6 @@ function PasswordPrompt({
         </button>
       </form>
     </Modal>
-  );
-}
-
-// --- networks -------------------------------------------------------------
-
-export function NetworksSection() {
-  const { chainId, select, walletMismatch, syncWallet } = useActiveChain();
-  return (
-    <Panel title="Networks">
-      <ul className="space-y-2">
-        {SUPPORTED_CHAINS.map((c) => {
-          const cfg = chainConfig(c.id);
-          const on = c.id === chainId;
-          return (
-            <li
-              key={c.id}
-              className={`rounded border px-3 py-2.5 ${on ? "border-primary/60 bg-primary/5" : "border-border bg-background"}`}
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-success" : "bg-meta/40"}`}
-                />
-                <span className="flex-1 font-mono text-xs font-semibold text-foreground">
-                  {cfg.name}
-                </span>
-                {on ? (
-                  <span className="font-mono text-[10.5px] text-primary">Selected</span>
-                ) : (
-                  <button
-                    onClick={() => select(c.id)}
-                    className="rounded border border-border px-2 py-1 font-mono text-[10.5px] text-muted-foreground hover:border-primary/50 hover:text-foreground"
-                  >
-                    Switch
-                  </button>
-                )}
-              </div>
-              <dl className="mt-2 grid gap-1 pl-5 font-mono text-[10.5px] text-meta sm:grid-cols-[6rem_1fr]">
-                <dt>Chain ID</dt>
-                <dd className="text-muted-foreground">{c.id}</dd>
-                <dt>Currency</dt>
-                <dd className="text-muted-foreground">{c.nativeCurrency.symbol}</dd>
-                <dt>RPC</dt>
-                <dd className="break-all text-muted-foreground">{cfg.rpcUrl}</dd>
-                <dt>Explorer</dt>
-                <dd className="break-all text-muted-foreground">{cfg.explorerUrl}</dd>
-              </dl>
-            </li>
-          );
-        })}
-      </ul>
-      {walletMismatch && (
-        <button
-          onClick={() => void syncWallet().catch(() => toast.error("The wallet did not switch."))}
-          className="mt-3 font-mono text-[10.5px] text-warning hover:underline"
-        >
-          Your wallet is on another network. Switch it to the selected one.
-        </button>
-      )}
-    </Panel>
   );
 }
 
