@@ -34,10 +34,6 @@ const MAINNET_CHAIN_ID = Number(import.meta.env.VITE_QIE_MAINNET_CHAIN_ID || 199
 /** QIE's faucet: 2 test QIE per wallet per day. */
 export const QIE_FAUCET_URL = "https://www.qie.digital/faucet";
 
-// QIE DEX swap (used for the "get QIE for gas" link). swap.dex.qie.digital.
-export const QIE_DEX_SWAP_URL =
-  import.meta.env.VITE_QIE_DEX_URL || "https://www.swap.dex.qie.digital/swap";
-
 export const qieTestnet = defineChain({
   id: 1983,
   name: "QIE Testnet",
@@ -129,19 +125,35 @@ export function nativeSymbol(chainId: number): string {
   return SUPPORTED_CHAINS.find((c) => c.id === chainId)?.nativeCurrency.symbol ?? "QIE";
 }
 
-// Per-family "get gas" DEX link, keyed by mainnet chain id.
-const DEX_BY_MAINNET: Record<number, { url: string; name: string }> = {
-  [qieMainnet.id]: { url: QIE_DEX_SWAP_URL, name: "QIE DEX" },
+// Per-family "get gas" swap, keyed by mainnet chain id. QIE's swap opens in
+// DevStation's own QIEDEX app (QIE Apps), not on QIE DEX's site.
+const DEX_BY_MAINNET: Record<number, { name: string; plugin: string }> = {
+  [qieMainnet.id]: { name: "QIE DEX", plugin: "qiedex" },
 };
 
+/** Where to get gas. `plugin` is set when it is a DevStation QIE App to open
+ *  in the console (/launchkit/plugins?p=<plugin>); otherwise `url` is an
+ *  outside page. */
+export interface GasLink {
+  url: string;
+  label: string;
+  plugin?: string;
+}
+
 // "Get <symbol> for gas" target, network-aware: testnet → faucet, mainnet → DEX.
-export function gasLink(chainId: number): { url: string; label: string } {
+export function gasLink(chainId: number): GasLink {
   const cfg = chainConfig(chainId);
   const symbol = nativeSymbol(chainId);
   if (cfg.faucetUrl) return { url: cfg.faucetUrl, label: `Get test ${symbol} from Faucet` };
   // Only mainnet configs reach here (faucetUrl is always set for testnets above).
   const dex = DEX_BY_MAINNET[chainId];
-  if (dex) return { url: dex.url, label: `Swap for ${symbol} on ${dex.name}` };
+  if (dex) {
+    return {
+      url: `/launchkit/plugins?p=${dex.plugin}`,
+      label: `Swap for ${symbol} on ${dex.name}`,
+      plugin: dex.plugin,
+    };
+  }
   // No known DEX for this chain family: point at its own explorer rather
   // than guessing a DEX link that might not actually list this token.
   return { url: cfg.explorerUrl, label: `Get ${symbol}` };

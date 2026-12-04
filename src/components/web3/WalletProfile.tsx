@@ -10,6 +10,7 @@ import { useQusdcBalance } from "@/hooks/useQusdc";
 import { AddressChip } from "@/components/shared/AddressChip";
 import { GenerateWalletDialog } from "./GenerateWalletDialog";
 import { ConnectModal } from "./ConnectModal";
+import { GasAnchor } from "@/components/web3/GasAnchor";
 
 const LOW_GAS_THRESHOLD = 0.01;
 
@@ -77,14 +78,12 @@ export function WalletProfile() {
             </span>
           </Row>
           <div className="flex flex-wrap gap-3">
-            <a
-              href={gas.url}
-              target="_blank"
-              rel="noreferrer"
+            <GasAnchor
+              gas={gas}
               className={`inline-flex items-center gap-1 font-mono text-xs hover:underline ${lowGas ? "text-warning" : "text-primary"}`}
             >
               <Fuel className="h-3 w-3" /> {gas.label}
-            </a>
+            </GasAnchor>
           </div>
         </div>
       ) : (

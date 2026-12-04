@@ -143,7 +143,6 @@ Extras:
 
 | Variable                                                    | Purpose                                                                                                   |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `VITE_QIE_DEX_URL`                                          | "Get QIE for gas" link (default `https://www.swap.dex.qie.digital/swap`)                                  |
 | `VITE_QUSDC_ADDRESS_MAINNET` / `VITE_QUSDC_ADDRESS_TESTNET` | QUSDC (QIE stablecoin) per network. Mainnet's is built in; testnet has none, so its balance stays hidden. |
 
 ### Explorer availability per chain
