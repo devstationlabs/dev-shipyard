@@ -35,6 +35,7 @@ import {
   workspaceRole,
   workspaceView,
 } from "./workspace-agent";
+import { proxyTarget } from "./proxy-target";
 
 const PORT = Number(process.env.PORT ?? 8792);
 /** What each account is linked to: one GitHub account, one email. See accounts.ts. */
@@ -504,12 +505,3 @@ initWorkspaceStore();
 server.listen(PORT, HOST, () => {
   console.log(`[runner] listening on ${HOST}:${PORT} auth=${TOKEN ? "on" : "MISSING"}`);
 });
-
-/** Where this turn reaches a model: DevStation's proxy and the turn's pass. */
-function proxyTarget(value: unknown): { url: string; token: string } | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const { url, token } = value as { url?: unknown; token?: unknown };
-  if (typeof url !== "string" || typeof token !== "string") return undefined;
-  if (!/^https?:\/\/[^/]+\/api\/model$/.test(url) || token.length > 4000) return undefined;
-  return { url, token };
-}
