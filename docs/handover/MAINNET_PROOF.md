@@ -67,18 +67,17 @@ documents:
 Start a visible timer at 0:00 on screen, or keep the system clock in frame,
 and do it in one take.
 
-| Time  | Step                                                                                                                                                   |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0:00  | Open https://roots.devstation.online. Type one sentence describing the app, e.g. "A tip jar where fans tip a creator in QIE and see the last 10 tips". |
-| ~0:30 | Roots writes the contract and the app. Show the generated files briefly.                                                                               |
-| ~1:30 | Deploy the contract to **QIE Mainnet** from Roots; approve on the DevStation approval screen. Show the deploy transaction.                             |
-| ~2:30 | Publish the app; it gets its own live URL.                                                                                                             |
-| ~3:30 | Open the live URL in a fresh browser window, connect a wallet and make one real transaction (a tip). Show it on mainnet.qie.digital.                   |
-| <5:00 | Stop the timer on the live app showing the new tip.                                                                                                    |
+| Time  | Step                                                                                                                                                           |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0:00  | Open https://console.devstation.online/agent. Type one sentence describing the app, e.g. "A tip jar where fans tip a creator in QIE and see the last 10 tips". |
+| ~0:30 | The Coding Agent writes the contract and the app. Show the generated files briefly.                                                                            |
+| ~1:30 | Deploy the contract to **QIE Mainnet** from the Coding Agent; approve on the DevStation approval screen. Show the deploy transaction.                          |
+| ~2:30 | Publish the app; it gets its own live URL.                                                                                                                     |
+| ~3:30 | Open the live URL in a fresh browser window, connect a wallet and make one real transaction (a tip). Show it on mainnet.qie.digital.                           |
+| <5:00 | Stop the timer on the live app showing the new tip.                                                                                                            |
 
-If Roots is not yet on rpc5mainnet and free of "audited" claims (see
-`ROOTS_FIX_PROMPT.md`), fix that first. The recording must match what QIE sees
-live.
+The Coding Agent runs on DevStation's QIE settings (rpc5mainnet first) and
+makes no "audited" claims. The recording must match what QIE sees live.
 
 ## Evidence table (fill in and send with the recording)
 
