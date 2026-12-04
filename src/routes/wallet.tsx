@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight, Check, Copy, Fuel, Wallet } from "lucide-react";
 import { useAccount, useBalance } from "wagmi";
+import { Loading } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { NetworkSelector } from "@/components/web3/NetworkSelector";
 import { ConnectModal } from "@/components/web3/ConnectModal";
@@ -142,23 +143,30 @@ function useWalletAssets(address: `0x${string}` | undefined, chainId: number) {
     unpriced,
     testnet,
     totalLoading: !native.data || tokens.isLoading || pricesLoading,
-    nativeLoaded: !!native.data,
-    loading: tokens.isLoading,
+    loading: tokens.isLoading || !native.data,
     failed: tokens.isError,
   };
 }
 
 function WalletPage() {
-  // The wallet lives in this browser: render the server's "not connected"
-  // state until mounted, so the two agree, then the real one.
+  // The wallet lives in this browser: the server and the first client render
+  // both show the loading state, then the real one once mounted and the
+  // saved wallet has reconnected.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const { address, isConnected } = useAccount();
+  const { address, isConnected, status } = useAccount();
+  const waiting = !mounted || status === "connecting" || status === "reconnecting";
   return (
     <div>
       <PageHeader breadcrumb={["DevStation", "Wallet"]} title="Wallet" />
       <div className="mx-auto max-w-5xl space-y-5 py-6 px-5 sm:px-8 lg:px-12">
-        {mounted && isConnected && address ? <Connected address={address} /> : <NotConnected />}
+        {waiting ? (
+          <Loading label="Opening your wallet" className="py-16" />
+        ) : isConnected && address ? (
+          <Connected address={address} />
+        ) : (
+          <NotConnected />
+        )}
       </div>
     </div>
   );
@@ -190,8 +198,10 @@ function Connected({ address }: { address: `0x${string}` }) {
   const { tab = "assets" } = Route.useSearch();
   const navigate = useNavigate({ from: "/wallet" });
   const { chainId } = useActiveChain();
-  const { assets, total, unpriced, testnet, totalLoading, nativeLoaded, loading, failed } =
-    useWalletAssets(address, chainId);
+  const { assets, total, unpriced, testnet, totalLoading, loading, failed } = useWalletAssets(
+    address,
+    chainId,
+  );
   const qieName = useQieName(address);
   const accounts = useBurner((s) => s.accounts);
   const { copied, copy } = useCopy();
@@ -232,16 +242,22 @@ function Connected({ address }: { address: `0x${string}` }) {
         </div>
 
         <div className="mt-5">
-          <div className="font-mono text-2xl font-bold text-foreground sm:text-3xl">
-            {totalLoading ? "…" : formatUsd(total)}
-          </div>
-          <div className="mt-0.5 font-mono text-xs text-meta">
-            {nativeLoaded ? formatAmount(native.balance, 18) : "…"} {native.symbol}
-            {testnet && " · test tokens have no dollar value"}
-            {!testnet &&
-              unpriced > 0 &&
-              ` · ${unpriced} token${unpriced > 1 ? "s" : ""} without a price`}
-          </div>
+          {totalLoading ? (
+            <Loading label="Loading your balance" className="justify-start px-0 py-3" />
+          ) : (
+            <>
+              <div className="font-mono text-2xl font-bold text-foreground sm:text-3xl">
+                {formatUsd(total)}
+              </div>
+              <div className="mt-0.5 font-mono text-xs text-meta">
+                {formatAmount(native.balance, 18)} {native.symbol}
+                {testnet && " · test tokens have no dollar value"}
+                {!testnet &&
+                  unpriced > 0 &&
+                  ` · ${unpriced} token${unpriced > 1 ? "s" : ""} without a price`}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-2 sm:flex">

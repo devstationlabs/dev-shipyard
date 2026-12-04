@@ -26,6 +26,7 @@ import { truncateAddress } from "@/lib/wallet";
 import { formatAmount, formatUsd } from "@/lib/wallet/amounts";
 import { WalletProfile } from "@/components/web3/WalletProfile";
 import { UnlockWindow } from "@/components/web3/UnlockWindow";
+import { Loading } from "@/components/shared/Loading";
 import { Modal } from "./Modal";
 import type { WalletAsset } from "./types";
 
@@ -53,14 +54,6 @@ export function Panel({
 
 function Empty({ children }: { children: ReactNode }) {
   return <p className="py-6 text-center font-mono text-xs text-meta">{children}</p>;
-}
-
-function Loading() {
-  return (
-    <div className="flex justify-center py-6">
-      <Loader2 className="h-4 w-4 animate-spin text-meta" />
-    </div>
-  );
 }
 
 function Failed({ what }: { what: string }) {
@@ -102,36 +95,39 @@ export function AssetsSection({
 }) {
   return (
     <Panel title="Assets">
-      <ul className="divide-y divide-border">
-        {assets.map((a) => (
-          <li key={a.key} className="flex items-center gap-3 py-2.5">
-            <TokenIcon asset={a} />
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-mono text-xs font-semibold text-foreground">
-                {a.symbol}
+      {loading ? (
+        <Loading label="Loading your tokens" />
+      ) : (
+        <ul className="divide-y divide-border">
+          {assets.map((a) => (
+            <li key={a.key} className="flex items-center gap-3 py-2.5">
+              <TokenIcon asset={a} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-mono text-xs font-semibold text-foreground">
+                  {a.symbol}
+                </div>
+                <div className="truncate font-mono text-[10.5px] text-meta">{a.name}</div>
               </div>
-              <div className="truncate font-mono text-[10.5px] text-meta">{a.name}</div>
-            </div>
-            <div className="text-right">
-              <div className="font-mono text-xs text-foreground">
-                {formatAmount(a.balance, a.decimals)}
+              <div className="text-right">
+                <div className="font-mono text-xs text-foreground">
+                  {formatAmount(a.balance, a.decimals)}
+                </div>
+                <div className="font-mono text-[10.5px] text-meta">
+                  {a.usd !== null ? formatUsd(a.usd) : " "}
+                </div>
               </div>
-              <div className="font-mono text-[10.5px] text-meta">
-                {a.usd !== null ? formatUsd(a.usd) : " "}
-              </div>
-            </div>
-            <button
-              onClick={() => onSend(a.key)}
-              disabled={a.balance === 0n}
-              aria-label={`Send ${a.symbol}`}
-              className="rounded border border-border p-1.5 text-meta hover:border-primary/50 hover:text-primary disabled:opacity-30"
-            >
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {loading && <Loading />}
+              <button
+                onClick={() => onSend(a.key)}
+                disabled={a.balance === 0n}
+                aria-label={`Send ${a.symbol}`}
+                className="rounded border border-border p-1.5 text-meta hover:border-primary/50 hover:text-primary disabled:opacity-30"
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {failed && <Failed what="your tokens" />}
       {!loading && !failed && assets.length === 1 && (
         <p className="pt-2 font-mono text-[10.5px] text-meta">No other tokens on this network.</p>
@@ -212,7 +208,7 @@ export function NftSection({ address, chainId }: { address: string; chainId: num
   return (
     <Panel title="NFTs">
       {q.isLoading ? (
-        <Loading />
+        <Loading label="Loading your NFTs" />
       ) : q.isError ? (
         <Failed what="your NFTs" />
       ) : items.length === 0 ? (
@@ -265,7 +261,7 @@ export function ActivitySection({ address, chainId }: { address: string; chainId
       }
     >
       {q.isLoading ? (
-        <Loading />
+        <Loading label="Loading your activity" />
       ) : q.isError ? (
         <Failed what="your activity" />
       ) : items.length === 0 ? (
@@ -356,7 +352,7 @@ export function QieIdSection({ address }: { address: string }) {
       }
     >
       {q.isLoading ? (
-        <Loading />
+        <Loading label="Reading your QIE ID" />
       ) : q.isError ? (
         <Empty>{q.error instanceof Error ? q.error.message : "QIE ID could not be read."}</Empty>
       ) : (

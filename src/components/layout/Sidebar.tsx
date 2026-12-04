@@ -170,7 +170,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             if ("section" in entry && entry.section && entry.items) {
               const open = !closedSections.includes(entry.section);
               return (
-                <div key={entry.section} className="mt-5">
+                <div key={entry.section} className="mt-3">
                   <button
                     onClick={() => toggleSection(entry.section!)}
                     aria-expanded={open}
@@ -332,7 +332,7 @@ function SidebarLink({
   // the console instead of routing inside it.
   const external = /^https?:\/\//.test(to);
   const cls = cn(
-    "flex items-center gap-3 rounded-lg px-2.5 py-[7px] font-sans text-sm transition-colors",
+    "flex items-center gap-3 rounded-lg px-2.5 py-1 font-sans text-sm transition-colors",
     active
       ? "bg-foreground/[0.08] text-foreground"
       : "text-foreground/75 hover:bg-foreground/[0.05] hover:text-foreground",
@@ -390,7 +390,7 @@ function ModeSwitch({
     <button
       onClick={onClick}
       title={hint}
-      className="mt-5 flex w-full items-center gap-3 rounded-lg px-2.5 py-[7px] text-left font-sans text-sm text-meta transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
+      className="mt-3 flex w-full items-center gap-3 rounded-lg px-2.5 py-1 text-left font-sans text-sm text-meta transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
     >
       <ArrowLeftRight className="h-4 w-4 shrink-0" />
       <span className="min-w-0 truncate">{label}</span>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Loader2 } from "lucide-react";
+import { LogoAnimation } from "@/components/shared/LogoLoader";
 import { Link } from "@tanstack/react-router";
 import { erc20Abi, isAddress, type Hash } from "viem";
 import { usePublicClient, useSendTransaction, useWriteContract } from "wagmi";
@@ -270,7 +271,7 @@ export function SendDialog({
 
       {step.at === "sending" && (
         <div className="flex flex-col items-center gap-3 py-6 font-mono text-xs text-muted-foreground">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          <LogoAnimation size="md" />
           Approve the transfer, then wait for it to confirm.
         </div>
       )}
