@@ -217,38 +217,13 @@ export function buildPreview(
   const revoke = () => {};
 
   {
-    // Resolve modules deepest-first: a module can only be turned into a
-    // data: URL once every module it imports already has one.
     const modules = Object.keys(own).filter((n) => n.endsWith(".js"));
-    let remaining = [...modules];
-    let guard = modules.length + 1;
-    while (remaining.length > 0) {
-      if (guard-- <= 0) {
-        throw new Error(
-          `Could not resolve the module graph in "${dir}": check for a circular import between ${remaining.join(", ")}.`,
-        );
-      }
-      const next: string[] = [];
-      for (const name of remaining) {
-        const deps = relativeImports(own[name]).map(baseName);
-        if (deps.some((d) => own[d] !== undefined && !urlFor.has(d))) {
-          next.push(name); // a dependency is not ready yet
-          continue;
-        }
-        let source = withAssets(own[name]);
-        for (const spec of relativeImports(own[name])) {
-          const target = urlFor.get(baseName(spec));
-          if (target)
-            source = source
-              .split(`"${spec}"`)
-              .join(`"${target}"`)
-              .split(`'${spec}'`)
-              .join(`'${target}'`);
-        }
-        urlFor.set(name, moduleUrl(source));
-      }
-      remaining = next;
-    }
+    const linked = linkModules(own, modules, withAssets, moduleUrl);
+    // Built apps that load code on demand (Vite chunks) import each other both
+    // ways, which data: URLs alone cannot express. Then every module gets a
+    // name in an import map instead, and imports go through the names.
+    const mapped = linked ? null : mapModules(own, modules, withAssets, moduleUrl);
+    if (linked) for (const [k, v] of linked) urlFor.set(k, v);
 
     // Rewrite every src/href that names one of our own files.
     //
@@ -265,22 +240,44 @@ export function buildPreview(
     };
 
     // Stylesheets are inlined: one fewer request, no flash of unstyled content.
+    // A build's preload hints for its own modules are dropped: the modules
+    // are already on the page.
+    const inlined = new Set<string>();
     page = page.replace(/<link\b[^>]*>/gi, (tag) => {
       const href = /href\s*=\s*(["'])([^"']+)\1/i.exec(tag)?.[2];
       if (!href) return tag;
       const name = resolveLocal(href);
+      if (name?.endsWith(".js") && /rel\s*=\s*["']?modulepreload/i.test(tag)) return "";
       if (!name || !name.endsWith(".css")) return tag;
+      inlined.add(name);
       return `<style>\n${withAssets(own[name])}\n</style>`;
     });
 
-    // Scripts point at the module's data: URL.
+    // Scripts point at the module's data: URL, or import it by its mapped name.
     page = page.replace(/<script\b[^>]*>/gi, (tag) => {
       const m = /src\s*=\s*(["'])([^"']+)\1/i.exec(tag);
       if (!m) return tag;
       const name = resolveLocal(m[2]);
+      if (name && mapped?.has(name)) {
+        return `<script type="module">import ${JSON.stringify(mappedName(name))};`;
+      }
       const target = name ? urlFor.get(name) : undefined;
       return target ? tag.replace(m[0], `src="${target}"`) : tag;
     });
+
+    // Stylesheets a module loads later (a Vite chunk's CSS) are fetched by
+    // path, which a srcdoc frame cannot resolve: put them on the page now.
+    const later = Object.keys(own).filter(
+      (n) => n.endsWith(".css") && !inlined.has(n) && modules.some((m) => own[m].includes(n)),
+    );
+    if (later.length > 0) {
+      const styles = later.map((n) => `<style>\n${withAssets(own[n])}\n</style>`).join("\n");
+      page = /<\/head>/i.test(page)
+        ? page.replace(/<\/head>/i, `${styles}\n</head>`)
+        : `${styles}\n${page}`;
+    }
+
+    if (mapped) page = withImportMap(page, mapped);
 
     // Anything still pointing at a file we hold would 404 against the host
     // page. Fail loudly here rather than shipping a blank preview.
@@ -296,7 +293,7 @@ export function buildPreview(
 
     // Storage stand-in and error reporter first, ahead of any script of the
     // app's own, so the app finds storage and its failures are caught.
-    const shims = `${STORAGE_SHIM}\n${ERROR_REPORTER}`;
+    const shims = `${STORAGE_SHIM}\n${ERROR_REPORTER}\n${preloadShim(Object.keys(own))}`;
     const head = /<head\b[^>]*>/i.exec(page);
     page = head
       ? `${page.slice(0, head.index + head[0].length)}\n${shims}${page.slice(head.index + head[0].length)}`
@@ -304,4 +301,122 @@ export function buildPreview(
 
     return { srcdoc: page, revoke };
   }
+}
+
+const MAPPED_PREFIX = "@devstation-preview/";
+const mappedName = (name: string) => `${MAPPED_PREFIX}${name}`;
+
+/** Each module as a data: URL with its imports already pointing at data:
+ *  URLs, deepest dependency first. Null when the graph has a cycle. */
+function linkModules(
+  own: Record<string, string>,
+  modules: string[],
+  withAssets: (s: string) => string,
+  moduleUrl: (s: string) => string,
+): Map<string, string> | null {
+  const urlFor = new Map<string, string>();
+  let remaining = [...modules];
+  while (remaining.length > 0) {
+    const next: string[] = [];
+    for (const name of remaining) {
+      const deps = relativeImports(own[name]).map(baseName);
+      if (deps.some((d) => own[d] !== undefined && !urlFor.has(d))) {
+        next.push(name); // a dependency is not ready yet
+        continue;
+      }
+      urlFor.set(
+        name,
+        moduleUrl(rewriteImports(withAssets(own[name]), own[name], (b) => urlFor.get(b))),
+      );
+    }
+    if (next.length === remaining.length) return null; // nothing resolved: a cycle
+    remaining = next;
+  }
+  return urlFor;
+}
+
+/** Each module as a data: URL whose imports of the app's own files go through
+ *  names an import map resolves, so modules may import each other both ways. */
+function mapModules(
+  own: Record<string, string>,
+  modules: string[],
+  withAssets: (s: string) => string,
+  moduleUrl: (s: string) => string,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const name of modules) {
+    const source = rewriteImports(withAssets(own[name]), own[name], (b) =>
+      own[b] !== undefined && b.endsWith(".js") ? mappedName(b) : undefined,
+    );
+    out.set(name, moduleUrl(source));
+  }
+  return out;
+}
+
+/** `source` with each relative import found in `original` replaced. */
+function rewriteImports(
+  source: string,
+  original: string,
+  target: (base: string) => string | undefined,
+): string {
+  for (const spec of relativeImports(original)) {
+    const to = target(baseName(spec));
+    if (to) source = source.split(`"${spec}"`).join(`"${to}"`).split(`'${spec}'`).join(`'${to}'`);
+  }
+  return source;
+}
+
+/** The page with the app's modules added to its import map (made if absent).
+ *  A document takes one import map before its first module, so an app's own
+ *  map is extended rather than joined by a second. */
+function withImportMap(page: string, mapped: Map<string, string>): string {
+  const imports: Record<string, string> = {};
+  for (const [name, url] of mapped) imports[mappedName(name)] = url;
+  const existing = /<script\b[^>]*type\s*=\s*["']importmap["'][^>]*>([\s\S]*?)<\/script>/i.exec(
+    page,
+  );
+  if (existing) {
+    let map: { imports?: Record<string, string> } = {};
+    try {
+      map = JSON.parse(existing[1]) as typeof map;
+    } catch {
+      map = {};
+    }
+    const merged = JSON.stringify({ ...map, imports: { ...(map.imports ?? {}), ...imports } });
+    return (
+      page.slice(0, existing.index) +
+      `<script type="importmap">${merged}</script>` +
+      page.slice(existing.index + existing[0].length)
+    );
+  }
+  const tag = `<script type="importmap">${JSON.stringify({ imports })}</script>`;
+  const head = /<head\b[^>]*>/i.exec(page);
+  return head
+    ? `${page.slice(0, head.index + head[0].length)}\n${tag}${page.slice(head.index + head[0].length)}`
+    : `${tag}\n${page}`;
+}
+
+/** A built app's loader (Vite's preload) adds <link> tags for the files a
+ *  lazy chunk needs, by path, and waits for them. The page already holds
+ *  those files, and a path cannot load in a srcdoc frame, so such a link is
+ *  answered at once instead of being added. */
+function preloadShim(names: string[]): string {
+  const list = JSON.stringify(names).replace(/</g, "\\u003c");
+  return `<script>
+(function () {
+  var own = ${list};
+  var add = Node.prototype.appendChild;
+  Node.prototype.appendChild = function (el) {
+    if (el && el.tagName === "LINK") {
+      var name = String(el.getAttribute("href") || "").split(/[?#]/)[0].split("/").pop();
+      if (own.indexOf(name) >= 0) {
+        setTimeout(function () { el.dispatchEvent(new Event("load")); }, 0);
+        return el;
+      }
+    }
+    return add.call(this, el);
+  };
+  window.addEventListener("vite:preloadError", function (e) { e.preventDefault(); });
+})();
+</script>`;
 }
