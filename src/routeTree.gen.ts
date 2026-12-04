@@ -164,6 +164,7 @@ import { Route as LaunchkitMarketplaceSellRouteImport } from './routes/launchkit
 import { Route as LaunchkitTemplatesIndexRouteImport } from './routes/launchkit.templates.index'
 import { Route as LaunchkitTemplatesIdRouteImport } from './routes/launchkit.templates.$id'
 import { Route as LaunchkitTemplatesSubmitRouteImport } from './routes/launchkit.templates.submit'
+import { Route as WalletTokenTokenRouteImport } from './routes/wallet_.token.$token'
 import { Route as AgentStatsSharedTokenRouteImport } from './routes/agent.stats.shared.$token'
 import { Route as ApiAgentAdminAccessRouteImport } from './routes/api.agent.admin.access'
 import { Route as ApiAgentAdminFeedbackRouteImport } from './routes/api.agent.admin.feedback'
@@ -968,6 +969,11 @@ const LaunchkitTemplatesSubmitRoute =
     path: '/launchkit/templates/submit',
     getParentRoute: () => rootRouteImport,
   } as any)
+const WalletTokenTokenRoute = WalletTokenTokenRouteImport.update({
+  id: '/wallet_/token/$token',
+  path: '/wallet/token/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AgentStatsSharedTokenRoute = AgentStatsSharedTokenRouteImport.update({
   id: '/agent/stats/shared/$token',
   path: '/agent/stats/shared/$token',
@@ -1235,6 +1241,7 @@ export interface FileRoutesByFullPath {
   '/launchkit/marketplace/sell': typeof LaunchkitMarketplaceSellRoute
   '/launchkit/templates/$id': typeof LaunchkitTemplatesIdRoute
   '/launchkit/templates/submit': typeof LaunchkitTemplatesSubmitRoute
+  '/wallet/token/$token': typeof WalletTokenTokenRoute
   '/docs/cli/': typeof DocsCliIndexRoute
   '/explorer/$network/': typeof ExplorerNetworkIndexRoute
   '/hackathons/$id/': typeof HackathonsIdIndexRoute
@@ -1409,6 +1416,7 @@ export interface FileRoutesByTo {
   '/launchkit/marketplace/sell': typeof LaunchkitMarketplaceSellRoute
   '/launchkit/templates/$id': typeof LaunchkitTemplatesIdRoute
   '/launchkit/templates/submit': typeof LaunchkitTemplatesSubmitRoute
+  '/wallet/token/$token': typeof WalletTokenTokenRoute
   '/docs/cli': typeof DocsCliIndexRoute
   '/explorer/$network': typeof ExplorerNetworkIndexRoute
   '/hackathons/$id': typeof HackathonsIdIndexRoute
@@ -1589,6 +1597,7 @@ export interface FileRoutesById {
   '/launchkit/marketplace/sell': typeof LaunchkitMarketplaceSellRoute
   '/launchkit/templates/$id': typeof LaunchkitTemplatesIdRoute
   '/launchkit/templates/submit': typeof LaunchkitTemplatesSubmitRoute
+  '/wallet_/token/$token': typeof WalletTokenTokenRoute
   '/docs/cli/': typeof DocsCliIndexRoute
   '/explorer/$network/': typeof ExplorerNetworkIndexRoute
   '/hackathons/$id/': typeof HackathonsIdIndexRoute
@@ -1770,6 +1779,7 @@ export interface FileRouteTypes {
     | '/launchkit/marketplace/sell'
     | '/launchkit/templates/$id'
     | '/launchkit/templates/submit'
+    | '/wallet/token/$token'
     | '/docs/cli/'
     | '/explorer/$network/'
     | '/hackathons/$id/'
@@ -1944,6 +1954,7 @@ export interface FileRouteTypes {
     | '/launchkit/marketplace/sell'
     | '/launchkit/templates/$id'
     | '/launchkit/templates/submit'
+    | '/wallet/token/$token'
     | '/docs/cli'
     | '/explorer/$network'
     | '/hackathons/$id'
@@ -2123,6 +2134,7 @@ export interface FileRouteTypes {
     | '/launchkit/marketplace/sell'
     | '/launchkit/templates/$id'
     | '/launchkit/templates/submit'
+    | '/wallet_/token/$token'
     | '/docs/cli/'
     | '/explorer/$network/'
     | '/hackathons/$id/'
@@ -2242,6 +2254,7 @@ export interface RootRouteChildren {
   LaunchkitAppsIdRoute: typeof LaunchkitAppsIdRoute
   LaunchkitTemplatesIdRoute: typeof LaunchkitTemplatesIdRoute
   LaunchkitTemplatesSubmitRoute: typeof LaunchkitTemplatesSubmitRoute
+  WalletTokenTokenRoute: typeof WalletTokenTokenRoute
   LaunchkitAppsIndexRoute: typeof LaunchkitAppsIndexRoute
   LaunchkitTemplatesIndexRoute: typeof LaunchkitTemplatesIndexRoute
   AgentStatsSharedTokenRoute: typeof AgentStatsSharedTokenRoute
@@ -3345,6 +3358,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LaunchkitTemplatesSubmitRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/wallet_/token/$token': {
+      id: '/wallet_/token/$token'
+      path: '/wallet/token/$token'
+      fullPath: '/wallet/token/$token'
+      preLoaderRoute: typeof WalletTokenTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/agent/stats/shared/$token': {
       id: '/agent/stats/shared/$token'
       path: '/agent/stats/shared/$token'
@@ -3820,6 +3840,7 @@ const rootRouteChildren: RootRouteChildren = {
   LaunchkitAppsIdRoute: LaunchkitAppsIdRoute,
   LaunchkitTemplatesIdRoute: LaunchkitTemplatesIdRoute,
   LaunchkitTemplatesSubmitRoute: LaunchkitTemplatesSubmitRoute,
+  WalletTokenTokenRoute: WalletTokenTokenRoute,
   LaunchkitAppsIndexRoute: LaunchkitAppsIndexRoute,
   LaunchkitTemplatesIndexRoute: LaunchkitTemplatesIndexRoute,
   AgentStatsSharedTokenRoute: AgentStatsSharedTokenRoute,

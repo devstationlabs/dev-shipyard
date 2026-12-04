@@ -24,9 +24,11 @@ import type { ExTx } from "@/lib/explorer/types";
 import { QIE_ID_REGISTER_URL } from "@/lib/qie/identity";
 import { truncateAddress } from "@/lib/wallet";
 import { formatAmount, formatUsd } from "@/lib/wallet/amounts";
+import { ago } from "@/lib/wallet/ago";
 import { WalletProfile } from "@/components/web3/WalletProfile";
 import { UnlockWindow } from "@/components/web3/UnlockWindow";
 import { Loading } from "@/components/shared/Loading";
+import { AddTokenDialog } from "./AddTokenDialog";
 import { Modal } from "./Modal";
 import type { WalletAsset } from "./types";
 
@@ -60,7 +62,13 @@ function Failed({ what }: { what: string }) {
   return <Empty>The explorer could not load {what}. Try again shortly.</Empty>;
 }
 
-function TokenIcon({ asset }: { asset: Pick<WalletAsset, "icon" | "symbol"> }) {
+export function TokenIcon({
+  asset,
+  size = "h-8 w-8",
+}: {
+  asset: Pick<WalletAsset, "icon" | "symbol">;
+  size?: string;
+}) {
   const [broken, setBroken] = useState(false);
   if (asset.icon && !broken) {
     return (
@@ -69,12 +77,14 @@ function TokenIcon({ asset }: { asset: Pick<WalletAsset, "icon" | "symbol"> }) {
         alt=""
         referrerPolicy="no-referrer"
         onError={() => setBroken(true)}
-        className="h-8 w-8 shrink-0 rounded-full bg-background object-cover"
+        className={`${size} shrink-0 rounded-full bg-background object-cover`}
       />
     );
   }
   return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-[10.5px] font-bold text-primary">
+    <span
+      className={`flex ${size} shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-[10.5px] font-bold text-primary`}
+    >
       {asset.symbol.slice(0, 3).toUpperCase()}
     </span>
   );
@@ -84,38 +94,58 @@ function TokenIcon({ asset }: { asset: Pick<WalletAsset, "icon" | "symbol"> }) {
 
 export function AssetsSection({
   assets,
+  chainId,
   loading,
   failed,
   onSend,
 }: {
   assets: WalletAsset[];
+  chainId: number;
   loading: boolean;
   failed: boolean;
   onSend: (key: string) => void;
 }) {
+  const [adding, setAdding] = useState(false);
+  const listed = new Set(assets.map((a) => a.address?.toLowerCase()).filter(Boolean) as string[]);
   return (
-    <Panel title="Assets">
+    <Panel
+      title="Assets"
+      action={
+        <button
+          onClick={() => setAdding(true)}
+          className="inline-flex items-center gap-1 font-mono text-[10.5px] text-primary hover:underline"
+        >
+          <Plus className="h-3 w-3" /> Add token
+        </button>
+      }
+    >
       {loading ? (
         <Loading label="Loading your tokens" />
       ) : (
         <ul className="divide-y divide-border">
           {assets.map((a) => (
-            <li key={a.key} className="flex items-center gap-3 py-2.5">
-              <TokenIcon asset={a} />
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-mono text-xs font-semibold text-foreground">
-                  {a.symbol}
+            <li key={a.key} className="flex items-center gap-3">
+              <Link
+                to="/wallet/token/$token"
+                params={{ token: a.key }}
+                className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded px-2 py-2.5 transition hover:bg-background/60"
+              >
+                <TokenIcon asset={a} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-mono text-xs font-semibold text-foreground">
+                    {a.symbol}
+                  </div>
+                  <div className="truncate font-mono text-[10.5px] text-meta">{a.name}</div>
                 </div>
-                <div className="truncate font-mono text-[10.5px] text-meta">{a.name}</div>
-              </div>
-              <div className="text-right">
-                <div className="font-mono text-xs text-foreground">
-                  {formatAmount(a.balance, a.decimals)}
+                <div className="text-right">
+                  <div className="font-mono text-xs text-foreground">
+                    {formatAmount(a.balance, a.decimals)}
+                  </div>
+                  <div className="font-mono text-[10.5px] text-meta">
+                    {a.usd !== null ? formatUsd(a.usd) : " "}
+                  </div>
                 </div>
-                <div className="font-mono text-[10.5px] text-meta">
-                  {a.usd !== null ? formatUsd(a.usd) : " "}
-                </div>
-              </div>
+              </Link>
               <button
                 onClick={() => onSend(a.key)}
                 disabled={a.balance === 0n}
@@ -131,6 +161,9 @@ export function AssetsSection({
       {failed && <Failed what="your tokens" />}
       {!loading && !failed && assets.length === 1 && (
         <p className="pt-2 font-mono text-[10.5px] text-meta">No other tokens on this network.</p>
+      )}
+      {adding && (
+        <AddTokenDialog chainId={chainId} listed={listed} onClose={() => setAdding(false)} />
       )}
     </Panel>
   );
@@ -229,15 +262,6 @@ export function NftSection({ address, chainId }: { address: string; chainId: num
 }
 
 // --- activity -------------------------------------------------------------
-
-function ago(ts: string | null): string {
-  if (!ts) return "";
-  const s = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000);
-  if (s < 60) return `${Math.floor(s)}s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return new Date(ts).toLocaleDateString();
-}
 
 export function ActivitySection({ address, chainId }: { address: string; chainId: number }) {
   const q = useWalletExplorer<{ items: ExTx[] }>(chainId, `/addresses/${address}/transactions`, {

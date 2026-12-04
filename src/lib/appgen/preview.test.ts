@@ -87,14 +87,38 @@ describe("buildPreview", () => {
     expect(() => buildPreview({ "app/app.js": "x" })).toThrow(/No index.html/);
   });
 
-  it("detects a circular import instead of hanging, and leaks no blobs", () => {
-    expect(() =>
-      buildPreview({
-        "app/index.html": '<html><body><script type="module" src="./a.js"></script></body></html>',
-        "app/a.js": 'import "./b.js";',
-        "app/b.js": 'import "./a.js";',
-      }),
-    ).toThrow(/circular import/);
+  it("links modules that import each other, as a code-split build does", () => {
+    // A Vite build with a lazy import: the entry imports the chunk on demand,
+    // and the chunk imports shared code back from the entry. This used to be
+    // refused as a circular import, so the preview failed for such apps.
+    const { srcdoc } = buildPreview({
+      "app/index.html":
+        '<html><head><script type="importmap">{"imports":{"viem":"https://esm.sh/viem"}}</script>' +
+        '<link rel="modulepreload" href="/assets/vendor.js"></head>' +
+        '<body><script type="module" crossorigin src="/assets/index.js"></script></body></html>',
+      "app/assets/index.js":
+        'const deps = ["assets/Tips.css"]; export const shared = 1; import("./Tips.js");',
+      "app/assets/Tips.js": 'import { shared } from "./index.js"; import "./vendor.js";',
+      "app/assets/vendor.js": "export default 2;",
+      "app/assets/Tips.css": ".tip{color:red}",
+    });
+    const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(srcdoc)![1]) as {
+      imports: Record<string, string>;
+    };
+    // One map: the app's own entries kept, every module added.
+    expect(srcdoc.match(/type="importmap"/g)).toHaveLength(1);
+    expect(map.imports.viem).toBe("https://esm.sh/viem");
+    for (const name of ["index.js", "Tips.js", "vendor.js"]) {
+      expect(map.imports[`@devstation-preview/${name}`]).toStartWith("data:text/javascript");
+    }
+    const tips = decodeURIComponent(map.imports["@devstation-preview/Tips.js"].split(",")[1]);
+    expect(tips).toContain('from "@devstation-preview/index.js"');
+    expect(srcdoc).toContain('<script type="module">import "@devstation-preview/index.js";');
+    // The map comes before the first module script, as browsers require.
+    expect(srcdoc.indexOf('type="importmap"')).toBeLessThan(srcdoc.indexOf('type="module"'));
+    // The preload hint is gone, and the chunk's CSS is on the page.
+    expect(srcdoc).not.toContain("modulepreload");
+    expect(srcdoc).toContain(".tip{color:red}");
   });
 
   it("rewrites the markup variants a MODEL writes, not just the generator's", () => {
