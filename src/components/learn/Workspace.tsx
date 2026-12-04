@@ -4,7 +4,8 @@ import { useBlockNumber } from "wagmi";
 import { FileCode2, Home } from "lucide-react";
 import { qieTestnet } from "@/lib/chains";
 import { cn } from "@/lib/utils";
-import { ResizeHandle, useResizable } from "@/components/layout/ResizeHandle";
+import { ResizeHandle } from "@/components/layout/ResizeHandle";
+import { useResizable } from "@/hooks/useResizable";
 
 // The IDE frame the tutorials live in: a side panel (the tutorial list, or a
 // tutorial's steps), a tab bar over the main area (Home, or the lesson's

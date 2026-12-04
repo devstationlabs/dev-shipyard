@@ -8,7 +8,8 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { ResizeHandle, useResizable } from "@/components/layout/ResizeHandle";
+import { ResizeHandle } from "@/components/layout/ResizeHandle";
+import { useResizable } from "@/hooks/useResizable";
 import {
   ArrowLeft,
   ArrowRight,

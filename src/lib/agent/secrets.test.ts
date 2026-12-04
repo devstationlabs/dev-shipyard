@@ -22,7 +22,7 @@ describe("redaction", () => {
       syntheticStripeKey,
       syntheticNetlifyToken,
       syntheticAwsKey,
-      "0x777723814a5c4eb6970c8cbeff3e05922dbb96736163720c225287d76a35d500",
+      `0x${"5e".repeat(32)}`,
     ];
     for (const secret of cases) {
       const out = redact(`here it is: ${secret} ok?`);

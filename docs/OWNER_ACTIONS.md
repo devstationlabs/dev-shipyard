@@ -39,6 +39,33 @@ cast call $MARKET_TEST "getListing(uint256)((address,uint96,uint64,uint64,uint64
 
 ---
 
+## 0. Rotate the deployer key (urgent)
+
+Before 3 December, the private key of `0x598d…ebfd` was committed in
+`src/lib/agent/secrets.test.ts`, used there as a redaction test fixture. It is
+gone from the current tree but is still in git history. Treat it as known to
+anyone who has had access to the repository. The same key is
+`SPONSOR_PRIVATE_KEY` on Netlify.
+
+1. Make a new wallet offline. Keep its key out of the repository and out of chat.
+2. Hand over each contract the old key owns. Each one is a two-step transfer:
+   ```sh
+   cast send <contract> "transferOwnership(address)" <NEW> --private-key <OLD> --rpc-url <rpc>
+   cast send <contract> "acceptOwnership()" --private-key <NEW> --rpc-url <rpc>
+   ```
+   The contracts:
+   - the Mainnet and Testnet marketplaces;
+   - ContractLabelRegistry v3 on Mainnet. Also call `setAutoLabeler(<NEW>)` on it.
+3. Withdraw what the old address is owed: `withdraw(address)` on each marketplace,
+   once with `0x0000000000000000000000000000000000000000` (QIE) and once with the
+   QUSDC token. Then move the remaining balance to the new wallet.
+4. In Netlify, set `SPONSOR_PRIVATE_KEY` to the new key, keep it marked
+   secret, and redeploy.
+
+The marketplace's `treasury` is fixed at deploy (immutable) and stays the old
+address. Fees keep collecting there until the marketplace is redeployed, so
+withdraw them often, or redeploy with the new treasury.
+
 ## 1. Take down the testnet copies of paid Mainnet templates (S9)
 
 **Owner action.**

@@ -8,7 +8,7 @@ const TTL_MS = 5 * 60_000;
 const cache = new Map<string, { at: number; winners: FeaturedWinner[] }>();
 
 export const getFeaturedWinners = createServerFn({ method: "GET" })
-  .inputValidator((id: string) => {
+  .validator((id: string) => {
     if (typeof id !== "string" || !/^[a-z0-9-]{1,60}$/.test(id)) throw new Error("Bad id");
     return id;
   })

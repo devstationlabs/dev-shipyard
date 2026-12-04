@@ -41,7 +41,7 @@ export const Route = createFileRoute("/api/agent/admin/stats")({
         if (!dbConfigured()) {
           return fail(
             "not_configured",
-            "Add SUPABASE_SERVICE_ROLE_KEY to the Vercel project.",
+            "Add SUPABASE_SERVICE_ROLE_KEY (the secret key) to the Netlify environment variables.",
             503,
           );
         }

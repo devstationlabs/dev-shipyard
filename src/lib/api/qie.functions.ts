@@ -25,7 +25,7 @@ async function allowed(bucket: string, limit: number, wallets = 1): Promise<bool
 /** The name to show for each wallet: { "0xabc…": { full, free } | null }. */
 export const getQieNames = createServerFn({ method: "POST" })
   // The browser sends batches of 8; a little headroom, no more.
-  .inputValidator(z.object({ addresses: z.array(address).min(1).max(16) }))
+  .validator(z.object({ addresses: z.array(address).min(1).max(16) }))
   .handler(async ({ data }) => {
     const wallets = new Set(data.addresses.map((a) => a.toLowerCase())).size;
     if (!(await allowed("qie-names", 3000, wallets))) return {} as Record<string, never>;
@@ -39,7 +39,7 @@ export const getQieNames = createServerFn({ method: "POST" })
 
 /** A wallet's full QIE identity, for its dashboard. */
 export const getQieIdentity = createServerFn({ method: "GET" })
-  .inputValidator(z.object({ address }))
+  .validator(z.object({ address }))
   .handler(async ({ data }) => {
     // An error, not null: null would read as "this wallet has no QIE ID",
     // and the owner would be told to register a name they already hold.
@@ -55,7 +55,7 @@ export const getQieIdentity = createServerFn({ method: "GET" })
  *  nowhere. Throws when the name is not a QIE ID or the chain could not be
  *  asked, so an outage is never read as "no such name". */
 export const resolveQieName = createServerFn({ method: "GET" })
-  .inputValidator(z.object({ name: z.string().min(1).max(80) }))
+  .validator(z.object({ name: z.string().min(1).max(80) }))
   .handler(async ({ data }) => {
     const { normaliseQieId } = await import("@/lib/qie/kyc");
     const name = normaliseQieId(data.name);

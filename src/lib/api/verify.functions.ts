@@ -90,7 +90,7 @@ const submitInput = z.object({
 });
 
 export const submitVerification = createServerFn({ method: "POST" })
-  .inputValidator(submitInput)
+  .validator(submitInput)
   .handler(async ({ data }): Promise<SubmitResult> => {
     let compiler: string;
     try {
@@ -152,7 +152,7 @@ const stdInput = z.object({
 });
 
 export const submitStandardJsonVerification = createServerFn({ method: "POST" })
-  .inputValidator(stdInput)
+  .validator(stdInput)
   .handler(async ({ data }): Promise<SubmitResult> => {
     let compiler: string;
     try {
@@ -243,7 +243,7 @@ const statusInput = z.object({
 });
 
 export const getVerificationStatus = createServerFn({ method: "GET" })
-  .inputValidator(statusInput)
+  .validator(statusInput)
   .handler(async ({ data }) => {
     const url = `${explorerBase(data.chainId)}/api/v2/smart-contracts/${data.address}`;
     try {
@@ -275,7 +275,7 @@ export const getVerificationStatus = createServerFn({ method: "GET" })
 // it: that one is polled in a loop after a deploy, and an ABI is a much larger
 // payload to drag through every poll. Same endpoint, different purpose.
 export const getContractAbi = createServerFn({ method: "GET" })
-  .inputValidator(statusInput)
+  .validator(statusInput)
   .handler(async ({ data }) => {
     const url = `${explorerBase(data.chainId)}/api/v2/smart-contracts/${data.address}`;
     try {
@@ -325,7 +325,7 @@ export const getContractAbi = createServerFn({ method: "GET" })
 // the address: submitting verification too early returns 404 "Address is not a
 // smart-contract". Callers poll this until it returns true before submitting.
 export const getIsContractIndexed = createServerFn({ method: "GET" })
-  .inputValidator(statusInput)
+  .validator(statusInput)
   .handler(async ({ data }) => {
     const url = `${explorerBase(data.chainId)}/api/v2/addresses/${data.address}`;
     try {

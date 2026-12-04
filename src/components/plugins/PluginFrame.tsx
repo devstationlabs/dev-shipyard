@@ -154,6 +154,8 @@ export function PluginFrame({
 
   useEffect(() => {
     const prefix = `[${manifest.id}]`;
+    // The same Map for the frame's life: taken once so the cleanup clears it.
+    const pending = commands.current;
 
     const perform = async (op: BridgeOp): Promise<unknown> => {
       const { address: account } = live.current;
@@ -369,11 +371,11 @@ export function PluginFrame({
       window.removeEventListener("message", onMessage);
       ready.current = false;
       live.current.onRunner?.(null);
-      for (const p of commands.current.values()) {
+      for (const p of pending.values()) {
         window.clearTimeout(p.timer);
         p.reject(new Error("The plugin was closed."));
       }
-      commands.current.clear();
+      pending.clear();
     };
     // The manifest and grants are fixed for a mounted frame (the key changes
     // when they do); everything else is read through `live`.

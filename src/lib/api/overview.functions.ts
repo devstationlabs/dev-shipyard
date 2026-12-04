@@ -41,7 +41,7 @@ const relevant = (gaps: OverviewGap[], net: OverviewNet) =>
   net === "all" ? gaps : gaps.filter((g) => g.chainId === net);
 
 export const getOverview = createServerFn({ method: "GET" })
-  .inputValidator(z.object(scope))
+  .validator(z.object(scope))
   .handler(async ({ data }): Promise<OverviewAnswer> => {
     const range = data.range as OverviewRange;
     const net = data.net as OverviewNet;
@@ -58,7 +58,7 @@ export const getOverview = createServerFn({ method: "GET" })
   });
 
 export const getOverviewTable = createServerFn({ method: "GET" })
-  .inputValidator(
+  .validator(
     z.object({
       ...scope,
       view: z.enum(["all", "period", "mine"]),

@@ -84,7 +84,7 @@ const chainInput = z.object({ chainId: qieChainId.optional() });
 
 // Live network status: block height + gas price from the QIE RPC.
 export const getNetworkStatus = createServerFn({ method: "GET" })
-  .inputValidator(chainInput)
+  .validator(chainInput)
   .handler(async ({ data }) => {
     const chainId = data.chainId ?? qieTestnet.id;
     try {
@@ -176,7 +176,7 @@ async function fetchHistory(coinId: string) {
 }
 
 export const getChainPrice = createServerFn({ method: "GET" })
-  .inputValidator(priceInput)
+  .validator(priceInput)
   .handler(async ({ data }) => {
     const coinId = COINGECKO_ID_BY_CHAIN[data.chainId];
     if (!coinId) return { ok: false as const };
@@ -193,7 +193,7 @@ export const getChainPrice = createServerFn({ method: "GET" })
 // COINGECKO_ID_BY_CHAIN above), CoinGecko's own market_chart endpoint gives
 // real daily closing prices to chart instead of an empty state.
 export const getChainPriceHistory = createServerFn({ method: "GET" })
-  .inputValidator(priceInput)
+  .validator(priceInput)
   .handler(async ({ data }) => {
     const coinId = COINGECKO_ID_BY_CHAIN[data.chainId];
     if (!coinId) return { ok: false as const };
@@ -218,7 +218,7 @@ const combinedStatsInput = z.object({
 });
 
 export const getCombinedEcosystemStats = createServerFn({ method: "GET" })
-  .inputValidator(combinedStatsInput)
+  .validator(combinedStatsInput)
   .handler(async ({ data }) => {
     let totalContracts = 0;
     const deployersByFamily = new Map<string, Set<string>>();
@@ -312,7 +312,7 @@ const templateStatsInput = z.object({
 });
 
 export const getTemplateDeployCounts = createServerFn({ method: "GET" })
-  .inputValidator(templateStatsInput)
+  .validator(templateStatsInput)
   .handler(async ({ data }) => {
     const { chainId, registry } = data;
     const counts: Record<string, number> = {};
@@ -336,7 +336,7 @@ export const getTemplateDeployCounts = createServerFn({ method: "GET" })
 export type EcosystemLabel = RegistryLabel;
 
 export const getAllLabels = createServerFn({ method: "GET" })
-  .inputValidator(templateStatsInput)
+  .validator(templateStatsInput)
   .handler(async ({ data }) => {
     const { chainId, registry } = data;
     const ours = labelRegistryAddress(chainId);
