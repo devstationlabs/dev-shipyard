@@ -36,6 +36,7 @@ import {
   workspaceView,
 } from "./workspace-agent";
 import { proxyTarget } from "./proxy-target";
+import { cleanMemory } from "../../../src/lib/coding-agent/conversation-memory";
 
 const PORT = Number(process.env.PORT ?? 8792);
 /** What each account is linked to: one GitHub account, one email. See accounts.ts. */
@@ -288,7 +289,7 @@ async function route(
       if (!withinRateLimit(`workspace:${caller}`)) {
         return json(res, 429, { ok: false, message: "Too many workspaces from this client." });
       }
-      const body = await readJsonBody<{ source?: unknown }>(req, 14_000_000);
+      const body = await readJsonBody<{ source?: unknown; memory?: unknown }>(req, 14_000_000);
       if (!body.ok) return json(res, body.status, { ok: false, message: body.message });
       const parsed = parseWorkspaceSource(body.value.source);
       if ("error" in parsed) return json(res, 400, { ok: false, message: parsed.error });
@@ -296,6 +297,7 @@ async function route(
         owner: String(req.headers["x-devstation-owner"] ?? "").slice(0, 100),
         source: parsed.source,
         files: parsed.files,
+        memory: cleanMemory(body.value.memory),
       });
       if (!created.ok) return json(res, 400, { ok: false, message: created.message });
       return json(res, 200, { ok: true, workspace: workspaceView(created.session) });

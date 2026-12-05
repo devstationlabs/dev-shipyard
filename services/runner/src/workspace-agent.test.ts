@@ -451,17 +451,45 @@ describe("the preview", () => {
 });
 
 describe("carrying the conversation", () => {
-  it("drops the oldest exchanges first, and never starts on a tool result", () => {
+  it("condenses the oldest exchanges instead of dropping them, never starting on a tool result", () => {
     const messages: ProviderMessage[] = [
-      { role: "user", content: "a".repeat(50) },
-      { role: "assistant", content: "b".repeat(50) },
-      { role: "tool", toolCallId: "1", content: "c".repeat(50) },
-      { role: "user", content: "d".repeat(10) },
-      { role: "assistant", content: "e".repeat(10) },
+      { role: "tool", toolCallId: "0", content: "orphan" },
+      { role: "user", content: "Build a tip jar" },
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [{ id: "1", name: "write_file", input: { path: "a.ts" } }],
+      },
+      { role: "tool", toolCallId: "1", content: "c".repeat(200_000) },
+      { role: "assistant", content: "Made the tip jar." },
+      { role: "user", content: "Add a dark theme" },
+      { role: "assistant", content: "Done." },
     ];
-    const kept = trimHistory(messages, 80);
+    const kept = trimHistory(messages, 120_000);
     expect(kept[0].role).toBe("user");
-    expect(kept.map((m) => m.content[0])).toEqual(["d", "e"]);
+    const text = kept.map((m) => m.content).join("\n");
+    expect(text).toContain("Build a tip jar");
+    expect(text).toContain("Made the tip jar.");
+    expect(text).not.toContain("c".repeat(1000));
+    expect(kept.slice(-2).map((m) => m.content)).toEqual(["Add a dark theme", "Done."]);
+  });
+
+  it("gives a new machine the project's saved conversation", async () => {
+    const created = await createWorkspace({
+      owner: "0xabc",
+      source: { kind: "files" },
+      files: { "index.html": "<p>hi</p>" },
+      stateDir: stateDir(),
+      memory: [
+        { role: "user", text: "Build a tip jar" },
+        { role: "assistant", text: "Made it. Files changed: index.html" },
+      ],
+    });
+    if (!created.ok) throw new Error(created.message);
+    const history = workspaceMessages(created.session.id);
+    expect(history.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(history[0].content).toContain("Build a tip jar");
+    expect(history[1].content).toContain("Made it.");
   });
 });
 
