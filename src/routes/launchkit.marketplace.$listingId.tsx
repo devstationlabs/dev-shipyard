@@ -1031,8 +1031,9 @@ function MarketListingView({
                 </ActionButton>
               )}
 
-              {unlocked && !listing.price && null}
-              {bought && !isCreator && (
+              {/* hasAccess is true for everyone on a free listing; Library lists
+                  only purchases, so the badge is for paid ones. */}
+              {bought && !isCreator && listing.price > 0n && (
                 <p className="flex items-center justify-center gap-1 font-mono text-[11px] text-success">
                   <Check className="h-3 w-3" /> In your library
                 </p>

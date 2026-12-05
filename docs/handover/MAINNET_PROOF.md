@@ -79,10 +79,38 @@ and do it in one take.
 The Coding Agent runs on DevStation's QIE settings (rpc5mainnet first) and
 makes no "audited" claims. The recording must match what QIE sees live.
 
-## Evidence table (fill in and send)
+## Evidence table
 
-| Proof                                    | URL                                | Transaction hash | Explorer link                 | Date |
-| ---------------------------------------- | ---------------------------------- | ---------------- | ----------------------------- | ---- |
-| Marketplace listing published (mainnet)  |                                    |                  |                               |      |
-| Marketplace purchase/download (optional) |                                    |                  |                               |      |
-| `.qie` ID on dashboard (wallet + name)   | console.devstation.online/activity | n/a              | mainnet.qie.digital/address/… |      |
+Run on 2026-12-05 in a browser on the live console (console.devstation.online),
+QIE Mainnet, wallet `grifs92041.qie` (0x598d38471923034972FABf42D8eaBc60AE32ebfd). Screenshots are in
+[`evidence/`](evidence/).
+
+| Proof                                    | URL                                                                                                                             | Transaction hash                                                     | Explorer link                                                                                     | Date       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------- |
+| Marketplace listing published (mainnet)  | https://console.devstation.online/launchkit/marketplace/m-11                                                                    | `0x485efa8ddf0880f263d5e685c6fe35e2c83d82aae5f978403e89493102cc2ddf` | https://mainnet.qie.digital/tx/0x485efa8ddf0880f263d5e685c6fe35e2c83d82aae5f978403e89493102cc2ddf | 2026-12-05 |
+| Marketplace purchase/download (optional) | https://console.devstation.online/launchkit/marketplace/m-11, from a second wallet (0x14434269FCC3cABa9cA4609f2b5Be11246377904) | n/a: the listing is free, so there is no purchase transaction        | n/a                                                                                               | 2026-12-05 |
+| `.qie` ID on dashboard (wallet + name)   | https://console.devstation.online/activity                                                                                      | n/a                                                                  | https://mainnet.qie.digital/address/0x598d38471923034972FABf42D8eaBc60AE32ebfd                    | 2026-12-05 |
+
+Details:
+
+- **Listing.** QIE Tip Jar, a free contract template (TipJar.sol and its
+  ABI), listing #11 on DevStationMarketplace
+  (`0xeeae4de6198cbcc837240115e86554c6968ba51d`). The DevStation approval
+  screen showed `publish()` on the marketplace contract, QIE Mainnet and the
+  fee before signing. Receipt: status Success, block 12382926, chain 1990, `to`
+  the marketplace contract. The explorer labels the sender `grifs92041.qie`.
+  Screenshots: `1-approval.png`, `1-listing.png`, `1-explorer-tx.png`.
+- **Download.** A second wallet opened the listing and used **Download all**:
+  `qie-tip-jar.zip` holds TipJar.sol (byte-identical to what was published) and
+  TipJar.abi.json, and the listing's Downloads counter went to 1. Library lists
+  purchases only, so a free listing is downloaded from its page; Library
+  applies to paid listings. Screenshot: `1-second-wallet-download.png`.
+- **`.qie` ID.** The dashboard header, wallet menu and listing byline show
+  `grifs92041.qie` with the tag "free name". On chain, `userDomain(wallet)` on
+  `0x1D69…f62e` returns `grifs92041.qie`, and the record store
+  `0x8777…5018` `resolveMetadata("grifs92041.qie", "evm")` returns the same
+  wallet. QIE's public resolution API returns the same pair, the explorer shows
+  the name on the address page, and id.qie.digital reports the name as taken.
+  The wallet has no default name set (`resolve(wallet)` on `0x76ec…171E` is
+  empty), so the free name is what shows. Screenshots: `2-dashboard.png`,
+  `2-explorer-address.png`, `2-id-qie.png`.
