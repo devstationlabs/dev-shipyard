@@ -591,6 +591,18 @@ export function useMarketplace(chainOverride?: number) {
   );
 
   /** A listing's files, checked against the hash recorded on-chain. */
+  const contractOwner = useQuery({
+    queryKey: ["marketplace", "owner", chainId],
+    enabled: configured && !!client,
+    staleTime: 5 * 60_000,
+    queryFn: () =>
+      client!.readContract({
+        address: contract,
+        abi: devStationMarketplaceAbi,
+        functionName: "owner",
+      }) as Promise<string>,
+  });
+
   const downloadFiles = useCallback(
     async (listing: Pick<MarketListing, "id" | "contentHash">): Promise<Bundle> => {
       const url = `/api/listings?chainId=${chainId}&id=${listing.id}`;
@@ -735,6 +747,24 @@ export function useMarketplace(chainOverride?: number) {
     [chainId, contract, mined, requireReady, writeContractAsync],
   );
 
+  /** Owner only: the cost of one day of featured placement, per currency. */
+  const setFeaturedPrice = useCallback(
+    async (currency: Currency, perDay: bigint) => {
+      await requireReady();
+      return mined(
+        await writeContractAsync({
+          chainId,
+          address: contract,
+          abi: devStationMarketplaceAbi,
+          functionName: "setFeaturedPrice",
+          args: [currency === "QIE" ? 0 : 1, perDay],
+          gas: 120_000n,
+        }),
+      );
+    },
+    [chainId, contract, mined, requireReady, writeContractAsync],
+  );
+
   const withdraw = useCallback(
     async (currency: Currency) => {
       await requireReady();
@@ -806,6 +836,9 @@ export function useMarketplace(chainOverride?: number) {
     earnings: earnings.data ?? { QIE: 0n, QUSDC: 0n },
     refetchEarnings: earnings.refetch,
     featuredPrices: featuredPrices.data ?? { QIE: 0n, QUSDC: 0n },
+    refetchFeaturedPrices: featuredPrices.refetch,
+    /** The marketplace contract's owner (sets featured prices). */
+    contractOwner: contractOwner.data ?? null,
     fetchListing,
     hasAccess,
     publish,
@@ -814,6 +847,7 @@ export function useMarketplace(chainOverride?: number) {
     finishUpload,
     downloadFiles,
     update,
+    setFeaturedPrice,
     withdraw,
     buy,
     recordDeploy,
