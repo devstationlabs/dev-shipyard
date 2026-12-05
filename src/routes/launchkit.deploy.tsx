@@ -1,5 +1,6 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { trackTx, watchTx } from "@/lib/tx-tracker";
 import { z } from "zod";
 import {
   ArrowLeft,
@@ -223,6 +224,17 @@ function DeployWizard() {
   // Only fields that are empty, or still hold what was filled in here, are
   // touched: an address the person typed is never replaced.
   const autoFilled = useRef<Record<string, string>>({});
+  // Whether the person is still on this page, and the deploy it is showing.
+  const mountedRef = useRef(true);
+  const unwatchRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      unwatchRef.current?.();
+      unwatchRef.current = null;
+    };
+  }, []);
   useEffect(() => {
     if (!template) return;
     const known: Record<ArgDefaultSource, string> = {
@@ -393,8 +405,39 @@ function DeployWizard() {
       });
       log(`[${ts()}] [Deploy] Transaction submitted: ${hash}`, "success");
       log(`[${ts()}] [Deploy] Waiting for confirmation...`);
+      // Saved and followed outside this page: leaving or reloading it no
+      // longer loses the deploy (it still reaches Projects, and the person is
+      // told when it confirms).
+      void trackTx({
+        hash,
+        chainId: chain.id,
+        kind: "deploy",
+        title: `Deploy ${projectName || template.name}`,
+        origin: "deploy-wizard",
+        from: address,
+        record: {
+          name: projectName || template.name,
+          templateId: template.id,
+          templateName: template.name,
+          constructorArgs: {},
+          chainId: chain.id,
+          imageUrl: imageUrl.trim() || undefined,
+          abi: contract.abi as unknown[],
+          deployer: address?.toLowerCase(),
+          standardJsonInput: result.standardJsonInput,
+          qualifiedName: contract.qualifiedName,
+          compilerVersion: "0.8.20",
+          constructorArgsEncoded: encodeConstructorArgs(contract.abi as unknown[], encodedArgs),
+        },
+      });
+      unwatchRef.current?.();
+      unwatchRef.current = watchTx(hash);
 
       const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
+      // Left the page while it confirmed: the tracker has recorded it and told
+      // the person. The registry and label prompts are not opened over
+      // whatever page they are on now.
+      if (!mountedRef.current) return;
       // A mined transaction is not a deployed contract: a constructor that
       // reverts still has a receipt (status "reverted", and on some nodes a
       // contractAddress with no code behind it). Same check as DeployPanel.

@@ -381,16 +381,22 @@ export function QieIdSection({ address }: { address: string }) {
         <Empty>{q.error instanceof Error ? q.error.message : "QIE ID could not be read."}</Empty>
       ) : (
         <div className="space-y-4">
-          {chosen.length > 0 ? (
+          {names.length > 0 ? (
             <ul className="space-y-2">
-              {chosen.map((n) => (
+              {/* Names the owner chose first, then any QIE gave the wallet. */}
+              {[...chosen, ...free].map((n) => (
                 <li
                   key={n.tokenId}
                   className="flex items-center justify-between rounded border border-border bg-background px-3 py-2"
                 >
                   <span className="font-mono text-sm font-semibold text-foreground">{n.full}</span>
-                  {n.received && (
-                    <span className="font-mono text-[10.5px] text-meta">received</span>
+                  {(n.free || n.received) && (
+                    <span
+                      className="font-mono text-[10.5px] text-meta"
+                      title={n.free ? "A free name QIE gave this wallet" : undefined}
+                    >
+                      {n.free ? "free name from QIE" : "received"}
+                    </span>
                   )}
                 </li>
               ))}
@@ -400,15 +406,6 @@ export function QieIdSection({ address }: { address: string }) {
               This wallet has no QIE ID yet. A .qie name lets people send to you by name instead of
               by address.
             </Empty>
-          )}
-          {free.length > 0 && (
-            <p className="font-mono text-[10.5px] text-meta">
-              Also holds{" "}
-              {free.length === 1
-                ? "a free name QIE gave it"
-                : `${free.length} free names QIE gave it`}
-              : {free.map((n) => n.full).join(", ")}
-            </p>
           )}
           <dl className="grid grid-cols-2 gap-3 font-mono text-xs">
             <div>

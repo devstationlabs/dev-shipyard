@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { trackTx } from "@/lib/tx-tracker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, usePublicClient, useSwitchChain, useDeployContract } from "wagmi";
 import { encodeDeployData, type Abi } from "viem";
@@ -275,6 +276,25 @@ function Deploy({
         value: wei || undefined,
         chainId: chainId as 1983 | 1990,
       } as never);
+      // Followed outside this panel, so a reload of Remix or of the page
+      // still saves the contract to Projects and says when it confirms.
+      void trackTx({
+        hash,
+        chainId,
+        kind: "deploy",
+        title: `Deploy ${contract.name}`,
+        origin: "remix-plugin",
+        from: address,
+        record: {
+          name: contract.name,
+          templateId: "remix",
+          templateName: "Remix IDE",
+          constructorArgs: {},
+          chainId,
+          abi: contract.abi as unknown[],
+          deployer: address?.toLowerCase(),
+        },
+      });
       const receipt = await publicClient!.waitForTransactionReceipt({ hash, timeout: 180_000 });
       if (receipt.status !== "success" || !receipt.contractAddress) {
         throw new Error("The deployment reverted.");

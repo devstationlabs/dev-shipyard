@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { trackTx, watchTx } from "@/lib/tx-tracker";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useConfig, useWriteContract } from "wagmi";
 import { getPublicClient } from "wagmi/actions";
@@ -89,10 +90,22 @@ export function useContractLabels() {
         chainId: selectedChainId,
         gas: ONCHAIN_WRITE_GAS,
       });
-      const receipt = await client.waitForTransactionReceipt({
+      void trackTx({
         hash,
-        timeout: LABEL_RECEIPT_TIMEOUT_MS,
+        chainId: selectedChainId,
+        kind: "label",
+        title: `Name ${p.name} in the explorer`,
+        origin: "labels",
+        from: account,
       });
+      // This call reports its own outcome; the tracker is the fallback.
+      const unwatch = watchTx(hash);
+      const receipt = await client
+        .waitForTransactionReceipt({
+          hash,
+          timeout: LABEL_RECEIPT_TIMEOUT_MS,
+        })
+        .finally(() => setTimeout(unwatch, 1_000));
       if (receipt.status !== "success") {
         throw new Error(`The label transaction reverted on chain (${hash.slice(0, 10)}…).`);
       }

@@ -6,6 +6,8 @@ const KEYS = [
   "SESSION_SECRET",
   "GITHUB_OAUTH_CLIENT_ID",
   "GITHUB_OAUTH_CLIENT_SECRET",
+  "GITHUB_CLIENT_ID",
+  "GITHUB_CLIENT_SECRET",
   "VERCEL_OAUTH_CLIENT_ID",
   "VERCEL_OAUTH_CLIENT_SECRET",
   "VERCEL_INTEGRATION_SLUG",
@@ -34,6 +36,35 @@ afterEach(() => {
 const req = new Request("https://devstation.example/api/agent/oauth/github?back=/");
 
 describe("connecting an account over OAuth", () => {
+  it("uses the console's GitHub app when no separate one is set", () => {
+    delete process.env.GITHUB_OAUTH_CLIENT_ID;
+    delete process.env.GITHUB_OAUTH_CLIENT_SECRET;
+    delete process.env.GITHUB_CLIENT_ID;
+    delete process.env.GITHUB_CLIENT_SECRET;
+    expect(oauthConfigured().github).toBe(false);
+    process.env.GITHUB_CLIENT_ID = "console-id";
+    process.env.GITHUB_CLIENT_SECRET = "console-secret";
+    expect(oauthConfigured().github).toBe(true);
+    const url = new URL(startUrl(req, "github", "acct", "/agent")!);
+    expect(url.searchParams.get("client_id")).toBe("console-id");
+    expect(url.searchParams.get("redirect_uri")).toBe(
+      "https://devstation.example/api/agent/oauth/github/callback",
+    );
+  });
+
+  it("prefers a separate GitHub app, taken as a whole pair", () => {
+    process.env.GITHUB_CLIENT_ID = "console-id";
+    process.env.GITHUB_CLIENT_SECRET = "console-secret";
+    expect(new URL(startUrl(req, "github", "acct", "/agent")!).searchParams.get("client_id")).toBe(
+      "gh-id",
+    );
+    // Half a separate pair is not mixed with the console's.
+    delete process.env.GITHUB_OAUTH_CLIENT_SECRET;
+    expect(new URL(startUrl(req, "github", "acct", "/agent")!).searchParams.get("client_id")).toBe(
+      "console-id",
+    );
+  });
+
   it("only offers providers whose app is set up", () => {
     const on = oauthConfigured();
     expect(on.github).toBe(true);

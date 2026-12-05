@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SolidityEditor } from "@/components/editor/SolidityEditor";
+import { useTransactions } from "@/lib/tx-tracker";
 import { DeployPanel } from "@/components/editor/DeployPanel";
 import { compile, DEFAULT_SOLC_VERSION, type CompileOutput } from "@/lib/compiler";
 import { chatStream } from "@/lib/ai";
@@ -43,6 +44,9 @@ import { WorkspaceTab } from "@/components/learn/Workspace";
 // One tutorial: the lesson on the left, the editor on the right. A step is
 // done when its check passes (read from the compiled contract, or the deploy
 // confirmed on chain) and its question is answered correctly.
+
+/** One shared empty list, so a tutorial with no deploys keeps a stable value. */
+const EMPTY_LIST: string[] = [];
 
 export const Route = createFileRoute("/learn/$tutorialId")({
   loader: ({ params }) => {
@@ -91,7 +95,22 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
   const [code, setCodeState] = useState(saved.code ?? tutorial.steps[0].starter ?? "");
   const [result, setResult] = useState<CompileOutput | null>(null);
   const [compiling, setCompiling] = useState(false);
-  const [deployed, setDeployed] = useState<string[]>([]);
+  const deployed = saved.deployed ?? EMPTY_LIST;
+  const markDeployed = (name: string) => store.deploy(tutorial.id, name);
+  // A deploy sent from this tutorial that confirmed while the page was away
+  // (or the panel closed) still completes the step.
+  const origin = `tutorial:${tutorial.id}`;
+  const txs = useTransactions((s) => s.items);
+  useEffect(() => {
+    for (const t of txs) {
+      if (t.origin === origin && t.kind === "deploy" && t.status === "success") {
+        const name = t.title.replace(/^Deploy /, "");
+        if (!deployed.includes(name)) markDeployed(name);
+      }
+    }
+    // markDeployed is a plain helper recreated each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txs, origin, deployed]);
   const [deployOpen, setDeployOpen] = useState(false);
   const [gotoLine, setGotoLine] = useState<{ line: number; nonce: number }>();
   const [tab, setTab] = useState<"check" | "explain">("check");
@@ -316,7 +335,6 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
               store.reset(tutorial.id);
               setCodeState(tutorial.steps[0].starter ?? "");
               setIndex(0);
-              setDeployed([]);
             }}
             className="inline-flex items-center gap-1 font-mono text-[10.5px] text-meta hover:text-destructive"
           >
@@ -436,7 +454,8 @@ function Player({ tutorial }: { tutorial: Tutorial }) {
           standardJsonInput={result.standardJsonInput}
           onClose={() => setDeployOpen(false)}
           onLog={() => {}}
-          onDeployed={(_, name) => setDeployed((d) => (d.includes(name) ? d : [...d, name]))}
+          onDeployed={(_, name) => markDeployed(name)}
+          origin={origin}
         />
       )}
     </div>

@@ -26,7 +26,12 @@ class QuotaStorage {
 }
 
 const g = globalThis as unknown as { window?: unknown; localStorage?: QuotaStorage };
-const saved = { window: g.window, localStorage: g.localStorage };
+const saved = {
+  hadWindow: "window" in g,
+  window: g.window,
+  hadStorage: "localStorage" in g,
+  localStorage: g.localStorage,
+};
 let ls: QuotaStorage;
 
 beforeEach(() => {
@@ -34,9 +39,13 @@ beforeEach(() => {
   g.window = {};
   g.localStorage = ls;
 });
+// Put back exactly what was there: a `window` left defined as undefined
+// still reads as present to `"window" in globalThis` in later test files.
 afterAll(() => {
-  g.window = saved.window;
-  g.localStorage = saved.localStorage;
+  if (saved.hadWindow) g.window = saved.window;
+  else delete g.window;
+  if (saved.hadStorage) g.localStorage = saved.localStorage;
+  else delete g.localStorage;
 });
 
 const project = (id: string, big = 0): StoredProject => ({

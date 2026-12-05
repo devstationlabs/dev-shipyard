@@ -102,6 +102,8 @@ interface Row {
   /** Artwork, when the event has its own. */
   banner?: string;
   tile?: string;
+  /** The organiser's time zone, for dates the organiser stated in it. */
+  timeZone?: string;
 }
 
 function useRows(): { rows: Row[]; loading: boolean; error: string | null; canCreate: boolean } {
@@ -118,8 +120,11 @@ function useRows(): { rows: Row[]; loading: boolean; error: string | null; canCr
       startsAt: Date.parse(h.dates.registrationOpens),
       deadline: featuredDeadline(h),
       prize: h.prizePool.total
-        ? `${h.prizePool.total} ${h.prizePool.currency}`
+        ? h.prizePool.total.includes(h.prizePool.currency)
+          ? h.prizePool.total
+          : `${h.prizePool.total} ${h.prizePool.currency}`
         : `In ${h.prizePool.currency}`,
+      timeZone: h.timeZone,
       // Registration is on the organiser's site: shown only when they gave a number.
       participants: h.participants ?? null,
       entries: null,
@@ -705,7 +710,7 @@ function ResultRow({ r, carrying }: { r: Row; carrying: Carry | null }) {
               <dd className="mt-0.5 font-medium text-foreground">
                 {!upcoming && !Number.isFinite(r.deadline)
                   ? "To be announced"
-                  : day(upcoming ? r.startsAt : r.deadline)}
+                  : day(upcoming ? r.startsAt : r.deadline, r.timeZone)}
               </dd>
               {r.phase !== "ended" &&
                 r.phase !== "judging" &&

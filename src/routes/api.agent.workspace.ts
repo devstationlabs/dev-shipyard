@@ -27,6 +27,11 @@ import { isControlPath, looksLikeSecret } from "@/lib/agent/workspace";
 import { AUTO_MODEL, MODEL_IDS } from "@/lib/coding-agent/models";
 import { accountAddress } from "@/lib/auth/account.server";
 import { z } from "zod";
+import {
+  MAX_MEMORY_ENTRIES,
+  MAX_MEMORY_ENTRY_CHARS,
+  cleanMemory,
+} from "@/lib/coding-agent/conversation-memory";
 import { linkedGithub } from "@/lib/github-link.server";
 import {
   branchNameFor,
@@ -234,6 +239,15 @@ const sourceSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 type Source = z.infer<typeof sourceSchema>;
+const memorySchema = z
+  .array(
+    z.object({
+      role: z.enum(["user", "assistant"]),
+      text: z.string().max(MAX_MEMORY_ENTRY_CHARS),
+    }),
+  )
+  .max(MAX_MEMORY_ENTRIES);
+type Memory = z.infer<typeof memorySchema>;
 
 /** How the agent should take a message: which model (only those on offer)
  *  and whether to plan first. */
@@ -259,6 +273,8 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create"),
     source: sourceSchema,
+    /** The project's saved conversation, so a new machine remembers it. */
+    memory: memorySchema.optional(),
     prompt: z.string().max(20_000).optional(),
     context: z.string().max(2000).optional(),
     ...turnOptions,
@@ -475,13 +491,14 @@ async function create(
   prompt: string | undefined,
   context: string | undefined,
   turn: Turn = {},
+  memory?: Memory,
 ): Promise<{ ok: true; workspace: { id: string } & Record<string, unknown> } | Response> {
   const resolved = await resolveSource(request, source);
   if (resolved instanceof Response) return resolved;
   const made = await runner(request, "/agent/workspaces", {
     method: "POST",
     owner,
-    body: JSON.stringify({ source: resolved }),
+    body: JSON.stringify({ source: resolved, memory: cleanMemory(memory ?? []) }),
   });
   if (!made.ok) return fail("runner", String(made.body.message ?? "Could not start."), made.status);
   let workspace = made.body.workspace as { id: string } & Record<string, unknown>;
@@ -597,7 +614,15 @@ export const Route = createFileRoute("/api/agent/workspace")({
               );
             }
           }
-          const made = await create(request, owner, data.source, data.prompt, data.context, data);
+          const made = await create(
+            request,
+            owner,
+            data.source,
+            data.prompt,
+            data.context,
+            data,
+            data.memory,
+          );
           if (made instanceof Response) return made;
           await bumpMetric("projects_created");
           return withCookie(made, claimCookieHeader(withClaim(claims, made.workspace.id, owner)));

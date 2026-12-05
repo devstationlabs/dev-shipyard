@@ -8,6 +8,9 @@ import { setGrantSigner } from "@/lib/agent-access/grant";
 import { useGrantRevocation } from "@/hooks/useGrantRevocation";
 import { useBurner } from "@/lib/burner/store";
 import { useNetworkPref } from "@/lib/active-chain";
+import { resumePendingTxs, setProjectsChangedHandler } from "@/lib/tx-tracker";
+import { resumePendingRemixTxs, useRemixActivity } from "@/lib/remix-ide/activity";
+import { useProjects } from "@/lib/data/projects";
 import { hasBurnerSession, touchBurnerSession, isBurnerSessionIdle } from "@/lib/burner/session";
 
 // Auto-locks the burner wallet after the configured unlock window of no
@@ -93,6 +96,18 @@ function NetworkPrefHydrator() {
   return null;
 }
 
+// Transactions sent before a refresh, or from a page since left, are followed
+// to their receipt here, on every page (see lib/tx-tracker.ts).
+function TxResumer() {
+  useEffect(() => {
+    setProjectsChangedHandler(() => useProjects.getState().hydrate());
+    resumePendingTxs();
+    useRemixActivity.getState().hydrate();
+    resumePendingRemixTxs();
+  }, []);
+  return null;
+}
+
 // Registers the connected wallet with the access-grant helper.
 //
 // The endpoints that spend the operator's money -- starting an agent run,
@@ -161,6 +176,7 @@ export function Web3Provider({ children }: { children: ReactNode }) {
   return (
     <WagmiProvider config={wagmiConfig} reconnectOnMount>
       <NetworkPrefHydrator />
+      <TxResumer />
       <GrantSigner />
       <WalletAutoReconnect />
       <BurnerIdleLock />

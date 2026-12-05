@@ -59,6 +59,9 @@ export interface FeaturedHackathon {
   winnersApi?: string;
   chains: string[];
   network: "mainnet" | "testnet";
+  /** The organiser's time zone: dates are shown as the organiser states them,
+   *  so "15 January" reads as 15 January wherever the reader is. */
+  timeZone: string;
   /** ISO times. Only the opening is required: dates the organiser has not
    *  announced are left out, never guessed. */
   dates: {
@@ -117,6 +120,7 @@ export const QIE_HACKATHON_3: FeaturedHackathon = {
   winnersApi: "https://hackathon.qie.digital/api/winners",
   chains: ["QIE Mainnet"],
   network: "mainnet",
+  timeZone: "Europe/Paris",
   dates: {
     registrationOpens: "2026-08-01T00:00:00+02:00",
     submissionDeadline: "2026-11-30T23:59:59+01:00",
@@ -426,6 +430,7 @@ export const QIE_HACKATHON_4: FeaturedHackathon = {
   payoutTo: "kyc-qie-id",
   chains: ["QIE Mainnet"],
   network: "mainnet",
+  timeZone: "Africa/Johannesburg",
   dates: {
     registrationOpens: "2027-01-15T00:00:00+02:00",
     submissionDeadline: "2027-07-15T23:59:59+02:00",

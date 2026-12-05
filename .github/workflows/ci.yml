@@ -45,9 +45,10 @@ jobs:
         env:
           NITRO_PRESET: netlify
           NETLIFY: "true"
-          # Nitro's final bundling step needs more than Node's default heap:
-          # see netlify.toml.
-          NODE_OPTIONS: --max-old-space-size=4096
+          # Nitro's final bundling step needs more than Node's default heap
+          # (netlify.toml gives production 8 GB). 4 GB ran out in Dec 2026;
+          # 6 GB peaks near 5.9 GB in total and fits a hosted runner.
+          NODE_OPTIONS: --max-old-space-size=6144
 
       - name: Netlify output is complete
         # The console's hashed files go to dist/_ds (vite.config.ts), and the

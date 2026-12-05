@@ -1,4 +1,5 @@
 import { useQieName } from "@/hooks/useQieIdentity";
+import { trackTx, watchTx } from "@/lib/tx-tracker";
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useConfig, useSignMessage } from "wagmi";
 import { sendTransaction, switchChain } from "wagmi/actions";
@@ -104,6 +105,15 @@ export function PluginFrame({
   const { signMessageAsync } = useSignMessage();
   const queryClient = useQueryClient();
   const { manifest, granted } = entry;
+  // Transactions this plugin sent: told by the tracker once it is closed.
+  const watched = useRef<Array<() => void>>([]);
+  useEffect(
+    () => () => {
+      for (const unwatch of watched.current) unwatch();
+      watched.current = [];
+    },
+    [],
+  );
 
   // Mutable state the message handler reads without re-subscribing.
   const live = useRef({ address, accountName, chainId, connector, theme, host, onRunner });
@@ -254,7 +264,7 @@ export function PluginFrame({
             } catch {
               /* the wallet estimates */
             }
-            return await sendTransaction(config, {
+            const hash = await sendTransaction(config, {
               account,
               chainId: op.chainId as 1983 | 1990,
               to: op.address,
@@ -262,6 +272,23 @@ export function PluginFrame({
               value,
               gas,
             });
+            // Followed outside the plugin: a swap still settles, and the
+            // person still hears how it went, if the plugin's page is left.
+            void trackTx({
+              hash,
+              chainId: op.chainId,
+              kind: /approve/i.test(op.functionName)
+                ? "approve"
+                : /swap/i.test(op.functionName)
+                  ? "swap"
+                  : "call",
+              title: `${manifest.name}: ${op.functionName}`,
+              origin: `plugin:${manifest.id}`,
+              from: account,
+            });
+            // The plugin shows its own result while it is open.
+            watched.current.push(watchTx(hash));
+            return hash;
           } finally {
             busy.current.write = false;
           }

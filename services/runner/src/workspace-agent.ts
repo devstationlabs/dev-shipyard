@@ -33,6 +33,11 @@ import {
 } from "../../../src/lib/agent/orchestrator";
 import type { ProviderMessage } from "../../../src/lib/agent/providers/types";
 import { compactTimeline, type SavedStep } from "../../../src/lib/coding-agent/steps";
+import {
+  condenseHistory,
+  messagesFromMemory,
+  type MemoryEntry,
+} from "../../../src/lib/coding-agent/conversation-memory";
 import { isControlPath, looksBinary, Workspace } from "../../../src/lib/agent/workspace";
 import { initLocalRepo, materialise, readWorkspace } from "../../../src/lib/agent/repo-session";
 import { sharedFile } from "../../../src/lib/agent/media";
@@ -90,8 +95,8 @@ const MAX_RECENT = 10;
 /** How often a machine with work checks in (routes/api.model.heartbeat.ts). */
 const HEARTBEAT_MS = 4 * 60_000;
 const MAX_EVENTS = 300;
-/** Conversation carried between messages. Older exchanges are dropped first,
- *  always at a user message so a tool result is never left without its call. */
+/** Conversation carried between messages. Older exchanges are condensed, not
+ *  dropped, always at a user message so a tool result never loses its call. */
 const MAX_HISTORY_CHARS = 300_000;
 /** Largest upload or import handed to a workspace. */
 export const MAX_SOURCE_FILES = 5000;
@@ -379,6 +384,8 @@ export interface CreateWorkspaceInput {
   /** Where the workspace goes. Defaults to the runner's state directory. */
   stateDir?: string;
   fetchImpl?: typeof fetch;
+  /** The project's saved conversation, when it moves to a new machine. */
+  memory?: MemoryEntry[];
 }
 
 export async function createWorkspace(
@@ -428,6 +435,12 @@ export async function createWorkspace(
   };
   sessions.set(id, session);
   persist(session);
+  // A project that already has a conversation carries it to this machine, so
+  // the agent picks up where it left off rather than starting from nothing.
+  const restored = messagesFromMemory(input.memory ?? []);
+  if (restored.length > 0) {
+    writeAtomic(messagesFile(session), JSON.stringify(trimHistory(restored)));
+  }
   return { ok: true, session };
 }
 
@@ -563,31 +576,13 @@ export function settledHistory(messages: ProviderMessage[]): ProviderMessage[] {
   return out;
 }
 
+/** The history to carry to the next message: recent exchanges whole, older
+ *  ones condensed rather than dropped (conversation-memory.ts). */
 export function trimHistory(
   messages: ProviderMessage[],
   maxChars = MAX_HISTORY_CHARS,
 ): ProviderMessage[] {
-  const size = (m: ProviderMessage) =>
-    m.content.length + ("toolCalls" in m && m.toolCalls ? JSON.stringify(m.toolCalls).length : 0);
-  // Pictures are seen once, in the turn they came with; the history keeps a
-  // note of them (the files stay in attachments/) instead of resending them.
-  messages = messages.map((m) =>
-    m.role === "user" && m.images?.length
-      ? {
-          role: "user" as const,
-          content: `${m.content}\n[${m.images.length} image(s) were attached to this message.]`,
-        }
-      : m,
-  );
-  let total = 0;
-  let start = messages.length;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    total += size(messages[i]);
-    if (total > maxChars) break;
-    start = i;
-  }
-  while (start < messages.length && messages[start].role !== "user") start++;
-  return messages.slice(start);
+  return condenseHistory(messages, maxChars);
 }
 
 export function activeWorkspaces(): number {

@@ -8,7 +8,7 @@
 // localStorage so it survives reloads, and a deploy that needs constructor
 // arguments PAUSES the loop to show the user a form before signing.
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer } from "react";
 import { withPluginContext } from "@/lib/plugins/store";
 import { useAccount, useDeployContract, usePublicClient } from "wagmi";
 import { compile, DEFAULT_SOLC_VERSION, type CompileOutput } from "@/lib/compiler";
@@ -57,6 +57,7 @@ import {
   suggestedFormValues,
 } from "@/lib/ai-agent";
 import type { ChatMessage } from "@/lib/ai";
+import { findTx, trackTx, useTransactions, watchTx } from "@/lib/tx-tracker";
 import { txErrorMessage } from "@/lib/web3/tx-error";
 
 const MAX_FIX_ATTEMPTS = 5; // failed compiles before the agent gives up
@@ -204,26 +205,76 @@ function argsFromForm(inputs: ConstructorInput[], values: Record<string, string>
   return inputs.map((inp) => coerceValue(inp.type, values[inp.name]));
 }
 
+// The run lives here, not in the component: leaving the page used to stop it
+// (and a run mid-deploy lost its result). Now the page can be left and come
+// back to; the run keeps going and the page shows it again. A reload still
+// ends the model loop (it runs in this tab), but its saved timeline settles:
+// a deploy already sent is finished by the transaction tracker.
+type Box<T> = { current: T };
+const box = <T>(current: T): Box<T> => ({ current });
+const shared = {
+  hydrated: false,
+  running: false,
+  listeners: new Set<() => void>(),
+  timelineRef: box<TimelineItem[]>([]),
+  convoRef: box<ChatMessage[]>([]),
+  artifactRef: box<Artifact | null>(null),
+  compileFailsRef: box(0),
+  testFailsRef: box(0),
+  lastSourceRef: box<string | null>(null),
+  reviewFailsRef: box(0),
+  reviewedBytecodeRef: box<string | null>(null),
+  deployedAddressRef: box<`0x${string}` | null>(null),
+  abortRef: box<AbortController | null>(null),
+  saveTimer: null as ReturnType<typeof setTimeout> | null,
+};
+const notify = () => shared.listeners.forEach((l) => l());
+
+/** A saved run read back after a reload: steps that were mid-way when the
+ *  page went away are not left spinning. A deploy that had been sent keeps
+ *  "running" until the transaction tracker settles it. Exported for tests. */
+export function settleInterrupted(timeline: TimelineItem[]): TimelineItem[] {
+  return timeline.map((it) => {
+    if (it.type !== "tool" || it.step.status !== "running") return it;
+    if (it.step.kind === "deploy" && it.step.txHash) return it;
+    return {
+      ...it,
+      step: { ...it.step, status: "error", detail: "Stopped when the page was reloaded." },
+    };
+  });
+}
+
 export function useCodeAgent() {
-  const timelineRef = useRef<TimelineItem[]>([]);
-  const convoRef = useRef<ChatMessage[]>([]);
-  const artifactRef = useRef<Artifact | null>(null);
-  const compileFailsRef = useRef(0);
-  const testFailsRef = useRef(0);
+  const timelineRef = shared.timelineRef;
+  const convoRef = shared.convoRef;
+  const artifactRef = shared.artifactRef;
+  const compileFailsRef = shared.compileFailsRef;
+  const testFailsRef = shared.testFailsRef;
   // Source of the most recent SUCCESSFUL compile: what the security review
   // analyses, so review and bytecode always describe the same contract.
-  const lastSourceRef = useRef<string | null>(null);
-  const reviewFailsRef = useRef(0);
+  const lastSourceRef = shared.lastSourceRef;
+  const reviewFailsRef = shared.reviewFailsRef;
   // Bytecode of the artifact that PASSED the security review. Compared against
   // the current artifact before any deploy, so recompiling always invalidates
   // the pass: the gate cannot be satisfied by reviewing one contract and then
   // deploying a different one.
-  const reviewedBytecodeRef = useRef<string | null>(null);
+  const reviewedBytecodeRef = shared.reviewedBytecodeRef;
   // Address of the contract deployed in this run, so @@LABEL knows its target.
-  const deployedAddressRef = useRef<`0x${string}` | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const [, force] = useReducer((x: number) => x + 1, 0);
-  const [running, setRunning] = useState(false);
+  const deployedAddressRef = shared.deployedAddressRef;
+  const abortRef = shared.abortRef;
+  const [, rerender] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    shared.listeners.add(rerender);
+    return () => {
+      shared.listeners.delete(rerender);
+    };
+  }, []);
+  const force = notify;
+  const running = shared.running;
+  const setRunning = (v: boolean) => {
+    shared.running = v;
+    notify();
+  };
 
   const { address, isConnected } = useAccount();
   const { deployContractAsync } = useDeployContract();
@@ -234,10 +285,13 @@ export function useCodeAgent() {
   const { available: sponsorAvailable, ensureFunded } = useSponsorTopup(chainId);
   const sponsorEligible = sponsorAvailable && isSponsorEligibleChain(chainId);
 
-  // Hydrate the saved run once on mount.
+  // Hydrate the saved run once per page load (not on every visit to the
+  // page: a run still going in this tab is already here).
   useEffect(() => {
+    if (shared.hydrated) return;
+    shared.hydrated = true;
     const p = load();
-    timelineRef.current = p.timeline;
+    timelineRef.current = settleInterrupted(p.timeline);
     convoRef.current = p.convo;
     artifactRef.current = p.artifact;
     // Restoring these is what makes a reload safe: the review gate keeps its
@@ -246,6 +300,8 @@ export function useCodeAgent() {
     lastSourceRef.current = p.lastSource ?? null;
     deployedAddressRef.current = (p.deployedAddress as `0x${string}` | null) ?? null;
     force();
+    // The refs are module-level boxes and `force` is a module function: stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const persist = () =>
@@ -275,6 +331,14 @@ export function useCodeAgent() {
     if (it && it.type === "assistant") {
       it.text += chunk;
       commit();
+      // Saved at most once a second while it streams, so a reload keeps the
+      // reply so far rather than going back to the last finished step.
+      if (!shared.saveTimer) {
+        shared.saveTimer = setTimeout(() => {
+          shared.saveTimer = null;
+          persist();
+        }, 1_000);
+      }
     }
   };
   const updateStep = (idx: number, patch: Partial<ToolStep>) => {
@@ -294,12 +358,40 @@ export function useCodeAgent() {
 
   const stop = () => abortRef.current?.abort();
 
-  // Leaving the page stops the run. Without this the loops above kept going
-  // after the component was gone: the hook's work is held by closures and refs,
-  // not by React, so nothing else was going to end it.
+  // A deploy sent before a reload: the tracker follows its receipt; its step
+  // here is settled from that (the Projects record is the tracker's too).
+  const txs = useTransactions((st) => st.items);
   useEffect(() => {
-    return () => abortRef.current?.abort();
-  }, []);
+    let changed = false;
+    for (const it of timelineRef.current) {
+      if (it.type !== "tool" || it.step.kind !== "deploy" || it.step.status !== "running") continue;
+      if (!it.step.txHash || shared.running) continue;
+      const t = findTx(it.step.txHash);
+      if (!t || t.status === "pending") continue;
+      it.step =
+        t.status === "success" && t.contractAddress
+          ? {
+              ...it.step,
+              status: "ok",
+              title: it.step.title.replace(/^Deploying (.*?)… confirming$/, "Deployed $1"),
+              address: t.contractAddress as `0x${string}`,
+              detail: t.blockNumber ? `block ${t.blockNumber}` : undefined,
+            }
+          : {
+              ...it.step,
+              status: "error",
+              detail:
+                t.status === "failed" ? "The deploy failed on chain." : "No confirmation came.",
+            };
+      if (t.status === "success" && t.contractAddress) {
+        deployedAddressRef.current = t.contractAddress as `0x${string}`;
+      }
+      changed = true;
+    }
+    if (changed) commitSave();
+    // commitSave is a plain helper; the timeline is a shared ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txs]);
 
   const reset = () => {
     abortRef.current?.abort();
@@ -411,7 +503,37 @@ export function useCodeAgent() {
         gas,
       });
       updateStep(sIdx, { title: `Deploying ${artifact.name}… confirming`, txHash: hash });
-      const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
+      // Saved and followed outside this run, so a reload mid-deploy still
+      // reaches Projects and settles this step.
+      void trackTx({
+        hash,
+        chainId,
+        kind: "deploy",
+        title: `Deploy ${artifact.name}`,
+        origin: "code-agent",
+        from: address,
+        record: {
+          name: artifact.name,
+          templateId: "custom",
+          templateName: "AI Agent",
+          constructorArgs: {},
+          chainId,
+          abi: artifact.abi,
+          deployer: address?.toLowerCase(),
+          standardJsonInput: artifact.standardJsonInput,
+          qualifiedName: artifact.qualifiedName,
+          compilerVersion: artifact.compilerVersion,
+          constructorArgsEncoded: encodeConstructorArgs(artifact.abi, args),
+        },
+      });
+      const unwatch = watchTx(hash);
+      const receipt = await publicClient
+        .waitForTransactionReceipt({ hash, timeout: 180_000 })
+        .finally(() => {
+          // No one may be looking at the page now: the tracker tells them.
+          if (shared.listeners.size > 0) setTimeout(unwatch, 1_000);
+          else unwatch();
+        });
       // A reverted constructor still has a receipt: never report it as deployed.
       const failure = deployReceiptProblem(receipt);
       if (failure) throw new Error(failure);

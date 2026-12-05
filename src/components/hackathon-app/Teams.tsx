@@ -21,6 +21,8 @@ import {
 } from "@/lib/hackathons/teams";
 import { initials } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
+import { fieldSetter, useDraft } from "@/hooks/useDraft";
+import { useMountedRef } from "@/hooks/useMountedRef";
 import { card } from "./summit-styles";
 
 // Standing teams' building blocks (lib/hackathons/teams.ts): the avatar (the
@@ -270,10 +272,20 @@ export function LogoUploader({
 export function TeamForm({ team, onSaved }: { team?: TeamView; onSaved?: () => void }) {
   const navigate = useNavigate();
   const refresh = useRefreshTeams();
-  const [name, setName] = useState(team?.name ?? "");
-  const [bio, setBio] = useState(team?.bio ?? "");
-  const [color, setColor] = useState<TeamColor>((team?.color as TeamColor) ?? "orange");
-  const [logo, setLogo] = useState(team?.logo ?? "");
+  const mounted = useMountedRef();
+  // Kept as a draft per team (or one for a new team) so leaving or reloading
+  // the page does not lose it. An uploaded logo's link is part of it.
+  const [draft, setDraft, clearDraft] = useDraft(`hackathon-team:${team?.id ?? "new"}`, {
+    name: team?.name ?? "",
+    bio: team?.bio ?? "",
+    color: (team?.color as TeamColor) ?? "orange",
+    logo: team?.logo ?? "",
+  });
+  const { name, bio, color, logo } = draft;
+  const setName = fieldSetter(setDraft, "name");
+  const setBio = fieldSetter(setDraft, "bio");
+  const setColor = fieldSetter(setDraft, "color");
+  const setLogo = fieldSetter(setDraft, "logo");
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -289,10 +301,12 @@ export function TeamForm({ team, onSaved }: { team?: TeamView; onSaved?: () => v
           ? { action: "update", id: team.id, team: parsed.data }
           : { action: "create", team: parsed.data },
       );
+      clearDraft();
       toast.success(team ? "Team saved" : `${parsed.data.name} is ready`);
       refresh(saved?.id);
       if (onSaved) onSaved();
-      else if (saved)
+      // Not if the user has gone elsewhere while it saved.
+      else if (saved && mounted.current)
         void navigate({ to: "/hackathons/teams/$teamId", params: { teamId: saved.id } });
     } catch (err) {
       setError((err as Error).message);
@@ -303,6 +317,7 @@ export function TeamForm({ team, onSaved }: { team?: TeamView; onSaved?: () => v
   const cancel = () => {
     // A logo uploaded and never saved is not used anywhere.
     if (logo && logo !== (team?.logo ?? "")) void deleteProjectImage(logo).catch(() => undefined);
+    clearDraft();
     onSaved?.();
   };
 

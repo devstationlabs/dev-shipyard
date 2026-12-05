@@ -47,6 +47,7 @@ import {
   prepareImage,
   type Attachment,
 } from "@/lib/coding-agent/images";
+import { memoryFromTurns } from "@/lib/coding-agent/conversation-memory";
 import { splitSuggestions } from "@/lib/coding-agent/suggestions";
 import { WelcomeSheet } from "@/components/coding-agent/WelcomeSheet";
 import { ModeButton, ModeSheet, ModelButton, ModelSheet } from "@/components/coding-agent/pickers";
@@ -830,6 +831,9 @@ export function CodingAgentPage() {
   const sourceFor = (p: AppProject): Source =>
     p.source ?? { kind: Object.keys(p.files).length ? "files" : "blank" };
 
+  /** The project's conversation so far, for a new machine to remember. */
+  const memoryOf = (p: AppProject) => memoryFromTurns(p.turns);
+
   const restoreBody = (p: AppProject) => {
     const src = sourceFor(p);
     if (Object.keys(p.files).length > 0)
@@ -858,7 +862,11 @@ export function CodingAgentPage() {
     void (async () => {
       let id = project.workspaceId ?? null;
       if (!id) {
-        const made = await postWorkspace({ action: "create", source: restoreBody(project) });
+        const made = await postWorkspace({
+          action: "create",
+          source: restoreBody(project),
+          memory: memoryOf(project),
+        });
         if (!made.ok) {
           setPrepareNote(String(made.data.message ?? "The preview could not start."));
           return;
@@ -890,7 +898,11 @@ export function CodingAgentPage() {
     const current = useProjects.getState().active();
     if (!current) return null;
     if (current.workspaceId) return current.workspaceId;
-    const made = await postWorkspace({ action: "create", source: restoreBody(current) });
+    const made = await postWorkspace({
+      action: "create",
+      source: restoreBody(current),
+      memory: memoryOf(current),
+    });
     if (!made.ok) {
       toast.error(String(made.data.message ?? "Could not start a workspace."));
       return null;
@@ -1016,7 +1028,13 @@ export function CodingAgentPage() {
         const post = (p: AppProject) =>
           p.workspaceId
             ? postWorkspace({ action: "message", id: p.workspaceId, prompt, ...turn })
-            : postWorkspace({ action: "create", source: restoreBody(p), prompt, ...turn });
+            : postWorkspace({
+                action: "create",
+                source: restoreBody(p),
+                memory: memoryOf(p),
+                prompt,
+                ...turn,
+              });
         let result = await post(first);
         // The workspace is gone (swept after weeks idle). The files are kept
         // here, so the conversation carries on in a fresh one made from them.
@@ -2095,7 +2113,7 @@ export function CodingAgentPage() {
               </div>
             }
             chatCollapsed={!chatOpen}
-            chatSide="right"
+            chatSide="left"
           />
           {dialogs}
           {picturePicker}

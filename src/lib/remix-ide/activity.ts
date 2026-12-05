@@ -168,6 +168,10 @@ function settle(entry: RemixTx, receipt: Receipt) {
  * mined or FOLLOW_FOR_MS have passed since it was sent, and only then shown as
  * not found. It used to stay "pending" for ever after one timed-out wait.
  */
+/** Hashes being followed now: resuming runs on every page and on the Remix
+ *  page, and a transaction is followed once. */
+const following = new Set<string>();
+
 export async function followRemixTx(
   entry: RemixTx,
   deps: {
@@ -190,14 +194,21 @@ export async function followRemixTx(
         return null;
       }
     });
-  let wait = 180_000;
-  while (now() - entry.sentAt < FOLLOW_FOR_MS) {
-    const r = await receipt(entry, wait);
-    if (r) return settle(entry, r);
-    wait = 30_000;
-    await sleep(60_000);
+  const key = entry.hash.toLowerCase();
+  if (following.has(key)) return;
+  following.add(key);
+  try {
+    let wait = 180_000;
+    while (now() - entry.sentAt < FOLLOW_FOR_MS) {
+      const r = await receipt(entry, wait);
+      if (r) return settle(entry, r);
+      wait = 30_000;
+      await sleep(60_000);
+    }
+    useRemixActivity.getState().update(entry.hash, { status: "unknown" });
+  } finally {
+    following.delete(key);
   }
-  useRemixActivity.getState().update(entry.hash, { status: "unknown" });
 }
 
 /** On load: pick up following the transactions still pending from before. */

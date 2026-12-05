@@ -35,6 +35,7 @@ import { ClientOnly } from "@/components/shared/ClientOnly";
 import { EditorTerminal } from "@/components/editor/EditorTerminal";
 import { DeployPanel } from "@/components/editor/DeployPanel";
 import { useWorkspace } from "@/hooks/useWorkspace";
+import { useDraft } from "@/hooks/useDraft";
 import { useWorkspaceStore } from "@/lib/workspace-store";
 import {
   compile,
@@ -100,6 +101,9 @@ function EditorRoute() {
   return <EditorPage />;
 }
 
+/** Terminal lines kept across reloads (the newest ones). */
+const TERMINAL_LINES_KEPT = 300;
+
 function EditorPage() {
   const ws = useWorkspace();
   const { isConnected, address } = useAccount();
@@ -118,19 +122,25 @@ function EditorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [version, setVersion] = useState(DEFAULT_SOLC_VERSION);
-  const [autoCompile, setAutoCompile] = useState(true);
+  // The files live in the workspace store. The compiler settings, the
+  // terminal and the panel layout are kept here, so leaving the editor or
+  // reloading it comes back to the same screen.
+  const [version, setVersion] = useDraft("editor:solc-version", DEFAULT_SOLC_VERSION);
+  const [autoCompile, setAutoCompile] = useDraft("editor:auto-compile", true);
   const [compiling, setCompiling] = useState(false);
   const [lastResult, setLastResult] = useState<CompileOutput | null>(null);
-  const [terminalHeight, setTerminalHeight] = useState(220);
-  const [terminalCollapsed, setTerminalCollapsed] = useState(false);
-  const [lines, setLines] = useState<TerminalLine[]>(() => [
+  const [terminalHeight, setTerminalHeight] = useDraft("editor:terminal-height", 220);
+  const [terminalCollapsed, setTerminalCollapsed] = useDraft("editor:terminal-collapsed", false);
+  const [initialLines] = useState<TerminalLine[]>(() => [
     { text: "[DevStation] Editor ready.", status: "success" },
     {
       text: `[DevStation] Type help for commands.`,
       status: "pending",
     },
   ]);
+  const [lines, setLines] = useDraft("editor:terminal", initialLines, {
+    toStored: (all) => all.slice(-TERMINAL_LINES_KEPT),
+  });
   const [deployPanelOpen, setDeployPanelOpen] = useState(false);
   // Set by the terminal's `deploy`: contract, arguments, start straight away.
   // The key remounts an already open panel so it takes them.
@@ -146,8 +156,8 @@ function EditorPage() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const lastBuilt = useRef<string | null>(null);
   const [sharing, setSharing] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useDraft("editor:sidebar-collapsed", false);
+  const [aiOpen, setAiOpen] = useDraft("editor:ai-open", false);
   // Plugins (QIEDEX, QIELend, QIE ID, faucet, and any added by URL).
   const plugins = usePlugins();
   const enabledPlugins = useMemo(() => plugins.filter((p) => p.enabled), [plugins]);
@@ -155,13 +165,16 @@ function EditorPage() {
   const pluginState = useRef({ plugins, dock: pluginDock });
   pluginState.current = { plugins, dock: pluginDock };
   useEffect(() => usePluginStore.getState().hydrate(), []);
-  const [aiWidth, setAiWidth] = useState(340);
+  const [aiWidth, setAiWidth] = useDraft("editor:ai-width", 340);
   // Code block the user asked to apply from the AI panel, awaiting confirm
   // before it overwrites a non-empty file.
   const [pendingApply, setPendingApply] = useState<string | null>(null);
   // Static-analysis findings (Inspector), bottom-panel tab, and line-jump nonce.
   const [findings, setFindings] = useState<AnalysisFinding[]>([]);
-  const [bottomTab, setBottomTab] = useState<"terminal" | "inspector">("terminal");
+  const [bottomTab, setBottomTab] = useDraft<"terminal" | "inspector">(
+    "editor:bottom-tab",
+    "terminal",
+  );
   const [gotoLine, setGotoLine] = useState<{ line: number; nonce: number }>();
   const jumpToLine = (line?: number) => {
     if (line) setGotoLine({ line, nonce: Date.now() });
@@ -172,9 +185,7 @@ function EditorPage() {
 
   const activeSol = ws.activePath.endsWith(".sol") ? ws.activeContent : "";
 
-  function logT(line: TerminalLine) {
-    setLines((p) => [...p, line]);
-  }
+  const logT = useCallback((line: TerminalLine) => setLines((p) => [...p, line]), [setLines]);
 
   const runCompile = useCallback(
     async (source?: string): Promise<CompileOutput | undefined> => {
@@ -267,7 +278,7 @@ function EditorPage() {
         setCompiling(false);
       }
     },
-    [activeSol, ws.activePath, ws.solFiles, version],
+    [activeSol, ws.activePath, ws.solFiles, version, logT],
   );
 
   // Auto-compile on content change (debounced 800ms)
@@ -282,46 +293,52 @@ function EditorPage() {
   }, [activeSol, autoCompile, runCompile]);
 
   // Terminal resize drag
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    dragRef.current = e.clientY;
-    const onMove = (ev: PointerEvent) => {
-      if (dragRef.current === null) return;
-      const delta = dragRef.current - ev.clientY;
-      setTerminalHeight((h) => Math.min(Math.max(h + delta, 80), window.innerHeight * 0.6));
-      dragRef.current = ev.clientY;
-    };
-    const onUp = () => {
-      dragRef.current = null;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  }, []);
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragRef.current = e.clientY;
+      const onMove = (ev: PointerEvent) => {
+        if (dragRef.current === null) return;
+        const delta = dragRef.current - ev.clientY;
+        setTerminalHeight((h) => Math.min(Math.max(h + delta, 80), window.innerHeight * 0.6));
+        dragRef.current = ev.clientY;
+      };
+      const onUp = () => {
+        dragRef.current = null;
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    },
+    [setTerminalHeight],
+  );
 
   const toggleTerminal = () => setTerminalCollapsed((c) => !c);
 
   const resetTermHeight = () => setTerminalHeight(220);
 
   // Horizontal drag to resize the AI panel.
-  const onAiDragStart = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    aiDragRef.current = e.clientX;
-    const onMove = (ev: PointerEvent) => {
-      if (aiDragRef.current === null) return;
-      const delta = aiDragRef.current - ev.clientX;
-      setAiWidth((w) => Math.min(Math.max(w + delta, 260), window.innerWidth * 0.6));
-      aiDragRef.current = ev.clientX;
-    };
-    const onUp = () => {
-      aiDragRef.current = null;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  }, []);
+  const onAiDragStart = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      aiDragRef.current = e.clientX;
+      const onMove = (ev: PointerEvent) => {
+        if (aiDragRef.current === null) return;
+        const delta = aiDragRef.current - ev.clientX;
+        setAiWidth((w) => Math.min(Math.max(w + delta, 260), window.innerWidth * 0.6));
+        aiDragRef.current = ev.clientX;
+      };
+      const onUp = () => {
+        aiDragRef.current = null;
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    },
+    [setAiWidth],
+  );
 
   const clearTerminal = () => setLines([]);
 
@@ -336,7 +353,7 @@ function EditorPage() {
     if (verifier.state === "verified" || verifier.state === "failed") {
       verifyingFromTerminal.current = false;
     }
-  }, [verifier.message, verifier.state]);
+  }, [verifier.message, verifier.state, logT]);
 
   const terminalContext = (
     print: (text: string, status?: TerminalLine["status"]) => void,
@@ -584,7 +601,7 @@ function EditorPage() {
       `Contract (${ws.activePath}):\n\`\`\`solidity\n${activeSol}\n\`\`\``;
     setAiOpen(true);
     requestAiFix(prompt);
-  }, [lastResult, version, ws.activePath, activeSol, requestAiFix]);
+  }, [lastResult, version, ws.activePath, activeSol, requestAiFix, setAiOpen]);
 
   // Open the right-side AI panel (Remix-style) and ask it to EXPLAIN the latest
   // compile error in plain language (no rewrite).
@@ -598,7 +615,7 @@ function EditorPage() {
       `Contract (${ws.activePath}):\n\`\`\`solidity\n${activeSol}\n\`\`\``;
     setAiOpen(true);
     requestAiFix(prompt);
-  }, [lastResult, version, ws.activePath, activeSol, requestAiFix]);
+  }, [lastResult, version, ws.activePath, activeSol, requestAiFix, setAiOpen]);
 
   // Applying AI code into the editor. Replacing a non-empty file is destructive,
   // so confirm first; an empty file just gets filled.
