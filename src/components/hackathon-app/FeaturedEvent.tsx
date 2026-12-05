@@ -79,12 +79,12 @@ function useNow(everyMs = 60_000) {
   return now;
 }
 
-/** Dates as the organiser states them (Central European Time). */
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, {
+/** Dates as the organiser states them, in the organiser's time zone. */
+const shortDate = (iso: string, timeZone: string) =>
+  new Date(iso).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
-    timeZone: "Europe/Paris",
+    timeZone,
   });
 
 /** Scroll to a section. The router restores the page's scroll position after
@@ -188,14 +188,16 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
             {
               icon: <CalendarDays />,
               text: h.dates.winnersAnnounced
-                ? `${shortDate(h.dates.registrationOpens)} – ${shortDate(h.dates.winnersAnnounced)}, ${year}`
-                : `From ${shortDate(h.dates.registrationOpens)}, ${year}`,
+                ? `${shortDate(h.dates.registrationOpens, h.timeZone)} – ${shortDate(h.dates.winnersAnnounced, h.timeZone)}, ${year}`
+                : `From ${shortDate(h.dates.registrationOpens, h.timeZone)}, ${year}`,
             },
             { icon: <Globe />, text: h.chains.join(", ") },
             {
               icon: <Coins />,
               text: h.prizePool.total
-                ? `${h.prizePool.total} in ${h.prizePool.currency}`
+                ? h.prizePool.total.includes(h.prizePool.currency)
+                  ? h.prizePool.total
+                  : `${h.prizePool.total} in ${h.prizePool.currency}`
                 : `Prizes in ${h.prizePool.currency}`,
             },
             ...(h.tracks.length ? [{ icon: <Trophy />, text: `${h.tracks.length} tracks` }] : []),
@@ -381,8 +383,8 @@ export function FeaturedEvent({ h }: { h: FeaturedHackathon }) {
               eyebrow="Timeline"
               title={
                 h.dates.winnersAnnounced
-                  ? `${shortDate(h.dates.registrationOpens)} to ${shortDate(h.dates.winnersAnnounced)}.`
-                  : `From ${shortDate(h.dates.registrationOpens)}.`
+                  ? `${shortDate(h.dates.registrationOpens, h.timeZone)} to ${shortDate(h.dates.winnersAnnounced, h.timeZone)}.`
+                  : `From ${shortDate(h.dates.registrationOpens, h.timeZone)}.`
               }
             >
               {h.timelineIntro}
@@ -731,12 +733,27 @@ function RegisterButton({
   // Entered here: the button opens the builds, where a project is added.
   if (h.entry === "devstation" || !h.registrationUrl) {
     if (phase === "ended" || phase === "judging") return null;
+    if (phase === "upcoming") {
+      return (
+        <div className="flex flex-col items-start gap-1.5">
+          <button
+            type="button"
+            disabled
+            aria-disabled="true"
+            title={`Registration opens ${shortDate(h.dates.registrationOpens, h.timeZone)}`}
+            className={cn(pill.glass, "cursor-not-allowed opacity-60 hover:bg-white/15")}
+          >
+            Register
+          </button>
+          <span className="text-xs text-white/55">
+            Opens {shortDate(h.dates.registrationOpens, h.timeZone)}
+          </span>
+        </div>
+      );
+    }
     return (
       <button type="button" onClick={onEnter} className={pill.primary}>
-        {phase === "upcoming"
-          ? `Opens ${shortDate(h.dates.registrationOpens)}`
-          : "Add your project"}{" "}
-        <ArrowRight className="h-4 w-4" />
+        Register <ArrowRight className="h-4 w-4" />
       </button>
     );
   }
@@ -772,7 +789,7 @@ function ClosedNote({ h, phase }: { h: FeaturedHackathon; phase: FeaturedPhase }
     month: "short",
     day: "numeric",
     year: "numeric",
-    timeZone: "Europe/Paris",
+    timeZone: h.timeZone,
   });
   return (
     <p className="mt-3 text-xs text-white/55">

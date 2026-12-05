@@ -223,12 +223,30 @@ export function Composer({
   const hero = variant === "hero";
   const dictation = useDictation(value, onChange);
 
-  // Grow to fit, up to a limit, then scroll.
+  // One line until the text needs more, then grow to a limit and scroll.
+  // Measured again when the box changes width: a panel that opens or resizes
+  // must not leave it at the height a narrow box once needed.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, hero ? 280 : 200)}px`;
+    const fit = () => {
+      el.style.height = "auto";
+      // Empty: the natural height of its rows, whatever the placeholder wraps to.
+      if (!el.value) {
+        el.style.height = "";
+        return;
+      }
+      el.style.height = `${Math.min(el.scrollHeight, hero ? 280 : 200)}px`;
+    };
+    fit();
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [value, hero]);
 
   const hasPictures = !!attachments?.length;
@@ -273,7 +291,7 @@ export function Composer({
         "ds-composer-input block w-full resize-none bg-transparent text-foreground placeholder:text-meta focus:outline-none",
         hero
           ? "min-h-[6rem] px-5 pt-4 text-[16px] leading-7"
-          : "max-h-[200px] py-2 text-[14.5px] leading-6",
+          : "h-10 max-h-[200px] py-2 text-[14.5px] leading-6",
       )}
     />
   );
