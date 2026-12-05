@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { trackTx, watchTx } from "@/lib/tx-tracker";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { decodeEventLog, erc20Abi, type PublicClient } from "viem";
 import { useAccount, useConfig, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
@@ -660,7 +661,20 @@ export function useMarketplace(chainOverride?: number) {
         await forget();
         throw e;
       }
-      const receipt = await client!.waitForTransactionReceipt({ hash });
+      // Followed outside this page too: after a reload the person still
+      // hears the listing is on chain (its files wait for Finish upload).
+      void trackTx({
+        hash,
+        chainId,
+        kind: "listing",
+        title: `Publish ${input.name} on the marketplace`,
+        origin: "marketplace",
+        from: address,
+      });
+      const unwatch = watchTx(hash);
+      const receipt = await client!
+        .waitForTransactionReceipt({ hash })
+        .finally(() => setTimeout(unwatch, 1_000));
       if (receipt.status !== "success") {
         await forget();
         throw new Error("The transaction failed on-chain.");
@@ -700,7 +714,7 @@ export function useMarketplace(chainOverride?: number) {
       }
       return { id };
     },
-    [chainId, client, contract, requireReady, uploadFiles, writeContractAsync],
+    [address, chainId, client, contract, requireReady, uploadFiles, writeContractAsync],
   );
 
   const update = useCallback(

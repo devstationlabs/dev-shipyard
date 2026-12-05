@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { trackTx, watchTx } from "@/lib/tx-tracker";
 import { ArrowUpRight, Loader2 } from "lucide-react";
 import { LogoAnimation } from "@/components/shared/LogoLoader";
 import { Link } from "@tanstack/react-router";
@@ -44,6 +45,10 @@ export function SendDialog({
 }) {
   const { chainId, config, walletMismatch, syncWallet } = useActiveChain();
   const client = usePublicClient({ chainId });
+  // The transfer this dialog is showing: its outcome is the dialog's to tell
+  // while it is open, and the tracker's once it is closed.
+  const unwatchRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => unwatchRef.current?.(), []);
   const queryClient = useQueryClient();
   const { sendTransactionAsync } = useSendTransaction();
   const { writeContractAsync } = useWriteContract();
@@ -139,6 +144,18 @@ export function SendDialog({
               args: [to, value],
               chainId,
             });
+      // Followed outside this dialog too: closing it, leaving the page or
+      // reloading no longer hides whether the transfer went through.
+      void trackTx({
+        hash,
+        chainId,
+        kind: "send",
+        title: `Send ${formatAmount(value, asset.decimals)} ${asset.symbol} to ${r.name ?? `${to.slice(0, 6)}…${to.slice(-4)}`}`,
+        origin: "wallet",
+        from,
+      });
+      unwatchRef.current?.();
+      unwatchRef.current = watchTx(hash);
       const receipt = await client!.waitForTransactionReceipt({ hash });
       setStep({ at: "done", hash, ok: receipt.status === "success" });
       void queryClient.invalidateQueries();

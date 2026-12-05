@@ -8,6 +8,9 @@ export interface TutorialProgress {
   code?: string;
   done: string[];
   answers: Record<string, number>;
+  /** Contracts deployed in this tutorial, so a deploy done before the step's
+   *  quiz is answered still counts after leaving or reloading the page. */
+  deployed?: string[];
 }
 
 const KEY = "devstation-tutorials-v1";
@@ -38,6 +41,7 @@ interface State {
   setCode: (id: string, code: string) => void;
   answer: (id: string, step: string, choice: number) => void;
   complete: (id: string, step: string) => void;
+  deploy: (id: string, contract: string) => void;
   reset: (id: string) => void;
 }
 
@@ -61,6 +65,10 @@ export const useTutorialProgress = create<State>((set, get) => {
       update(id, (p) => ({ ...p, answers: { ...p.answers, [step]: choice } })),
     complete: (id, step) =>
       update(id, (p) => (p.done.includes(step) ? p : { ...p, done: [...p.done, step] })),
+    deploy: (id, contract) =>
+      update(id, (p) =>
+        p.deployed?.includes(contract) ? p : { ...p, deployed: [...(p.deployed ?? []), contract] },
+      ),
     reset: (id) => update(id, () => ({ ...EMPTY })),
   };
 });

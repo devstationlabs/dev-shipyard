@@ -26,6 +26,7 @@ import type { TerminalLine } from "@/components/shared/TerminalOutput";
 import { txErrorMessage } from "@/lib/web3/tx-error";
 import { deployReceiptProblem } from "@/lib/web3/deploy-receipt";
 import { useCopy } from "@/hooks/useCopy";
+import { latestFrom, trackTx, useTransactions, watchTx } from "@/lib/tx-tracker";
 
 /** How long to wait for a deploy to be mined before saying it was not. */
 const DEPLOY_RECEIPT_TIMEOUT_MS = 180_000;
@@ -53,6 +54,9 @@ interface Props {
    *  arguments in order, and whether to start the deploy straight away (it
    *  still goes through the wallet's review screen). */
   initial?: { contract?: string; args?: string[]; autoStart?: boolean };
+  /** Which page this panel is on, so a deploy sent from it is shown again
+   *  when the person comes back (or reloads) before or after it confirms. */
+  origin?: string;
 }
 
 export function DeployPanel({
@@ -64,6 +68,7 @@ export function DeployPanel({
   onLog,
   onDeployed,
   initial,
+  origin = "editor",
 }: Props) {
   const names = Object.keys(contracts);
   const [selected, setSelected] = useState(
@@ -201,7 +206,8 @@ export function DeployPanel({
       const parsed = parseAbiArgs(constructorArgs, args);
       // Remember the encoded args so the post-deploy VerifyCard can pass them
       // explicitly (more reliable than Blockscout's autodetect).
-      setEncodedCtorArgs(encodeConstructorArgs(contract.abi, parsed));
+      const encoded = encodeConstructorArgs(contract.abi, parsed);
+      setEncodedCtorArgs(encoded);
 
       // Gas sponsorship tops up THIS wallet with just enough native gas
       // token to cover the deploy (and the registry write after it): it
@@ -266,6 +272,29 @@ export function DeployPanel({
       recordedRef.current = false;
       setDeployed(null);
       setTxHash(hash);
+      // Saved and followed outside this panel: if the person leaves, closes
+      // the panel or reloads, the deploy still reaches Projects.
+      void trackTx({
+        hash,
+        chainId,
+        kind: "deploy",
+        title: `Deploy ${selected}`,
+        origin,
+        from: address,
+        record: {
+          name: selected,
+          templateId: "custom",
+          templateName: "Custom Solidity",
+          constructorArgs: {},
+          chainId,
+          abi: contract.abi,
+          deployer: address?.toLowerCase(),
+          standardJsonInput,
+          qualifiedName: contract.qualifiedName,
+          compilerVersion,
+          constructorArgsEncoded: encoded,
+        },
+      });
       onLog({ text: `[${ts}] [Deploy] TX submitted: ${hash}`, status: "success" });
       onLog({ text: `[${ts}] [Deploy] Waiting for confirmation...`, status: "pending" });
 
@@ -289,6 +318,46 @@ export function DeployPanel({
   // re-run (and re-record) when a parent passes a new function.
   const onDeployedRef = useRef(onDeployed);
   onDeployedRef.current = onDeployed;
+  // This panel shows its deploy itself: no toast for it while it is open.
+  useEffect(() => (txHash ? watchTx(txHash) : undefined), [txHash]);
+
+  // Back on the page (or after a reload) with a deploy sent from it: still
+  // pending, the panel waits for it again; confirmed while away, it shows the
+  // address (Projects already has it) and the page hears it was deployed.
+  const restoredRef = useRef(false);
+  // A deploy picked up again here was compiled before the page was left: its
+  // Projects record (with that compile's sources) is the tracker's to settle,
+  // not rebuilt from whatever the editor holds now.
+  const resumedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    useTransactions.getState().hydrate();
+    const last = latestFrom(origin, "deploy");
+    if (!last || last.chainId !== chainId) return;
+    const name = last.title.replace(/^Deploy /, "");
+    if (contracts[name]) setSelected(name);
+    if (last.status === "pending") {
+      resumedRef.current = last.hash;
+      setTxHash(last.hash);
+      onLog({
+        text: `[${new Date().toLocaleTimeString()}] [Deploy] Still waiting for ${last.hash}...`,
+        status: "pending",
+      });
+    } else if (
+      last.status === "success" &&
+      last.contractAddress &&
+      Date.now() - (last.settledAt ?? 0) < 15 * 60_000
+    ) {
+      recordedRef.current = true;
+      setTxHash(last.hash);
+      setDeployed({ addr: last.contractAddress as `0x${string}` });
+      onDeployedRef.current?.(last.contractAddress as `0x${string}`, name);
+    }
+    // Once, on open: the panel's own deploys take over from here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // The receipt never came (timeout or RPC failure): say so, once per deploy.
   useEffect(() => {
     if (!receiptFailed || !txHash || recordedRef.current) return;
@@ -322,6 +391,7 @@ export function DeployPanel({
     setDeployed({ addr });
     onDeployedRef.current?.(addr, selected);
     onLog({ text: `[${ts}] [Deploy] ✓ Confirmed: address: ${addr}`, status: "success" });
+    if (resumedRef.current?.toLowerCase() === txHash.toLowerCase()) return;
     const cfg = chainConfig(chainId);
     void recordDeployment({
       contractAddress: addr,
