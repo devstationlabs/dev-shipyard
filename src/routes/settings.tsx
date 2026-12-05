@@ -11,6 +11,7 @@ import { useActiveChain } from "@/hooks/useActiveChain";
 import { getNetworkStatus } from "@/lib/api/chain.functions";
 import { useTheme, type Theme } from "@/lib/theme";
 import { storage } from "@/lib/storage";
+import { useDraft } from "@/hooks/useDraft";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [{ title: "Settings: DevStation" }] }),
@@ -19,8 +20,12 @@ export const Route = createFileRoute("/settings")({
 
 function SettingsPage() {
   const { chainId, config } = useActiveChain();
-  const [autoLabel, setAutoLabel] = useState(true);
-  const [addressFormat, setAddressFormat] = useState<"truncated" | "full">("truncated");
+  // Remembered in this browser (stored only when changed from the default).
+  const [autoLabel, setAutoLabel] = useDraft("settings:auto-label", true);
+  const [addressFormat, setAddressFormat] = useDraft<"truncated" | "full">(
+    "settings:address-format",
+    "truncated",
+  );
   const [testing, setTesting] = useState(false);
 
   const testConnection = async () => {

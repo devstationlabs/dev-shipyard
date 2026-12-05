@@ -20,6 +20,8 @@ import {
   type EventKind,
 } from "@/lib/hackathons/model";
 import { cn } from "@/lib/utils";
+import { fieldSetter, hasDraft, useDraft } from "@/hooks/useDraft";
+import { useMountedRef } from "@/hooks/useMountedRef";
 import { Loading } from "@/components/shared/Loading";
 
 // Create a hackathon or bounty, or edit one (?edit=<id>). Organisers only:
@@ -118,25 +120,40 @@ function NewEventPage() {
   const existing = useHackathon(edit ?? "");
   const navigate = useNavigate();
   const refresh = useRefreshHackathon();
-  const [form, setForm] = useState<FormState>(blank);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mounted = useMountedRef();
   const loaded = edit ? existing.data?.event : null;
-  // One retry key per form: a create that timed out and is sent again lands
-  // on the same event instead of making a second one.
-  const [createKey] = useState(() =>
-    Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
+  // The form as the server has it, when editing: a draft that matches it is
+  // not worth keeping.
+  const serverForm = useRef<FormState | null>(null);
+  const [initialDraft] = useState(() => ({
+    form: blank(),
+    // One retry key per form: a create that timed out and is sent again lands
+    // on the same event instead of making a second one. Kept in the draft, so
+    // a reload and a second try still use the same key.
+    createKey: Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
       b.toString(16).padStart(2, "0"),
     ).join(""),
-  );
+  }));
+  // The form is kept as a draft so leaving or reloading the page keeps it.
+  const draftKey = edit ? `hackathon-event:${edit}` : "hackathon-event:new";
+  const [draft, setDraft, clearDraft] = useDraft(draftKey, initialDraft, {
+    toStored: (d) =>
+      serverForm.current && JSON.stringify(d.form) === JSON.stringify(serverForm.current)
+        ? initialDraft
+        : d,
+  });
+  const { form, createKey } = draft;
+  const setForm = fieldSetter(setDraft, "form");
   // Fill the form once per event: a background refetch must not wipe edits
-  // the organiser is in the middle of.
+  // the organiser is in the middle of, and neither may this wipe a draft.
   const filledFor = useRef<string | null>(null);
 
   useEffect(() => {
     if (!loaded || filledFor.current === loaded.id) return;
     filledFor.current = loaded.id;
-    setForm({
+    const fromServer: FormState = {
       kind: loaded.kind,
       title: loaded.title,
       tagline: loaded.tagline,
@@ -166,8 +183,10 @@ function NewEventPage() {
       maxEntries: String(loaded.maxEntries ?? DEFAULT_MAX_ENTRIES),
       multipleWinners: !!loaded.multipleWinners,
       requireContract: loaded.requireContract !== false,
-    });
-  }, [loaded]);
+    };
+    serverForm.current = fromServer;
+    if (!hasDraft(draftKey)) setDraft((d) => ({ ...d, form: fromServer }));
+  }, [loaded, draftKey, setDraft]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -232,9 +251,11 @@ function NewEventPage() {
           ? { action: "update", id: edit, event: parsed.data }
           : { action: "create", event: parsed.data, key: createKey },
       );
+      clearDraft();
       toast.success(edit ? "Saved" : "Event created");
       refresh(saved.id);
-      void navigate({ to: "/hackathons/$id", params: { id: saved.id } });
+      // Not if the organiser has gone elsewhere while it saved.
+      if (mounted.current) void navigate({ to: "/hackathons/$id", params: { id: saved.id } });
     } catch (err) {
       setError((err as Error).message);
     } finally {

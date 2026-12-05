@@ -27,6 +27,7 @@ import {
   inputCls,
 } from "@/components/hackathons/bits";
 import { money } from "@/lib/hackathons/format";
+import { fieldSetter, useDraft } from "@/hooks/useDraft";
 import {
   hackathonAction,
   useEntryProof,
@@ -149,18 +150,29 @@ function EntryRow({
   const proofQ = useEntryProof(e.id, s.id, basis, !!s.contract);
   const proof = proofQ.data ?? undefined;
   const mine = e.scores.find((x) => x.submissionId === s.id && x.judge === viewer?.toLowerCase());
-  const [value, setValue] = useState(mine?.score ?? 5);
-  const [note, setNote] = useState(mine?.note ?? "");
-  const [reviewNote, setReviewNote] = useState(s.claim?.note ?? "");
+  // A score and note being written, and a claim review note, are kept as
+  // drafts so leaving or reloading the page does not lose them.
+  const [scoreDraft, setScoreDraft, clearScoreDraft] = useDraft(`hackathon-score:${e.id}:${s.id}`, {
+    value: mine?.score ?? 5,
+    note: mine?.note ?? "",
+  });
+  const { value, note } = scoreDraft;
+  const setValue = fieldSetter(setScoreDraft, "value");
+  const setNote = fieldSetter(setScoreDraft, "note");
+  const [reviewNote, setReviewNote, clearReviewDraft] = useDraft(
+    `hackathon-review:${e.id}:${s.id}`,
+    s.claim?.note ?? "",
+  );
   const [busy, setBusy] = useState(false);
   const summary = e.summaries[s.id];
   const net = slugForChainId(s.chainId);
   const others = e.scores.filter((x) => x.submissionId === s.id && x.note);
 
-  const send = async (body: Record<string, unknown>, done: string) => {
+  const send = async (body: Record<string, unknown>, done: string, sent: () => void) => {
     setBusy(true);
     try {
       await hackathonAction({ id: e.id, ...body });
+      sent();
       toast.success(done);
       refresh(e.id);
     } catch (err) {
@@ -296,6 +308,7 @@ function EntryRow({
                       review: { submissionId: s.id, status: "accepted", note: reviewNote },
                     },
                     "Claim accepted",
+                    clearReviewDraft,
                   )
                 }
                 className={ghostCls}
@@ -311,6 +324,7 @@ function EntryRow({
                       review: { submissionId: s.id, status: "rejected", note: reviewNote },
                     },
                     "Claim rejected",
+                    clearReviewDraft,
                   )
                 }
                 className={cn(ghostCls, "text-danger")}
@@ -346,6 +360,7 @@ function EntryRow({
               send(
                 { action: "score", score: { submissionId: s.id, score: value, note } },
                 "Score saved",
+                clearScoreDraft,
               )
             }
             disabled={busy}
@@ -421,13 +436,16 @@ function Winners({ event: e }: { event: EventView; viewer: string | null }) {
   const refresh = useRefreshHackathon();
   const config = useConfig();
   const { isConnected, address } = useAccount();
-  const [picks, setPicks] = useState<Pick[]>(
+  const published = !!e.winnersPublishedAt;
+  // Picks being made are kept as a draft until saved (payouts are kept
+  // separately, below).
+  const [picks, setPicks, clearPicksDraft] = useDraft<Pick[]>(
+    published ? null : `hackathon-winners:${e.id}`,
     e.winners.map(({ submissionId, prizeId }) => ({ submissionId, prizeId })),
   );
   const [busy, setBusy] = useState(false);
   const [paste, setPaste] = useState<Record<string, string>>({});
   const { pending, keep, forget } = usePendingPayouts();
-  const published = !!e.winnersPublishedAt;
   const eligible =
     e.kind === "bounty"
       ? e.submissions.filter((s) => s.claim?.status === "accepted")
@@ -455,6 +473,7 @@ function Winners({ event: e }: { event: EventView; viewer: string | null }) {
     setBusy(true);
     try {
       await hackathonAction({ action: "winners", id: e.id, publish, winners: { winners: picks } });
+      clearPicksDraft();
       toast.success(publish ? "Winners published" : "Saved");
       refresh(e.id);
     } catch (err) {

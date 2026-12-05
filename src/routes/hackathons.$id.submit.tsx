@@ -161,6 +161,32 @@ function SubmitForm({ event: e }: { event: EventView }) {
     // Autosave a few seconds after the last change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form]);
+  // Leaving the page (or closing the tab) inside those few seconds would drop
+  // the last edits: send the pending save straight away instead. keepalive
+  // lets the request finish after the page is gone. No state is set here, as
+  // the component may be unmounting.
+  const flushDraft = () => {
+    if (!draftsOn || !draftLoaded || !dirty.current) return;
+    const f = formRef.current;
+    const json = JSON.stringify(f);
+    if (json === lastSaved.current) return;
+    dirty.current = false;
+    lastSaved.current = json;
+    void postDraft(
+      { action: "save", id: e.id, draft: { ...f, chainId: Number(f.chainId) as 1983 | 1990 } },
+      { keepalive: true },
+    ).catch(() => undefined);
+  };
+  const flushRef = useRef(flushDraft);
+  flushRef.current = flushDraft;
+  useEffect(() => {
+    const flush = () => flushRef.current();
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
   const discard = async () => {
     if (!confirm("Discard your saved draft? The form will be cleared.")) return;
     try {
@@ -610,12 +636,17 @@ async function loadDraft(id: string): Promise<{ draft: SubmissionDraft; savedAt:
 
 async function postDraft(
   body: { action: "save"; id: string; draft: SubmissionDraft } | { action: "discard"; id: string },
+  opts?: { keepalive?: boolean },
 ): Promise<number | null> {
+  const json = JSON.stringify(body);
   const res = await fetch("/api/submission-drafts", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: json,
+    // Browsers refuse keepalive bodies over 64 KB; a bigger one is sent as a
+    // normal request (it still completes when leaving within the app).
+    keepalive: !!opts?.keepalive && json.length < 60_000,
   });
   const out = (await res.json().catch(() => null)) as {
     savedAt?: number | null;

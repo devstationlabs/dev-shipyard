@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   Check,
@@ -22,6 +22,7 @@ import { teamAction, useRefreshTeams, useTeam, type TeamView } from "@/lib/hacka
 import { OWNER_ROLE, TEAM_ROLES, TEAM_SIZE_MAX, teamRoleSchema } from "@/lib/hackathons/teams";
 import { useMe } from "@/lib/users/client";
 import { cn } from "@/lib/utils";
+import { useDraft } from "@/hooks/useDraft";
 import { Loading } from "@/components/shared/Loading";
 
 // A standing team's page: who is on it and their roles, invitations (the
@@ -255,7 +256,7 @@ function TeamBody({ team: t }: { team: TeamView }) {
         )}
       </section>
 
-      {owner && <InviteSection busy={busy} room={room} act={act} />}
+      {owner && <InviteSection teamId={t.id} busy={busy} room={room} act={act} />}
 
       {inside && (
         <section className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-5 py-4 text-sm">
@@ -400,8 +401,27 @@ let rowKey = 0;
 const blankRow = (): InviteRow => ({ key: ++rowKey, email: "", role: "" });
 
 /** The owner invites people: an email and a role per row. */
-function InviteSection({ busy, room, act }: { busy: boolean; room: number; act: Act }) {
-  const [rows, setRows] = useState<InviteRow[]>(() => [blankRow()]);
+function InviteSection({
+  teamId,
+  busy,
+  room,
+  act,
+}: {
+  teamId: string;
+  busy: boolean;
+  room: number;
+  act: Act;
+}) {
+  const [initialRows] = useState<InviteRow[]>(() => [blankRow()]);
+  // Kept as a draft so leaving or reloading the page does not lose the rows;
+  // rows with nothing typed are not worth keeping.
+  const [rows, setRows, clearDraft] = useDraft(`hackathon-team-invite:${teamId}`, initialRows, {
+    toStored: (rs) => (rs.some((r) => r.email.trim() || r.role) ? rs : initialRows),
+  });
+  // Rows restored from a draft carry their own keys: new rows must not reuse them.
+  useEffect(() => {
+    rowKey = Math.max(rowKey, ...rows.map((r) => r.key));
+  }, [rows]);
   const [error, setError] = useState<string | null>(null);
   const filled = rows.filter((r) => r.email.trim());
   const setRow = (key: number, patch: Partial<InviteRow>) =>
@@ -417,7 +437,10 @@ function InviteSection({ busy, room, act }: { busy: boolean; room: number; act: 
     }
     if (invites.length > room)
       return setError(`There is room for ${Math.max(0, room)} more on this team.`);
-    void act({ action: "invite", invites }, "Invitations sent", () => setRows([blankRow()]));
+    void act({ action: "invite", invites }, "Invitations sent", () => {
+      clearDraft();
+      setRows([blankRow()]);
+    });
   };
 
   return (

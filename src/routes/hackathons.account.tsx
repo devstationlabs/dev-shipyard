@@ -22,6 +22,7 @@ import { WalletText } from "@/components/builder/BuilderName";
 import { Avatar } from "@/components/hackathon-app/AppFrame";
 import { Uploads } from "@/components/hackathon-app/Uploads";
 import { Loading } from "@/components/shared/Loading";
+import { hasDraft, useDraft } from "@/hooks/useDraft";
 
 export const Route = createFileRoute("/hackathons/account")({
   head: () => ({ meta: [{ title: "Your account · DevStation Hackathons" }] }),
@@ -171,6 +172,11 @@ function DeleteAccount() {
  *  request, so the page reads as an account page, not a blank form. */
 function ProfileSection({ user, startEditing }: { user: SelfView; startEditing: boolean }) {
   const [editing, setEditing] = useState(startEditing);
+  // Back to an edit left unsaved (the draft is read after mount, as the
+  // server render has no storage).
+  useEffect(() => {
+    if (hasDraft(profileDraftKey(user.id))) setEditing(true);
+  }, [user.id]);
   if (editing) return <ProfileForm user={user} onDone={() => setEditing(false)} />;
   const p = user.profile;
   const empty =
@@ -263,9 +269,12 @@ function ProfileSection({ user, startEditing }: { user: SelfView; startEditing: 
   );
 }
 
+const profileDraftKey = (userId: string) => `hackathon-profile:${userId}`;
+
 function ProfileForm({ user, onDone }: { user: SelfView; onDone: () => void }) {
   const refresh = useRefreshMe();
-  const [form, setForm] = useState({
+  // Kept as a draft so leaving or reloading the page does not lose it.
+  const [form, setForm, clearDraft] = useDraft(profileDraftKey(user.id), {
     name: user.name,
     headline: user.profile.headline,
     location: user.profile.location,
@@ -291,6 +300,7 @@ function ProfileForm({ user, onDone }: { user: SelfView; onDone: () => void }) {
             .filter(Boolean),
         },
       });
+      clearDraft();
       await refresh();
       toast.success("Profile saved");
       onDone();
@@ -359,7 +369,10 @@ function ProfileForm({ user, onDone }: { user: SelfView; onDone: () => void }) {
       </button>
       <button
         type="button"
-        onClick={onDone}
+        onClick={() => {
+          clearDraft();
+          onDone();
+        }}
         disabled={busy}
         className="ml-2 rounded-full px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground"
       >
