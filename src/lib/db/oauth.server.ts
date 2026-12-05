@@ -4,7 +4,8 @@
 // Each provider is an OAuth app registered by the site owner, configured by
 // two variables (<PROVIDER>_OAUTH_CLIENT_ID and <PROVIDER>_OAUTH_CLIENT_SECRET;
 // Vercel also needs VERCEL_INTEGRATION_SLUG), with its callback at
-// /api/agent/oauth/<provider>/callback.
+// /api/agent/oauth/<provider>/callback. GitHub shares the console's app
+// (GITHUB_CLIENT_ID/SECRET) unless GITHUB_OAUTH_* name a separate one.
 //
 // The flow carries its own proof: `state` is sealed (AES-256-GCM, the same key
 // as stored tokens) and holds the account that started it, the PKCE verifier
@@ -121,8 +122,15 @@ function withParams(base: string, params: Record<string, string>): URL {
 
 function credentials(id: ConnectorId, env: NodeJS.ProcessEnv = process.env) {
   const p = PROVIDERS[id].envPrefix;
-  const clientId = env[`${p}_OAUTH_CLIENT_ID`] ?? "";
-  const clientSecret = env[`${p}_OAUTH_CLIENT_SECRET`] ?? "";
+  let clientId = env[`${p}_OAUTH_CLIENT_ID`] || "";
+  let clientSecret = env[`${p}_OAUTH_CLIENT_SECRET`] || "";
+  // GitHub: one OAuth app serves both "Connect GitHub" buttons, the console's
+  // (GITHUB_CLIENT_ID/SECRET) and this one. The GITHUB_OAUTH_* names are only
+  // needed to use a separate app here; the pair is taken whole, never mixed.
+  if (id === "github" && !(clientId && clientSecret)) {
+    clientId = env.GITHUB_CLIENT_ID || "";
+    clientSecret = env.GITHUB_CLIENT_SECRET || "";
+  }
   const extras = (PROVIDERS[id].needs ?? []).every((name) => !!env[name]);
   return { clientId, clientSecret, configured: !!clientId && !!clientSecret && extras };
 }
