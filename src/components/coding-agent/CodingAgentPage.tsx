@@ -2095,7 +2095,7 @@ export function CodingAgentPage() {
               </div>
             }
             chatCollapsed={!chatOpen}
-            chatSide="right"
+            chatSide="left"
           />
           {dialogs}
           {picturePicker}

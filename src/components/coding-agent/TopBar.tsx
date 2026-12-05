@@ -5,8 +5,8 @@ import {
   Eye,
   LoaderCircle,
   Menu,
-  PanelRightClose,
-  PanelRightOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
   Rocket,
   Users,
 } from "lucide-react";
@@ -195,11 +195,7 @@ export function TopBar({
         aria-label={chatOpen ? "Hide the agent" : "Show the agent"}
         className={cn(ghostButton, "h-9 w-9 px-0")}
       >
-        {chatOpen ? (
-          <PanelRightClose className="h-4 w-4" />
-        ) : (
-          <PanelRightOpen className="h-4 w-4" />
-        )}
+        {chatOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
       </button>
       <button
         onClick={onPublish}
