@@ -3,6 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ImagePlus, Loader2, Plus, Trash2, UploadCloud, User, Users, X } from "lucide-react";
 import { useMe } from "@/lib/users/client";
+import { fieldSetter, useDraft } from "@/hooks/useDraft";
+import { useMountedRef } from "@/hooks/useMountedRef";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { Field, buttonCls, ghostCls, inputCls } from "@/components/hackathons/bits";
 import {
@@ -34,35 +36,46 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
   const refresh = useRefreshProjects();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    title: project?.title ?? "",
-    tagline: project?.tagline ?? "",
-    description: project?.description ?? "",
-    builtWith: project?.builtWith ?? [],
-    appUrl: project?.appUrl ?? "",
-    repoUrl: project?.repoUrl ?? "",
-    videoUrl: project?.videoUrl ?? "",
-    logo: project?.logo ?? "",
-    images: project?.images ?? [],
-    chainId: (project?.chainId ?? 0) as 0 | 1983 | 1990,
-    contract: project?.contract ?? "",
-    projectX: project?.projectX ?? "",
-    contact: project?.contact ?? {
-      name: me.data?.user?.name ?? "",
-      telegram: "",
-      discord: "",
-      x: "",
+  const mounted = useMountedRef();
+  // The form is kept as a draft per project (or one for a new project), so
+  // leaving or reloading the page keeps it. Uploaded image links are part of
+  // it, so a screenshot uploaded before a reload is still attached.
+  const [draft, setDraft, clearDraft] = useDraft(`hackathon-project:${project?.id ?? "new"}`, {
+    form: {
+      title: project?.title ?? "",
+      tagline: project?.tagline ?? "",
+      description: project?.description ?? "",
+      builtWith: project?.builtWith ?? [],
+      appUrl: project?.appUrl ?? "",
+      repoUrl: project?.repoUrl ?? "",
+      videoUrl: project?.videoUrl ?? "",
+      logo: project?.logo ?? "",
+      images: project?.images ?? [],
+      chainId: (project?.chainId ?? 0) as 0 | 1983 | 1990,
+      contract: project?.contract ?? "",
+      projectX: project?.projectX ?? "",
+      contact: project?.contact ?? {
+        name: me.data?.user?.name ?? "",
+        telegram: "",
+        discord: "",
+        x: "",
+      },
+      feedback: project?.feedback ?? "",
     },
-    feedback: project?.feedback ?? "",
+    // Solo or a team, chosen when the project is created (managed on the
+    // project page afterwards).
+    teamMode: "solo" as "solo" | "team",
+    teamEmails: "",
+    fromTeam: "",
   });
-  // Solo or a team, chosen when the project is created (managed on the
-  // project page afterwards).
-  const [teamMode, setTeamMode] = useState<"solo" | "team">("solo");
-  const [teamEmails, setTeamEmails] = useState("");
+  const { form, teamMode, teamEmails, fromTeam } = draft;
+  const setForm = fieldSetter(setDraft, "form");
+  const setTeamMode = fieldSetter(setDraft, "teamMode");
+  const setTeamEmails = fieldSetter(setDraft, "teamEmails");
+  const setFromTeam = fieldSetter(setDraft, "fromTeam");
   // One of your standing teams (teams.ts) fills the emails in.
   const myTeams = useMyTeams(!project && !!me.data?.user);
   const standingTeams = myTeams.data?.teams ?? [];
-  const [fromTeam, setFromTeam] = useState("");
   const chosenTeam = standingTeams.find((x) => x.id === fromTeam);
   const pickTeam = (id: string) => {
     setFromTeam(id);
@@ -169,9 +182,12 @@ export function ProjectEditor({ project }: { project?: ProjectView }) {
           toast.error(`Project created, but the invitations failed: ${(err as Error).message}`),
         );
       }
+      clearDraft();
       refresh(saved?.id);
       toast.success(project ? "Project saved" : "Project created as a draft");
-      if (saved) void navigate({ to: "/hackathons/p/$projectId", params: { projectId: saved.id } });
+      // Not if the user has gone elsewhere while it saved.
+      if (saved && mounted.current)
+        void navigate({ to: "/hackathons/p/$projectId", params: { projectId: saved.id } });
     } catch (err) {
       setError((err as Error).message);
     } finally {

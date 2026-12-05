@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
 import { MessageSquare, Bot } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { AiChat } from "@/components/ai/AiChat";
 import { AgentChat } from "@/components/ai/AgentChat";
 import { cn } from "@/lib/utils";
+import { useDraft } from "@/hooks/useDraft";
 
 export const Route = createFileRoute("/launchkit/ai")({
   head: () => ({ meta: [{ title: "Code with AI: DevStation" }] }),
@@ -18,7 +18,8 @@ function AiRoute() {
 type Mode = "chat" | "agent";
 
 function CodeWithAi() {
-  const [mode, setMode] = useState<Mode>("chat");
+  // Remembered, so coming back (or reloading) lands on the mode last used.
+  const [mode, setMode] = useDraft<Mode>("launchkit-ai:mode", "chat");
 
   return (
     <div className="flex h-[calc(100vh-0px)] flex-col">

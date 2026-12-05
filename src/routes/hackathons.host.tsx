@@ -6,6 +6,7 @@ import { CheckCircle2, Clock, Loader2, Megaphone, Plus, ShieldCheck, XCircle } f
 import { useMe } from "@/lib/users/client";
 import type { HostRequest } from "@/lib/hackathons/hosting";
 import { cn } from "@/lib/utils";
+import { useDraft } from "@/hooks/useDraft";
 import { Loading } from "@/components/shared/Loading";
 
 export const Route = createFileRoute("/hackathons/host")({
@@ -155,7 +156,8 @@ function Status({ request }: { request: HostRequest }) {
 
 function ApplyForm({ defaultEmail }: { defaultEmail: string }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({
+  // Kept as a draft so leaving or reloading the page does not lose it.
+  const [form, setForm, clearDraft] = useDraft("hackathon-host-application", {
     organisation: "",
     website: "",
     role: "",
@@ -177,6 +179,7 @@ function ApplyForm({ defaultEmail }: { defaultEmail: string }) {
     setError(null);
     try {
       await hostAction({ action: "apply", application: form });
+      clearDraft();
       toast.success("Application sent");
       await qc.invalidateQueries({ queryKey: KEY });
     } catch (err) {

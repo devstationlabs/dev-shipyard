@@ -12,6 +12,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fieldSetter, useDraft } from "@/hooks/useDraft";
+import { useMountedRef } from "@/hooks/useMountedRef";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState, KIND_STYLE, MarketNav } from "@/components/marketplace/ui";
 import { useMarketplace } from "@/hooks/useMarketplace";
@@ -61,6 +63,55 @@ Step-by-step instructions for the agent.
 
 const STEPS = ["What", "Files", "Details", "Price"] as const;
 
+// The wizard is kept as a draft so leaving the page or reloading does not
+// lose it. Files are text; a bundle over this size is left out of the draft
+// (and the wizard reopens on the Files step to add them again).
+const DRAFT_FILES_MAX_BYTES = 200_000;
+
+interface SellDraft {
+  step: number;
+  kind: ListingKind;
+  files: Bundle;
+  solidity: string;
+  skill: string;
+  name: string;
+  description: string;
+  readme: string;
+  category: string;
+  tags: string;
+  demoUrl: string;
+  currency: Currency;
+  model: PricingModel;
+  priceInput: string;
+}
+
+const EMPTY_SELL_DRAFT: SellDraft = {
+  step: 0,
+  kind: "template",
+  files: {},
+  solidity: STARTER_SOL,
+  skill: STARTER_SKILL,
+  name: "",
+  description: "",
+  readme: "",
+  category: "",
+  tags: "",
+  demoUrl: "",
+  currency: "QUSDC",
+  model: "one-time",
+  priceInput: "5",
+};
+
+function sellDraftToStored(draft: SellDraft): SellDraft {
+  if (bundleBytes(draft.files) <= DRAFT_FILES_MAX_BYTES) return draft;
+  return {
+    ...draft,
+    files: {},
+    // A skill is published from its text, not from `files`.
+    step: draft.kind === "skill" ? draft.step : Math.min(draft.step, 1),
+  };
+}
+
 const field =
   "w-full rounded border border-border bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-meta focus:border-primary focus:outline-none";
 const labelCls = "mb-1 block font-mono text-[11px] uppercase tracking-wider text-meta";
@@ -76,30 +127,52 @@ function SellPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [step, setStep] = useState(0);
-  const [kind, setKind] = useState<ListingKind>("template");
-  const [files, setFiles] = useState<Bundle>({});
-  const [solidity, setSolidity] = useState(STARTER_SOL);
-  const [skill, setSkill] = useState(STARTER_SKILL);
+  const [draft, setDraft, clearDraft] = useDraft("marketplace-sell", EMPTY_SELL_DRAFT, {
+    toStored: sellDraftToStored,
+  });
+  const {
+    step,
+    kind,
+    files,
+    solidity,
+    skill,
+    name,
+    description,
+    readme,
+    category,
+    tags,
+    demoUrl,
+    currency,
+    model,
+    priceInput,
+  } = draft;
+  const setStep = fieldSetter(setDraft, "step");
+  const setKind = fieldSetter(setDraft, "kind");
+  const setFiles = fieldSetter(setDraft, "files");
+  const setSolidity = fieldSetter(setDraft, "solidity");
+  const setSkill = fieldSetter(setDraft, "skill");
+  const setName = fieldSetter(setDraft, "name");
+  const setDescription = fieldSetter(setDraft, "description");
+  const setReadme = fieldSetter(setDraft, "readme");
+  const setCategory = fieldSetter(setDraft, "category");
+  const setTags = fieldSetter(setDraft, "tags");
+  const setDemoUrl = fieldSetter(setDraft, "demoUrl");
+  const setCurrency = fieldSetter(setDraft, "currency");
+  const setModel = fieldSetter(setDraft, "model");
+  const setPriceInput = fieldSetter(setDraft, "priceInput");
   const [compiling, setCompiling] = useState(false);
   const [compileErrors, setCompileErrors] = useState<string[]>([]);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [readme, setReadme] = useState("");
-  const [category, setCategory] = useState("");
-  const [tags, setTags] = useState("");
-  const [demoUrl, setDemoUrl] = useState("");
-  const [currency, setCurrency] = useState<Currency>("QUSDC");
-  const [model, setModel] = useState<PricingModel>("one-time");
-  const [priceInput, setPriceInput] = useState("5");
   const [publishing, setPublishing] = useState(false);
+  const mounted = useMountedRef();
 
   useEffect(() => {
-    if (!market.qusdcAvailable) setCurrency("QIE");
-  }, [market.qusdcAvailable]);
+    if (!market.qusdcAvailable)
+      setDraft((d) => (d.currency === "QIE" ? d : { ...d, currency: "QIE" }));
+  }, [market.qusdcAvailable, setDraft]);
   useEffect(() => {
-    if (kind !== "template") setModel("one-time");
-  }, [kind]);
+    if (kind !== "template")
+      setDraft((d) => (d.model === "one-time" ? d : { ...d, model: "one-time" }));
+  }, [kind, setDraft]);
 
   const price = parsePrice(priceInput, currency);
   const problem = publishProblem(files);
@@ -185,20 +258,26 @@ function SellPage() {
         files: bundle,
       });
       toast.success("Your listing is live");
+      clearDraft();
       void market.refetchSummaries();
-      void navigate({
-        to: "/launchkit/marketplace/$listingId",
-        params: { listingId: listingId("market", id, market.chainId) },
-      });
+      // Only if the user is still here: they may have moved on while the
+      // transaction confirmed.
+      if (mounted.current)
+        void navigate({
+          to: "/launchkit/marketplace/$listingId",
+          params: { listingId: listingId("market", id, market.chainId) },
+        });
     } catch (e) {
       if (e instanceof UploadPendingError) {
         // The listing exists on chain; its page has Finish upload.
         toast.warning(e.message, { duration: 12_000 });
+        clearDraft();
         void market.refetchSummaries();
-        void navigate({
-          to: "/launchkit/marketplace/$listingId",
-          params: { listingId: listingId("market", e.listingId, market.chainId) },
-        });
+        if (mounted.current)
+          void navigate({
+            to: "/launchkit/marketplace/$listingId",
+            params: { listingId: listingId("market", e.listingId, market.chainId) },
+          });
         return;
       }
       toast.error(

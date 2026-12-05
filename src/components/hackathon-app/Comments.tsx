@@ -12,6 +12,7 @@ import { relative, when } from "@/lib/hackathons/format";
 import { useMe } from "@/lib/users/client";
 import { usePerson } from "@/lib/hackathons/people-client";
 import { cn } from "@/lib/utils";
+import { useDraft } from "@/hooks/useDraft";
 
 // Comments on a project: questions and feedback from other builders, one
 // level of replies. Authors remove their own; the project's owner can remove
@@ -64,6 +65,7 @@ export function Comments({
         </p>
       ) : viewer ? (
         <Composer
+          draftKey={`hackathon-comment:${p.id}`}
           busy={busy}
           placeholder="Ask a question or leave feedback"
           onSend={(body) => send({ action: "comment", comment: { body } })}
@@ -112,6 +114,7 @@ export function Comments({
                   {replyTo === c.id && (
                     <li>
                       <Composer
+                        draftKey={`hackathon-comment:${p.id}:${c.id}`}
                         busy={busy}
                         autoFocus
                         placeholder="Write a reply"
@@ -194,23 +197,36 @@ function Comment({
 }
 
 function Composer({
+  draftKey,
   busy,
   placeholder,
   autoFocus,
   onSend,
   onCancel,
 }: {
+  /** Where the text being written is kept, so a reload does not lose it. */
+  draftKey: string;
   busy: boolean;
   placeholder: string;
   autoFocus?: boolean;
   onSend: (body: string) => Promise<boolean>;
   onCancel?: () => void;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText, clearDraft] = useDraft(draftKey, "");
   const submit = async () => {
     if (!text.trim()) return;
-    if (await onSend(text.trim())) setText("");
+    if (await onSend(text.trim())) {
+      clearDraft();
+      setText("");
+    }
   };
+  const cancel =
+    onCancel &&
+    (() => {
+      clearDraft();
+      setText("");
+      onCancel();
+    });
   return (
     <div className="mt-4">
       <textarea
@@ -236,8 +252,8 @@ function Composer({
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" />} Post
         </button>
-        {onCancel && (
-          <button onClick={onCancel} className={cn(pill.light, "px-4 py-2")}>
+        {cancel && (
+          <button onClick={cancel} className={cn(pill.light, "px-4 py-2")}>
             Cancel
           </button>
         )}

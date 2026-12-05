@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { withPluginContext } from "@/lib/plugins/store";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -19,12 +19,13 @@ import { chatStream, SOLIDITY_SYSTEM_PROMPT, type ChatMessage } from "@/lib/ai";
 import { useAiSettings, AI_PROVIDERS } from "@/lib/ai-settings";
 import { useAiProxyStatus } from "@/hooks/useAiProxyStatus";
 import { useTerminology } from "@/lib/terminology";
-import { useAiChatStore, type ChatSession } from "@/lib/ai-chat-store";
+import { useAiChatStore, type ChatSession, type StoredChatMessage } from "@/lib/ai-chat-store";
 import { useAiIntake } from "@/lib/ai-intake";
 import { useEditorIntake } from "@/lib/editor-intake";
 import { contractNameOf } from "@/lib/solidity-name";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/hooks/useCopy";
+import { useDraft } from "@/hooks/useDraft";
 
 interface Props {
   /** Optional current file the user can attach as context. */
@@ -39,12 +40,9 @@ interface Props {
 // Shared chat UI for the editor AI panel and the standalone "Code with AI" page.
 export function AiChat({ contextLabel, getContext, onUseCode, className, placeholder }: Props) {
   const { t } = useTerminology();
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
   const [attachContext, setAttachContext] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
 
   // Persistent chat sessions (restored from localStorage, shared across the
   // editor panel and the standalone page).
@@ -55,9 +53,16 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
   const setActive = useAiChatStore((s) => s.setActive);
   const deleteSession = useAiChatStore((s) => s.deleteSession);
   const setSessionMessages = useAiChatStore((s) => s.setSessionMessages);
+  const startStream = useAiChatStore((s) => s.startStream);
+  const endStream = useAiChatStore((s) => s.endStream);
+  const stop = useAiChatStore((s) => s.stopStream);
+  // A reply in flight lives in the store, so it outlasts this component.
+  const busy = useAiChatStore((s) => s.stream !== null);
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+  // What is typed but not sent yet, kept per chat.
+  const [input, setInput] = useDraft(activeId ? `ai-chat:${activeId}` : null, "");
 
   const active = sessions.find((s) => s.id === activeId) ?? null;
   const messages = active?.messages ?? [];
@@ -72,7 +77,8 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
   // source they care about.
   const sendMessage = async (rawText: string, attach: boolean) => {
     const text = rawText.trim();
-    if (!text || busy || !configured) return;
+    // The store, not `busy`: this render's value can be stale.
+    if (!text || useAiChatStore.getState().stream || !configured) return;
 
     let userContent = text;
     if (attach && getContext) {
@@ -85,25 +91,32 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
     // Pin all writes to one session id so an in-flight stream isn't redirected
     // if the user switches sessions mid-response.
     const sid = activeId ?? newSession();
-    const next: ChatMessage[] = [...messages, { role: "user", content: userContent }];
+    const controller = startStream(sid);
+    if (!controller) return;
+    // Only role and content go to the model, not the flags kept with them.
+    const next: ChatMessage[] = [
+      ...messages.map(({ role, content }) => ({ role, content })),
+      { role: "user", content: userContent },
+    ];
     // Show the clean user text plus an empty assistant bubble to stream into.
     setSessionMessages(sid, (m) => [
       ...m,
       { role: "user", content: text },
-      { role: "assistant", content: "" },
+      { role: "assistant", content: "", streaming: true },
     ]);
-    setBusy(true);
-    const controller = new AbortController();
-    abortRef.current = controller;
 
     // Append a chunk to the streaming assistant message (always the last one).
     const appendToLast = (chunk: string) =>
-      setSessionMessages(sid, (m) => {
-        const copy = m.slice();
-        const last = copy[copy.length - 1];
-        copy[copy.length - 1] = { ...last, content: last.content + chunk };
-        return copy;
-      });
+      setSessionMessages(
+        sid,
+        (m) => {
+          const copy = m.slice();
+          const last = copy[copy.length - 1];
+          copy[copy.length - 1] = { ...last, content: last.content + chunk };
+          return copy;
+        },
+        { streaming: true },
+      );
 
     try {
       await chatStream({
@@ -130,27 +143,27 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
         });
       }
     } finally {
-      setBusy(false);
-      abortRef.current = null;
+      endStream(controller);
     }
   };
 
   const send = () => {
     const text = input.trim();
-    if (!text) return;
+    // While a reply is running the text stays in the box instead of being lost.
+    if (!text || busy) return;
     setInput("");
     void sendMessage(text, attachContext);
   };
 
   const handleNewChat = () => {
-    abortRef.current?.abort();
+    stop();
     newSession();
     setHistoryOpen(false);
     setInput("");
   };
 
   const handlePickSession = (id: string) => {
-    abortRef.current?.abort();
+    stop();
     setActive(id);
     setHistoryOpen(false);
   };
@@ -164,8 +177,6 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
     if (text) void sendMessage(text, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, configured, busy]);
-
-  const stop = () => abortRef.current?.abort();
 
   // True while a request is in flight but no token has streamed yet.
   const last = messages[messages.length - 1];
@@ -425,7 +436,13 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Message({ msg, onUseCode }: { msg: ChatMessage; onUseCode?: (code: string) => void }) {
+function Message({
+  msg,
+  onUseCode,
+}: {
+  msg: StoredChatMessage;
+  onUseCode?: (code: string) => void;
+}) {
   const isUser = msg.role === "user";
   return (
     <div
@@ -441,6 +458,9 @@ function Message({ msg, onUseCode }: { msg: ChatMessage; onUseCode?: (code: stri
         )}
       >
         {renderContent(msg.content, onUseCode)}
+        {msg.interrupted && (
+          <p className="mt-1 text-[10px] italic text-meta">Reply interrupted by a page reload.</p>
+        )}
       </div>
     </div>
   );
