@@ -1,7 +1,9 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 
 const store: Record<string, string> = {};
-(globalThis as unknown as { localStorage: unknown }).localStorage = {
+// Other test files in the same run install their own localStorage: this one
+// is put back before every test, so saves land where these tests read them.
+const fakeStorage = {
   getItem: (k: string) => store[k] ?? null,
   setItem: (k: string, v: string) => {
     store[k] = v;
@@ -10,6 +12,10 @@ const store: Record<string, string> = {};
     delete store[k];
   },
 };
+const installStorage = () => {
+  (globalThis as unknown as { localStorage: unknown }).localStorage = fakeStorage;
+};
+installStorage();
 
 const { useAiChatStore, markInterrupted } = await import("./ai-chat-store");
 
@@ -23,14 +29,16 @@ const saved = () =>
 // this file only: other tests rely on there being no window.
 const g = globalThis as { window?: unknown };
 const hadWindow = "window" in g;
-beforeAll(() => {
-  if (!hadWindow) g.window = globalThis;
-});
+const priorWindow = g.window;
 afterAll(() => {
-  if (!hadWindow) delete g.window;
+  if (hadWindow) g.window = priorWindow;
+  else delete g.window;
 });
 
 beforeEach(() => {
+  installStorage();
+  // Set before every test: another file may have left it undefined.
+  g.window = globalThis;
   delete store[KEY];
   useAiChatStore.setState({
     hydrated: true,

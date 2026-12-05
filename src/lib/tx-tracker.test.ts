@@ -1,8 +1,16 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 
 const store: Record<string, string> = {};
-(globalThis as unknown as { window: unknown }).window = globalThis;
-(globalThis as unknown as { localStorage: unknown }).localStorage = {
+// A browser for this file only: other test files rely on there being no
+// window, and install their own localStorage, so this one is put back before
+// every test.
+const g = globalThis as { window?: unknown };
+const hadWindow = "window" in g;
+g.window = globalThis;
+afterAll(() => {
+  if (!hadWindow) delete g.window;
+});
+const fakeStorage = {
   getItem: (k: string) => store[k] ?? null,
   setItem: (k: string, v: string) => {
     store[k] = v;
@@ -11,6 +19,10 @@ const store: Record<string, string> = {};
     delete store[k];
   },
 };
+const installStorage = () => {
+  (globalThis as unknown as { localStorage: unknown }).localStorage = fakeStorage;
+};
+installStorage();
 
 const toasts: string[] = [];
 const say = (kind: string) => (msg: string) => {
@@ -53,6 +65,8 @@ const receipt = (status: "success" | "reverted", contractAddress: string | null 
 });
 
 beforeEach(() => {
+  installStorage();
+  g.window = globalThis;
   for (const k of Object.keys(store)) delete store[k];
   toasts.length = 0;
   useTransactions.setState({ items: [], hydrated: true });
