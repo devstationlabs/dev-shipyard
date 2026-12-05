@@ -62,23 +62,6 @@ documents:
 - else the free name, `0x1D69…f62e` `userDomain(address)`;
 - either way, verified forward through the record stores.
 
-## 3. The 5-minute idea-to-live-app recording
-
-Start a visible timer at 0:00 on screen, or keep the system clock in frame,
-and do it in one take.
-
-| Time  | Step                                                                                                                                                           |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0:00  | Open https://console.devstation.online/agent. Type one sentence describing the app, e.g. "A tip jar where fans tip a creator in QIE and see the last 10 tips". |
-| ~0:30 | The Coding Agent writes the contract and the app. Show the generated files briefly.                                                                            |
-| ~1:30 | Deploy the contract to **QIE Mainnet** from the Coding Agent; approve on the DevStation approval screen. Show the deploy transaction.                          |
-| ~2:30 | Publish the app; it gets its own live URL.                                                                                                                     |
-| ~3:30 | Open the live URL in a fresh browser window, connect a wallet and make one real transaction (a tip). Show it on mainnet.qie.digital.                           |
-| <5:00 | Stop the timer on the live app showing the new tip.                                                                                                            |
-
-The Coding Agent runs on DevStation's QIE settings (rpc5mainnet first) and
-makes no "audited" claims. The recording must match what QIE sees live.
-
 ## Evidence table
 
 Run on 2026-12-05 in a browser on the live console (console.devstation.online),
@@ -90,27 +73,3 @@ QIE Mainnet, wallet `grifs92041.qie` (0x598d38471923034972FABf42D8eaBc60AE32ebfd
 | Marketplace listing published (mainnet)  | https://console.devstation.online/launchkit/marketplace/m-11                                                                    | `0x485efa8ddf0880f263d5e685c6fe35e2c83d82aae5f978403e89493102cc2ddf` | https://mainnet.qie.digital/tx/0x485efa8ddf0880f263d5e685c6fe35e2c83d82aae5f978403e89493102cc2ddf | 2026-12-05 |
 | Marketplace purchase/download (optional) | https://console.devstation.online/launchkit/marketplace/m-11, from a second wallet (0x14434269FCC3cABa9cA4609f2b5Be11246377904) | n/a: the listing is free, so there is no purchase transaction        | n/a                                                                                               | 2026-12-05 |
 | `.qie` ID on dashboard (wallet + name)   | https://console.devstation.online/activity                                                                                      | n/a                                                                  | https://mainnet.qie.digital/address/0x598d38471923034972FABf42D8eaBc60AE32ebfd                    | 2026-12-05 |
-
-Details:
-
-- **Listing.** QIE Tip Jar, a free contract template (TipJar.sol and its
-  ABI), listing #11 on DevStationMarketplace
-  (`0xeeae4de6198cbcc837240115e86554c6968ba51d`). The DevStation approval
-  screen showed `publish()` on the marketplace contract, QIE Mainnet and the
-  fee before signing. Receipt: status Success, block 12382926, chain 1990, `to`
-  the marketplace contract. The explorer labels the sender `grifs92041.qie`.
-  Screenshots: `1-approval.png`, `1-listing.png`, `1-explorer-tx.png`.
-- **Download.** A second wallet opened the listing and used **Download all**:
-  `qie-tip-jar.zip` holds TipJar.sol (byte-identical to what was published) and
-  TipJar.abi.json, and the listing's Downloads counter went to 1. Library lists
-  purchases only, so a free listing is downloaded from its page; Library
-  applies to paid listings. Screenshot: `1-second-wallet-download.png`.
-- **`.qie` ID.** The dashboard header, wallet menu and listing byline show
-  `grifs92041.qie` with the tag "free name". On chain, `userDomain(wallet)` on
-  `0x1D69…f62e` returns `grifs92041.qie`, and the record store
-  `0x8777…5018` `resolveMetadata("grifs92041.qie", "evm")` returns the same
-  wallet. QIE's public resolution API returns the same pair, the explorer shows
-  the name on the address page, and id.qie.digital reports the name as taken.
-  The wallet has no default name set (`resolve(wallet)` on `0x76ec…171E` is
-  empty), so the free name is what shows. Screenshots: `2-dashboard.png`,
-  `2-explorer-address.png`, `2-id-qie.png`.
