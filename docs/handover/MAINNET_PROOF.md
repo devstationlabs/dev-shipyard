@@ -79,14 +79,10 @@ and do it in one take.
 The Coding Agent runs on DevStation's QIE settings (rpc5mainnet first) and
 makes no "audited" claims. The recording must match what QIE sees live.
 
-## Evidence table (fill in and send with the recording)
+## Evidence table (fill in and send)
 
 | Proof                                    | URL                                | Transaction hash | Explorer link                 | Date |
 | ---------------------------------------- | ---------------------------------- | ---------------- | ----------------------------- | ---- |
 | Marketplace listing published (mainnet)  |                                    |                  |                               |      |
 | Marketplace purchase/download (optional) |                                    |                  |                               |      |
 | `.qie` ID on dashboard (wallet + name)   | console.devstation.online/activity | n/a              | mainnet.qie.digital/address/… |      |
-| Idea-to-live-app: contract deploy        |                                    |                  |                               |      |
-| Idea-to-live-app: live app URL           |                                    | n/a              |                               |      |
-| Idea-to-live-app: first user transaction |                                    |                  |                               |      |
-| Recording file / link (length ≤ 5:00)    |                                    | n/a              | n/a                           |      |
