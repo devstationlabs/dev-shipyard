@@ -7,6 +7,7 @@ import { Coins, Eye, EyeOff, Loader2, Plus, Star, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { useMarketplace, type MarketSummary } from "@/hooks/useMarketplace";
 import { useTemplateRegistry } from "@/hooks/useTemplateRegistry";
+import { RepricePanel } from "@/components/marketplace/RepricePanel";
 import {
   EmptyState,
   KindBadge,
@@ -187,6 +188,7 @@ function NetworkSection({
               }
             />
           </div>
+          <RepricePanel chainId={chainId} onDone={refresh} />
           {mine.length === 0 ? (
             <EmptyState icon={Coins} title={`No listings on ${name}`} />
           ) : (
