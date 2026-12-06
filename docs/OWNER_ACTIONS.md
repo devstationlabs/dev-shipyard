@@ -5,22 +5,28 @@ listing creator's key. The app works around each one where it can (described
 under **In the app**). The calls themselves have to be made by the key holder:
 nothing here has been sent.
 
-Every address and value below was read from chain on 2 December with read-only
+Every address and value below was read from chain on 6 December with read-only
 calls:
 
-| Contract                 | Network     | Address                                      | Owner                                                              |
-| ------------------------ | ----------- | -------------------------------------------- | ------------------------------------------------------------------ |
-| DevStationMarketplace    | QIE Mainnet | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` | `0x635bC297809df139473BB80538Dda168F2Ae0F0C` (also its `treasury`) |
-| DevStationMarketplace    | QIE Testnet | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` | `0x635bC297809df139473BB80538Dda168F2Ae0F0C` (also its `treasury`) |
-| ContractLabelRegistry v3 | QIE Mainnet | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` | `0x635b…0F0C` (also its `autoLabeler`)                             |
-| ContractLabelRegistry v3 | QIE Testnet | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` | `0x635b…0F0C` (also its `autoLabeler`)                             |
-| ProjectRegistry          | QIE Testnet | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` | none                                                               |
+| Contract                 | Network     | Address                                      | Owner                                       | Treasury / autoLabeler                           |
+| ------------------------ | ----------- | -------------------------------------------- | ------------------------------------------- | ------------------------------------------------ |
+| DevStationMarketplace    | QIE Mainnet | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` | `0x635b…0F0C`, transfer to the Safe pending | `treasury`: the QIE Safe                         |
+| DevStationMarketplace    | QIE Testnet | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` | `0x635b…0F0C`                               | `treasury`: `0x635b…0F0C`                        |
+| ContractLabelRegistry v3 | QIE Mainnet | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` | `0x635b…0F0C`, transfer to the Safe pending | `autoLabeler`: `0x635b…0F0C` until QIE names one |
+| ContractLabelRegistry v3 | QIE Testnet | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` | `0x635b…0F0C`                               | `autoLabeler`: `0x635b…0F0C`                     |
+| ProjectRegistry          | QIE Testnet | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` | none                                        |                                                  |
 
-The marketplace and label registry were redeployed on 6 Dec 2026 because the
-old deployer key (`0x598d…ebfd`) was exposed and the old marketplace treasury
-could not be changed. Every listing was republished under its old id from
-`0x635b…0F0C`, so that one wallet can make every listing call below. The new
-marketplace's owner can redirect future fees with `setTreasury(address)`.
+- The QIE Safe is `0x703AF8777AD665613ACfAF78AE13D3654e7c6636` (QIE Mainnet).
+- `0x635b…0F0C` is `0x635bC297809df139473BB80538Dda168F2Ae0F0C`, the DevStation
+  wallet that deployed both contracts. It is also the creator of every
+  marketplace listing that was carried over, so it can make every listing call
+  below.
+- On Mainnet, ownership of both contracts is being handed to the Safe in two
+  steps: `transferOwnership(Safe)` has been sent, and the Safe completes it by
+  calling `acceptOwnership()` on each. From then on, every owner call below is
+  made from the Safe.
+- The marketplace owner can redirect future fees with `setTreasury(address)`.
+  Fees already credited stay with the address they were credited to.
 
 The examples use Foundry's `cast`. The explorer's "Write contract" tab works
 just as well: connect the owner wallet and fill in the same arguments.
@@ -30,6 +36,7 @@ MAINNET=https://rpc5mainnet.qie.digital
 TESTNET=https://rpc1testnet.qie.digital
 MARKET_MAIN=0x466b9b6b3f5da53f9564c96b292bbd4833dedc47
 MARKET_TEST=0x466b9b6b3f5da53f9564c96b292bbd4833dedc47
+LABELS=0x7bc15911584f9c3a741013f51b1a061eb43b42f3
 ```
 
 `update(id, price, active, metadataJson)` replaces the listing's
@@ -42,39 +49,15 @@ cast call $MARKET_TEST "getListing(uint256)((address,uint96,uint64,uint64,uint64
 
 ---
 
-## 0. Rotate the deployer key (urgent)
+## 0. Gas sponsor key
 
-**Done for the contracts on 6 Dec 2026.** The marketplace and label registry
-were redeployed on both networks from a new wallet, `0x635b…0F0C`, which owns
-them and is the marketplace treasury; the old marketplaces' ownership was also
-moved to it, and `0x598d…ebfd` was emptied. Still open: `SPONSOR_PRIVATE_KEY`
-on Netlify is the old key, so the mainnet gas sponsor has no funds until it is
-replaced with a new, dedicated wallet.
+**Owner action, only if gas sponsoring is wanted again.**
 
-Before 3 December, the private key of `0x598d…ebfd` was committed in
-`src/lib/agent/secrets.test.ts`, used there as a redaction test fixture. It is
-gone from the current tree but is still in git history. Treat it as known to
-anyone who has had access to the repository. The same key is
-`SPONSOR_PRIVATE_KEY` on Netlify.
-
-1. Make a new wallet offline. Keep its key out of the repository and out of chat.
-2. Hand over each contract the old key owns. Each one is a two-step transfer:
-   ```sh
-   cast send <contract> "transferOwnership(address)" <NEW> --private-key <OLD> --rpc-url <rpc>
-   cast send <contract> "acceptOwnership()" --private-key <NEW> --rpc-url <rpc>
-   ```
-   The contracts:
-   - the Mainnet and Testnet marketplaces;
-   - ContractLabelRegistry v3 on Mainnet. Also call `setAutoLabeler(<NEW>)` on it.
-3. Withdraw what the old address is owed: `withdraw(address)` on each marketplace,
-   once with `0x0000000000000000000000000000000000000000` (QIE) and once with the
-   QUSDC token. Then move the remaining balance to the new wallet.
-4. In Netlify, set `SPONSOR_PRIVATE_KEY` to the new key, keep it marked
-   secret, and redeploy.
-
-The marketplace's `treasury` is fixed at deploy (immutable) and stays the old
-address. Fees keep collecting there until the marketplace is redeployed, so
-withdraw them often, or redeploy with the new treasury.
+`SPONSOR_PRIVATE_KEY` has been deleted from Netlify, so gas sponsoring is off.
+To turn it back on, make a new wallet used only for sponsoring, fund it with a
+small amount of QIE, set its key as `SPONSOR_PRIVATE_KEY` in Netlify (marked
+secret, Production only, see section 9) and redeploy. Do not reuse the
+deployer wallet.
 
 ## 1. Take down the testnet copies of paid Mainnet templates (S9)
 
@@ -179,7 +162,7 @@ that ignores contracts without one), or record each deployer through the
 `autoLabeler` when DevStation deploys and accept that address.
 
 Until then, the registry owner can fix a bad label directly: call `submitLabel`
-from `0x598d…ebfd` (owner calls always overwrite), or leave it unapproved so it
+from the owner (owner calls always overwrite), or leave it unapproved so it
 stays marked "community".
 
 ## 5. `autoLabeler` (B1)
@@ -191,62 +174,44 @@ User wallets now always send `autoLabeled = false`, because v3 reverts
 deploys arrive as community labels until the owner approves them:
 
 ```sh
-cast send 0x7bc15911584f9c3a741013f51b1a061eb43b42f3 "approveLabel(address)" <contract> --rpc-url $MAINNET
+cast send $LABELS "approveLabel(address)" <contract> --rpc-url $MAINNET
 ```
 
-If DevStation later labels deploys from a server signer, point the registry at
-it with `setAutoLabeler(address)` (owner only). Its labels are then
-pre-approved:
+The Mainnet `autoLabeler` is still `0x635b…0F0C`. When QIE names the address
+that should label deploys, the owner points the registry at it with
+`setAutoLabeler(address)`. Its labels are then pre-approved:
 
 ```sh
-cast send 0x7bc15911584f9c3a741013f51b1a061eb43b42f3 "setAutoLabeler(address)" <server signer> --rpc-url $MAINNET
+cast send $LABELS "setAutoLabeler(address)" <new autoLabeler> --rpc-url $MAINNET
 ```
 
-## 6. Redeploy the testnet ProjectRegistry and ContractLabelRegistry for shanghai (B8)
+## 6. Redeploy the testnet ProjectRegistry for shanghai (B8)
 
 **Owner action.**
 
-QIE's EVM has no MCOPY (`0x5e`). Scanning the deployed bytecode (skipping PUSH
-data and the metadata) finds:
+QIE's EVM has no MCOPY (`0x5e`). The testnet ProjectRegistry `0x75d7…a27b` was
+compiled with one, so `getDeployments` reverts there with "invalid opcode
+0x5e". Writes still work. Every other contract in the table above is compiled
+for shanghai and has none.
 
-| Contract                                    | MCOPY |
-| ------------------------------------------- | ----- |
-| Testnet ProjectRegistry `0x75d7…a27b`       | 1     |
-| Testnet ContractLabelRegistry `0x1772…4748` | 1     |
-| Testnet DevStationMarketplace               | 0     |
-| Every Mainnet contract                      | 0     |
+**In the app**: projects, profiles and the leaderboard rebuild each wallet's
+list from its `recordDeployment` transactions, read through the explorer.
 
-Any call that reaches that MCOPY reverts with "invalid opcode 0x5e":
-`getDeployments` on the ProjectRegistry, and the string-returning label views
-on the LabelRegistry. Writes still work.
-
-**In the app**:
-
-- Projects, profiles and the leaderboard rebuild each wallet's list from its
-  `recordDeployment` transactions.
-- Testnet labels are rebuilt from `submitLabel` and `approveLabel`
-  transactions. The capability map (`src/lib/onchain/capabilities.ts`) marks
-  testnet's label views as unreadable.
-- Both rely on the explorer.
-
-Redeploy both from the repository, which compiles for shanghai (a test fails if
+Redeploy it from the repository, which compiles for shanghai (a test fails if
 any artifact contains MCOPY):
 
 ```sh
 bun run scripts/compile.ts
-bun run scripts/deploy.ts --only ProjectRegistry --only ContractLabelRegistry   # testnet is the default
+bun run scripts/deploy.ts --only ProjectRegistry   # testnet is the default
 ```
 
 Then:
 
-- Set `VITE_PROJECT_REGISTRY_ADDRESS_TESTNET` and
-  `VITE_LABEL_REGISTRY_ADDRESS_TESTNET` to the new addresses.
+- Set `VITE_PROJECT_REGISTRY_ADDRESS_TESTNET` to the new address.
 - Re-record `src/lib/onchain/deployed-selectors.json` with
   `bun run scripts/record-deployed-selectors.ts`.
-- Update the testnet entry in `capabilities.ts`: the new label registry is v3,
-  with `autoLabeler`, a page read, and string views that work.
 
-Testnet history in the old registries is not carried over.
+Testnet history in the old registry is not carried over.
 
 ---
 
@@ -316,7 +281,7 @@ In Netlify, Site configuration, Environment variables: for each of these,
 choose "Specific values for each deploy context" and give a value only to
 Production (leave Deploy previews, Branch deploys and Local development empty):
 
-- `SPONSOR_PRIVATE_KEY`
+- `SPONSOR_PRIVATE_KEY`, if it is set again (section 0)
 - `TESTNET_FAUCET_PRIVATE_KEY`
 - `FORTYTWO_API_KEY` (and `OPENROUTER_API_KEY` / `AI_API_KEY` if set)
 - `GITHUB_CLIENT_SECRET`, `GITHUB_SESSION_SECRET`
