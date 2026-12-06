@@ -26,7 +26,11 @@ const env = import.meta.env;
 // Keeping them separate makes that impossible.
 const QIE_TESTNET_PROJECT_REGISTRY = "0x75d7b39bc827367c409e1a2bf805bd5f337ca27b";
 // ContractLabelRegistry v3 on both networks (same address), deployed 6 Dec
-// 2026 from the DevStation wallet 0x635b…0F0C with its labels copied over.
+// 2026 with the earlier registry's labels copied over.
+//   Mainnet: owner 0x635b…0F0C, with a two-step transfer to the QIE Safe
+//            0x703A…6636 waiting for the Safe to accept; autoLabeler 0x635b…0F0C
+//            until QIE names a new one (setAutoLabeler, owner only).
+//   Testnet: owner and autoLabeler 0x635b…0F0C.
 const QIE_TESTNET_LABEL_REGISTRY = "0x7bc15911584f9c3a741013f51b1a061eb43b42f3";
 const QIE_MAINNET_PROJECT_REGISTRY = "0x673e3d4d7f6043d0384e95ce0c110f09e09ec708";
 const QIE_MAINNET_LABEL_REGISTRY = "0x7bc15911584f9c3a741013f51b1a061eb43b42f3";
@@ -78,15 +82,17 @@ export function templateRegistryAddress(chainId: number): `0x${string}` {
 }
 
 // DevStationMarketplace: listings for templates, apps, skills and UI kits,
-// priced in QIE or QUSDC (QUSDC on mainnet only).
-// Redeployed 2026-12-06 at block 12409566 with a treasury the owner can change
-// (setTreasury). Owner and treasury the DevStation wallet 0x635b…0F0C, QUSDC
-// 0x3F43…5DA5. Every listing of the previous marketplace (0xeeae…a51d) was
-// republished here under the same id, so listing URLs and stored files carry over.
+// priced in QIE or QUSDC (QUSDC on mainnet only). The owner can change where
+// protocol fees go with setTreasury.
+// Mainnet: deployed 6 Dec 2026 at block 12409566. Treasury the QIE Safe
+// 0x703A…6636. Owner 0x635b…0F0C, with a two-step transfer to the QIE Safe
+// waiting for the Safe to accept. QUSDC 0x3F43…5DA5. Listings keep the ids they
+// had before the redeploy, so listing URLs and stored files carry over.
 const QIE_MAINNET_MARKETPLACE = "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47";
-// Redeployed 2026-12-06 at block 10183754, same address and code as mainnet.
-// Testnet has no official QUSDC, so this one was deployed without it: listings
-// there are priced in QIE only. Listings of 0xec78…cd2f were copied, same ids.
+// Testnet: deployed 6 Dec 2026 at block 10183754, same address and code as
+// mainnet (same deployer and nonce, separate deployment). Owner and treasury
+// 0x635b…0F0C. Deployed without QUSDC, which testnet does not have, so
+// listings here are priced in QIE only.
 const QIE_TESTNET_MARKETPLACE = "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47";
 
 const MARKETPLACE: Record<number, `0x${string}`> = {
