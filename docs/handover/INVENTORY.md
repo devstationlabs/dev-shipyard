@@ -99,10 +99,10 @@ Contracts (from `docs/OWNER_ACTIONS.md`):
 
 | Contract                 | Network | Address                                      |
 | ------------------------ | ------- | -------------------------------------------- |
-| DevStationMarketplace    | Mainnet | `0xeeae4de6198cbcc837240115e86554c6968ba51d` |
-| DevStationMarketplace    | Testnet | `0xec783dbd04509faa96c7edbf26c681408201cd2f` |
-| ContractLabelRegistry v3 | Mainnet | `0xb6075e4cad1f7e7e779e49dcf7df08949797ed81` |
-| ContractLabelRegistry v1 | Testnet | `0x177294293e6e785a83e036a95de1697e3cc04748` |
+| DevStationMarketplace    | Mainnet | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` |
+| DevStationMarketplace    | Testnet | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` |
+| ContractLabelRegistry v3 | Mainnet | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` |
+| ContractLabelRegistry v3 | Testnet | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` |
 | ProjectRegistry          | Testnet | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` |
 
 Moving ownership:

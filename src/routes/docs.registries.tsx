@@ -20,8 +20,8 @@ function Registries() {
         head={["Contract", "Address"]}
         rows={[
           ["ProjectRegistry", "0x673e3d4d7f6043d0384e95ce0c110f09e09ec708"],
-          ["ContractLabelRegistry", "0xb6075e4cad1f7e7e779e49dcf7df08949797ed81"],
-          ["DevStationMarketplace", "0xeeae4de6198cbcc837240115e86554c6968ba51d"],
+          ["ContractLabelRegistry", "0x7bc15911584f9c3a741013f51b1a061eb43b42f3"],
+          ["DevStationMarketplace", "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47"],
           ["TemplateRegistry (classic)", "0xdfe2f883bab871fe128eedc05c954cf069e67302"],
           ["QUSDC", "0x3F43DA82eC9A4f5285F10FaF1F26EcA7319E5DA5"],
           ["QIE ID", "0x9aab56e7727af53A3131985BFB16d845319b7bdc"],
@@ -45,8 +45,8 @@ function Registries() {
         head={["Contract", "Address"]}
         rows={[
           ["ProjectRegistry", "0x75d7b39bc827367c409e1a2bf805bd5f337ca27b"],
-          ["ContractLabelRegistry", "0x177294293e6e785a83e036a95de1697e3cc04748"],
-          ["DevStationMarketplace", "0xec783dbd04509faa96c7edbf26c681408201cd2f"],
+          ["ContractLabelRegistry", "0x7bc15911584f9c3a741013f51b1a061eb43b42f3"],
+          ["DevStationMarketplace", "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47"],
         ]}
       />
 

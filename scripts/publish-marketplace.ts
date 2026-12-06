@@ -50,7 +50,7 @@ import {
 const ROOT = resolve(import.meta.dirname, "..");
 const PAID = join(ROOT, "marketplace-content", "paid");
 /** DevStationMarketplace on QIE Mainnet (src/lib/contracts.ts). */
-const MARKETPLACE = "0xeeae4de6198cbcc837240115e86554c6968ba51d" as const;
+const MARKETPLACE = "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47" as const;
 
 const qieMainnet = defineChain({
   id: 1990,

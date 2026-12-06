@@ -439,3 +439,66 @@ describe("DevStationMarketplace: tips, featuring and moderation", () => {
     expect(failures(r)).toEqual([]);
   });
 });
+
+describe("DevStationMarketplace: treasury", () => {
+  const NEW_TREASURY = "0x00000000000000000000000000000000000000fd";
+
+  it("lets only the owner move the treasury, and sends later fees there", async () => {
+    const r = await run([
+      {
+        name: "starts at the deploy treasury",
+        call: "treasury",
+        args: [],
+        expect: { equals: TREASURY },
+      },
+      {
+        name: "others cannot move it",
+        call: "setTreasury",
+        args: [NEW_TREASURY],
+        from: "$OTHER",
+        expect: { reverts: "Not the owner" },
+      },
+      {
+        name: "zero address refused",
+        call: "setTreasury",
+        args: [NATIVE],
+        expect: { reverts: "Invalid treasury" },
+      },
+      publish(1, 0, 0, PRICE),
+      {
+        name: "buy",
+        call: "buy",
+        args: ["0"],
+        from: "$OTHER",
+        value: PRICE,
+        expect: { emits: "Purchased" },
+      },
+      pending(NATIVE, TREASURY, "50000000000000000"),
+      {
+        name: "owner moves it",
+        call: "setTreasury",
+        args: [NEW_TREASURY],
+        expect: { emits: "TreasuryChanged" },
+      },
+      {
+        name: "reads the new treasury",
+        call: "treasury",
+        args: [],
+        expect: { equals: NEW_TREASURY },
+      },
+      publish(1, 0, 0, PRICE),
+      {
+        name: "buy again",
+        call: "buy",
+        args: ["1"],
+        from: "$OTHER",
+        value: PRICE,
+        expect: { emits: "Purchased" },
+      },
+      // Fees already credited stay with the old treasury; new ones go to the new.
+      pending(NATIVE, TREASURY, "50000000000000000"),
+      pending(NATIVE, NEW_TREASURY, "50000000000000000"),
+    ]);
+    expect(failures(r)).toEqual([]);
+  });
+});

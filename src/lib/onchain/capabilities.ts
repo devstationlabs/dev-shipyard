@@ -9,17 +9,11 @@
 // selectors read from each contract's code with eth_getCode (re-record with
 // `bun run scripts/record-deployed-selectors.ts`).
 //
-// As deployed (recorded 2 Dec 2026):
-//   Marketplace, both chains: no buyWithMaxPrice, recordDeployWithMaxPrice,
-//     featureWithMaxPrice or withdrawTo.
-//   ContractLabelRegistry, Mainnet: v2. autoLabeler, setAutoLabeler and
-//     getLabeledContractsPage; no two-step ownership, no MAX_* byte caps.
-//     getLabel/batchGetLabels answer.
-//   ContractLabelRegistry, Testnet: v1. No autoLabeler, setAutoLabeler or
-//     getLabeledContractsPage; anyone may submit autoLabeled=true and anyone
-//     may overwrite any label. Its string-returning views (getLabel,
-//     getLabelName, batchGetLabels) revert: the bytecode uses MCOPY, which
-//     QIE's EVM lacks.
+// As deployed (recorded 6 Dec 2026):
+//   Marketplace and ContractLabelRegistry, both chains: redeployed 6 Dec 2026
+//     from the current source, so every function below is present (max-price
+//     variants, withdrawTo, setTreasury; label registry v3 with autoLabeler,
+//     getLabeledContractsPage, two-step ownership and working string views).
 //   ProjectRegistry: both chains answer the same four functions (different
 //     builds; the testnet one also uses MCOPY in its string views).
 //   TemplateRegistry: Mainnet only. Testnet has no code at the address.
@@ -34,7 +28,7 @@ export interface ChainCapabilities {
     hasWithdrawTo: boolean;
   };
   labelRegistry: {
-    version: 1 | 2;
+    version: 1 | 2 | 3;
     /** autoLabeler() and the access control behind autoLabeled=true. */
     hasAutoLabeler: boolean;
     /** getLabeledContractsPage(offset, limit). */
@@ -61,27 +55,26 @@ const NONE: ChainCapabilities = {
   templateRegistry: { deployed: false },
 };
 
+// The marketplace and the label registry were redeployed on 6 Dec 2026 from
+// the current source, the same build on both chains, so both have every
+// function the app calls.
+const CURRENT_LABEL_REGISTRY: ChainCapabilities["labelRegistry"] = {
+  version: 3,
+  hasAutoLabeler: true,
+  hasLabelPage: true,
+  readsLabelStrings: true,
+  hasOwnershipTransfer: true,
+};
+
 const CAPABILITIES: Record<number, ChainCapabilities> = {
   [qieMainnet.id]: {
-    marketplace: { hasMaxPrice: false, hasWithdrawTo: false },
-    labelRegistry: {
-      version: 2,
-      hasAutoLabeler: true,
-      hasLabelPage: true,
-      readsLabelStrings: true,
-      hasOwnershipTransfer: false,
-    },
+    marketplace: { hasMaxPrice: true, hasWithdrawTo: true },
+    labelRegistry: CURRENT_LABEL_REGISTRY,
     templateRegistry: { deployed: true },
   },
   [qieTestnet.id]: {
-    marketplace: { hasMaxPrice: false, hasWithdrawTo: false },
-    labelRegistry: {
-      version: 1,
-      hasAutoLabeler: false,
-      hasLabelPage: false,
-      readsLabelStrings: false,
-      hasOwnershipTransfer: false,
-    },
+    marketplace: { hasMaxPrice: true, hasWithdrawTo: true },
+    labelRegistry: CURRENT_LABEL_REGISTRY,
     templateRegistry: { deployed: false },
   },
 };
