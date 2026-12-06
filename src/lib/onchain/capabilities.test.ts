@@ -109,24 +109,27 @@ describe("the capability map matches the deployed code", () => {
     });
   }
 
-  test("hasLabelPage is mainnet only", () => {
+  test("hasLabelPage is on both QIE networks and nowhere else", () => {
     expect(chainCapabilities(1990).labelRegistry.hasLabelPage).toBe(true);
-    expect(chainCapabilities(1983).labelRegistry.hasLabelPage).toBe(false);
+    expect(chainCapabilities(1983).labelRegistry.hasLabelPage).toBe(true);
     expect(chainCapabilities(1).labelRegistry.hasLabelPage).toBe(false);
   });
 });
 
 describe("the review screen never explains a function the contract lacks", () => {
-  test("withdrawTo and the max-price variants are not explained where absent", () => {
+  test("withdrawTo and the max-price variants are explained exactly where deployed", () => {
     for (const chainId of CHAINS) {
       const market = marketplaceAddress(chainId);
-      for (const fn of [
-        "withdrawTo",
-        "buyWithMaxPrice",
-        "recordDeployWithMaxPrice",
-        "featureWithMaxPrice",
-      ]) {
-        expect(explainDevStationCall(market, chainId, fn)).toBeNull();
+      const caps = chainCapabilities(chainId).marketplace;
+      for (const [fn, present] of [
+        ["withdrawTo", caps.hasWithdrawTo],
+        ["buyWithMaxPrice", caps.hasMaxPrice],
+        ["recordDeployWithMaxPrice", caps.hasMaxPrice],
+        ["featureWithMaxPrice", caps.hasMaxPrice],
+      ] as const) {
+        const explained = explainDevStationCall(market, chainId, fn);
+        if (present) expect(explained).not.toBeNull();
+        else expect(explained).toBeNull();
       }
       expect(explainDevStationCall(market, chainId, "buy")).not.toBeNull();
     }

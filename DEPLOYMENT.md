@@ -176,8 +176,8 @@ names without a suffix are still read as the testnet fallback.
 
 | Chain | Network        | ProjectRegistry                              | ContractLabelRegistry                        |
 | ----- | -------------- | -------------------------------------------- | -------------------------------------------- |
-| QIE   | Testnet `1983` | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` | `0x177294293e6e785a83e036a95de1697e3cc04748` |
-| QIE   | Mainnet `1990` | `0x673e3d4d7f6043d0384e95ce0c110f09e09ec708` | `0xb6075e4cad1f7e7e779e49dcf7df08949797ed81` |
+| QIE   | Testnet `1983` | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` |
+| QIE   | Mainnet `1990` | `0x673e3d4d7f6043d0384e95ce0c110f09e09ec708` | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` |
 
 QIE mainnet was redeployed separately from testnet (a distinct deployer nonce
 sequence), so the two networks now have **different** addresses, unlike the
@@ -211,7 +211,7 @@ The marketplace contracts are deployed on QIE mainnet only:
 | Contract              | QIE Mainnet `1990`                           | Env var                                  |
 | --------------------- | -------------------------------------------- | ---------------------------------------- |
 | TemplateRegistry      | `0xdfe2f883bab871fe128eedc05c954cf069e67302` | `VITE_TEMPLATE_REGISTRY_ADDRESS_MAINNET` |
-| DevStationMarketplace | `0xeeae4de6198cbcc837240115e86554c6968ba51d` | `VITE_MARKETPLACE_ADDRESS_MAINNET`       |
+| DevStationMarketplace | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` | `VITE_MARKETPLACE_ADDRESS_MAINNET`       |
 
 When an address is unset for a network, DevStation falls back to local
 history and hides the registry-backed UI (Projects, Label Registry, ecosystem

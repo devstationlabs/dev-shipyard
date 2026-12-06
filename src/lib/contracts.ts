@@ -25,9 +25,11 @@ const env = import.meta.env;
 // that exists but holds the wrong network's data, with no error anywhere.
 // Keeping them separate makes that impossible.
 const QIE_TESTNET_PROJECT_REGISTRY = "0x75d7b39bc827367c409e1a2bf805bd5f337ca27b";
-const QIE_TESTNET_LABEL_REGISTRY = "0x177294293e6e785a83e036a95de1697e3cc04748";
+// ContractLabelRegistry v3 on both networks (same address), deployed 6 Dec
+// 2026 from the DevStation wallet 0x635b…0F0C with its labels copied over.
+const QIE_TESTNET_LABEL_REGISTRY = "0x7bc15911584f9c3a741013f51b1a061eb43b42f3";
 const QIE_MAINNET_PROJECT_REGISTRY = "0x673e3d4d7f6043d0384e95ce0c110f09e09ec708";
-const QIE_MAINNET_LABEL_REGISTRY = "0xb6075e4cad1f7e7e779e49dcf7df08949797ed81";
+const QIE_MAINNET_LABEL_REGISTRY = "0x7bc15911584f9c3a741013f51b1a061eb43b42f3";
 const QIE_MAINNET_TEMPLATE_REGISTRY = "0xdfe2f883bab871fe128eedc05c954cf069e67302";
 
 function envAddress(value: string | undefined, fallback = ""): `0x${string}` {
@@ -77,12 +79,15 @@ export function templateRegistryAddress(chainId: number): `0x${string}` {
 
 // DevStationMarketplace: listings for templates, apps, skills and UI kits,
 // priced in QIE or QUSDC (QUSDC on mainnet only).
-// Deployed 2026-09-13 at block 10434564, owner and treasury the DevStation
-// deployer 0x598d…ebfd, QUSDC 0x3F43…5DA5.
-const QIE_MAINNET_MARKETPLACE = "0xeeae4de6198cbcc837240115e86554c6968ba51d";
-// Deployed 2026-09-13 at block 8562912. Testnet has no official QUSDC, so this
-// one was deployed without it: listings there are priced in QIE only.
-const QIE_TESTNET_MARKETPLACE = "0xec783dbd04509faa96c7edbf26c681408201cd2f";
+// Redeployed 2026-12-06 at block 12409566 with a treasury the owner can change
+// (setTreasury). Owner and treasury the DevStation wallet 0x635b…0F0C, QUSDC
+// 0x3F43…5DA5. Every listing of the previous marketplace (0xeeae…a51d) was
+// republished here under the same id, so listing URLs and stored files carry over.
+const QIE_MAINNET_MARKETPLACE = "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47";
+// Redeployed 2026-12-06 at block 10183754, same address and code as mainnet.
+// Testnet has no official QUSDC, so this one was deployed without it: listings
+// there are priced in QIE only. Listings of 0xec78…cd2f were copied, same ids.
+const QIE_TESTNET_MARKETPLACE = "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47";
 
 const MARKETPLACE: Record<number, `0x${string}`> = {
   [qieTestnet.id]: envAddress(env.VITE_MARKETPLACE_ADDRESS_TESTNET, QIE_TESTNET_MARKETPLACE),
@@ -98,8 +103,8 @@ export function marketplaceAddress(chainId: number): `0x${string}` {
  *  read from there instead of from genesis. Null for an address supplied by
  *  env, whose history this file cannot know. */
 const MARKETPLACE_DEPLOY_BLOCK: Record<number, bigint> = {
-  [qieMainnet.id]: 10_434_564n,
-  [qieTestnet.id]: 8_562_912n,
+  [qieMainnet.id]: 12_409_566n,
+  [qieTestnet.id]: 10_183_754n,
 };
 
 /** Whether this chain's marketplace is the default deployment (not one set

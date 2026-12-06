@@ -138,7 +138,7 @@ function MarketplaceDocs() {
 
       <P>
         Want to sell? See <DocLink to="/docs/selling">Selling &amp; Earnings</DocLink>. Contract
-        address: <C>0xeeae4de6198cbcc837240115e86554c6968ba51d</C> on QIE Mainnet.
+        address: <C>0x466b9b6b3f5da53f9564c96b292bbd4833dedc47</C> on QIE Mainnet.
       </P>
     </DocPage>
   );

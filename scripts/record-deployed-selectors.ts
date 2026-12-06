@@ -35,15 +35,15 @@ const CONTRACTS: Record<string, { abi: Abi; address: Record<number, string> }> =
   marketplace: {
     abi: devStationMarketplaceAbi as Abi,
     address: {
-      1990: "0xeeae4de6198cbcc837240115e86554c6968ba51d",
-      1983: "0xec783dbd04509faa96c7edbf26c681408201cd2f",
+      1990: "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47",
+      1983: "0x466b9b6b3f5da53f9564c96b292bbd4833dedc47",
     },
   },
   labelRegistry: {
     abi: contractLabelRegistryAbi as Abi,
     address: {
-      1990: "0xb6075e4cad1f7e7e779e49dcf7df08949797ed81",
-      1983: "0x177294293e6e785a83e036a95de1697e3cc04748",
+      1990: "0x7bc15911584f9c3a741013f51b1a061eb43b42f3",
+      1983: "0x7bc15911584f9c3a741013f51b1a061eb43b42f3",
     },
   },
   projectRegistry: {

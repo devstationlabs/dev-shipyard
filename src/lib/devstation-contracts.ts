@@ -81,6 +81,8 @@ const EXPLAINED: Record<string, string> = {
   buyWithMaxPrice:
     "Buys this marketplace listing. The price goes to its creator, minus DevStation's fee.",
   tip: "Sends a tip to the listing's creator.",
+  feature: "Pays to feature your listing in the marketplace for the days you chose.",
+  featureWithMaxPrice: "Pays to feature your listing in the marketplace for the days you chose.",
   publish: "Publishes your listing so others can find it.",
   update: "Updates your listing.",
   updateContent: "Updates your listing's files.",

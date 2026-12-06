@@ -83,7 +83,10 @@ contract DevStationMarketplace {
         string name;
     }
 
-    address public immutable treasury;
+    /// @notice Where the protocol fee of each sale and featured placement is
+    ///         credited. The owner can change it with `setTreasury`; fees
+    ///         already credited stay with the address they were credited to.
+    address public treasury;
     /// @notice QUSDC, or address(0) where it does not exist (QUSDC-priced
     ///         listings are then refused).
     address public immutable qusdc;
@@ -141,6 +144,7 @@ contract DevStationMarketplace {
     event Featured(uint256 indexed id, address indexed creator, uint256 days_, uint64 until, uint256 paid);
     event Moderated(uint256 indexed id, bool hidden);
     event FeaturedPriceSet(uint8 indexed currency, uint256 perDay);
+    event TreasuryChanged(address indexed previousTreasury, address indexed newTreasury);
     event Withdrawn(address indexed token, address indexed to, uint256 amount);
     event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
@@ -161,6 +165,7 @@ contract DevStationMarketplace {
         require(treasury_ != address(0), "Invalid treasury");
         treasury = treasury_;
         qusdc = qusdc_;
+        emit TreasuryChanged(address(0), treasury_);
         owner = msg.sender;
         emit OwnershipTransferred(address(0), msg.sender);
     }
@@ -313,6 +318,14 @@ contract DevStationMarketplace {
     }
 
     // --------------------------------------------------------------- owner
+
+    /// @notice Send future protocol fees to `newTreasury`. Amounts already in
+    ///         `pending` for the old treasury stay withdrawable by it.
+    function setTreasury(address newTreasury) external onlyOwner {
+        require(newTreasury != address(0), "Invalid treasury");
+        emit TreasuryChanged(treasury, newTreasury);
+        treasury = newTreasury;
+    }
 
     function setFeaturedPrice(uint8 currency, uint256 perDay) external onlyOwner {
         require(currency <= CURRENCY_QUSDC, "Unknown currency");

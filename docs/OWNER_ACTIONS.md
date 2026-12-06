@@ -8,16 +8,19 @@ nothing here has been sent.
 Every address and value below was read from chain on 2 December with read-only
 calls:
 
-| Contract                 | Network     | Address                                      | Owner                                        |
-| ------------------------ | ----------- | -------------------------------------------- | -------------------------------------------- |
-| DevStationMarketplace    | QIE Mainnet | `0xeeae4de6198cbcc837240115e86554c6968ba51d` | `0x598d38471923034972FABf42D8eaBc60AE32ebfd` |
-| DevStationMarketplace    | QIE Testnet | `0xec783dbd04509faa96c7edbf26c681408201cd2f` | `0x598d38471923034972FABf42D8eaBc60AE32ebfd` |
-| ContractLabelRegistry v3 | QIE Mainnet | `0xb6075e4cad1f7e7e779e49dcf7df08949797ed81` | `0x598d…ebfd` (also its `autoLabeler`)       |
-| ContractLabelRegistry v1 | QIE Testnet | `0x177294293e6e785a83e036a95de1697e3cc04748` | `0x043E9c8812888766f9a6E6dC5ebCd76235736E14` |
-| ProjectRegistry          | QIE Testnet | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` | none                                         |
+| Contract                 | Network     | Address                                      | Owner                                                              |
+| ------------------------ | ----------- | -------------------------------------------- | ------------------------------------------------------------------ |
+| DevStationMarketplace    | QIE Mainnet | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` | `0x635bC297809df139473BB80538Dda168F2Ae0F0C` (also its `treasury`) |
+| DevStationMarketplace    | QIE Testnet | `0x466b9b6b3f5da53f9564c96b292bbd4833dedc47` | `0x635bC297809df139473BB80538Dda168F2Ae0F0C` (also its `treasury`) |
+| ContractLabelRegistry v3 | QIE Mainnet | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` | `0x635b…0F0C` (also its `autoLabeler`)                             |
+| ContractLabelRegistry v3 | QIE Testnet | `0x7bc15911584f9c3a741013f51b1a061eb43b42f3` | `0x635b…0F0C` (also its `autoLabeler`)                             |
+| ProjectRegistry          | QIE Testnet | `0x75d7b39bc827367c409e1a2bf805bd5f337ca27b` | none                                                               |
 
-Listings #1, #2, #9 and #10, on both networks, were created by `0x598d…ebfd`,
-so that one key can make every listing call below.
+The marketplace and label registry were redeployed on 6 Dec 2026 because the
+old deployer key (`0x598d…ebfd`) was exposed and the old marketplace treasury
+could not be changed. Every listing was republished under its old id from
+`0x635b…0F0C`, so that one wallet can make every listing call below. The new
+marketplace's owner can redirect future fees with `setTreasury(address)`.
 
 The examples use Foundry's `cast`. The explorer's "Write contract" tab works
 just as well: connect the owner wallet and fill in the same arguments.
@@ -25,8 +28,8 @@ just as well: connect the owner wallet and fill in the same arguments.
 ```sh
 MAINNET=https://rpc5mainnet.qie.digital
 TESTNET=https://rpc1testnet.qie.digital
-MARKET_MAIN=0xeeae4de6198cbcc837240115e86554c6968ba51d
-MARKET_TEST=0xec783dbd04509faa96c7edbf26c681408201cd2f
+MARKET_MAIN=0x466b9b6b3f5da53f9564c96b292bbd4833dedc47
+MARKET_TEST=0x466b9b6b3f5da53f9564c96b292bbd4833dedc47
 ```
 
 `update(id, price, active, metadataJson)` replaces the listing's
@@ -40,6 +43,13 @@ cast call $MARKET_TEST "getListing(uint256)((address,uint96,uint64,uint64,uint64
 ---
 
 ## 0. Rotate the deployer key (urgent)
+
+**Done for the contracts on 6 Dec 2026.** The marketplace and label registry
+were redeployed on both networks from a new wallet, `0x635b…0F0C`, which owns
+them and is the marketplace treasury; the old marketplaces' ownership was also
+moved to it, and `0x598d…ebfd` was emptied. Still open: `SPONSOR_PRIVATE_KEY`
+on Netlify is the old key, so the mainnet gas sponsor has no funds until it is
+replaced with a new, dedicated wallet.
 
 Before 3 December, the private key of `0x598d…ebfd` was committed in
 `src/lib/agent/secrets.test.ts`, used there as a redaction test fixture. It is
@@ -181,7 +191,7 @@ User wallets now always send `autoLabeled = false`, because v3 reverts
 deploys arrive as community labels until the owner approves them:
 
 ```sh
-cast send 0xb6075e4cad1f7e7e779e49dcf7df08949797ed81 "approveLabel(address)" <contract> --rpc-url $MAINNET
+cast send 0x7bc15911584f9c3a741013f51b1a061eb43b42f3 "approveLabel(address)" <contract> --rpc-url $MAINNET
 ```
 
 If DevStation later labels deploys from a server signer, point the registry at
@@ -189,7 +199,7 @@ it with `setAutoLabeler(address)` (owner only). Its labels are then
 pre-approved:
 
 ```sh
-cast send 0xb6075e4cad1f7e7e779e49dcf7df08949797ed81 "setAutoLabeler(address)" <server signer> --rpc-url $MAINNET
+cast send 0x7bc15911584f9c3a741013f51b1a061eb43b42f3 "setAutoLabeler(address)" <server signer> --rpc-url $MAINNET
 ```
 
 ## 6. Redeploy the testnet ProjectRegistry and ContractLabelRegistry for shanghai (B8)
