@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>DevStation contract handover</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #191919; color: #e8e8e8; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 20px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { color: #a3a3a3; margin: 0 0 16px; }
+  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 24px 0; }
+  button { background: #fafafa; color: #111; border: 0; border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { background: #333; color: #777; cursor: not-allowed; }
+  .card { background: #222; border: 1px solid #2e2e2e; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 4px 0; }
+  .row span:first-child { color: #8a8a8a; }
+  code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; text-align: right; }
+  .status { font-size: 13px; margin-top: 12px; min-height: 20px; }
+  .ok { color: #4ade80; } .err { color: #f87171; } .muted { color: #8a8a8a; }
+  a { color: #93c5fd; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Accept ownership of the DevStation contracts</h1>
+  <p>QIE Mainnet. Connect the wallet that was named as the new owner, then press <b>Accept ownership</b> on each contract. Each one is a single transaction you sign in your wallet.</p>
+
+  <div class="bar">
+    <button id="connect">Connect wallet</button>
+    <span id="account" class="muted">Not connected</span>
+  </div>
+
+  <div id="cards"></div>
+</main>
+
+<script>
+(() => {
+  const CHAIN_ID = 1990;
+  const CHAIN_HEX = "0x7c6";
+  const RPC = "https://rpc5mainnet.qie.digital";
+  const EXPLORER = "https://mainnet.qie.digital";
+  const CONTRACTS = [
+    { name: "DevStation Marketplace", address: "0xeeae4de6198cbcc837240115e86554c6968ba51d" },
+    { name: "Contract Label Registry", address: "0xb6075e4cad1f7e7e779e49dcf7df08949797ed81" },
+  ];
+  const SEL = { owner: "0x8da5cb5b", pendingOwner: "0xe30c3978", acceptOwnership: "0x79ba5097" };
+  const ZERO = "0x0000000000000000000000000000000000000000";
+
+  let account = null;
+  const state = {};
+  const $ = (id) => document.getElementById(id);
+  const eth = () => window.ethereum;
+
+  async function rpc(method, params) {
+    const res = await fetch(RPC, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
+    });
+    const json = await res.json();
+    if (json.error) throw new Error(json.error.message || "RPC error");
+    return json.result;
+  }
+  const toAddr = (word) => "0x" + word.slice(-40).toLowerCase();
+  const read = async (to, data) => toAddr(await rpc("eth_call", [{ to, data }, "latest"]));
+  const short = (a) => (a === ZERO ? "none" : a);
+
+  function render() {
+    $("cards").innerHTML = CONTRACTS.map((c, i) => {
+      const s = state[c.address] || {};
+      const isPending = account && s.pendingOwner && s.pendingOwner === account;
+      const isOwner = account && s.owner && s.owner === account;
+      const label = isOwner ? "You own this contract" : "Accept ownership";
+      return `<div class="card">
+        <h2>${c.name}</h2>
+        <div class="row"><span>Contract</span><code><a href="${EXPLORER}/address/${c.address}" target="_blank" rel="noopener">${c.address}</a></code></div>
+        <div class="row"><span>Current owner</span><code>${s.owner ? short(s.owner) : "loading…"}</code></div>
+        <div class="row"><span>Pending owner</span><code>${s.pendingOwner ? short(s.pendingOwner) : "loading…"}</code></div>
+        <div class="bar" style="margin:14px 0 0"><button data-i="${i}" ${isPending && !s.busy ? "" : "disabled"}>${s.busy ? "Waiting for confirmation…" : label}</button></div>
+        <div class="status">${s.msg || hint(s, isPending, isOwner)}</div>
+      </div>`;
+    }).join("");
+    document.querySelectorAll("button[data-i]").forEach((b) => (b.onclick = () => accept(CONTRACTS[+b.dataset.i])));
+  }
+
+  function hint(s, isPending, isOwner) {
+    if (isOwner) return '<span class="ok">Ownership transferred to this wallet.</span>';
+    if (!s.pendingOwner) return "";
+    if (s.pendingOwner === ZERO) return '<span class="muted">No transfer has been started yet.</span>';
+    if (!account) return '<span class="muted">Connect the pending owner wallet to accept.</span>';
+    if (!isPending) return '<span class="err">The connected wallet is not the pending owner.</span>';
+    return "";
+  }
+
+  async function refresh() {
+    await Promise.all(CONTRACTS.map(async (c) => {
+      try {
+        const [owner, pendingOwner] = await Promise.all([read(c.address, SEL.owner), read(c.address, SEL.pendingOwner)]);
+        state[c.address] = { ...(state[c.address] || {}), owner, pendingOwner };
+      } catch (e) { /* keep last known values */ }
+    }));
+    render();
+  }
+
+  async function ensureChain() {
+    const current = await eth().request({ method: "eth_chainId" });
+    if (parseInt(current, 16) === CHAIN_ID) return;
+    try {
+      await eth().request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] });
+    } catch (e) {
+      if (e && e.code !== 4902) throw e;
+      await eth().request({ method: "wallet_addEthereumChain", params: [{
+        chainId: CHAIN_HEX, chainName: "QIE Mainnet",
+        nativeCurrency: { name: "QIE", symbol: "QIE", decimals: 18 },
+        rpcUrls: [RPC], blockExplorerUrls: [EXPLORER],
+      }] });
+    }
+  }
+
+  async function connect() {
+    if (!eth()) { $("account").innerHTML = '<span class="err">No browser wallet found. Open this page in a browser with MetaMask (or your wallet\'s in-app browser).</span>'; return; }
+    try {
+      const [a] = await eth().request({ method: "eth_requestAccounts" });
+      account = a.toLowerCase();
+      await ensureChain();
+      $("account").innerHTML = `<code>${account}</code>`;
+      $("connect").textContent = "Connected";
+      $("connect").disabled = true;
+      render();
+    } catch (e) {
+      $("account").innerHTML = `<span class="err">${(e && e.message) || "Could not connect"}</span>`;
+    }
+  }
+
+  async function waitReceipt(hash) {
+    for (let i = 0; i < 120; i++) {
+      const r = await rpc("eth_getTransactionReceipt", [hash]).catch(() => null);
+      if (r) return r;
+      await new Promise((ok) => setTimeout(ok, 2000));
+    }
+    return null;
+  }
+
+  async function accept(c) {
+    const s = (state[c.address] = { ...(state[c.address] || {}), busy: true, msg: "Confirm the transaction in your wallet…" });
+    render();
+    try {
+      await ensureChain();
+      const hash = await eth().request({ method: "eth_sendTransaction", params: [{ from: account, to: c.address, data: SEL.acceptOwnership }] });
+      const link = `<a href="${EXPLORER}/tx/${hash}" target="_blank" rel="noopener">${hash}</a>`;
+      s.msg = `Sent: <code>${link}</code>`;
+      render();
+      const r = await waitReceipt(hash);
+      s.busy = false;
+      s.msg = r && r.status === "0x1"
+        ? `<span class="ok">Confirmed.</span> Tx: <code>${link}</code>`
+        : r ? `<span class="err">Transaction failed.</span> Tx: <code>${link}</code>`
+            : `Still pending. Tx: <code>${link}</code>`;
+    } catch (e) {
+      s.busy = false;
+      s.msg = `<span class="err">${(e && e.message) || "Transaction rejected"}</span>`;
+    }
+    await refresh();
+  }
+
+  $("connect").onclick = connect;
+  if (eth() && eth().on) eth().on("accountsChanged", (a) => { account = a[0] ? a[0].toLowerCase() : null; $("account").innerHTML = account ? `<code>${account}</code>` : "Not connected"; render(); });
+  render();
+  refresh();
+  setInterval(refresh, 10000);
+})();
+</script>
+</body>
+</html>
