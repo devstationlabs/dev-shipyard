@@ -84,7 +84,7 @@ function AppDetail() {
   // GitHub
   const [repoName, setRepoName] = useState("");
   const [isPrivate, setIsPrivate] = useState(true);
-  const [pushing, setPushing] = useState(false);
+  const [pushing, setPushing] = useState<"create" | "push" | null>(null);
   const [gh, setGh] = useState<{
     configured: boolean;
     user: { login: string; avatarUrl: string; name: string | null } | null;
@@ -130,36 +130,48 @@ function AppDetail() {
     );
   }
 
-  const doPush = async () => {
-    setPushing(true);
+  type RepoBody = {
+    ok?: boolean;
+    repo?: { owner: string; name: string; url: string; pushedAt: number };
+    message?: string;
+  } | null;
+
+  // Two steps, as GitHub sees them: make the repository, then push the app
+  // into it. The repository is remembered with pushedAt 0 until the first push.
+  const githubStep = async (action: "create" | "push") => {
+    setPushing(action);
     try {
       const res = await fetchWithGrant("/api/github/push", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          repoName: repoNameFrom(repoName || project.name),
+          action,
+          repoName: project.repo?.name ?? repoNameFrom(repoName || project.name),
           isPrivate,
           // Source, deliberately, not `dist`. A repository holds what a person
           // edits; the built output belongs to the publish flow.
-          files: project.files,
+          files: action === "push" ? project.files : {},
           message: `Update ${project.name} from DevStation`,
         }),
       });
-      const body = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        repo?: { owner: string; name: string; url: string; pushedAt: number };
-        message?: string;
-      } | null;
+      const body = (await res.json().catch(() => null)) as RepoBody;
       if (!body?.ok || !body.repo) {
-        toast.error(body?.message ?? "Push failed.");
+        toast.error(
+          body?.message ?? (action === "create" ? "Could not create the repo." : "Push failed."),
+        );
         return;
       }
-      useProjects.getState().update(project.id, { repo: body.repo });
-      toast.success(`Pushed to ${body.repo.owner}/${body.repo.name}`);
+      if (action === "create") {
+        useProjects.getState().update(project.id, { repo: { ...body.repo, pushedAt: 0 } });
+        toast.success(`Created ${body.repo.owner}/${body.repo.name}. Now push the app to it.`);
+      } else {
+        useProjects.getState().update(project.id, { repo: body.repo });
+        toast.success(`Pushed to ${body.repo.owner}/${body.repo.name}`);
+      }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Push failed.");
+      toast.error(e instanceof Error ? e.message : "GitHub request failed.");
     } finally {
-      setPushing(false);
+      setPushing(null);
     }
   };
 
@@ -397,7 +409,9 @@ function AppDetail() {
               )}
               {project.repo && (
                 <Row label="Last push">
-                  {timeAgo(new Date(project.repo.pushedAt).toISOString())}
+                  {project.repo.pushedAt
+                    ? timeAgo(new Date(project.repo.pushedAt).toISOString())
+                    : "Not pushed yet"}
                 </Row>
               )}
 
@@ -423,18 +437,33 @@ function AppDetail() {
                 </div>
               )}
 
-              <button
-                onClick={() => void doPush()}
-                disabled={pushing}
-                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded border border-border px-2 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50"
-              >
-                {pushing ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <Github className="h-3 w-3" />
-                )}
-                {project.repo ? "Push update" : "Create repo and push"}
-              </button>
+              {!project.repo ? (
+                <button
+                  onClick={() => void githubStep("create")}
+                  disabled={pushing !== null}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded border border-border px-2 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50"
+                >
+                  {pushing === "create" ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Github className="h-3 w-3" />
+                  )}
+                  1. Create repo
+                </button>
+              ) : (
+                <button
+                  onClick={() => void githubStep("push")}
+                  disabled={pushing !== null}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded border border-border px-2 py-1.5 font-mono text-[11px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50"
+                >
+                  {pushing === "push" ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Github className="h-3 w-3" />
+                  )}
+                  {project.repo.pushedAt ? "Push update" : "2. Push to repo"}
+                </button>
+              )}
 
               <button
                 onClick={() => {

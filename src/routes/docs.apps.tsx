@@ -89,10 +89,11 @@ function AppsDocs() {
 
       <H2>Push to GitHub</H2>
       <P>
-        From the app&apos;s page, push the files to a GitHub repository. Connect GitHub once, name a
-        repository, and the app&apos;s files are committed to it. GitHub asks for its <C>repo</C>{" "}
-        permission, which covers all your repositories: GitHub has nothing narrower that can create
-        a private one. DevStation only writes to the repository you name.
+        From the app&apos;s page, push the files to a GitHub repository in two steps. Connect GitHub
+        once, name a repository and click <C>1. Create repo</C>, then <C>2. Push to repo</C> commits
+        the app&apos;s files to it. Later changes go up with <C>Push update</C>. GitHub asks for its{" "}
+        <C>repo</C> permission, which covers all your repositories: GitHub has nothing narrower that
+        can create a private one. DevStation only writes to the repository you name.
       </P>
 
       <H2>Sell an app</H2>

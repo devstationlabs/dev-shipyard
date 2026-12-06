@@ -1,11 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { COOKIE_NAME, openSession, readCookie } from "@/lib/github-oauth.server";
-import { pushApp, repoNameFrom } from "@/lib/github";
+import { createRepo, findRepo, pushFiles, repoNameFrom } from "@/lib/github";
 import { githubMessage } from "@/lib/github-errors";
 import { accountOf, githubUser, grantedOwner } from "@/lib/accounts.server";
 
-// Pushes an app to GitHub using the signed-in session.
+// Creates a repository for an app, then pushes the app to it, using the
+// signed-in session. Two steps the page shows separately:
+//   action "create": the repository (an existing one of that name is reused);
+//   action "push":   the files, as one commit on its default branch.
+// Without an action it does both.
 //
 // This runs on the server because the OAuth token lives in an httpOnly cookie
 // and is deliberately unreadable from the page. The browser sends the files and
@@ -20,8 +24,9 @@ const BODY_BYTES_LIMIT = 6 * 1024 * 1024;
 const body = z.object({
   repoName: z.string().min(1).max(120),
   isPrivate: z.boolean().default(true),
-  files: z.record(z.string(), z.string()),
+  files: z.record(z.string(), z.string()).default({}),
   message: z.string().max(200).optional(),
+  action: z.enum(["create", "push", "both"]).default("both"),
 });
 
 function fail(reason: string, message: string, status: number) {
@@ -73,6 +78,22 @@ export const Route = createFileRoute("/api/github/push")({
         const parsed = body.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return fail("invalid_body", "Malformed push request.", 400);
 
+        const { action } = parsed.data;
+        const repoName = repoNameFrom(parsed.data.repoName);
+
+        if (action === "create") {
+          try {
+            const repo = await createRepo({ token, repoName, isPrivate: parsed.data.isPrivate });
+            return Response.json({ ok: true, repo: { ...repo, pushedAt: 0 } });
+          } catch (e) {
+            return fail(
+              "github",
+              githubMessage(e, "GitHub could not create the repository. Try again in a minute."),
+              400,
+            );
+          }
+        }
+
         const paths = Object.keys(parsed.data.files);
         if (paths.length === 0) return fail("empty", "There is nothing to push yet.", 400);
         if (paths.length > FILES_LIMIT) {
@@ -87,10 +108,20 @@ export const Route = createFileRoute("/api/github/push")({
         }
 
         try {
-          const target = await pushApp({
+          const repo =
+            action === "push"
+              ? await findRepo(token, user.login, repoName)
+              : await createRepo({ token, repoName, isPrivate: parsed.data.isPrivate });
+          if (!repo) {
+            return fail(
+              "no_repo",
+              `There is no repository ${repoName} on your GitHub account. Create it first.`,
+              404,
+            );
+          }
+          const target = await pushFiles({
             token,
-            repoName: repoNameFrom(parsed.data.repoName),
-            isPrivate: parsed.data.isPrivate,
+            repo,
             files: parsed.data.files,
             message: parsed.data.message,
           });
