@@ -130,6 +130,7 @@ import { Route as ApiAgentSitesRouteImport } from './routes/api.agent.sites'
 import { Route as ApiAgentTemplatesRouteImport } from './routes/api.agent.templates'
 import { Route as ApiAgentVersionRouteImport } from './routes/api.agent.version'
 import { Route as ApiAgentWorkspaceRouteImport } from './routes/api.agent.workspace'
+import { Route as ApiCronSiteHostsRouteImport } from './routes/api.cron.site-hosts'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api.github.callback'
 import { Route as ApiGithubPushRouteImport } from './routes/api.github.push'
 import { Route as DocsCliIndexRouteImport } from './routes/docs.cli.index'
@@ -793,6 +794,11 @@ const ApiAgentWorkspaceRoute = ApiAgentWorkspaceRouteImport.update({
   path: '/api/agent/workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronSiteHostsRoute = ApiCronSiteHostsRouteImport.update({
+  id: '/api/cron/site-hosts',
+  path: '/api/cron/site-hosts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiGithubCallbackRoute = ApiGithubCallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
@@ -1214,6 +1220,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/templates': typeof ApiAgentTemplatesRoute
   '/api/agent/version': typeof ApiAgentVersionRoute
   '/api/agent/workspace': typeof ApiAgentWorkspaceRoute
+  '/api/cron/site-hosts': typeof ApiCronSiteHostsRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
   '/docs/cli/install': typeof DocsCliInstallRoute
@@ -1389,6 +1396,7 @@ export interface FileRoutesByTo {
   '/api/agent/templates': typeof ApiAgentTemplatesRoute
   '/api/agent/version': typeof ApiAgentVersionRoute
   '/api/agent/workspace': typeof ApiAgentWorkspaceRoute
+  '/api/cron/site-hosts': typeof ApiCronSiteHostsRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
   '/docs/cli/install': typeof DocsCliInstallRoute
@@ -1570,6 +1578,7 @@ export interface FileRoutesById {
   '/api/agent/templates': typeof ApiAgentTemplatesRoute
   '/api/agent/version': typeof ApiAgentVersionRoute
   '/api/agent/workspace': typeof ApiAgentWorkspaceRoute
+  '/api/cron/site-hosts': typeof ApiCronSiteHostsRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/push': typeof ApiGithubPushRoute
   '/docs/cli/install': typeof DocsCliInstallRoute
@@ -1752,6 +1761,7 @@ export interface FileRouteTypes {
     | '/api/agent/templates'
     | '/api/agent/version'
     | '/api/agent/workspace'
+    | '/api/cron/site-hosts'
     | '/api/github/callback'
     | '/api/github/push'
     | '/docs/cli/install'
@@ -1927,6 +1937,7 @@ export interface FileRouteTypes {
     | '/api/agent/templates'
     | '/api/agent/version'
     | '/api/agent/workspace'
+    | '/api/cron/site-hosts'
     | '/api/github/callback'
     | '/api/github/push'
     | '/docs/cli/install'
@@ -2107,6 +2118,7 @@ export interface FileRouteTypes {
     | '/api/agent/templates'
     | '/api/agent/version'
     | '/api/agent/workspace'
+    | '/api/cron/site-hosts'
     | '/api/github/callback'
     | '/api/github/push'
     | '/docs/cli/install'
@@ -2251,6 +2263,7 @@ export interface RootRouteChildren {
   ApiAgentTemplatesRoute: typeof ApiAgentTemplatesRoute
   ApiAgentVersionRoute: typeof ApiAgentVersionRoute
   ApiAgentWorkspaceRoute: typeof ApiAgentWorkspaceRoute
+  ApiCronSiteHostsRoute: typeof ApiCronSiteHostsRoute
   LaunchkitAppsIdRoute: typeof LaunchkitAppsIdRoute
   LaunchkitTemplatesIdRoute: typeof LaunchkitTemplatesIdRoute
   LaunchkitTemplatesSubmitRoute: typeof LaunchkitTemplatesSubmitRoute
@@ -3120,6 +3133,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/site-hosts': {
+      id: '/api/cron/site-hosts'
+      path: '/api/cron/site-hosts'
+      fullPath: '/api/cron/site-hosts'
+      preLoaderRoute: typeof ApiCronSiteHostsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/github/callback': {
       id: '/api/github/callback'
       path: '/callback'
@@ -3837,6 +3857,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentTemplatesRoute: ApiAgentTemplatesRoute,
   ApiAgentVersionRoute: ApiAgentVersionRoute,
   ApiAgentWorkspaceRoute: ApiAgentWorkspaceRoute,
+  ApiCronSiteHostsRoute: ApiCronSiteHostsRoute,
   LaunchkitAppsIdRoute: LaunchkitAppsIdRoute,
   LaunchkitTemplatesIdRoute: LaunchkitTemplatesIdRoute,
   LaunchkitTemplatesSubmitRoute: LaunchkitTemplatesSubmitRoute,

@@ -9,10 +9,13 @@ import {
   claimAppHost,
   desiredSlugs,
   fullMessage,
+  legacyAppsDomain,
   maxAppAliases,
   reconcileAppHosts,
+  releaseAppHost,
   registersHosts,
   removeAppHost,
+  siteHosts,
   targetAliases,
 } from "./app-host.server";
 import { publishSite, unpublishSite } from "./sites.server";
@@ -25,7 +28,13 @@ import { publishSite, unpublishSite } from "./sites.server";
 const D = "devstation.online";
 const env = { NETLIFY_SITE_TOKEN: "tok", SITE_ID: "site-1" } as NodeJS.ProcessEnv;
 const OWNER = "0x1111111111111111111111111111111111111111";
-const OURS = ["console.devstation.online", "hackathon.devstation.online", "ide.devstation.online"];
+const OURS = [
+  "console.devstation.online",
+  "hackathon.devstation.online",
+  "ide.devstation.online",
+  "www.devstation.online",
+  "roots.devstation.online",
+];
 
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
@@ -300,5 +309,152 @@ describe("the token", () => {
       env: { NETLIFY_SITE_TOKEN: "tok" } as never,
     });
     expect(n.calls[0]).toBe("GET https://api.netlify.com/api/v1/sites/devstation.online");
+  });
+});
+
+describe("old app hosts (LEGACY_APPS_DOMAIN)", () => {
+  const N = "devstation.qie.digital";
+  const OURS_NEW = ["console.devstation.qie.digital", "ide.devstation.qie.digital"];
+  // The new domain's www. and every old host public/_redirects answers.
+  const OWN = siteHosts(N, "devstation.online");
+  const legacyEnv = { ...env, LEGACY_APPS_DOMAIN: " Devstation.Online " } as NodeJS.ProcessEnv;
+  const reconcile = (store: DocStore, n: ReturnType<typeof fakeNetlify>, e = legacyEnv) =>
+    reconcileAppHosts(store, N, n.impl, e, N);
+  const want = async (store: DocStore, ...slugs: string[]) => {
+    for (const s of slugs) {
+      await publish(store, s);
+      await claimAppHost(store, s, 90);
+    }
+  };
+
+  test("is read from the environment, and ignored when unset or the same domain", () => {
+    expect(legacyAppsDomain(legacyEnv, N)).toBe("devstation.online");
+    expect(legacyAppsDomain(env, N)).toBeNull();
+    expect(legacyAppsDomain({ LEGACY_APPS_DOMAIN: N } as NodeJS.ProcessEnv, N)).toBeNull();
+  });
+
+  test("the site's own hosts: www. and roots. on its domain, and every old host", () => {
+    expect(siteHosts(N, null)).toEqual([
+      "www.devstation.qie.digital",
+      "roots.devstation.qie.digital",
+    ]);
+    expect(OWN).toEqual([
+      "www.devstation.qie.digital",
+      "roots.devstation.qie.digital",
+      "devstation.online",
+      "www.devstation.online",
+      "console.devstation.online",
+      "docs.devstation.online",
+      "hackathon.devstation.online",
+      "ide.devstation.online",
+      "roots.devstation.online",
+    ]);
+  });
+
+  test("each app keeps its old host too, in one write with the site's own hosts", async () => {
+    const store = await freshStore();
+    await want(store, "orbit", "qie-portfolio");
+    const n = fakeNetlify([...OURS_NEW, "devstation.online", "console.devstation.online"]);
+    expect((await reconcile(store, n)).ok).toBe(true);
+    expect(new Set(n.aliases())).toEqual(
+      new Set([
+        ...OURS_NEW,
+        ...OWN,
+        "orbit.devstation.online",
+        "orbit.devstation.qie.digital",
+        "qie-portfolio.devstation.online",
+        "qie-portfolio.devstation.qie.digital",
+      ]),
+    );
+    // One write for the whole list: Netlify limits domain changes per hour.
+    expect(n.calls.filter((c) => c.startsWith("PATCH"))).toHaveLength(1);
+  });
+
+  test("an unpublished app loses both hosts; the site's own hosts stay", async () => {
+    const store = await freshStore();
+    await want(store, "orbit");
+    const n = fakeNetlify([...OURS_NEW, ...OWN]);
+    await reconcile(store, n);
+    await releaseAppHost(store, "orbit");
+    await reconcile(store, n);
+    expect(new Set(n.aliases())).toEqual(new Set([...OURS_NEW, ...OWN]));
+  });
+
+  test("nothing is written when the list is already right", async () => {
+    const store = await freshStore();
+    await want(store, "orbit");
+    const n = fakeNetlify([
+      ...OURS_NEW,
+      ...OWN,
+      "orbit.devstation.qie.digital",
+      "orbit.devstation.online",
+    ]);
+    expect((await reconcile(store, n)).ok).toBe(true);
+    expect(n.calls.filter((c) => c.startsWith("PATCH"))).toHaveLength(0);
+  });
+
+  test("the site's primary domain is never added as an alias", async () => {
+    const store = await freshStore();
+    let aliases = [...OURS_NEW];
+    const site = (async (_url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") aliases = JSON.parse(String(init.body)).domain_aliases;
+      return Response.json({ custom_domain: "devstation.online", domain_aliases: aliases });
+    }) as unknown as typeof fetch;
+    await reconcileAppHosts(store, N, site, legacyEnv, N);
+    expect(aliases).not.toContain("devstation.online");
+    expect(aliases).toContain("roots.devstation.online");
+  });
+
+  test("without LEGACY_APPS_DOMAIN an old host already on the list is left alone", async () => {
+    const store = await freshStore();
+    await want(store, "orbit");
+    const n = fakeNetlify(["qie-portfolio.devstation.online"]);
+    await reconcile(store, n, env);
+    expect(n.aliases()).toEqual([
+      "qie-portfolio.devstation.online",
+      "orbit.devstation.qie.digital",
+      "www.devstation.qie.digital",
+      "roots.devstation.qie.digital",
+    ]);
+  });
+
+  test("if Netlify refuses the old hosts, the new app hosts, www. and roots. are still set", async () => {
+    const store = await freshStore();
+    await want(store, "orbit");
+    const n = fakeNetlify(OURS_NEW);
+    const refuseOld = (async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH" && String(init.body).includes("devstation.online"))
+        return Response.json({ message: "must be unique" }, { status: 422 });
+      return n.impl(url, init);
+    }) as unknown as typeof fetch;
+    const r = await reconcileAppHosts(store, N, refuseOld, legacyEnv, N);
+    expect(r.ok).toBe(true);
+    expect(n.aliases()).toEqual([
+      ...OURS_NEW,
+      "orbit.devstation.qie.digital",
+      "www.devstation.qie.digital",
+      "roots.devstation.qie.digital",
+    ]);
+  });
+
+  test("if Netlify refuses www. too, the app hosts are still set", async () => {
+    const store = await freshStore();
+    await want(store, "orbit");
+    const n = fakeNetlify(OURS_NEW);
+    const refuseOwn = (async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH" && String(init.body).includes("www."))
+        return Response.json({ message: "must be unique" }, { status: 422 });
+      return n.impl(url, init);
+    }) as unknown as typeof fetch;
+    expect((await reconcileAppHosts(store, N, refuseOwn, legacyEnv, N)).ok).toBe(true);
+    expect(n.aliases()).toEqual([...OURS_NEW, "orbit.devstation.qie.digital"]);
+  });
+
+  test("the number of apps is halved while old hosts are kept", () => {
+    expect(maxAppAliases(legacyEnv, N)).toBe(45);
+    expect(maxAppAliases({ ...legacyEnv, NETLIFY_MAX_ALIASES: "40" } as NodeJS.ProcessEnv, N)).toBe(
+      20,
+    );
+    expect(maxAppAliases(env, N)).toBe(90);
   });
 });

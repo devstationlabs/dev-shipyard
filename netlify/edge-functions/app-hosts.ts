@@ -60,14 +60,26 @@ export function legacyAppsRedirect(url: URL, legacy: string, current: string): s
 }
 
 export default function appHosts(request: Request): URL | Response | undefined {
+  return routeRequest(request);
+}
+
+/** What appHosts does, with the environment passed in (tests). */
+export function routeRequest(
+  request: Request,
+  get: (name: string) => string | undefined = netlifyEnv,
+): URL | Response | undefined {
   const url = new URL(request.url);
-  // The Coding Agent's old site moved into the console (/agent).
-  const moved = rootsRedirect(url, rootDomain());
+  const legacy = legacyAppsDomain(get);
+  // The Coding Agent's old site moved into the console (/agent). After a
+  // move to a new domain (LEGACY_APPS_DOMAIN set), public/_redirects answers
+  // the roots hosts on both domains instead: the old one goes to the new one,
+  // and the new one to the console's /agent.
+  const moved = legacy ? null : rootsRedirect(url, rootDomain(get));
   if (moved) return Response.redirect(moved, 301);
   // Published apps moved to a new apps domain: their old addresses follow.
-  const relocated = legacyAppsRedirect(url, legacyAppsDomain(), appsDomain());
+  const relocated = legacyAppsRedirect(url, legacy, appsDomain(get));
   if (relocated) return Response.redirect(relocated, 301);
-  const target = edgeRewrite(url, appsDomain());
+  const target = edgeRewrite(url, appsDomain(get));
   // A URL is a rewrite (200, the address bar unchanged); undefined passes the
   // request on as if this function were not here.
   return target ? new URL(target, request.url) : undefined;
