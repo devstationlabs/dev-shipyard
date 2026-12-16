@@ -34,6 +34,11 @@
 // them), the old hosts are left as they are and only the new ones are set:
 // an old link is never worth a new app's address.
 //
+// The site's own hosts that public/_redirects answers (www. on its domain,
+// and after a move the old domain's console, docs, hackathon, ide, roots,
+// www and bare hosts) are kept on the list too (siteHosts). Every reconcile
+// puts back any that are missing, so nobody has to add them by hand.
+//
 // Needs NETLIFY_SITE_TOKEN: a token of the team that owns the site. The site
 // is found by its id when Netlify provides one, else by its own domain.
 
@@ -69,6 +74,20 @@ export function legacyAppsDomain(
 ): string | null {
   const legacy = (env.LEGACY_APPS_DOMAIN ?? "").trim().toLowerCase();
   return legacy && legacy !== domain.toLowerCase() ? legacy : null;
+}
+
+/** The hosts on the old domain that public/_redirects sends to the new one:
+ *  the bare domain and these names on it. Each must be an alias of the site,
+ *  or Netlify answers it with "Not Found" before any rule runs. */
+export const LEGACY_SITE_LABELS = ["", "www", "console", "docs", "hackathon", "ide", "roots"];
+
+/** DevStation's own hosts that must be aliases of the site: www. on its
+ *  domain (redirected to the bare one), and, after a move, the old domain's
+ *  hosts. Never removed by reconcileAppHosts: they are not app hosts. */
+export function siteHosts(publicDomain: string, legacy: string | null): string[] {
+  const own = publicDomain ? [`www.${publicDomain.toLowerCase()}`] : [];
+  const old = legacy ? LEGACY_SITE_LABELS.map((l) => (l ? `${l}.${legacy}` : legacy)) : [];
+  return [...new Set([...own, ...old])];
 }
 
 /** How many apps may have an address at once: the alias cap, halved while
@@ -228,6 +247,7 @@ export async function reconcileAppHosts(
   domain: string,
   fetchImpl: typeof fetch = fetch,
   env: NodeJS.ProcessEnv = process.env,
+  publicDomain: string = PUBLIC_DOMAIN,
 ): Promise<ReconcileResult> {
   const cfg = config(env);
   if (!cfg)
@@ -237,23 +257,41 @@ export async function reconcileAppHosts(
     };
   const headers = { authorization: `Bearer ${cfg.token}`, "content-type": "application/json" };
   const url = `${API}/sites/${encodeURIComponent(cfg.siteId)}`;
+  // The site's primary domain is not an alias, and Netlify refuses it as one.
+  let primary = "";
   const read = async (): Promise<string[] | string> => {
     const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(10_000) }).catch(
       () => null,
     );
     if (!res || !res.ok)
       return `Netlify did not answer for this site (${res?.status ?? "no response"}).`;
-    const site = (await res.json().catch(() => null)) as { domain_aliases?: string[] } | null;
+    const site = (await res.json().catch(() => null)) as {
+      domain_aliases?: string[];
+      custom_domain?: string | null;
+    } | null;
+    primary = (site?.custom_domain ?? "").toLowerCase();
     return (site?.domain_aliases ?? []).map((d) => d.toLowerCase());
   };
+
   const legacy = legacyAppsDomain(env, domain);
-  // The domains whose app hosts this run sets. Narrowed to the current one
-  // alone if Netlify refuses the old hosts.
-  let domains = legacy ? [domain, legacy] : [domain];
+  // What this run sets, from the most to the least. Should Netlify refuse the
+  // list (another site holds one of the hosts), the run steps down a level:
+  //   2: the apps on both domains, the site's own hosts on both domains
+  //   1: the apps on the current domain, the site's own hosts on it
+  //   0: the apps on the current domain only
+  // An old link or a www. host is never worth a new app's address.
+  let level = legacy ? 2 : 1;
+  const domains = () => (level === 2 && legacy ? [domain, legacy] : [domain]);
+  const required = () => (level === 0 ? [] : siteHosts(publicDomain, level === 2 ? legacy : null));
   const wanted = async () =>
     new Set(
-      (await desiredSlugs(store)).flatMap((s) => domains.map((d) => `${s}.${d}`.toLowerCase())),
+      (await desiredSlugs(store)).flatMap((s) => domains().map((d) => `${s}.${d}`.toLowerCase())),
     );
+  const plan = (current: string[], want: Set<string>) => {
+    const target = targetAliases(current, want, domains());
+    const missing = required().filter((h) => h !== primary && !target.includes(h));
+    return [...target, ...missing];
+  };
 
   let last: string[] | undefined;
   for (let attempt = 0; attempt < RECONCILE_TRIES; attempt++) {
@@ -262,7 +300,7 @@ export async function reconcileAppHosts(
     const current = await read();
     if (typeof current === "string") return { ok: false, message: current, aliases: last };
     last = current;
-    const target = targetAliases(current, want, domains);
+    const target = plan(current, want);
     if (sameSet(current, target)) return { ok: true, aliases: current };
 
     const put = await fetchImpl(url, {
@@ -275,11 +313,11 @@ export async function reconcileAppHosts(
       return { ok: false, message: "Netlify could not be reached to register the address." };
     if (!put.ok) {
       const body = (await put.json().catch(() => null)) as { message?: string } | null;
-      if (domains.length > 1) {
+      if (level > 0) {
         console.warn(
-          `[devstation] Netlify refused the old app hosts (${body?.message ?? put.status}); setting only the new ones`,
+          `[devstation] Netlify refused the domain list (${body?.message ?? put.status}); trying with fewer hosts`,
         );
-        domains = [domain];
+        level -= 1;
         continue;
       }
       return {
@@ -296,7 +334,7 @@ export async function reconcileAppHosts(
     if (typeof after === "string") return { ok: false, message: after, aliases: last };
     last = after;
     const latest = await wanted();
-    if (sameSet(after, targetAliases(after, latest, domains))) return { ok: true, aliases: after };
+    if (sameSet(after, plan(after, latest))) return { ok: true, aliases: after };
   }
   return {
     ok: false,

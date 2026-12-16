@@ -4,6 +4,7 @@ import appHosts, {
   config,
   legacyAppsDomain,
   legacyAppsRedirect,
+  routeRequest,
 } from "../../../netlify/edge-functions/app-hosts";
 import { APP_REWRITE_PREFIX, edgeRewrite } from "./sites";
 
@@ -70,7 +71,11 @@ describe("the edge function in front of published apps", () => {
 
   test("leaves the old domain's own hosts, deeper names and other domains alone", () => {
     const go = (host: string) =>
-      legacyAppsRedirect(new URL(`https://${host}/x`), "devstation.online", "devstation.qie.digital");
+      legacyAppsRedirect(
+        new URL(`https://${host}/x`),
+        "devstation.online",
+        "devstation.qie.digital",
+      );
     for (const host of [
       "devstation.online",
       "www.devstation.online",
@@ -103,5 +108,45 @@ describe("the edge function in front of published apps", () => {
     expect(at("orbit.devstation.qie.digital")).toBe(`${APP_REWRITE_PREFIX}/sw.js`);
     expect(at("devstation.qie.digital")).toBeNull();
     expect(at("ide.devstation.qie.digital")).toBeNull();
+  });
+});
+
+describe("after the move to devstation.qie.digital", () => {
+  const moved = (vars: Record<string, string>) => (k: string) => vars[k];
+  const qie = {
+    VITE_APPS_DOMAIN: "devstation.qie.digital",
+    LEGACY_APPS_DOMAIN: "devstation.online",
+  };
+
+  test("the old roots host is left to public/_redirects, which sends it to the new domain", () => {
+    // Root domain unset (it defaults to devstation.online) or set to the old one.
+    for (const env of [qie, { ...qie, VITE_ROOT_DOMAIN: "devstation.online" }]) {
+      expect(routeRequest(new Request("https://roots.devstation.online/credits"), moved(env))).toBe(
+        undefined,
+      );
+    }
+  });
+
+  test("a roots host on the current root domain still goes to the console", () => {
+    const env = moved({ ...qie, VITE_ROOT_DOMAIN: "devstation.qie.digital" });
+    const out = routeRequest(new Request("https://roots.devstation.qie.digital/x"), env);
+    expect((out as Response).headers.get("location")).toBe(
+      "https://console.devstation.qie.digital/agent/x",
+    );
+  });
+
+  test("www. on the new domain is left to public/_redirects", () => {
+    expect(
+      routeRequest(new Request("https://www.devstation.qie.digital/explorer"), moved(qie)),
+    ).toBe(undefined);
+  });
+
+  test("an old app address goes to the new one", () => {
+    const out = routeRequest(
+      new Request("https://qie-portfolio.devstation.online/a?b=1"),
+      moved(qie),
+    ) as Response;
+    expect(out.status).toBe(301);
+    expect(out.headers.get("location")).toBe("https://qie-portfolio.devstation.qie.digital/a?b=1");
   });
 });
