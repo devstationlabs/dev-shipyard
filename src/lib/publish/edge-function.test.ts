@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import appHosts, { appsDomain, config } from "../../../netlify/edge-functions/app-hosts";
-import { APP_REWRITE_PREFIX } from "./sites";
+import appHosts, {
+  appsDomain,
+  config,
+  legacyAppsDomain,
+  legacyAppsRedirect,
+} from "../../../netlify/edge-functions/app-hosts";
+import { APP_REWRITE_PREFIX, edgeRewrite } from "./sites";
 
 // netlify/edge-functions/app-hosts.ts, as Netlify runs it: before static
 // files, on every path of every host.
@@ -52,5 +57,51 @@ describe("the edge function in front of published apps", () => {
     expect(
       appsDomain(env({ VITE_ROOT_DOMAIN: "devstation.online", VITE_APPS_DOMAIN: "Apps.Example " })),
     ).toBe("apps.example");
+  });
+
+  test("sends a published app's old address to its new one, path and query kept", () => {
+    const go = (url: string) =>
+      legacyAppsRedirect(new URL(url), "devstation.online", "devstation.qie.digital");
+    expect(go("https://qie-portfolio.devstation.online/about/team?tab=2")).toBe(
+      "https://qie-portfolio.devstation.qie.digital/about/team?tab=2",
+    );
+    expect(go("https://orbit.devstation.online/")).toBe("https://orbit.devstation.qie.digital/");
+  });
+
+  test("leaves the old domain's own hosts, deeper names and other domains alone", () => {
+    const go = (host: string) =>
+      legacyAppsRedirect(new URL(`https://${host}/x`), "devstation.online", "devstation.qie.digital");
+    for (const host of [
+      "devstation.online",
+      "www.devstation.online",
+      "console.devstation.online",
+      "docs.devstation.online",
+      "hackathon.devstation.online",
+      "ide.devstation.online",
+      "roots.devstation.online",
+      "a.b.devstation.online",
+      "orbit.devstation.qie.digital",
+      "devstation.qie.digital",
+    ]) {
+      expect(go(host)).toBeNull();
+    }
+  });
+
+  test("does nothing without an old apps domain, or when it is the current one", () => {
+    const url = new URL("https://orbit.devstation.online/");
+    expect(legacyAppsRedirect(url, "", "devstation.qie.digital")).toBeNull();
+    expect(legacyAppsRedirect(url, "devstation.online", "devstation.online")).toBeNull();
+    expect(legacyAppsDomain(() => undefined)).toBe("");
+    expect(legacyAppsDomain(() => " DevStation.Online ")).toBe("devstation.online");
+    // Netlify's env is absent here, so the live function moves nothing.
+    expect(run("https://orbit.devstation.online/")).toBeInstanceOf(URL);
+  });
+
+  test("serves apps under a new apps domain that is also the console's host", () => {
+    const apps = "devstation.qie.digital";
+    const at = (host: string) => edgeRewrite(new URL(`https://${host}/sw.js`), apps);
+    expect(at("orbit.devstation.qie.digital")).toBe(`${APP_REWRITE_PREFIX}/sw.js`);
+    expect(at("devstation.qie.digital")).toBeNull();
+    expect(at("ide.devstation.qie.digital")).toBeNull();
   });
 });

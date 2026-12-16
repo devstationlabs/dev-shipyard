@@ -13,13 +13,15 @@
 // file has, so it falls through to the server function, which takes the
 // prefix off again (src/lib/publish/serve.server.ts). Every other host (the
 // landing page, console, docs, hackathon, ide) is passed on untouched, but
-// roots.<root>, the Coding Agent's old site, is sent to console.<root>/agent.
+// roots.<root>, the Coding Agent's old site, is sent to console.<root>/agent,
+// and after a move of the apps domain an app's old host (<name>.<old domain>,
+// LEGACY_APPS_DOMAIN) is sent to <name>.<apps domain> with its path.
 //
 // Netlify finds it by its folder (netlify/edge-functions, the default) and
 // routes it by the `config` below. Deliberately tiny: no dependencies, one
 // import of a file that itself imports nothing.
 
-import { edgeRewrite } from "../../src/lib/publish/sites.ts";
+import { edgeRewrite, slugFromHost } from "../../src/lib/publish/sites.ts";
 import { rootsRedirect } from "../../src/lib/coding-agent/roots-redirect.ts";
 
 declare const Netlify: { env: { get(name: string): string | undefined } } | undefined;
@@ -40,11 +42,31 @@ export function rootDomain(get: (name: string) => string | undefined = netlifyEn
   return (get("VITE_ROOT_DOMAIN") ?? "").trim().toLowerCase() || "devstation.online";
 }
 
+/** The apps domain published apps moved away from, if they did (e.g.
+ *  devstation.online after the move to devstation.qie.digital). Empty: none. */
+export function legacyAppsDomain(get: (name: string) => string | undefined = netlifyEnv): string {
+  return (get("LEGACY_APPS_DOMAIN") ?? "").trim().toLowerCase();
+}
+
+/** Where an app's old host now lives: <name>.<legacy> to <name>.<current>,
+ *  keeping the path and query. Only a published app's host (one label, not a
+ *  reserved name: the same rule as slugFromHost) moves; the old domain's own
+ *  hosts (console, docs, hackathon, ide, www, the bare domain) are left to
+ *  public/_redirects. */
+export function legacyAppsRedirect(url: URL, legacy: string, current: string): string | null {
+  if (!legacy || legacy === current) return null;
+  const slug = slugFromHost(url.host, legacy);
+  return slug ? `https://${slug}.${current}${url.pathname}${url.search}` : null;
+}
+
 export default function appHosts(request: Request): URL | Response | undefined {
   const url = new URL(request.url);
   // The Coding Agent's old site moved into the console (/agent).
   const moved = rootsRedirect(url, rootDomain());
   if (moved) return Response.redirect(moved, 301);
+  // Published apps moved to a new apps domain: their old addresses follow.
+  const relocated = legacyAppsRedirect(url, legacyAppsDomain(), appsDomain());
+  if (relocated) return Response.redirect(relocated, 301);
   const target = edgeRewrite(url, appsDomain());
   // A URL is a rewrite (200, the address bar unchanged); undefined passes the
   // request on as if this function were not here.
