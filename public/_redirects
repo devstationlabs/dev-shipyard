@@ -19,6 +19,14 @@ https://console.devstation.online/*    https://devstation.qie.digital/:splat    
 https://docs.devstation.online/*       https://devstation.qie.digital/docs/:splat        301!
 https://hackathon.devstation.online/*  https://devstation.qie.digital/hackathons/:splat  301!
 
+# The Coding Agent's old site (roots.devstation.online) lives in the console
+# at /agent now; its docs pages are under /docs. And www. on the new domain
+# goes to the bare one. Each of these hosts must also be a domain alias of
+# the site, or Netlify answers it with "Not Found" before these rules run.
+https://roots.devstation.online/docs/* https://devstation.qie.digital/docs/:splat        301!
+https://roots.devstation.online/*      https://devstation.qie.digital/agent/:splat       301!
+https://www.devstation.qie.digital/*   https://devstation.qie.digital/:splat             301!
+
 # SSR fallback: any path that isn't a static file in dist/ is handled by the
 # Nitro server function (200 = rewrite, URL preserved). This is what makes deep
 # links and page refreshes render instead of returning Netlify's 404.
