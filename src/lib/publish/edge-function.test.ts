@@ -118,7 +118,7 @@ describe("after the move to devstation.qie.digital", () => {
     LEGACY_APPS_DOMAIN: "devstation.online",
   };
 
-  test("the old roots host is left to public/_redirects, which sends it to the new domain", () => {
+  test("the old roots host is left to public/_redirects, which sends it to the new one", () => {
     // Root domain unset (it defaults to devstation.online) or set to the old one.
     for (const env of [qie, { ...qie, VITE_ROOT_DOMAIN: "devstation.online" }]) {
       expect(routeRequest(new Request("https://roots.devstation.online/credits"), moved(env))).toBe(
@@ -127,12 +127,12 @@ describe("after the move to devstation.qie.digital", () => {
     }
   });
 
-  test("a roots host on the current root domain still goes to the console", () => {
-    const env = moved({ ...qie, VITE_ROOT_DOMAIN: "devstation.qie.digital" });
-    const out = routeRequest(new Request("https://roots.devstation.qie.digital/x"), env);
-    expect((out as Response).headers.get("location")).toBe(
-      "https://console.devstation.qie.digital/agent/x",
-    );
+  test("the new roots host is left to public/_redirects too, whatever the root domain", () => {
+    for (const env of [qie, { ...qie, VITE_ROOT_DOMAIN: "devstation.qie.digital" }]) {
+      expect(routeRequest(new Request("https://roots.devstation.qie.digital/x"), moved(env))).toBe(
+        undefined,
+      );
+    }
   });
 
   test("www. on the new domain is left to public/_redirects", () => {

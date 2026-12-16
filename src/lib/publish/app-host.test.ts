@@ -33,6 +33,7 @@ const OURS = [
   "hackathon.devstation.online",
   "ide.devstation.online",
   "www.devstation.online",
+  "roots.devstation.online",
 ];
 
 const dirs: string[] = [];
@@ -332,10 +333,14 @@ describe("old app hosts (LEGACY_APPS_DOMAIN)", () => {
     expect(legacyAppsDomain({ LEGACY_APPS_DOMAIN: N } as NodeJS.ProcessEnv, N)).toBeNull();
   });
 
-  test("the site's own hosts: www. on its domain, and every old host", () => {
-    expect(siteHosts(N, null)).toEqual(["www.devstation.qie.digital"]);
+  test("the site's own hosts: www. and roots. on its domain, and every old host", () => {
+    expect(siteHosts(N, null)).toEqual([
+      "www.devstation.qie.digital",
+      "roots.devstation.qie.digital",
+    ]);
     expect(OWN).toEqual([
       "www.devstation.qie.digital",
+      "roots.devstation.qie.digital",
       "devstation.online",
       "www.devstation.online",
       "console.devstation.online",
@@ -409,10 +414,11 @@ describe("old app hosts (LEGACY_APPS_DOMAIN)", () => {
       "qie-portfolio.devstation.online",
       "orbit.devstation.qie.digital",
       "www.devstation.qie.digital",
+      "roots.devstation.qie.digital",
     ]);
   });
 
-  test("if Netlify refuses the old hosts, the new app hosts and www. are still set", async () => {
+  test("if Netlify refuses the old hosts, the new app hosts, www. and roots. are still set", async () => {
     const store = await freshStore();
     await want(store, "orbit");
     const n = fakeNetlify(OURS_NEW);
@@ -427,6 +433,7 @@ describe("old app hosts (LEGACY_APPS_DOMAIN)", () => {
       ...OURS_NEW,
       "orbit.devstation.qie.digital",
       "www.devstation.qie.digital",
+      "roots.devstation.qie.digital",
     ]);
   });
 

@@ -34,9 +34,9 @@
 // them), the old hosts are left as they are and only the new ones are set:
 // an old link is never worth a new app's address.
 //
-// The site's own hosts that public/_redirects answers (www. on its domain,
-// and after a move the old domain's console, docs, hackathon, ide, roots,
-// www and bare hosts) are kept on the list too (siteHosts). Every reconcile
+// The site's own hosts that public/_redirects answers (www. and roots. on
+// its domain, and after a move the old domain's console, docs, hackathon,
+// ide, roots, www and bare hosts) are kept on the list too (siteHosts). Every reconcile
 // puts back any that are missing, so nobody has to add them by hand.
 //
 // Needs NETLIFY_SITE_TOKEN: a token of the team that owns the site. The site
@@ -81,11 +81,16 @@ export function legacyAppsDomain(
  *  or Netlify answers it with "Not Found" before any rule runs. */
 export const LEGACY_SITE_LABELS = ["", "www", "console", "docs", "hackathon", "ide", "roots"];
 
-/** DevStation's own hosts that must be aliases of the site: www. on its
- *  domain (redirected to the bare one), and, after a move, the old domain's
- *  hosts. Never removed by reconcileAppHosts: they are not app hosts. */
+/** The hosts on the site's own domain that public/_redirects answers: www.
+ *  (to the bare domain) and roots. (the Coding Agent's address, to /agent). */
+export const SITE_LABELS = ["www", "roots"];
+
+/** DevStation's own hosts that must be aliases of the site: SITE_LABELS on
+ *  its domain and, after a move, the old domain's hosts. Never removed by
+ *  reconcileAppHosts: they are not app hosts. */
 export function siteHosts(publicDomain: string, legacy: string | null): string[] {
-  const own = publicDomain ? [`www.${publicDomain.toLowerCase()}`] : [];
+  const domain = publicDomain.toLowerCase();
+  const own = domain ? SITE_LABELS.map((l) => `${l}.${domain}`) : [];
   const old = legacy ? LEGACY_SITE_LABELS.map((l) => (l ? `${l}.${legacy}` : legacy)) : [];
   return [...new Set([...own, ...old])];
 }

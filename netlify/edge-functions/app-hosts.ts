@@ -70,11 +70,11 @@ export function routeRequest(
 ): URL | Response | undefined {
   const url = new URL(request.url);
   const legacy = legacyAppsDomain(get);
-  // The Coding Agent's old site moved into the console (/agent). When its
-  // domain is the one DevStation moved away from, public/_redirects sends it
-  // straight to the new domain instead (one hop, not two).
-  const root = rootDomain(get);
-  const moved = root !== legacy ? rootsRedirect(url, root) : null;
+  // The Coding Agent's old site moved into the console (/agent). After a
+  // move to a new domain (LEGACY_APPS_DOMAIN set), public/_redirects answers
+  // the roots hosts on both domains instead: the old one goes to the new one,
+  // and the new one to the console's /agent.
+  const moved = legacy ? null : rootsRedirect(url, rootDomain(get));
   if (moved) return Response.redirect(moved, 301);
   // Published apps moved to a new apps domain: their old addresses follow.
   const relocated = legacyAppsRedirect(url, legacy, appsDomain(get));
