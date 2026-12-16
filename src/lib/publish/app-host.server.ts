@@ -26,11 +26,19 @@
 // published, so the number of app addresses is NETLIFY_MAX_ALIASES (default
 // 90), and a new app past it is refused before anything is spent.
 //
+// After a move to a new apps domain, LEGACY_APPS_DOMAIN names the old one.
+// Each app then also keeps its old host (<name>.<old domain>) as an alias, so
+// old links reach this site and the edge sends them on to the new host. That
+// is two aliases per app, so the number of apps is half the cap. Should
+// Netlify refuse the list with the old hosts in it (another site holds one of
+// them), the old hosts are left as they are and only the new ones are set:
+// an old link is never worth a new app's address.
+//
 // Needs NETLIFY_SITE_TOKEN: a token of the team that owns the site. The site
 // is found by its id when Netlify provides one, else by its own domain.
 
 import { UNCHANGED, type DocStore } from "@/lib/records/doc-store.server";
-import { PUBLIC_DOMAIN } from "@/lib/site-hosts";
+import { APPS_DOMAIN, PUBLIC_DOMAIN } from "@/lib/site-hosts";
 import { normaliseSlug, slugFromHost } from "./sites";
 import { readSite } from "./sites.server";
 
@@ -53,10 +61,25 @@ function config(env: NodeJS.ProcessEnv = process.env, domain = PUBLIC_DOMAIN): C
   return token && siteId ? { token, siteId } : null;
 }
 
-/** How many apps may have an address at once. */
-export function maxAppAliases(env: NodeJS.ProcessEnv = process.env): number {
+/** The apps domain used before a move (LEGACY_APPS_DOMAIN), or null when
+ *  there is none or it is the current one. */
+export function legacyAppsDomain(
+  env: NodeJS.ProcessEnv = process.env,
+  domain: string = APPS_DOMAIN,
+): string | null {
+  const legacy = (env.LEGACY_APPS_DOMAIN ?? "").trim().toLowerCase();
+  return legacy && legacy !== domain.toLowerCase() ? legacy : null;
+}
+
+/** How many apps may have an address at once: the alias cap, halved while
+ *  each app also keeps its old host. */
+export function maxAppAliases(
+  env: NodeJS.ProcessEnv = process.env,
+  domain: string = APPS_DOMAIN,
+): number {
   const n = Number.parseInt(env.NETLIFY_MAX_ALIASES ?? "", 10);
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_APP_ALIASES;
+  const cap = Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_APP_ALIASES;
+  return legacyAppsDomain(env, domain) ? Math.max(1, Math.floor(cap / 2)) : cap;
 }
 
 export function fullMessage(limit: number): string {
@@ -168,10 +191,16 @@ export async function releaseAppHost(store: DocStore, slug: string): Promise<voi
 
 // --- Netlify's list -----------------------------------------------------------
 
-/** Pure: the alias list that keeps every alias that is not an app's, and has
- *  exactly the wanted app hosts. Existing entries keep their order. */
-export function targetAliases(current: string[], want: Set<string>, domain: string): string[] {
-  const isApp = (h: string) => slugFromHost(h, domain) !== null;
+/** Pure: the alias list that keeps every alias that is not an app's (on any
+ *  of `domains`), and has exactly the wanted app hosts. Existing entries keep
+ *  their order. */
+export function targetAliases(
+  current: string[],
+  want: Set<string>,
+  domains: string | readonly string[],
+): string[] {
+  const list = typeof domains === "string" ? [domains] : domains;
+  const isApp = (h: string) => list.some((d) => slugFromHost(h, d) !== null);
   const kept = current.filter((h) => !isApp(h) || want.has(h));
   const added = [...want].filter((h) => !kept.includes(h)).sort();
   return [...new Set([...kept, ...added])];
@@ -217,8 +246,14 @@ export async function reconcileAppHosts(
     const site = (await res.json().catch(() => null)) as { domain_aliases?: string[] } | null;
     return (site?.domain_aliases ?? []).map((d) => d.toLowerCase());
   };
+  const legacy = legacyAppsDomain(env, domain);
+  // The domains whose app hosts this run sets. Narrowed to the current one
+  // alone if Netlify refuses the old hosts.
+  let domains = legacy ? [domain, legacy] : [domain];
   const wanted = async () =>
-    new Set((await desiredSlugs(store)).map((s) => `${s}.${domain}`.toLowerCase()));
+    new Set(
+      (await desiredSlugs(store)).flatMap((s) => domains.map((d) => `${s}.${d}`.toLowerCase())),
+    );
 
   let last: string[] | undefined;
   for (let attempt = 0; attempt < RECONCILE_TRIES; attempt++) {
@@ -227,7 +262,7 @@ export async function reconcileAppHosts(
     const current = await read();
     if (typeof current === "string") return { ok: false, message: current, aliases: last };
     last = current;
-    const target = targetAliases(current, want, domain);
+    const target = targetAliases(current, want, domains);
     if (sameSet(current, target)) return { ok: true, aliases: current };
 
     const put = await fetchImpl(url, {
@@ -240,6 +275,13 @@ export async function reconcileAppHosts(
       return { ok: false, message: "Netlify could not be reached to register the address." };
     if (!put.ok) {
       const body = (await put.json().catch(() => null)) as { message?: string } | null;
+      if (domains.length > 1) {
+        console.warn(
+          `[devstation] Netlify refused the old app hosts (${body?.message ?? put.status}); setting only the new ones`,
+        );
+        domains = [domain];
+        continue;
+      }
       return {
         ok: false,
         message: `Netlify refused the address list: ${body?.message ?? put.status}`,
@@ -254,7 +296,7 @@ export async function reconcileAppHosts(
     if (typeof after === "string") return { ok: false, message: after, aliases: last };
     last = after;
     const latest = await wanted();
-    if (sameSet(after, targetAliases(after, latest, domain))) return { ok: true, aliases: after };
+    if (sameSet(after, targetAliases(after, latest, domains))) return { ok: true, aliases: after };
   }
   return {
     ok: false,
