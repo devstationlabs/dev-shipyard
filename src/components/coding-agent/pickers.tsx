@@ -8,9 +8,11 @@ import {
   AGENT_MODELS,
   AUTO_MODEL,
   MODES,
+  findModel,
   isPremiumModel,
   modelLabel,
   type AgentMode,
+  type ModelAvailability,
   type ModelFamily,
 } from "@/lib/coding-agent/models";
 import { cn } from "@/lib/utils";
@@ -20,7 +22,8 @@ import { Modal } from "./primitives";
 // ("Auto" until you pick one) and how to work (Build straight away, or Plan
 // first). Each opens a sheet with one row per option and a tick on the
 // current one. Qwen is free; every other model carries a crown that opens the
-// upgrade sheet until the account has Pro or launch credit.
+// upgrade sheet until the account has Pro or launch credit. A model this
+// deployment has no key for is listed but cannot be picked.
 
 // Bundled SVG text from Lobe Icons (src/assets/model-logos), not user input.
 const LOGOS: Record<ModelFamily, string> = {
@@ -31,9 +34,21 @@ const LOGOS: Record<ModelFamily, string> = {
 };
 
 /** A model's own logo, or the Auto mark. */
-export function ModelLogo({ id, className }: { id: string; className?: string }) {
-  // Auto is Qwen on Fortytwo, so it wears Qwen's mark.
-  const family = id === AUTO_MODEL ? "qwen" : AGENT_MODELS.find((m) => m.id === id)?.family;
+export function ModelLogo({
+  id,
+  className,
+  auto,
+}: {
+  id: string;
+  className?: string;
+  /** The model Auto runs on this deployment, when the server has said. */
+  auto?: string;
+}) {
+  // Auto wears the mark of the model it runs (Qwen until the server says).
+  const family =
+    id === AUTO_MODEL
+      ? (findModel(auto)?.family ?? "qwen")
+      : AGENT_MODELS.find((m) => m.id === id)?.family;
   if (!family) return <Hexagon className={cn("shrink-0 text-muted-foreground", className)} />;
   return (
     <span
@@ -87,6 +102,7 @@ export function ModelSheet({
   onClose,
   unlocked,
   onUpgrade,
+  availability,
 }: {
   value: string;
   onChange: (id: string) => void;
@@ -94,13 +110,30 @@ export function ModelSheet({
   /** The account has Pro or launch credit left. */
   unlocked: boolean;
   onUpgrade: () => void;
+  /** What this deployment can run (unknown until the plan has loaded). */
+  availability?: ModelAvailability;
 }) {
+  const unavailable = new Set(availability?.unavailable ?? []);
+  const autoLabel = findModel(availability?.auto)?.label ?? "Qwen 3.8 27B";
   const [more, setMore] = useState(AGENT_MODELS.some((m) => m.more && m.id === value));
   const pick = (id: string) => {
     onChange(id);
     onClose();
   };
   const row = (id: string, label: string, nested?: boolean) => {
+    if (unavailable.has(id)) {
+      return (
+        <div
+          key={id}
+          className={cn("flex items-center gap-3.5 rounded-xl px-2 py-2.5", nested ? "pl-6" : "")}
+          title={`${label} is not set up on this site`}
+        >
+          <ModelLogo id={id} className="h-5 w-5 opacity-40" />
+          <span className="min-w-0 flex-1 text-[15.5px] text-muted-foreground">{label}</span>
+          <span className="text-[12px] text-meta">Not set up</span>
+        </div>
+      );
+    }
     const locked = isPremiumModel(id) && !unlocked;
     return (
       <div
@@ -114,7 +147,11 @@ export function ModelSheet({
           onClick={() => (locked ? onUpgrade() : pick(id))}
           className="flex min-w-0 flex-1 items-center gap-3.5 px-2 py-2.5 text-left"
         >
-          <ModelLogo id={id} className={cn("h-5 w-5", locked && "opacity-50")} />
+          <ModelLogo
+            id={id}
+            auto={availability?.auto}
+            className={cn("h-5 w-5", locked && "opacity-50")}
+          />
           <span
             className={cn(
               "min-w-0 flex-1 text-[15.5px]",
@@ -154,7 +191,7 @@ export function ModelSheet({
         </button>
         {more && AGENT_MODELS.filter((m) => m.more).map((m) => row(m.id, m.label, true))}
         <p className="mt-3 px-2 text-[11.5px] leading-5 text-meta">
-          Auto runs Qwen 3.8 27B, free up to a daily allowance. The others are paid from credit or
+          Auto runs {autoLabel}, free up to a daily allowance. The others are paid from credit or
           included with Pro: tap the crown.
         </p>
       </div>
@@ -167,10 +204,13 @@ export function ModelButton({
   value,
   onClick,
   compact,
+  auto,
 }: {
   value: string;
   onClick: () => void;
   compact?: boolean;
+  /** The model Auto runs on this deployment, when the server has said. */
+  auto?: string;
 }) {
   return (
     <button
@@ -182,7 +222,7 @@ export function ModelButton({
         compact ? "text-[12.5px]" : "text-[13px]",
       )}
     >
-      <ModelLogo id={value} className="h-3.5 w-3.5" />
+      <ModelLogo id={value} auto={auto} className="h-3.5 w-3.5" />
       {modelLabel(value)}
       <ChevronDown className="h-3.5 w-3.5 opacity-70" />
     </button>

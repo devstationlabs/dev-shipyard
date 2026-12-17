@@ -123,6 +123,9 @@ export function shotCommand(argsFile: string, scriptFile: string): string {
     'TOOLS="$HOME/.devstation-tools"',
     'export NODE_PATH="$TOOLS/node_modules${NODE_PATH:+:$NODE_PATH}"',
     `if ! node -e "require('playwright')" >/dev/null 2>&1; then mkdir -p "$TOOLS" && npm install --prefix "$TOOLS" --no-audit --no-fund --loglevel=error playwright@${v} >/dev/null 2>&1 || { echo "@@SHOT@@{\\"fatal\\":\\"Playwright could not be installed (npm install failed).\\"}"; exit 1; }; fi`,
+    // Playwright has no Ubuntu 26.04 build yet (Vercel's sandbox image); its
+    // 24.04 build runs there.
+    `grep -q 'VERSION_ID="26' /etc/os-release 2>/dev/null && export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64`,
     `if [ ! -f "$TOOLS/.chromium-${v}" ]; then (npx --prefix "$TOOLS" playwright install --with-deps chromium >/dev/null 2>&1 || npx --prefix "$TOOLS" playwright install chromium >/dev/null 2>&1) && touch "$TOOLS/.chromium-${v}"; fi`,
     `node ${JSON.stringify(scriptFile)} ${JSON.stringify(argsFile)}`,
   ].join("\n");

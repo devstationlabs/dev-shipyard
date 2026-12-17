@@ -38,4 +38,21 @@ where each project's agent runs; it is billed to that Vercel team.
 Check: `/agent` lists the templates, and starting a project opens a
 workspace.
 
+### Foundry and Chromium ready in every workspace
+
+Vercel's sandbox image has no Foundry and no browser. Without a base snapshot,
+each new project installs them the first time it needs them, which takes
+minutes. To have them ready from the start, run this once with the three
+`SANDBOX_VERCEL_*` values above set in your shell:
+
+```sh
+bun run sandbox:base
+```
+
+It installs Foundry and Chromium in a sandbox, checks both work, saves it as a
+snapshot that does not expire, and prints a line like
+`SANDBOX_BASE_SNAPSHOT=snap_…`. Add that variable on Netlify and redeploy. New
+projects then start from it. Run it again only when Foundry or Playwright is
+updated.
+
 Full details: [ROOTS.md](./ROOTS.md).

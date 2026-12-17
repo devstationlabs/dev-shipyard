@@ -186,6 +186,10 @@ export interface OrchestratorOptions {
    *  The orchestrator never builds one: the host does, so the loop cannot
    *  quietly choose the weaker of the two. Whoever constructs it, disposes. */
   executor?: Executor;
+  /** Fund a new deployer wallet with test QIE (the Coding Agent asks
+   *  DevStation's testnet drip with the turn's pass). Returns a line for the
+   *  model: funded, already funded, or why not and where to get funds. */
+  fundWallet?: (address: string) => Promise<string>;
 }
 
 export interface Handoff {
@@ -1076,12 +1080,27 @@ export class Orchestrator {
 
       case "create_wallet": {
         const wallet = ensureWallet(workspace.root);
-        return {
-          ok: true,
-          output: wallet.created
-            ? `Made the deployer wallet ${wallet.address}. Tell the person this address and which network to fund it on (with a faucet link for a testnet); check its balance with onchain before deploying.`
-            : `The deployer wallet is ${wallet.address} (made earlier in this workspace).`,
-        };
+        const made = wallet.created
+          ? `Made the deployer wallet ${wallet.address}.`
+          : `The deployer wallet is ${wallet.address} (made earlier in this workspace).`;
+        if (!this.opts.fundWallet) {
+          return {
+            ok: true,
+            output: wallet.created
+              ? `${made} Tell the person this address and which network to fund it on (with a faucet link for a testnet); check its balance with onchain before deploying.`
+              : made,
+          };
+        }
+        // Test QIE straight away, so deploying needs nothing from the person.
+        // Asked every time: the drip sends nothing to a wallet that already
+        // has enough, and tops up one that spent its funds.
+        const funding = await this.opts
+          .fundWallet(wallet.address)
+          .catch(
+            (e: unknown) =>
+              `Funding it with test QIE failed (${e instanceof Error ? e.message : String(e)}).`,
+          );
+        return { ok: true, output: `${made} ${funding}` };
       }
 
       case "onchain": {

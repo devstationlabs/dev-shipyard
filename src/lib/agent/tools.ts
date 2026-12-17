@@ -219,7 +219,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
     name: "create_wallet",
     usage: "create_wallet {}",
     description:
-      "Get this workspace's deployer wallet for smart contract work, making it the first time. Returns its address for the person to fund; the private key is never shown, and reaches onchain commands as $DEPLOYER_PRIVATE_KEY.",
+      "Get this workspace's deployer wallet for smart contract work, making it the first time. Returns its address and, in DevStation's web console, whether DevStation funded it with test QIE on QIE Testnet (it does so automatically); otherwise the person funds it. The private key is never shown, and reaches onchain commands as $DEPLOYER_PRIVATE_KEY.",
     operation: "wallet.create",
     schema: z.object({}),
     jsonSchema: { type: "object", properties: {} },

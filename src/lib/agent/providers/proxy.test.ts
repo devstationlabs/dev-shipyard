@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { fitBody, ProxyProvider } from "./proxy";
+import { fitBody, fundDeployer, ProxyProvider } from "./proxy";
 import type { ProviderResult } from "./types";
 
 const result: ProviderResult = {
@@ -206,5 +206,60 @@ describe("the proxy provider through the relay", () => {
         messages: [],
       }),
     ).rejects.toThrow("The model call failed.");
+  });
+});
+
+describe("funding the deployer wallet", () => {
+  const target = { url: "https://site.test/api/agent/model", token: "pass-1" };
+  const answering = (status: number, body: unknown, seen: Request[] = []) =>
+    (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(new Request(input, init));
+      return new Response(JSON.stringify(body), { status });
+    }) as typeof fetch;
+
+  it("asks the site with the turn's pass and says the funds arrived", async () => {
+    const seen: Request[] = [];
+    const line = await fundDeployer(
+      target,
+      "0x00000000000000000000000000000000000000aa",
+      answering(
+        200,
+        {
+          ok: true,
+          funded: true,
+          confirmed: true,
+          amountQie: 2,
+          explorer: "https://testnet.qie.digital/tx/0x1",
+        },
+        seen,
+      ),
+    );
+    expect(seen[0].url).toBe("https://site.test/api/agent/fund");
+    expect(seen[0].headers.get("authorization")).toBe("Bearer pass-1");
+    expect(await seen[0].json()).toEqual({ address: "0x00000000000000000000000000000000000000aa" });
+    expect(line).toContain("sent it 2 test QIE");
+    expect(line).toContain("nothing for the person to fund");
+  });
+
+  it("says when the wallet already had enough", async () => {
+    const line = await fundDeployer(target, "0xaa", answering(200, { ok: true, funded: false }));
+    expect(line).toContain("already holds enough");
+  });
+
+  it("passes the site's reason on, and tells the agent to ask the person", async () => {
+    const line = await fundDeployer(
+      target,
+      "0xaa",
+      answering(429, { ok: false, message: "This wallet already received test QIE today." }),
+    );
+    expect(line).toContain("already received test QIE today");
+    expect(line).toContain("Tell the person");
+  });
+
+  it("survives the site being unreachable", async () => {
+    const line = await fundDeployer(target, "0xaa", (async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch);
+    expect(line).toContain("could not be funded automatically (offline)");
   });
 });

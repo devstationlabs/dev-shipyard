@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   ownerOfSandbox,
   routeOf,
+  baseSource,
   sandboxCredentials,
   sandboxHostEnabled,
   sandboxShared,
@@ -169,5 +170,17 @@ describe("sandboxShared", () => {
     expect(sandboxShared(undefined)).toBe(false);
     expect(sandboxShared({ app: "devstation", owner: `0x${"a".repeat(40)}` })).toBe(false);
     expect(sandboxShared({ app: "devstation", shared: "1" })).toBe(true);
+  });
+});
+
+describe("baseSource", () => {
+  it("starts new workspaces from the base snapshot when one is set", () => {
+    expect(baseSource({ SANDBOX_BASE_SNAPSHOT: " snap_abc " })).toEqual({
+      source: { type: "snapshot", snapshotId: "snap_abc" },
+    });
+  });
+  it("uses Vercel's own image when none is set", () => {
+    expect(baseSource({})).toEqual({});
+    expect(baseSource({ SANDBOX_BASE_SNAPSHOT: "  " })).toEqual({});
   });
 });
