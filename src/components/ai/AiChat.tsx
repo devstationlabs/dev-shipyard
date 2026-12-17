@@ -262,7 +262,7 @@ export function AiChat({ contextLabel, getContext, onUseCode, className, placeho
             ) : (
               <div className="rounded border border-warning/40 bg-warning/10 p-2.5 text-warning">
                 AI is not configured on this deployment. The operator needs to set FORTYTWO_API_KEY
-                on the server.
+                or ANTHROPIC_API_KEY on the server.
               </div>
             )}
           </div>
@@ -417,13 +417,14 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       <div className="rounded border border-primary/30 bg-primary/5 p-2.5 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
         {available ? (
           <>
-            Requests go through this app&apos;s <span className="text-primary">server</span> to Qwen
-            on the Fortytwo network. No key is needed, and none is sent to your browser.
+            Requests go through this app&apos;s <span className="text-primary">server</span> to the
+            AI model (Claude or Qwen). No key is needed, and none is sent to your browser.
           </>
         ) : (
           <>
             AI is not configured on this deployment yet. The operator needs to set{" "}
-            <span className="text-primary">FORTYTWO_API_KEY</span> on the server.
+            <span className="text-primary">FORTYTWO_API_KEY</span> or{" "}
+            <span className="text-primary">ANTHROPIC_API_KEY</span> on the server.
           </>
         )}
       </div>

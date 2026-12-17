@@ -7,9 +7,17 @@ with a `VITE_` prefix), then redeploy.
 
 ## Code with AI
 
-| Variable           | Where it comes from                                         |
-| ------------------ | ----------------------------------------------------------- |
-| `FORTYTWO_API_KEY` | A Fortytwo account (fortytwo.network): create an API key.   |
+One of the two providers is enough:
+
+| Variable            | Where it comes from                                                     |
+| ------------------- | ----------------------------------------------------------------------- |
+| `FORTYTWO_API_KEY`  | A Fortytwo account (fortytwo.network): create an API key. Runs Qwen.    |
+| `ANTHROPIC_API_KEY` | An Anthropic account (platform.claude.com): create an API key. Runs Claude. |
+
+With only one key set, that provider is used. With both, Fortytwo is used
+unless `AI_PROVIDER=anthropic`. Optional: `AI_ANTHROPIC_MODEL` (default
+`claude-opus-5-5`) and `AI_ANTHROPIC_EFFORT` (default `low`, for quick
+replies). The Coding Agent's "Auto" model follows the same choice.
 
 Check: `/api/status` shows AI as configured, and Code with AI answers.
 

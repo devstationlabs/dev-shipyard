@@ -28,12 +28,19 @@ describe("providerForModel", () => {
     expect("problem" in none && none.problem).toContain("Fortytwo key is not set");
   });
 
-  it("makes Auto Qwen on Fortytwo, and never falls back to another provider", () => {
+  it("makes Auto the operator's built-in model, and never falls back to OpenRouter", () => {
     const withKey = providerForModel("auto", { FORTYTWO_API_KEY: "f", ANTHROPIC_API_KEY: "a" });
     expect("provider" in withKey && withKey.provider.name).toBe("fortytwo");
-    const without = providerForModel("auto", { ANTHROPIC_API_KEY: "a", OPENROUTER_API_KEY: "o" });
-    expect("problem" in without && without.problem).toContain("Fortytwo key");
-    expect("problem" in providerForModel(undefined, { OPENROUTER_API_KEY: "o" })).toBe(true);
+    const claude = providerForModel("auto", { ANTHROPIC_API_KEY: "a", OPENROUTER_API_KEY: "o" });
+    expect("provider" in claude && claude.provider.name).toBe("anthropic");
+    const chosen = providerForModel("auto", {
+      AI_PROVIDER: "anthropic",
+      FORTYTWO_API_KEY: "f",
+      ANTHROPIC_API_KEY: "a",
+    });
+    expect("provider" in chosen && chosen.provider.name).toBe("anthropic");
+    const none = providerForModel(undefined, { OPENROUTER_API_KEY: "o" });
+    expect("problem" in none && none.problem).toContain("Fortytwo key");
   });
 
   it("refuses a model that is not on offer, and uses the default for Auto", () => {
