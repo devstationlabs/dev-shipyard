@@ -17,6 +17,8 @@ import { fetchWithGrant } from "@/lib/agent-access/grant";
 import { useAuth } from "@/hooks/useAuth";
 import { useProjects } from "@/lib/coding-agent/projects";
 import { cn } from "@/lib/utils";
+import { APPS_DOMAIN } from "@/lib/site-hosts";
+import { shortSlug } from "@/lib/coding-agent/short-slug";
 
 // Publishing, as a page: put a project's build live at
 // <name>.devstation.online, publish it again after changes, point a domain of
@@ -82,16 +84,10 @@ function CopyText({ text }: { text: string }) {
   );
 }
 
-function slugify(name: string): string {
-  const s = name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/g, "");
-  return s.length >= 3 ? s : `${s || "my"}-app`;
+/** A name the page was handed (the agent's choice), if it is a usable one. */
+function givenSlug(value: string | null): string | null {
+  const s = (value ?? "").toLowerCase();
+  return /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(s) ? s : null;
 }
 
 async function api<T>(
@@ -292,7 +288,7 @@ function PublishPage() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [site, setSite] = useState<SiteView | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [sitesDomain, setSitesDomain] = useState("devstation.online");
+  const [sitesDomain, setSitesDomain] = useState(APPS_DOMAIN);
   const [customDomains, setCustomDomains] = useState(false);
   const [slug, setSlug] = useState("");
   const [slugState, setSlugState] = useState<{ ok: boolean; message: string | null } | null>(null);
@@ -304,6 +300,8 @@ function PublishPage() {
   const [confirmDown, setConfirmDown] = useState(false);
   /** For a first publish: list it on the showcase too. */
   const [listIt, setListIt] = useState(true);
+  /** Publish without a click: the person asked the agent to publish it. */
+  const [autoPublish, setAutoPublish] = useState(false);
   const live = useReach(site?.id ?? null, "site", !!site);
   const domainLive = useReach(
     site?.id ?? null,
@@ -314,7 +312,13 @@ function PublishPage() {
   useEffect(() => {
     useAuth.getState().init();
     void useProjects.getState().hydrate();
-    setProjectId(new URLSearchParams(window.location.search).get("project"));
+    const q = new URLSearchParams(window.location.search);
+    setProjectId(q.get("project"));
+    // From the agent: the name it chose, and whether the person asked it to
+    // publish (then this page publishes by itself, once).
+    const named = givenSlug(q.get("slug"));
+    if (named) setSlug(named);
+    setAutoPublish(q.get("auto") === "1");
   }, []);
   const project = projects.find((p) => p.id === projectId) ?? null;
   const workspace = project?.workspaceId ?? null;
@@ -335,7 +339,7 @@ function PublishPage() {
     if (ready && signedIn && workspace) void load();
   }, [ready, signedIn, workspace, load]);
   useEffect(() => {
-    if (project && !slug) setSlug(slugify(project.name));
+    if (project && !slug) setSlug(shortSlug(project.name));
   }, [project, slug]);
 
   // Is the name free? Checked a moment after typing stops.
@@ -396,6 +400,18 @@ function PublishPage() {
       toast.error(`Published, but ${reach.host} cannot be opened yet.`);
     }
   };
+
+  // Asked to publish: go ahead as soon as the page knows enough. A first
+  // publish waits for the name check (a taken name leaves the page as it is,
+  // to choose another); an app already live is published again.
+  useEffect(() => {
+    if (!autoPublish || !loaded || busy || !project || !workspace) return;
+    if (!site && !slugState) return;
+    setAutoPublish(false);
+    if (site || slugState?.ok) void publish();
+    else toast.message("That name is taken. Choose another and publish.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPublish, loaded, busy, project, workspace, site, slugState]);
 
   const checkDomain = async (say = true, auto = false) => {
     if (!site) return;

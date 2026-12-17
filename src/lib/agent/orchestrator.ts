@@ -277,6 +277,14 @@ export function zodToJsonSchema(def: ToolDefinition): Record<string, unknown> {
   return { type: "object", properties, required };
 }
 
+/** What create_wallet tells the agent for QIE Mainnet, where DevStation sends nothing. */
+export const MAINNET_FUNDING = [
+  "This is QIE Mainnet, so DevStation does not fund it: deploying costs a little real QIE, which the person provides.",
+  "Tell them in plain words, as numbered steps: get QIE in the QIE Wallet app or buy it on an exchange that lists QIE; send a small amount (1 QIE is plenty for a simple contract) to this address on QIE Mainnet; then tell you when it is sent.",
+  "Give the address on its own line so it is easy to copy. Do not offer QIE Testnet, test QIE or a faucet instead: they asked for mainnet.",
+  "When they say it is sent, check with onchain (cast balance $DEPLOYER_ADDRESS --rpc-url https://rpc5mainnet.qie.digital) and deploy with --rpc-url https://rpc5mainnet.qie.digital (chain id 1990). Explorer: https://mainnet.qie.digital.",
+].join(" ");
+
 export class Orchestrator {
   private readonly opts: Required<Pick<OrchestratorOptions, "autonomy" | "maxSteps" | "maxMs">> &
     OrchestratorOptions;
@@ -1083,6 +1091,11 @@ export class Orchestrator {
         const made = wallet.created
           ? `Made the deployer wallet ${wallet.address}.`
           : `The deployer wallet is ${wallet.address} (made earlier in this workspace).`;
+        if (args.network === "mainnet") {
+          // Real QIE costs money, so DevStation never sends it. The person
+          // buys it; the agent explains how in plain words and waits.
+          return { ok: true, output: `${made} ${MAINNET_FUNDING}` };
+        }
         if (!this.opts.fundWallet) {
           return {
             ok: true,

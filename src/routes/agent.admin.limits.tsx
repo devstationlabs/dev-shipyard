@@ -345,12 +345,12 @@ function SettingsCard({
           hint="How many runs an account may start in a day."
         />
         <Field
-          label="Free Qwen a day"
+          label="Free Auto a day"
           prefix="$"
           value={free}
           onChange={setFree}
           invalid={bad.free}
-          hint="Qwen use that costs the account nothing each day. 0: every run is paid from credit, so the launch credit is what they get."
+          hint="Use of Auto (and Qwen) that costs the account nothing each day; it is paid from this site's own AI account. 0: every run is paid from credit, so the launch credit is what they get."
         />
       </div>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
@@ -663,7 +663,7 @@ function EditAccount({
               fallback={d(settings.runsPerDay, "count")}
             />
             <LimitRow
-              label="Free Qwen a day"
+              label="Free Auto a day"
               mode={freeMode}
               setMode={setFreeMode}
               value={free}

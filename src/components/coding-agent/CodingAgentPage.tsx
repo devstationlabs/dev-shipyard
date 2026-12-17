@@ -160,6 +160,26 @@ function projectInAddress(): string | null {
   return id && useProjects.getState().projects.some((p) => p.id === id) ? id : null;
 }
 
+/** The publish page for a project, with the agent's chosen name. */
+function publishPath(projectId: string, slug?: string, auto = false): string {
+  const q = new URLSearchParams({ project: projectId });
+  if (slug) q.set("slug", slug);
+  if (auto) q.set("auto", "1");
+  return `/publish?${q.toString()}`;
+}
+
+/** Did the person ask, in their recent messages, for the app to go live? */
+function askedToPublish(turns: { role: string; text: string }[]): boolean {
+  return turns
+    .filter((t) => t.role === "user")
+    .slice(-6)
+    .some((t) =>
+      /\b(publish|go live|goes live|put (it |this )?(live|online)|make it live|host (it|this))\b/i.test(
+        t.text,
+      ),
+    );
+}
+
 interface Handoff {
   tool: string;
   args: Record<string, unknown>;
@@ -316,6 +336,7 @@ export function CodingAgentPage() {
   const [repoInput, setRepoInput] = useState("");
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [handoffs, setHandoffs] = useState<Handoff[]>([]);
+  const [autoPublish, setAutoPublish] = useState<{ projectId: string; slug: string } | null>(null);
   const [dialog, setDialog] = useState<null | "push" | "pr" | "builders" | "publish">(null);
   const [prepareNote, setPrepareNote] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(true);
@@ -720,7 +741,16 @@ export function CodingAgentPage() {
           workspaceTurns: finished,
           turns,
         });
-        if (isOpen() && next.phase !== "running") setHandoffs(next.handoffs ?? []);
+        if (isOpen() && next.phase !== "running") {
+          const handed = next.handoffs ?? [];
+          setHandoffs(handed);
+          // The person asked for it to be published: open publishing with the
+          // agent's chosen name, and it publishes by itself (once per turn).
+          const pub = handed.find((h) => h.tool === "publish_app");
+          if (pub && next.phase === "idle" && askedToPublish(turns)) {
+            setAutoPublish({ projectId, slug: String(pub.args.slug ?? "") });
+          }
+        }
       } finally {
         absorbing.current.delete(key);
         setAbsorbingTurn(false);
@@ -1118,13 +1148,18 @@ export function CodingAgentPage() {
     [dist, files, localPlan],
   );
 
-  // Publish opens the publish page: DevStation hosting (<name>.devstation.online,
+  // Publish opens the publish page: DevStation hosting (<name>.<apps domain>,
   // with a domain of one's own), or the agent deploying to the person's own
   // hosting (deployToOwnHosting, "Ask the agent" there).
-  const openPublish = () => {
+  const openPublish = (slug?: string, auto = false) => {
     if (!project) return;
-    goTo(`/publish?project=${encodeURIComponent(project.id)}`);
+    goTo(publishPath(project.id, slug, auto));
   };
+  useEffect(() => {
+    if (!autoPublish) return;
+    setAutoPublish(null);
+    goTo(publishPath(autoPublish.projectId, autoPublish.slug, true));
+  }, [autoPublish, goTo]);
 
   // The person's own hosting, connected in Connected accounts: the agent
   // builds, deploys with that account, checks the live address with a
@@ -1688,7 +1723,7 @@ export function CodingAgentPage() {
                     <button
                       onClick={() =>
                         h.tool === "publish_app"
-                          ? openPublish()
+                          ? openPublish(String(h.args.slug ?? ""))
                           : void openDialog(h.tool === "push_to_github" ? "push" : "pr")
                       }
                       className="rounded-lg bg-primary px-3.5 py-1.5 text-[12.5px] font-medium text-primary-foreground hover:bg-primary-hover"
@@ -1997,7 +2032,7 @@ export function CodingAgentPage() {
       onShare={() => (user ? setDialog("builders") : setSheet("auth"))}
       onPush={() => void openDialog("push")}
       onPullRequest={() => void openDialog("pr")}
-      onPublish={openPublish}
+      onPublish={() => openPublish()}
       onDownload={() => void downloadZip(files, `${slugOf(project.name)}.zip`)}
       onRemix={remix}
       onRename={() => setRenaming(project.name)}
@@ -2073,7 +2108,7 @@ export function CodingAgentPage() {
       sidebarShown={menu?.visible ?? false}
       onMore={() => setSheet("more")}
       onShare={() => (user ? setDialog("builders") : setSheet("auth"))}
-      onPublish={openPublish}
+      onPublish={() => openPublish()}
     />
   );
 

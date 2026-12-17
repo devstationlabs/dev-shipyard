@@ -11,7 +11,17 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "..");
 const out = join(root, "src/lib/orchestrator/agent-server.gen.mjs");
 
+// The domains the site was built for (src/lib/site-hosts.ts reads them from
+// import.meta.env), baked in the same way Vite does for the website. Without
+// this the agent fell back to devstation.online and told people their app was
+// live at an address on the old domain.
+const viteDomains = ["VITE_ROOT_DOMAIN", "VITE_PUBLIC_DOMAIN", "VITE_APPS_DOMAIN"];
+const define = Object.fromEntries(
+  viteDomains.map((name) => [`import.meta.env.${name}`, JSON.stringify(process.env[name] ?? "")]),
+);
+
 const result = await Bun.build({
+  define,
   entrypoints: [join(root, "services/runner/src/server.ts")],
   // The server uses bun:sqlite, so it runs on Bun inside the sandbox.
   target: "bun",

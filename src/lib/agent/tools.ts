@@ -217,12 +217,21 @@ export const TOOLS: Record<string, ToolDefinition> = {
   },
   create_wallet: {
     name: "create_wallet",
-    usage: "create_wallet {}",
+    usage: 'create_wallet {"network?"}',
     description:
-      "Get this workspace's deployer wallet for smart contract work, making it the first time. Returns its address and, in DevStation's web console, whether DevStation funded it with test QIE on QIE Testnet (it does so automatically); otherwise the person funds it. The private key is never shown, and reaches onchain commands as $DEPLOYER_PRIVATE_KEY.",
+      'Get this workspace\'s deployer wallet for smart contract work, making it the first time. Returns its address and, in DevStation\'s web console, whether DevStation funded it with test QIE on QIE Testnet (it does so automatically); otherwise the person funds it. Pass {"network": "mainnet"} when the person asked for QIE Mainnet: nothing is sent, and the result says how the person gets real QIE. The private key is never shown, and reaches onchain commands as $DEPLOYER_PRIVATE_KEY.',
     operation: "wallet.create",
-    schema: z.object({}),
-    jsonSchema: { type: "object", properties: {} },
+    schema: z.object({ network: z.enum(["testnet", "mainnet"]).optional() }),
+    jsonSchema: {
+      type: "object",
+      properties: {
+        network: {
+          type: "string",
+          enum: ["testnet", "mainnet"],
+          description: "The QIE network the contract goes to. Testnet when not given.",
+        },
+      },
+    },
     resourcesFrom: () => ["deployer wallet"],
     returnsUntrustedContent: false,
   },
