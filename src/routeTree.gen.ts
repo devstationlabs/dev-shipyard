@@ -120,6 +120,7 @@ import { Route as ApiAgentBillingRouteImport } from './routes/api.agent.billing'
 import { Route as ApiAgentConnectorsRouteImport } from './routes/api.agent.connectors'
 import { Route as ApiAgentCreditsRouteImport } from './routes/api.agent.credits'
 import { Route as ApiAgentFeedbackRouteImport } from './routes/api.agent.feedback'
+import { Route as ApiAgentFundRouteImport } from './routes/api.agent.fund'
 import { Route as ApiAgentHealthRouteImport } from './routes/api.agent.health'
 import { Route as ApiAgentMetricsRouteImport } from './routes/api.agent.metrics'
 import { Route as ApiAgentModelRouteImport } from './routes/api.agent.model'
@@ -744,6 +745,11 @@ const ApiAgentFeedbackRoute = ApiAgentFeedbackRouteImport.update({
   path: '/api/agent/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentFundRoute = ApiAgentFundRouteImport.update({
+  id: '/api/agent/fund',
+  path: '/api/agent/fund',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentHealthRoute = ApiAgentHealthRouteImport.update({
   id: '/api/agent/health',
   path: '/api/agent/health',
@@ -1210,6 +1216,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/connectors': typeof ApiAgentConnectorsRoute
   '/api/agent/credits': typeof ApiAgentCreditsRoute
   '/api/agent/feedback': typeof ApiAgentFeedbackRoute
+  '/api/agent/fund': typeof ApiAgentFundRoute
   '/api/agent/health': typeof ApiAgentHealthRoute
   '/api/agent/metrics': typeof ApiAgentMetricsRoute
   '/api/agent/model': typeof ApiAgentModelRouteWithChildren
@@ -1386,6 +1393,7 @@ export interface FileRoutesByTo {
   '/api/agent/connectors': typeof ApiAgentConnectorsRoute
   '/api/agent/credits': typeof ApiAgentCreditsRoute
   '/api/agent/feedback': typeof ApiAgentFeedbackRoute
+  '/api/agent/fund': typeof ApiAgentFundRoute
   '/api/agent/health': typeof ApiAgentHealthRoute
   '/api/agent/metrics': typeof ApiAgentMetricsRoute
   '/api/agent/model': typeof ApiAgentModelRouteWithChildren
@@ -1568,6 +1576,7 @@ export interface FileRoutesById {
   '/api/agent/connectors': typeof ApiAgentConnectorsRoute
   '/api/agent/credits': typeof ApiAgentCreditsRoute
   '/api/agent/feedback': typeof ApiAgentFeedbackRoute
+  '/api/agent/fund': typeof ApiAgentFundRoute
   '/api/agent/health': typeof ApiAgentHealthRoute
   '/api/agent/metrics': typeof ApiAgentMetricsRoute
   '/api/agent/model': typeof ApiAgentModelRouteWithChildren
@@ -1751,6 +1760,7 @@ export interface FileRouteTypes {
     | '/api/agent/connectors'
     | '/api/agent/credits'
     | '/api/agent/feedback'
+    | '/api/agent/fund'
     | '/api/agent/health'
     | '/api/agent/metrics'
     | '/api/agent/model'
@@ -1927,6 +1937,7 @@ export interface FileRouteTypes {
     | '/api/agent/connectors'
     | '/api/agent/credits'
     | '/api/agent/feedback'
+    | '/api/agent/fund'
     | '/api/agent/health'
     | '/api/agent/metrics'
     | '/api/agent/model'
@@ -2108,6 +2119,7 @@ export interface FileRouteTypes {
     | '/api/agent/connectors'
     | '/api/agent/credits'
     | '/api/agent/feedback'
+    | '/api/agent/fund'
     | '/api/agent/health'
     | '/api/agent/metrics'
     | '/api/agent/model'
@@ -2253,6 +2265,7 @@ export interface RootRouteChildren {
   ApiAgentConnectorsRoute: typeof ApiAgentConnectorsRoute
   ApiAgentCreditsRoute: typeof ApiAgentCreditsRoute
   ApiAgentFeedbackRoute: typeof ApiAgentFeedbackRoute
+  ApiAgentFundRoute: typeof ApiAgentFundRoute
   ApiAgentHealthRoute: typeof ApiAgentHealthRoute
   ApiAgentMetricsRoute: typeof ApiAgentMetricsRoute
   ApiAgentModelRoute: typeof ApiAgentModelRouteWithChildren
@@ -3063,6 +3076,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentFeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/fund': {
+      id: '/api/agent/fund'
+      path: '/api/agent/fund'
+      fullPath: '/api/agent/fund'
+      preLoaderRoute: typeof ApiAgentFundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/health': {
       id: '/api/agent/health'
       path: '/api/agent/health'
@@ -3847,6 +3867,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentConnectorsRoute: ApiAgentConnectorsRoute,
   ApiAgentCreditsRoute: ApiAgentCreditsRoute,
   ApiAgentFeedbackRoute: ApiAgentFeedbackRoute,
+  ApiAgentFundRoute: ApiAgentFundRoute,
   ApiAgentHealthRoute: ApiAgentHealthRoute,
   ApiAgentMetricsRoute: ApiAgentMetricsRoute,
   ApiAgentModelRoute: ApiAgentModelRouteWithChildren,

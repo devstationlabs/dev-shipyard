@@ -100,7 +100,7 @@ import { startProjectSync } from "@/lib/coding-agent/project-sync";
 import { getPreference, setPreference } from "@/lib/consent";
 import {
   AUTO_MODEL,
-  DEFAULT_MODEL,
+  PICKER_DEFAULT,
   MODEL_IDS,
   isPremiumModel,
   type AgentMode,
@@ -335,7 +335,7 @@ export function CodingAgentPage() {
   >(null);
   // The model and mode for the next message. Remembered only with consent
   // to preference storage (lib/consent.ts).
-  const [model, setModelState] = useState<string>(DEFAULT_MODEL);
+  const [model, setModelState] = useState<string>(PICKER_DEFAULT);
   const [mode, setModeState] = useState<AgentMode>("build");
   // The account's plan and launch credit, which decide the premium models.
   const [access, setAccess] = useState<Access | null>(null);
@@ -365,11 +365,14 @@ export function CodingAgentPage() {
     if (m && (m === AUTO_MODEL || MODEL_IDS.includes(m))) setModelState(m);
     if (getPreference(MODE_PREF) === "plan") setModeState("plan");
   }, []);
-  // A premium model remembered from before, now locked for this account
-  // (credit used up, Pro ended): back to the free default, rather than looking
-  // chosen and failing at send.
+  // A model remembered from before that cannot run now: a premium one locked
+  // for this account (credit used up, Pro ended), or one this deployment has
+  // no key for. Back to Auto, rather than looking chosen and failing at send.
   useEffect(() => {
-    if (access && isPremiumModel(model) && !access.premium) setModelState(DEFAULT_MODEL);
+    if (!access) return;
+    const locked = isPremiumModel(model) && !access.premium;
+    const missing = access.models?.unavailable.includes(model) ?? false;
+    if (locked || missing) setModelState(PICKER_DEFAULT);
   }, [access, model]);
 
   const setModel = (m: string) => {
@@ -1274,6 +1277,7 @@ export function CodingAgentPage() {
           onClose={() => setSheet(null)}
           unlocked={!!access?.premium}
           onUpgrade={() => goTo("/credits")}
+          availability={access?.models}
         />
       )}
       {sheet === "mode" && (
@@ -1429,7 +1433,11 @@ export function CodingAgentPage() {
                           </>
                         )}
                       </Dropdown>
-                      <ModelButton value={model} onClick={() => setSheet("model")} />
+                      <ModelButton
+                        value={model}
+                        auto={access?.models?.auto}
+                        onClick={() => setSheet("model")}
+                      />
                       {starter.kind !== "blank" && (
                         <ToolChip
                           icon={startIcon}
@@ -1770,7 +1778,12 @@ export function CodingAgentPage() {
             tools={
               <>
                 <ModeButton compact value={mode} onClick={() => setSheet("mode")} />
-                <ModelButton compact value={model} onClick={() => setSheet("model")} />
+                <ModelButton
+                  compact
+                  value={model}
+                  auto={access?.models?.auto}
+                  onClick={() => setSheet("model")}
+                />
               </>
             }
             plus={

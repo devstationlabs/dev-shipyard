@@ -142,6 +142,16 @@ export function sandboxCredentials(
   return token && teamId && projectId ? { token, teamId, projectId } : {};
 }
 
+/** Where a new workspace starts: the base snapshot from `bun run sandbox:base`
+ *  when the site has one, so a first contract or screenshot does not spend
+ *  minutes installing Foundry and Chromium; otherwise Vercel's own image. */
+export function baseSource(
+  env: NodeJS.ProcessEnv = process.env,
+): { source: { type: "snapshot"; snapshotId: string } } | Record<string, never> {
+  const snapshotId = env.SANDBOX_BASE_SNAPSHOT?.trim();
+  return snapshotId ? { source: { type: "snapshot", snapshotId } } : {};
+}
+
 /** Only the latest snapshot of a project is kept, for 60 days: storage stays
  *  bounded and an abandoned project expires (api/cron/sandboxes deletes it). */
 const RETENTION = { count: 1, expiration: SNAPSHOT_MS, deleteEvicted: true };
@@ -442,6 +452,8 @@ export async function sandboxRunner(
         // says about ownership is not evidence (see ownerOfSandbox).
         tags: { app: "devstation", ...(init.owner ? { owner: init.owner.toLowerCase() } : {}) },
         keepLastSnapshots: RETENTION,
+        // Foundry and Chromium already installed (scripts/sandbox-base.ts).
+        ...baseSource(),
       };
       const sandbox = await Sandbox.create({ ...sandboxCredentials(), ...options }).catch(
         (error: unknown) => {

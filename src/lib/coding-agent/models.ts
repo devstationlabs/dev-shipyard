@@ -99,8 +99,21 @@ export const AGENT_MODELS: readonly AgentModel[] = [
 ];
 
 export const AUTO_MODEL = "auto";
-/** What the picker starts on, until someone picks another. */
+/** The free model: Qwen on Fortytwo. Auto runs it when the operator's
+ *  built-in AI is Fortytwo (lib/agent/providers autoModel). */
 export const DEFAULT_MODEL = "qwen-3.8-27b";
+/** What the picker starts on, until someone picks another: Auto, which runs
+ *  whichever provider this deployment has a key for, so a new account never
+ *  starts on a model the site cannot reach. */
+export const PICKER_DEFAULT = AUTO_MODEL;
+
+/** Which models this deployment can run, from the server (api/agent/plan). */
+export interface ModelAvailability {
+  /** The model Auto runs here. */
+  auto: string;
+  /** Models with no key on this deployment: shown, but not choosable. */
+  unavailable: string[];
+}
 export type ModelChoice = typeof AUTO_MODEL | (typeof AGENT_MODELS)[number]["id"];
 
 export const MODEL_IDS: readonly string[] = AGENT_MODELS.map((m) => m.id);

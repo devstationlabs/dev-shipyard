@@ -106,6 +106,33 @@ describe("the agent loop", () => {
     expect(wallet?.message).toMatch(/^Deployer wallet 0x[0-9a-fA-F]{40}$/);
   });
 
+  it("funds the deployer wallet through the host when it can", async () => {
+    const workspace = ws();
+    const asked: string[] = [];
+    const provider = new MockProvider([
+      { text: "", toolCalls: [{ id: "1", name: "create_wallet", input: {} }] },
+      { text: "Deployed." },
+    ]);
+    await new Orchestrator({
+      provider,
+      workspace,
+      autonomy: "autonomous",
+      requestApproval: async () => true,
+      fundWallet: async (address) => {
+        asked.push(address);
+        return "DevStation sent it 2 test QIE on QIE Testnet; it has arrived.";
+      },
+    }).run("deploy it");
+
+    const address = JSON.parse(
+      readFileSync(join(workspace.root, ".devstation", "wallet.json"), "utf8"),
+    ).address as string;
+    expect(asked).toEqual([address]);
+    const toolResult = JSON.stringify(provider.calls.at(-1));
+    expect(toolResult).toContain(`Made the deployer wallet ${address}.`);
+    expect(toolResult).toContain("DevStation sent it 2 test QIE");
+  });
+
   it("reads a file, patches it, and reports what it did", async () => {
     const workspace = ws({ "greet.js": GREET });
     const provider = new MockProvider([

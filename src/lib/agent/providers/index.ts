@@ -3,12 +3,12 @@ import { EngineProvider } from "./engine";
 import { FORTYTWO_BASE, OpenRouterProvider } from "./openrouter";
 import type { ModelProvider } from "./types";
 import type { Resolved } from "./settings";
-import { AUTO_MODEL, DEFAULT_MODEL, findModel } from "../../coding-agent/models";
+import { AGENT_MODELS, AUTO_MODEL, DEFAULT_MODEL, findModel } from "../../coding-agent/models";
 
 export * from "./types";
 export { AnthropicProvider } from "./anthropic";
 export { OpenRouterProvider } from "./openrouter";
-export { ProxyProvider, heartbeat, type ProxyTarget } from "./proxy";
+export { ProxyProvider, fundDeployer, heartbeat, type ProxyTarget } from "./proxy";
 export {
   ENGINE_BINARY,
   ENGINE_INSTALL,
@@ -108,6 +108,21 @@ export function autoModel(env: NodeJS.ProcessEnv = process.env): string {
       !(env.FORTYTWO_API_KEY ?? "").trim() &&
       !!(env.ANTHROPIC_API_KEY ?? "").trim());
   return claude ? "opus-5.5" : DEFAULT_MODEL;
+}
+
+/** What the picker should offer on this deployment: the model Auto runs,
+ *  and every model with no key behind it (choosing one would only fail at
+ *  send). Read from the environment only; nothing is called. */
+export function modelAvailability(env: NodeJS.ProcessEnv = process.env): {
+  auto: string;
+  unavailable: string[];
+} {
+  return {
+    auto: autoModel(env),
+    unavailable: AGENT_MODELS.filter((m) => "problem" in providerForModel(m.id, env)).map(
+      (m) => m.id,
+    ),
+  };
 }
 
 /** Which provider would be chosen, without constructing one. For diagnostics

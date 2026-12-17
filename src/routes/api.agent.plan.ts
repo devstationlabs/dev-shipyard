@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { modelAvailability } from "@/lib/agent/providers";
 import { accessOf } from "@/lib/db/access.server";
 import { usageState } from "@/lib/billing/limits.server";
 import { dbConfigured, insert, rpc } from "@/lib/db/admin.server";
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/api/agent/plan")({
             access: {
               ...access,
               today: today ? { spent: today.daySpent, runs: today.runsToday } : null,
+              models: modelAvailability(),
             },
             admin: isAdmin(owner),
           });
@@ -81,7 +83,10 @@ export const Route = createFileRoute("/api/agent/plan")({
               { upsertOn: "owner" },
             );
           }
-          return Response.json({ ok: true, access: await accessOf(owner) });
+          return Response.json({
+            ok: true,
+            access: { ...(await accessOf(owner)), models: modelAvailability() },
+          });
         } catch {
           return fail("db", "That did not go through. Try again in a moment.", 502);
         }

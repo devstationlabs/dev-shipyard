@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { aiConfigured, aiProvider, serverConfig } from "./ai-provider.server";
 import { REFUSAL_TEXT, anthropicChatStream, anthropicEffort } from "./ai-anthropic.server";
 import { meterStream, tokensUsed } from "./ai-budget.server";
-import { autoModel } from "./agent/providers";
+import { autoModel, modelAvailability } from "./agent/providers";
 
 describe("which provider the built-in AI uses", () => {
   it("prefers Fortytwo when its key is set, as before", () => {
@@ -44,6 +44,19 @@ describe("which provider the built-in AI uses", () => {
     expect(
       autoModel({ AI_PROVIDER: "anthropic", FORTYTWO_API_KEY: "f", ANTHROPIC_API_KEY: "a" }),
     ).toBe("opus-5.5");
+  });
+
+  it("tells the picker which models this deployment can run", () => {
+    // Claude only: Auto is Opus, and Qwen (no Fortytwo key) cannot be picked.
+    const claude = modelAvailability({ ANTHROPIC_API_KEY: "a" });
+    expect(claude.auto).toBe("opus-5.5");
+    expect(claude.unavailable).toContain("qwen-3.8-27b");
+    expect(claude.unavailable).not.toContain("opus-5.5");
+    // Fortytwo only: Auto is Qwen, and every Claude model needs a key.
+    const qwen = modelAvailability({ FORTYTWO_API_KEY: "f" });
+    expect(qwen.auto).toBe("qwen-3.8-27b");
+    expect(qwen.unavailable).not.toContain("qwen-3.8-27b");
+    expect(qwen.unavailable).toContain("opus-5.5");
   });
 
   it("keeps effort to a known level", () => {

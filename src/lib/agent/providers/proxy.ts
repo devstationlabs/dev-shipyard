@@ -274,6 +274,53 @@ export async function heartbeat(
 }
 
 /**
+ * Ask the site to fund a deployer wallet with test QIE
+ * (routes/api.agent.fund.ts), with the turn's pass. Returns a line for the
+ * model: what was sent, that the wallet already had enough, or why not.
+ */
+export async function fundDeployer(
+  target: ProxyTarget,
+  address: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  try {
+    const res = await fetchImpl(target.url.replace(/\/model$/, "/fund"), {
+      method: "POST",
+      headers: { authorization: `Bearer ${target.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ address }),
+      // The drip waits up to 15 seconds for the block.
+      signal: AbortSignal.timeout(45_000),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      funded?: boolean;
+      confirmed?: boolean;
+      amountQie?: number;
+      explorer?: string | null;
+      message?: string;
+    } | null;
+    if (!res.ok || !data?.ok) {
+      return `It could not be funded automatically: ${
+        data?.message ?? `the site answered ${res.status}`
+      } Tell the person the address and that it needs test QIE on QIE Testnet, then check the balance with onchain before deploying.`;
+    }
+    if (!data.funded) {
+      return "It already holds enough test QIE on QIE Testnet to deploy.";
+    }
+    const sent = `DevStation sent it ${data.amountQie ?? "some"} test QIE on QIE Testnet${
+      data.explorer ? ` (${data.explorer})` : ""
+    }`;
+    return data.confirmed
+      ? `${sent}; it has arrived. Deploy to QIE Testnet with onchain; there is nothing for the person to fund.`
+      : `${sent}; the block was slow, so check the balance with onchain (cast balance $DEPLOYER_ADDRESS --rpc-url …) before deploying. There is nothing for the person to fund.`;
+  } catch (e) {
+    return `It could not be funded automatically (${
+      e instanceof Error ? e.message : String(e)
+    }). Tell the person the address and that it needs test QIE on QIE Testnet.`;
+  }
+}
+
+/**
  * The request, kept under the body limit. A long run's history is mostly old
  * tool output and pictures, so those go first: pictures before the latest
  * message become a line saying so, then old tool results are shortened. The

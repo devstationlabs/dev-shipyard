@@ -2,6 +2,7 @@
 // counting (src/routes/api.plan.ts, api.connectors.ts, api.metrics.ts).
 
 import { fetchWithGrant } from "@/lib/coding-agent/grant";
+import type { ModelAvailability } from "@/lib/coding-agent/models";
 
 export interface Access {
   plan: "free" | "pro";
@@ -40,6 +41,8 @@ export interface Access {
   };
   /** What today used, against those limits. */
   today?: { spent: number; runs: number } | null;
+  /** Which models this deployment can run (missing from older servers). */
+  models?: ModelAvailability;
 }
 
 /** What credit costs and buys (api/billing). */
