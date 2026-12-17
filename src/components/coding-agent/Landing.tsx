@@ -372,7 +372,7 @@ function StepArt({ step }: { step: number }) {
         <span className="h-1.5 w-1.5 rounded-full bg-meta" />
         <span className="h-1.5 w-1.5 rounded-full bg-meta" />
         <span className="ml-2 truncate font-mono text-[11.5px] text-muted-foreground">
-          {appUrl("staking").replace("https://", "")}
+          {appUrl("my-app").replace("https://", "")}
         </span>
       </div>
       <div className="mt-3 h-2.5 w-3/4 rounded-full bg-foreground" />
