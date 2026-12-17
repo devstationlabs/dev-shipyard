@@ -16,7 +16,6 @@ import type { AppProject } from "@/lib/coding-agent/projects";
 import { APP_TEMPLATES, type AppTemplate } from "@/lib/coding-agent/app-templates";
 import { ago } from "@/lib/coding-agent/steps";
 import { greeting } from "@/lib/coding-agent/greeting";
-import { appUrl } from "@/lib/site-hosts";
 import { cn } from "@/lib/utils";
 import { Dropdown, MenuItem, RoundButton, primaryButton, secondaryButton } from "./primitives";
 import { ProjectThumb, RemoteThumb, TemplateThumb } from "./ProjectThumb";
@@ -371,9 +370,6 @@ function StepArt({ step }: { step: number }) {
         <span className="h-1.5 w-1.5 rounded-full bg-meta" />
         <span className="h-1.5 w-1.5 rounded-full bg-meta" />
         <span className="h-1.5 w-1.5 rounded-full bg-meta" />
-        <span className="ml-2 truncate font-mono text-[11.5px] text-muted-foreground">
-          {appUrl("my-app").replace("https://", "")}
-        </span>
       </div>
       <div className="mt-3 h-2.5 w-3/4 rounded-full bg-foreground" />
       <div className="mt-2 h-1.5 w-1/2 rounded-full bg-surface-2" />
