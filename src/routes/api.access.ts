@@ -55,6 +55,8 @@ const bodySchema = z.object({
   issuedAt: z.number().int().positive(),
   domain: z.string().min(1).max(253),
   nonce: z.string().regex(NONCE_PATTERN),
+  // The network named in the message. Older pages sent none: Mainnet.
+  chainId: z.union([z.literal(1983), z.literal(1990)]).optional(),
 });
 
 const signOutSchema = z.object({ wallet: z.string().regex(ADDRESS).optional() }).default({});
@@ -93,7 +95,7 @@ export const Route = createFileRoute("/api/access")({
         const parsed = bodySchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return fail("invalid_body", "Malformed request.", 400);
 
-        const { address, signature, issuedAt, domain, nonce } = parsed.data;
+        const { address, signature, issuedAt, domain, nonce, chainId } = parsed.data;
         const timing = issuedAtProblem(issuedAt);
         if (timing) return fail(timing, AGENT_AUTH_MESSAGE[timing], 401);
         // The message names the site it was signed for. A signature collected
@@ -104,7 +106,7 @@ export const Route = createFileRoute("/api/access")({
 
         const valid = await verifyMessage({
           address: address as `0x${string}`,
-          message: agentStartMessage({ address, issuedAt, domain, nonce }),
+          message: agentStartMessage({ address, issuedAt, domain, nonce, chainId }),
           signature: signature as `0x${string}`,
         }).catch(() => false);
         if (!valid) return fail("bad_signature", AGENT_AUTH_MESSAGE.bad_signature, 401);

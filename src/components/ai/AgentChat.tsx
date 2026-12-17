@@ -131,7 +131,7 @@ export function AgentChat({ className }: { className?: string }) {
             ) : (
               <div className="rounded border border-warning/40 bg-warning/10 p-2.5 text-warning">
                 AI is not configured on this deployment. The operator needs to set FORTYTWO_API_KEY
-                on the server.
+                or ANTHROPIC_API_KEY on the server.
               </div>
             )}
           </div>

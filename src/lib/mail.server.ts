@@ -20,6 +20,7 @@
 import { deployed } from "./deployed.server";
 import type { DocStore } from "./records/doc-store.server";
 import { refundMailQuota, takeMailQuota } from "./records/usage.server";
+import { PUBLIC_SITE_URL, ROOT_DOMAIN } from "./site-hosts";
 
 export interface MailResult {
   ok: boolean;
@@ -93,6 +94,13 @@ async function deliver(
   }
 }
 
+/** DevStation Hackathons' home, for links in emails: hackathon.<root> when
+ *  the site runs on a root domain, otherwise the /hackathons pages of the
+ *  single public host (e.g. devstation.qie.digital/hackathons). */
+export const HACKATHON_SITE = ROOT_DOMAIN
+  ? `https://hackathon.${ROOT_DOMAIN}`
+  : `${PUBLIC_SITE_URL}/hackathons`;
+
 /** A six-digit code message, as text and simple HTML. */
 export function codeMessage(
   code: string,
@@ -106,16 +114,14 @@ export function codeMessage(
     purpose === "verify"
       ? `${code} is your DevStation Hackathons code`
       : `${code} resets your DevStation Hackathons password`;
-  const text = `Hello,\n\nUse this code to ${what}:\n\n${code}\n\nIt expires in 10 minutes. If you didn't ask for it, ignore this email.\n\nDevStation Hackathons\nhttps://hackathon.devstation.online`;
+  const text = `Hello,\n\nUse this code to ${what}:\n\n${code}\n\nIt expires in 10 minutes. If you didn't ask for it, ignore this email.\n\nDevStation Hackathons\n${HACKATHON_SITE}`;
   const html = `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto;padding:24px;color:#111">
 <p>Hello,</p><p>Use this code to ${what}:</p>
 <p style="font-size:28px;font-weight:700;letter-spacing:6px;font-family:ui-monospace,monospace">${code}</p>
 <p style="color:#555">It expires in 10 minutes. If you didn't ask for it, ignore this email.</p>
-<p style="color:#555">DevStation Hackathons · <a href="https://hackathon.devstation.online">hackathon.devstation.online</a></p></div>`;
+<p style="color:#555">DevStation Hackathons · <a href="${HACKATHON_SITE}">${HACKATHON_SITE.replace("https://", "")}</a></p></div>`;
   return { subject, text, html };
 }
-
-const SITE = "https://hackathon.devstation.online";
 
 /**
  * Someone tried to sign up with an address that already has an account (or a
@@ -129,11 +135,11 @@ export function signUpNoticeMessage(state: "account" | "pending"): {
 } {
   const what =
     state === "account"
-      ? `You already have an account with this address. Sign in at ${SITE}/signin, or if you have forgotten your password, reset it at ${SITE}/forgot.`
-      : `A sign-up with this address is already waiting to be confirmed. If you started it, enter the code we sent then, or sign in with the password you chose to get a new code. If you don't remember that password, use ${SITE}/forgot to set a new one.`;
+      ? `You already have an account with this address. Sign in at ${HACKATHON_SITE}/signin, or if you have forgotten your password, reset it at ${HACKATHON_SITE}/forgot.`
+      : `A sign-up with this address is already waiting to be confirmed. If you started it, enter the code we sent then, or sign in with the password you chose to get a new code. If you don't remember that password, use ${HACKATHON_SITE}/forgot to set a new one.`;
   return {
     subject: "Someone tried to sign up to DevStation Hackathons with your email",
-    text: `Hello,\n\nSomeone (maybe you) just tried to create a DevStation Hackathons account with this email address.\n\n${what}\n\nIf it wasn't you, you can ignore this email: nothing has changed.\n\nDevStation Hackathons\n${SITE}`,
+    text: `Hello,\n\nSomeone (maybe you) just tried to create a DevStation Hackathons account with this email address.\n\n${what}\n\nIf it wasn't you, you can ignore this email: nothing has changed.\n\nDevStation Hackathons\n${HACKATHON_SITE}`,
   };
 }
 
@@ -150,6 +156,6 @@ export function commentNoticeMessage(
   const title = projectTitle.replace(/\s+/g, " ").trim().slice(0, 120);
   return {
     subject: `New comment on your project ${title}`,
-    text: `Hello,\n\nThere's a new comment on your project ${title}.\n\nRead it at ${SITE}/p/${projectId}\n\nDevStation Hackathons\n${SITE}`,
+    text: `Hello,\n\nThere's a new comment on your project ${title}.\n\nRead it at ${HACKATHON_SITE}/p/${projectId}\n\nDevStation Hackathons\n${HACKATHON_SITE}`,
   };
 }

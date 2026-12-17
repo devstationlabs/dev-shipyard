@@ -1,4 +1,4 @@
-import { agentStartMessage } from "./request-auth";
+import { agentStartMessage, signInChainId } from "./request-auth";
 
 // Getting, and keeping, the access grant from the browser's side.
 //
@@ -16,12 +16,18 @@ type Signer = (args: { message: string }) => Promise<string>;
 
 let signer: Signer | null = null;
 let address: string | null = null;
+let chainId: number | null = null;
 let inFlight: Promise<boolean> | null = null;
 
 /** Called by the wallet provider when the connection changes. */
-export function setGrantSigner(next: { address: string | null; sign: Signer | null }) {
+export function setGrantSigner(next: {
+  address: string | null;
+  sign: Signer | null;
+  chainId?: number | null;
+}) {
   address = next.address;
   signer = next.sign;
+  chainId = next.chainId ?? null;
 }
 
 /** True when a wallet is connected, so a caller can say why something is
@@ -41,7 +47,7 @@ export async function ensureGrant(): Promise<boolean> {
   if (!address || !signer) return false;
   if (inFlight) return inFlight;
 
-  const current = { address, sign: signer };
+  const current = { address, sign: signer, chainId: signInChainId(chainId) };
   inFlight = (async () => {
     const issuedAt = Date.now();
     const domain = typeof location !== "undefined" ? location.host : "localhost";
@@ -51,7 +57,13 @@ export async function ensureGrant(): Promise<boolean> {
     let signature: string;
     try {
       signature = await current.sign({
-        message: agentStartMessage({ address: current.address, issuedAt, domain, nonce }),
+        message: agentStartMessage({
+          address: current.address,
+          issuedAt,
+          domain,
+          nonce,
+          chainId: current.chainId,
+        }),
       });
     } catch {
       // Declining is a normal answer, not an error to report twice.
@@ -60,7 +72,14 @@ export async function ensureGrant(): Promise<boolean> {
     const res = await fetch("/api/access", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ address: current.address, signature, issuedAt, domain, nonce }),
+      body: JSON.stringify({
+        address: current.address,
+        signature,
+        issuedAt,
+        domain,
+        nonce,
+        chainId: current.chainId,
+      }),
     }).catch(() => null);
     return !!res?.ok;
   })();

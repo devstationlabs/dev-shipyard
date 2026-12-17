@@ -9,6 +9,7 @@ import { withDeadline } from "@/lib/deadline";
 import { formatEther } from "viem";
 import { qieMainnet, qieTestnet, rpcTransport } from "@/lib/chains";
 import { usageToday, type Service, type ServiceUsage } from "./usage.server";
+import { aiConfigured } from "@/lib/ai-provider.server";
 
 export type Health = "ok" | "low" | "exhausted" | "down" | "off";
 
@@ -227,7 +228,7 @@ export async function readStatus(): Promise<StatusReport> {
     ]);
   const env = process.env;
   return assessStatus({
-    aiConfigured: !!(env.FORTYTWO_API_KEY ?? "").trim(),
+    aiConfigured: aiConfigured(env),
     faucet: { configured: !!faucet, balanceWei: faucetBal, dripWei: faucetConfig().dripWei },
     qieFaucetReady,
     sponsor: { configured: isSponsorConfigured(qieMainnet.id), balanceWei: sponsorBal },

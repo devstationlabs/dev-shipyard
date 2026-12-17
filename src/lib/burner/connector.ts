@@ -15,7 +15,13 @@ import {
   type Hex,
 } from "viem";
 import type { HDAccount } from "viem/accounts";
-import { qieTestnet, qieMainnet, DEFAULT_CHAIN, SUPPORTED_CHAINS, rpcTransport } from "../chains";
+import {
+  qieTestnet,
+  qieMainnet,
+  DEFAULT_WORK_CHAIN,
+  SUPPORTED_CHAINS,
+  rpcTransport,
+} from "../chains";
 import { useNetworkPref } from "../active-chain";
 import { clearBurnerSession, pauseBurnerSession } from "./session";
 import { loadVault } from "./vault";
@@ -24,10 +30,10 @@ import { askApproval } from "./approval";
 import { canonicalSigningRequest, SigningRequestError } from "./signing-request";
 
 let activeAccount: HDAccount | null = null;
-// Starts on the app's default chain, and connect() moves it to the network the
-// user has selected. Starting on QIE Testnet while the app defaults to Mainnet
-// opened every burner session with a network-mismatch prompt.
-let activeChainId: number = DEFAULT_CHAIN.id;
+// Starts on the network building starts on (DEFAULT_WORK_CHAIN), and connect()
+// moves it to the network the user has selected. Starting anywhere else opened
+// every burner session with a network-mismatch prompt.
+let activeChainId: number = DEFAULT_WORK_CHAIN.id;
 const listeners = new Set<(account: HDAccount | null) => void>();
 /** Signing requests between arrival and answer. While any is open the network
  *  cannot be switched: what was approved is what gets signed. */
@@ -70,7 +76,7 @@ export function getBurnerAccount(): HDAccount | null {
 }
 
 function chainById(id: number) {
-  return SUPPORTED_CHAINS.find((c) => c.id === id) ?? DEFAULT_CHAIN;
+  return SUPPORTED_CHAINS.find((c) => c.id === id) ?? DEFAULT_WORK_CHAIN;
 }
 
 // --- signing confirmation --------------------------------------------------

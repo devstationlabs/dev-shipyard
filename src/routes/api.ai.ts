@@ -12,14 +12,27 @@ import {
   tokensUsed,
   type ChatMessage,
 } from "@/lib/ai-budget.server";
+import {
+  AnthropicUpstreamError,
+  anthropicChatStream,
+  anthropicEffort,
+} from "@/lib/ai-anthropic.server";
+import { isConfigured, serverConfig, type ServerConfig } from "@/lib/ai-provider.server";
 
 // Server-side AI proxy, the only way the web app reaches a model.
 //
 // Every AI surface in the browser (Code with AI, the editor assistant, the App
-// Builder) posts here, and this forwards to Qwen3.8 27B on the Fortytwo
-// network with the deployment's FORTYTWO_API_KEY. The key has no VITE_ prefix,
-// so it never enters the client bundle. Fortytwo does not accept browser
-// calls (no CORS), so there is no client-side alternative to this route.
+// Builder) posts here, and this forwards to one of two providers:
+//
+//   Fortytwo   Qwen3.8 27B, with FORTYTWO_API_KEY
+//   Anthropic  Claude (claude-opus-5-5 unless AI_ANTHROPIC_MODEL), with
+//              ANTHROPIC_API_KEY, translated to the same SSE format
+//              (ai-anthropic.server.ts)
+//
+// AI_PROVIDER ("fortytwo" or "anthropic") picks one when both keys are set;
+// without it, Fortytwo is used if its key is set, otherwise Anthropic. The
+// keys have no VITE_ prefix, so they never enter the client bundle, and
+// neither provider is called from the browser.
 //
 // POST { system, messages }  → streams Fortytwo's OpenAI-format SSE back
 //                              verbatim.
@@ -43,29 +56,6 @@ const PER_IP_LIMIT = 20;
 const PER_WALLET_LIMIT = 20;
 const GLOBAL_LIMIT = 300;
 const WINDOW_MS = 5 * 60 * 1000;
-
-interface ServerConfig {
-  endpoint: string;
-  key: string;
-  model: string;
-}
-
-const FORTYTWO_ENDPOINT = "https://api.fortytwo.network/v1/chat/completions";
-const FORTYTWO_MODEL = "qwen/qwen3.8-27b";
-
-// Server-only env, read per request (some hosts bind env per request).
-function serverConfig(): ServerConfig {
-  const e = process.env;
-  return {
-    endpoint: e.FORTYTWO_ENDPOINT || FORTYTWO_ENDPOINT,
-    key: e.FORTYTWO_API_KEY || "",
-    model: e.FORTYTWO_MODEL || FORTYTWO_MODEL,
-  };
-}
-
-function isConfigured(c: ServerConfig): boolean {
-  return !!c.endpoint && !!c.key;
-}
 
 /** A misconfiguration that would otherwise surface as a bare upstream error.
  *  Logged server-side only; callers get a generic message. */
@@ -191,7 +181,10 @@ export const Route = createFileRoute("/api/ai")({
           return Response.json(
             {
               error: {
-                message: "AI is not configured on this deployment: FORTYTWO_API_KEY is not set.",
+                message:
+                  c.provider === "anthropic"
+                    ? "AI is not configured on this deployment: ANTHROPIC_API_KEY is not set."
+                    : "AI is not configured on this deployment: set FORTYTWO_API_KEY or ANTHROPIC_API_KEY.",
               },
             },
             { status: 501 },
@@ -262,6 +255,41 @@ export const Route = createFileRoute("/api/ai")({
             { ok: false, reason: `quota_${quota.reason}`, error: { message: quota.message } },
             { status: 429 },
           );
+        }
+
+        if (c.provider === "anthropic") {
+          let reply: ReadableStream<Uint8Array>;
+          try {
+            reply = await anthropicChatStream({
+              key: c.key,
+              model: c.model,
+              effort: anthropicEffort(process.env.AI_ANTHROPIC_EFFORT),
+              system: chat.system,
+              messages: chat.messages,
+              maxTokens: chat.maxTokens,
+              signal: request.signal,
+            });
+          } catch (err) {
+            await Promise.all([refundQuota("ai", who), releaseTokens()]);
+            const status = err instanceof AnthropicUpstreamError ? err.status : 502;
+            console.error("[devstation] Claude request failed:", err);
+            const message =
+              status === 429
+                ? "The AI provider is busy right now. Try again in a minute."
+                : "The AI provider returned an error. Try again shortly.";
+            return Response.json({ error: { message } }, { status });
+          }
+          const meteredClaude = meterStream(reply, (usage) =>
+            adjustUsage("tokens", who, tokensUsed(usage, chat.inputChars) - held, undefined, day),
+          );
+          return new Response(meteredClaude, {
+            status: 200,
+            headers: {
+              "content-type": "text/event-stream; charset=utf-8",
+              "cache-control": "no-cache, no-transform",
+              "x-ai-provider": "anthropic",
+            },
+          });
         }
 
         let upstream: Response;

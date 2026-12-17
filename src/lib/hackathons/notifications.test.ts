@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { QIE_HACKATHON_3 } from "./featured";
 import { participantsLabel } from "./format";
 import { listItem, summarise, type HackEvent } from "./model";
+import { HACKATHON_SITE } from "../mail.server";
 import {
   NOTES_MAX,
   NOTE_KINDS,
@@ -636,7 +637,7 @@ describe("comment emails", () => {
       expect((await P("eve", { action: "comment", id, comment: { body } })).status).toBe(200);
       expect(toAna()).toHaveLength(1);
       expect(toAna()[0]).toContain(`There's a new comment on your project ${title}`);
-      expect(toAna()[0]).toContain(`https://hackathon.devstation.online/p/${id}`);
+      expect(toAna()[0]).toContain(`${HACKATHON_SITE}/p/${id}`);
       expect(toAna()[0]).not.toContain("evil.example");
       expect(toAna()[0]).not.toContain(NAMES.eve);
       // Within ten minutes: no second email, on any instance (the store says).

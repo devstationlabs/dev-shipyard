@@ -2,6 +2,7 @@ import { runnerIsolation } from "@/lib/coding-agent/runner-health.server";
 import { sandboxHostEnabled } from "@/lib/orchestrator/sandbox.server";
 import { oauthConfigured } from "@/lib/db/oauth.server";
 import { probeDb } from "@/lib/db/admin.server";
+import { isConfigured, serverConfig } from "@/lib/ai-provider.server";
 
 // What /api/health reports: whether this deployment has what the Coding Agent
 // needs in production, without saying what any value is. Each check names its
@@ -45,13 +46,16 @@ export async function readiness(
         : "SESSION_SECRET is not set: sessions use a per-process key and break across instances.",
   });
 
+  const ai = serverConfig(env);
   checks.push({
     name: "model",
-    ok: has("FORTYTWO_API_KEY"),
+    ok: isConfigured(ai),
     required: production,
-    detail: has("FORTYTWO_API_KEY")
-      ? "Fortytwo (Qwen, the default model) configured"
-      : "FORTYTWO_API_KEY is not set: the default model cannot answer.",
+    detail: isConfigured(ai)
+      ? ai.provider === "anthropic"
+        ? `Anthropic (${ai.model}) configured for the built-in AI`
+        : "Fortytwo (Qwen, the default model) configured"
+      : "Neither FORTYTWO_API_KEY nor ANTHROPIC_API_KEY is set: the built-in AI cannot answer.",
   });
 
   const premium = has("ANTHROPIC_API_KEY") || has("OPENROUTER_API_KEY");

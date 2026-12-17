@@ -73,6 +73,13 @@ export const SUPPORTED_CHAINS = [qieTestnet, qieMainnet] as const;
 
 export const DEFAULT_CHAIN = qieMainnet;
 
+/** Where building starts for someone who has not picked a network yet: the
+ *  editor, deploys and the built-in wallet. Testnet first, so a first deploy
+ *  never spends real QIE; choosing Mainnet is one click and is remembered.
+ *  DEFAULT_CHAIN stays Mainnet for what describes the live network (the
+ *  landing page's status, the explorer's default view). */
+export const DEFAULT_WORK_CHAIN = qieTestnet;
+
 export const CHAIN_CONFIG = {
   [qieTestnet.id]: {
     rpcUrl: TESTNET_RPC,

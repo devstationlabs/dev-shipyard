@@ -46,9 +46,10 @@ export function providerFromEnv(
  *
  * A model with a native Anthropic name runs on the Anthropic key when there is
  * one; one of Fortytwo's needs a Fortytwo key; anything else needs OpenRouter.
- * "Auto" (or no choice) is Qwen on Fortytwo, the default model, and only that:
- * without a Fortytwo key it says so rather than quietly running on OpenRouter
- * or Anthropic, which bill differently and were not asked for. A model this
+ * "Auto" (or no choice) is the operator's built-in model (autoModel): Qwen on
+ * Fortytwo, or Claude when the operator chose Anthropic (AI_PROVIDER, or an
+ * Anthropic key and no Fortytwo key), the same choice as the console's AI.
+ * It never falls through to OpenRouter, which bills differently. A model this
  * runner has no key for is an answer, not a silent swap to another model: the
  * person picked it.
  */
@@ -57,7 +58,7 @@ export function providerForModel(
   env: NodeJS.ProcessEnv = process.env,
 ): { provider: ModelProvider } | { problem: string } {
   if (!modelId || modelId === AUTO_MODEL) {
-    return providerForModel(DEFAULT_MODEL, env);
+    return providerForModel(autoModel(env), env);
   }
   const model = findModel(modelId);
   if (!model) return { problem: `${modelId} is not one of the models on offer.` };
@@ -94,6 +95,19 @@ export function providerForModel(
       model.anthropic ? "an Anthropic or an OpenRouter key" : "an OpenRouter key"
     } on DevStation. Switch to Qwen, which is free, or ask the operator to add one.`,
   };
+}
+
+/** The model "Auto" runs on: Claude Opus 5.5 when the operator chose
+ *  Anthropic for the built-in AI (lib/ai-provider.server.ts uses the same
+ *  rule), otherwise Qwen on Fortytwo. */
+export function autoModel(env: NodeJS.ProcessEnv = process.env): string {
+  const chosen = (env.AI_PROVIDER ?? "").trim().toLowerCase();
+  const claude =
+    chosen === "anthropic" ||
+    (chosen !== "fortytwo" &&
+      !(env.FORTYTWO_API_KEY ?? "").trim() &&
+      !!(env.ANTHROPIC_API_KEY ?? "").trim());
+  return claude ? "opus-5.5" : DEFAULT_MODEL;
 }
 
 /** Which provider would be chosen, without constructing one. For diagnostics
