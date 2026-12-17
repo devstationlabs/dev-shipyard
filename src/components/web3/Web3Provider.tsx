@@ -86,7 +86,7 @@ function WalletAutoReconnect() {
 // has ssr:true so SSR/hydration is safe, persists to localStorage, and
 // reconnectOnMount restores the last wallet after a refresh.
 // Applies the persisted network preference once, after mount. The store
-// deliberately starts on DEFAULT_CHAIN so SSR and the first client render
+// deliberately starts on DEFAULT_WORK_CHAIN so SSR and the first client render
 // agree; this is what promotes it to the user's actual saved chain.
 function NetworkPrefHydrator() {
   const hydrate = useNetworkPref((s) => s.hydrate);
@@ -116,7 +116,7 @@ function TxResumer() {
 // (appgen/build.ts is the clearest), so the signer is registered here once
 // rather than threaded through them.
 function GrantSigner() {
-  const { address } = useAccount();
+  const { address, chainId } = useAccount();
   const { signMessageAsync } = useSignMessage();
   // Disconnecting or switching account signs the old wallet's grant out.
   useGrantRevocation();
@@ -125,11 +125,12 @@ function GrantSigner() {
     setGrantSigner({
       address: address ?? null,
       sign: address ? (args) => signMessageAsync(args) : null,
+      chainId: chainId ?? null,
     });
     // Disconnecting has to clear it, or a later call would sign with a wallet
     // the user has already put away.
     return () => setGrantSigner({ address: null, sign: null });
-  }, [address, signMessageAsync]);
+  }, [address, chainId, signMessageAsync]);
 
   return null;
 }

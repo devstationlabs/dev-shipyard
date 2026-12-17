@@ -18,7 +18,7 @@ const store: Record<string, string> = {};
 store["devstation-network-pref"] = String(SAVED);
 
 const { useNetworkPref } = await import("./active-chain");
-const { DEFAULT_CHAIN } = await import("./chains");
+const { DEFAULT_WORK_CHAIN: DEFAULT_CHAIN } = await import("./chains");
 
 describe("useNetworkPref SSR determinism", () => {
   beforeEach(() => {

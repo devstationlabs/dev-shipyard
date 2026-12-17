@@ -40,6 +40,8 @@ export function agentStartMessage(params: {
   issuedAt: number;
   domain: string;
   nonce: string;
+  /** The network the wallet is on when it signs: QIE Testnet or Mainnet. */
+  chainId?: SignInChainId;
 }): string {
   return [
     `${params.domain} wants you to sign in with your Ethereum account:`,
@@ -51,10 +53,25 @@ export function agentStartMessage(params: {
     "",
     `URI: https://${params.domain}`,
     "Version: 1",
-    "Chain ID: 1990",
+    `Chain ID: ${params.chainId ?? QIE_MAINNET_CHAIN_ID}`,
     `Nonce: ${params.nonce}`,
     `Issued At: ${new Date(params.issuedAt).toISOString()}`,
   ].join("\n");
+}
+
+/** The chains a sign-in message may name. EIP-4361 asks for the chain the
+ *  wallet is on, and wallets that check it warn when it differs, so a wallet
+ *  on QIE Testnet signs a message that says 1983, not Mainnet's 1990. */
+export const SIGN_IN_CHAIN_IDS = [1983, 1990] as const;
+export type SignInChainId = (typeof SIGN_IN_CHAIN_IDS)[number];
+const QIE_MAINNET_CHAIN_ID: SignInChainId = 1990;
+
+/** The chain to name in the message: the wallet's own when it is a QIE
+ *  network, otherwise Mainnet (what every message said before). */
+export function signInChainId(chainId: number | null | undefined): SignInChainId {
+  return (SIGN_IN_CHAIN_IDS as readonly number[]).includes(chainId ?? 0)
+    ? (chainId as SignInChainId)
+    : QIE_MAINNET_CHAIN_ID;
 }
 
 /** EIP-4361 nonces are at least 8 alphanumerics. */
